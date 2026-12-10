@@ -77,4 +77,5 @@
       opacity: 0.6;
     }
   }
+  .btn {align-items:center;justify-content:center;width:32px;height:32px;}.btn svg {max-height:25px;max-width:25px;}.btn:nth-child(2){background:#d9f8ae;color:#16372d;border-radius:50%;width:42px;height:42px;}.container {gap:5px;}
 </style>

@@ -26,7 +26,7 @@ const getWindowInfo = (): WindowInfo => {
   return {
     offsetX: DEFAULT_OFFSET,
     offsetY: DEFAULT_OFFSET,
-    isMaximized: false,
+    isMaximized: true,
   }
 }
 const saveWindowInfo = (params: WindowInfo) => {

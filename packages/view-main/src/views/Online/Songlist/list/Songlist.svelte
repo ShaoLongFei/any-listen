@@ -77,7 +77,7 @@
     ul {
       display: grid;
       flex: 1;
-      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(min(145px, 43%), 1fr));
       gap: 16px;
       align-content: flex-start;
       min-height: 0;

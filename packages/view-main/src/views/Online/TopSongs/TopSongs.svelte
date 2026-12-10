@@ -49,7 +49,7 @@
 <style lang="less">
   .online-songlist-list {
     display: flex;
-    flex-flow: row nowrap;
+    flex-flow: column nowrap;
     height: 100%;
     min-height: 0;
     padding-top: 10px;

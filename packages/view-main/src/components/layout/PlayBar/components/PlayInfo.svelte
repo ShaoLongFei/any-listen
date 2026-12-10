@@ -15,8 +15,8 @@
 </script>
 
 <div class="container">
-  <p class="name">{musicLabel}</p>
-  <p class="status-text">{status}</p>
+  <p class="name">{musicLabel || '尚未播放'}</p>
+  <p class="status-text">{status || (!musicLabel ? '选择歌曲开始收听' : '')}</p>
   <NextPreparation compact />
 </div>
 
@@ -28,8 +28,9 @@
   }
   .name {
     padding: 3px 0;
-    font-size: 14px;
-    color: var(--color-font-label);
+    font-size: 15px;
+    font-weight:700;
+    color: var(--color-font);
     .mixin-ellipsis-1();
   }
 
@@ -37,7 +38,8 @@
     box-sizing: content-box;
     height: 18px;
     padding-bottom: 3px;
-    font-size: 15px;
+    font-size: 12px;
+    color:var(--color-font-label);
     .mixin-ellipsis-1();
   }
 </style>

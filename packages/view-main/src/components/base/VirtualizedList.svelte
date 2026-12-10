@@ -232,6 +232,7 @@
     return () => {
       domScrollContainer.removeEventListener('scroll', onScroll)
       window.removeEventListener('resize', handleResize)
+      if (timeout) clearTimeout(timeout)
       if (cancelScroll) cancelScroll()
     }
   })

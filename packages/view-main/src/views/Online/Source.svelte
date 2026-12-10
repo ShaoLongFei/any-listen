@@ -91,4 +91,5 @@
       }
     }
   }
+  .source-list {width:auto;max-width:none;margin:0 16px 12px;background:none;}.source-list .list {display:flex;gap:6px;overflow-x:auto;}.source-list .list-item {flex:none;line-height:28px;border:1px solid var(--color-border);border-radius:20px;}.source-list .list-item.active {background:var(--color-primary-light-300-alpha-700);color:var(--color-font);font-weight:650;}
 </style>

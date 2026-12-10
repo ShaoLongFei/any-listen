@@ -9,7 +9,7 @@
 
 <div class="container">
   <button
-    type="button"
+    type="button" aria-label="打开播放详情"
     class="btn"
     onclick={() => {
       setShowPlayDetail(true)

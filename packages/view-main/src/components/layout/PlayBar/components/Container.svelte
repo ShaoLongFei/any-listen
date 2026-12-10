@@ -22,7 +22,10 @@
     position: relative;
     // padding: 6px;
     z-index: 2;
-    height: @height-player;
+    height: max(@height-player, 66px);
+    flex:none;
+    border-top:1px solid var(--color-border);
+    background:var(--ui-surface-elevated);
     // border-top: 3px solid var(--color-border);
     // display: flex;
     // flex-flow: row nowrap;
@@ -58,7 +61,7 @@
     height: 100%;
     border-top-left-radius: 8px;
     border-top-right-radius: 8px;
-    box-shadow: 0 0 6px var(--color-primary-dark-200-alpha-800);
+    box-shadow:none;
     opacity: 0.8;
     // border-top: 1px solid var(--color-primary-light-300-alpha-800);
     // z-index: -1;

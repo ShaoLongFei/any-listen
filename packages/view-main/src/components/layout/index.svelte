@@ -55,4 +55,5 @@
     //   // z-index: -1;
     // }
   }
+  @media(max-width:650px){#app-main {flex-direction:column;}#app-right {min-height:0;}}
 </style>

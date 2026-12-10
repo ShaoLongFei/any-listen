@@ -75,7 +75,7 @@ html {
       }
     }
     &.fullscreen {
-      min-width: 650px;
+      min-width: 0;
       min-height: 400px;
     }
     // background-color: var(--color-content-background) !important;
@@ -105,6 +105,9 @@ body {
   * {
     outline-color: var(--color-primary-dark-100-alpha-500);
   }
+}
+@media (max-width: 650px) {
+  html.web:not(.fullscreen) body { position:fixed !important; inset:0 !important; width:100% !important; height:100dvh !important; }
 }
 // Shared visual tokens for the player, queue and content surfaces.
 :root {
