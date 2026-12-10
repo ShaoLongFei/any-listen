@@ -1,0 +1,97 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs/promises')
+const path = require('node:path')
+const os = require('node:os')
+require('./installTestEnv.cjs')
+const { extensionState } = require('./state.ts')
+const {loadLocalExtensionsFromAssets} = require('./manage.ts')
+const root = path.resolve(__dirname, '../../../../bundled-extensions')
+const scripts = path.resolve(__dirname,'internalExtension/extensions/lxSource/scripts')
+test('signed ALIX packages install into a fresh profile and reload without replacing disabled scripts or extensions', async()=>{
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(),'anylisten-extension-test-'))
+  Object.assign(extensionState,{extensionDir:path.join(dir,'ext'),configFilePath:path.join(dir,'config.json'),dataDir:path.join(dir,'data'),tempDir:path.join(dir,'temp'),remoteFuncs:{createExtensionIconPublicPath:async()=>''}})
+  await loadLocalExtensionsFromAssets([root],scripts)
+  const loader = extensionState.extensions.find(e=>e.id==='lx-api-source-loader')
+  const online = extensionState.extensions.find(e=>e.id==='online-metadata')
+  for(const ext of [loader,online]) { assert.equal(ext.internal,false);assert.ok((await fs.stat(ext.enter)).isFile()) }
+  assert.ok(online.publicKey)
+  assert.equal(loader.version, '0.1.7-bundled.1')
+  assert.equal(loader.official,false)
+  assert.equal(loader.publicKey,'')
+  const config = await require('./shared/configStore.ts').getConfig(loader)
+  assert.equal(config.enabledScripts.length,17)
+  // Exercise only controlled scripts in the derived Loader and its nested isolate without contacting any music provider.
+  const { saveConfig } = require('./shared/configStore.ts')
+  const { createStore } = require('./extensionApis/storage.ts')
+  const ids = ['first','preferred','third']
+  const storage = createStore(loader.dataDirectory)
+  for (const id of ids) {
+    await storage.writeFile(`scripts/${id}`, `lx.on(lx.EVENT_NAMES.request, async () => 'https://example.invalid/${id}'); lx.send(lx.EVENT_NAMES.inited, { sources: { kw: { type: 'music', qualitys: ['128k'] } } });`)
+  }
+  await saveConfig(loader,{...config, importedScriptSources:[...config.importedScriptSources,...ids.map(id=>({id,name:id,fileName:`${id}.js`}))],enabledScripts:ids})
+  extensionState.preloadScript = await fs.readFile(path.resolve(__dirname,'../../../../../../build/server/extension-preload.js'),'utf8')
+  const { extensionEvent } = require('./event.ts')
+  const logs=[]
+  extensionEvent.on('logOutput',info=>logs.push(info.message))
+  await require('./manage.ts').startExtension(loader.id)
+  assert.ok(loader.loaded, loader.errorMessage)
+  const {updateResourceList,updateExtensionSettings}=require('./shared/index.ts')
+  updateResourceList()
+  const {getEnabledMusicUrlCandidates,resolveMusicUrlByScriptId}=require('./sourceResolver.ts')
+  let candidates=[]
+  for(let i=0;i<100;i++) {
+    candidates=await getEnabledMusicUrlCandidates()
+    if(candidates.length===3) break
+    await new Promise(r=>setTimeout(r,10))
+  }
+  assert.deepEqual(candidates.map(c=>c.sourceScriptId),ids,logs.join('\n'))
+  const musicInfo={name:'fixture',meta:{source:'kw',musicId:'1'}}
+  const resolve=c=>resolveMusicUrlByScriptId({scriptId:c.scriptId,musicInfo,quality:'128k'})
+  for(const i of [1,2,0]) assert.equal((await resolve(candidates[i])).rawUrl,`https://example.invalid/${ids[i]}`)
+  await updateExtensionSettings(loader.id,{enabledScripts:['third']})
+  await assert.rejects(resolve(candidates[1]),/disabled|not found/)
+  assert.deepEqual((await getEnabledMusicUrlCandidates()).map(c=>c.sourceScriptId),['third'])
+  await require('./manage.ts').disableExtension(loader.id)
+  await loadLocalExtensionsFromAssets([root],scripts)
+  assert.equal(extensionState.extensions.filter(e=>e.id===loader.id).length,1)
+  const reloaded = extensionState.extensions.find(e=>e.id===loader.id)
+  assert.equal(reloaded.enabled,false)
+  assert.deepEqual((await require('./shared/configStore.ts').getConfig(reloaded)).enabledScripts,['third'])
+  const {isBundledLoader} = require('./bundledLoader.ts')
+  assert.equal(isBundledLoader(reloaded),true)
+  assert.equal(isBundledLoader({...reloaded}),false)
+  await fs.appendFile(reloaded.enter,'\n// fixture corruption')
+  await require('./manage.ts').startExtension(reloaded.id)
+  assert.equal(reloaded.loaded,false)
+  assert.match(reloaded.errorMessage,/integrity/)
+  await assert.rejects(loadLocalExtensionsFromAssets([root],scripts),/integrity/)
+})
+
+test('prior same-ID signed loader and its private configuration are not upgraded or granted the fork budget',async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'anylisten-old-loader-'))
+  Object.assign(extensionState,{extensionDir:path.join(dir,'ext'),configFilePath:path.join(dir,'config.json'),dataDir:path.join(dir,'data'),tempDir:path.join(dir,'temp')})
+  await fs.mkdir(extensionState.extensionDir)
+  const archive=path.join(dir,'old.alix')
+  await fs.copyFile(path.join(root,'lx-api-source-loader/loader.alix'),archive)
+  const {unpackExtension,parseExtension,mvExtension}=require('./shared/index.ts')
+  const old=await parseExtension(await unpackExtension(archive))
+  await mvExtension(old)
+  const {saveConfig,getConfig}=require('./shared/configStore.ts')
+  await saveConfig(old,{enabledScripts:['my-private-id']})
+  await fs.writeFile(extensionState.configFilePath,JSON.stringify([{id:old.id,enabled:false}]))
+  await loadLocalExtensionsFromAssets([root],scripts)
+  const ext=extensionState.extensions.find(e=>e.id===old.id)
+  assert.equal(ext.version,'0.1.7');assert.ok(ext.publicKey);assert.equal(ext.enabled,false)
+  assert.deepEqual((await getConfig(ext)).enabledScripts,['my-private-id'])
+  const {isBundledLoader}=require('./bundledLoader.ts')
+  assert.equal(require('./vm/hostContext/apis/isolateLimits.ts').maxIsolateContexts(isBundledLoader(ext)),5)
+})
+
+test('first request after process restart observes the same three authenticated scripts with no retry',async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'anylisten-restart-'))
+  for(const mode of ['cold','warm']) {
+    const run=require('node:child_process').spawnSync(process.execPath,[...process.execArgv,path.join(__dirname,'restartFixture.cjs'),dir,mode], {encoding:'utf8',timeout:8000})
+    assert.equal(run.status,0,run.stderr+run.stdout)
+  }
+})

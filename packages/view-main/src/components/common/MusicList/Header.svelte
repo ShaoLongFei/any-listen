@@ -47,9 +47,10 @@
   </div>
   <div class="right">
     <div class="info">
+      <p class="eyebrow">{$t(source === 'topSongs' ? 'online__type_topSongs' : source === 'local' ? 'library__collection' : 'online__type_songlist')}</p>
       <h3 class="title">{listinfo.name}</h3>
       <div class="info-item">
-        <span><SvgIcon name="music" />{musiccount}</span>
+        <span><SvgIcon name="music" />{$t('library__tracks_count', { count: musiccount })}</span>
         {#if listinfo.playCount}
           <span><SvgIcon name="headphones" />{listinfo.playCount}</span>
         {/if}
@@ -117,17 +118,22 @@
 
 <style lang="less">
   .header {
-    // height: 46px;
     display: flex;
     flex: none;
     flex-flow: row nowrap;
-    // align-items: center;
-    padding: 10px 15px 10px 12px;
+    align-items: stretch;
+    padding: var(--ui-space-4) var(--ui-space-5);
+    border-bottom: 1px solid var(--color-border);
+    background: color-mix(in srgb, var(--color-content-background) 86%, transparent);
   }
 
   .left {
-    width: 140px;
-    height: 140px;
+    flex: none;
+    width: clamp(96px, 15vw, 140px);
+    height: clamp(96px, 15vw, 140px);
+    overflow: hidden;
+    border-radius: var(--ui-radius-md);
+    box-shadow: 0 4px 14px rgb(0 0 0 / 18%);
   }
 
   .right {
@@ -140,8 +146,13 @@
     padding-left: 15px;
   }
 
+  .eyebrow { margin: 0 0 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; color: var(--color-primary); }
+  .right { min-width: 0; }
   .title {
-    font-size: 24px;
+    margin: 0;
+    font-size: clamp(18px, 2.5vw, 24px);
+    line-height: 1.25;
+    .mixin-ellipsis-1();
   }
 
   // .info {

@@ -50,7 +50,9 @@ const getRemoteOnlineTrustList = async (): Promise<AnyListen.IPCExtension.Online
 }
 
 export const getOnlineTrustList = () => {
-  void getRemoteOnlineTrustList()
+  // A background refresh can fail offline. Never grant trust on that basis,
+  // and do not let its rejection escape the synchronous cache lookup.
+  void getRemoteOnlineTrustList().catch(() => {})
 
   if (datas.trustList) {
     return {

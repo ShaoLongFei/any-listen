@@ -46,16 +46,18 @@ export const getMusicUrlByExtSource = async ({
 export const getMusicUrl = async ({
   musicInfo,
   quality,
+  traceId,
   isRefresh = false,
 }: {
   musicInfo: AnyListen.Music.MusicInfo
   isRefresh?: boolean
   quality?: string
+  traceId?: string
 }): Promise<AnyListen.IPCMusic.MusicUrlInfo> => {
   const targetQuality = quality ?? appState.appSetting['player.playQuality']
   const id = buildMusicCacheId(musicInfo, targetQuality)
   const cachedUrl = await workers.dbService.getMusicUrl(id)
-  if (cachedUrl && !isRefresh) return { isFromCache: true, quality: targetQuality, url: cachedUrl }
+  if (cachedUrl && !isRefresh) return { isFromCache: true, quality: targetQuality, url: cachedUrl, traceId }
   const info = await getMusicUrlResource({
     musicInfo,
     quality: targetQuality,
@@ -66,6 +68,7 @@ export const getMusicUrl = async ({
     quality: info.quality,
     url: info.url,
     isFromCache: false,
+    traceId,
   }
 }
 

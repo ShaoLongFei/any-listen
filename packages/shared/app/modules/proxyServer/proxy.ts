@@ -1,6 +1,6 @@
 import fs, { type ReadStream } from 'node:fs'
 import type { IncomingHttpHeaders } from 'node:http'
-import { PassThrough } from 'node:stream'
+import { PassThrough, type Readable } from 'node:stream'
 
 import { getMimeType } from '@any-listen/common/mime'
 import { isUrl } from '@any-listen/common/utils'
@@ -14,7 +14,7 @@ import { proxyServerState } from './state'
 export interface Result {
   statusCode: number
   headers: Response<unknown>['headers']
-  body?: ReadStream | PassThrough
+  body?: Readable
 }
 
 // const NOT_FOUND_RESULT: Result = {
@@ -131,7 +131,35 @@ export const proxyRequest = async (name: string, rawHeaders?: IncomingHttpHeader
   const ext = extname(name)
   if (ext && !checkAllowedExt(ext)) return null
 
-  // check cache
+  // shared cache (complete or currently downloading) is checked first
+  const shared = proxyServerState.sharedCache.get(name)
+  if (shared) {
+    const size = shared.size
+    // A growing file with unknown total size is a sequential HTTP response. Never
+    // advertise its current write boundary as the end of a byte range.
+    const match = rawHeaders?.range?.trim().match(/^bytes=(\d*)-(\d*)$/i)
+    const range = size === undefined || !match || !(match[1] || match[2]) ? null : parseRange(match[0].toLowerCase(), size)
+    if (range && match && ((!match[1] && Number(match[2]) === 0) || (match[1] && match[2] && Number(match[1]) > Number(match[2])))) {
+      return { statusCode: 416, headers: { 'content-range': `bytes */${size}` } }
+    }
+    const start = range?.start ?? 0
+    if (range && size !== undefined && start >= size) {
+      return { statusCode: 416, headers: { 'content-range': `bytes */${size}` } }
+    }
+    const end = size === undefined ? undefined : Math.min(range?.end ?? size - 1, size - 1)
+    const body = await proxyServerState.sharedCache.read(shared, start, end)
+    if (body) return {
+      statusCode: range ? 206 : 200,
+      headers: {
+        'accept-ranges': size === undefined ? 'none' : 'bytes',
+        'content-type': getMimeType(name),
+        ...(end === undefined ? {} : { 'content-length': String(end - start + 1) }),
+        ...(range ? { 'content-range': `bytes ${start}-${end}/${size}` } : {}),
+      },
+      body,
+    }
+  }
+  // legacy cache
   const result = await getCachedFile(name, rawHeaders?.range)
   if (result) return result
 

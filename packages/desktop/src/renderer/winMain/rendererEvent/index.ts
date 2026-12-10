@@ -7,6 +7,7 @@ import { IPC_NAMES } from '@/shared/ipc/names'
 
 import { createExposeApp } from './app'
 import { createExposeData } from './data'
+import { createExposeDiagnostics } from './diagnostics'
 import { createExposeDislike } from './dislike'
 import { createExposeExtension } from './extension'
 import { createExposeHotkey } from './hotKey'
@@ -19,7 +20,7 @@ import { createExposeSync } from './sync'
 import { createExposeTheme } from './theme'
 
 export type ExposeFunctions = Omit<
-  AnyListen.IPC.ServerIPCActions<Electron.IpcRendererEvent>,
+  AnyListen.IPC.ServerIPCActions<Electron.IpcMainEvent>,
   | 'fileSystemAction'
   | 'getLoginDevices'
   | 'removeLoginDevice'
@@ -40,6 +41,7 @@ export const init = (sendEvent: (channelName: string, data: unknown) => void) =>
     ...createExposeApp(),
     ...createExposePlayer(),
     ...createExposeData(),
+    ...createExposeDiagnostics(),
     ...createExposeHotkey(),
     ...createExposeList(),
     ...createExposeMusic(),

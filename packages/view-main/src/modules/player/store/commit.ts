@@ -255,10 +255,12 @@ export const updatePlayListMusicPosition = (position: number, ids: string[]) => 
 
 export const setPlayedStop = (isPlayedStop: boolean) => {
   playerState.isPlayedStop = isPlayedStop
+  playerEvent.preparationChanged()
 }
 
 export const setDislikeIds = (ids: Set<string>) => {
   playerState.dislikeIds = ids
+  playerEvent.preparationChanged()
 }
 
 export const setLoadErrorPicUrl = (url: string) => {

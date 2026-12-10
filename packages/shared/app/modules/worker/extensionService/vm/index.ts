@@ -3,6 +3,7 @@ import vm from 'node:vm'
 
 import { cloneData } from '@any-listen/common/utils'
 
+import { verifyLoaderCode } from '../bundledLoader'
 import { extensionEvent } from '../event'
 import { extensionState } from '../state'
 import { createContext } from './hostContext'
@@ -103,7 +104,9 @@ export const setupVmContext = async (vmState: VMState) => {
 }
 
 export const runExtension = async (vmContext: AnyListen.ExtensionVM.VMContext, extension: AnyListen.Extension.Extension) => {
-  const code = (await fs.promises.readFile(extension.enter, 'utf-8')).toString()
+  const bytes = await fs.promises.readFile(extension.enter)
+  verifyLoaderCode(extension, bytes, false)
+  const code = bytes.toString('utf8')
   const runStartTime = performance.now()
   vm.runInContext(code, vmContext, {
     breakOnSigint: true,

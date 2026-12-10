@@ -7,6 +7,10 @@ class Event extends _Event {
     this.emit(eventName, ...args)
   }
 
+  preparationChanged() {
+    this.emitEvent('preparationChanged')
+  }
+
   created() {
     this.emitEvent('created')
   }

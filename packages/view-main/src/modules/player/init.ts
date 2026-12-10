@@ -5,7 +5,9 @@ import { settingState } from '@/modules/setting/store/state'
 import { createUnsubscriptionSet } from '@/shared'
 
 import { commandEvent } from '../command/event'
+import { initChartPreparation } from './init/chartPreparation'
 import { initPlayer as initPlayerModules } from './init/index'
+import { initQueuePreparation } from './preparation'
 import {
   initPlayHistoryList,
   initPlayInfo,
@@ -62,6 +64,8 @@ const init = async (isInited: boolean) => {
 
 let unregistereds = createUnsubscriptionSet()
 export const initPlayer = () => {
+  initChartPreparation()
+  initQueuePreparation()
   let isInit = false
   onRelease(() => {
     isInit &&= false

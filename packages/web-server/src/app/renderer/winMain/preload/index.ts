@@ -3,6 +3,7 @@ import type { IPCSocket } from '@/preload/ws'
 
 import { createClientApp, createExposeApp } from './app'
 import { createClientData } from './data'
+import { createClientDiagnostics } from './diagnostics'
 import { createClientDesktopLyric } from './desktopLyric'
 import { createClientDislike, createExposeDislike } from './dislike'
 import { createClientExtension, createExposeExtension } from './extension'
@@ -65,6 +66,7 @@ const connectIPCService: AnyListen.IPC.ConnectIPCSrivice = ({
         ...createClientApp(ipcSocket),
         ...createClientPlayer(ipcSocket),
         ...createClientData(ipcSocket),
+        ...createClientDiagnostics(ipcSocket),
         ...createClientHotkey(ipcSocket),
         ...createClientList(ipcSocket),
         ...createClientMusic(ipcSocket),

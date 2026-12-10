@@ -23,6 +23,8 @@ import { i18n } from '@/plugins/i18n'
 import { getSrc, isEmpty, releasePlayer, setPause, setPlay, setResource, setStop } from '@/plugins/player'
 import { parseInterval } from '@/shared'
 
+import { consumeRandomSuccessor } from '../preparation'
+import { beginTrace, isCurrentTrace, markTrace, resetTrace } from '../trace'
 import * as commit from './commit'
 import { playerEvent } from './event'
 import { setPlayListMusic, setPlayListMusicPlayed, setPlayListMusicUnplayedAll } from './listRemoteAction'
@@ -77,7 +79,7 @@ const diffCurrentMusicInfo = (curMusicInfo: AnyListen.Music.MusicInfo): boolean 
 //     const time = getRandom(2, 6)
 //     commit.setStatusText(i18n.t('player__geting_url_delay_retry', { time }))
 //     const timeout = setTimeout(() => {
-//       getMusicPlayUrl(musicInfo, isRefresh, true)
+//       getMusicPlayUrl(musicInfo, traceId, isRefresh, true)
 //         .then((result) => {
 //           cancelDelayRetry = null
 //           resolve(result)
@@ -96,6 +98,7 @@ const diffCurrentMusicInfo = (curMusicInfo: AnyListen.Music.MusicInfo): boolean 
 // }
 const getMusicPlayUrl = async (
   musicInfo: AnyListen.Music.MusicInfo,
+  traceId: string,
   isRefresh = false,
   isRetryed = false
 ): Promise<string | null> => {
@@ -105,22 +108,21 @@ const getMusicPlayUrl = async (
 
   // const type = getPlayType(settingState.setting['player.playQuality'], musicInfo)
 
-  return getMusicUrl({ musicInfo, isRefresh })
+  return getMusicUrl({ musicInfo, isRefresh, traceId })
     .then(({ url }) => {
-      console.log('url', url)
-      if (diffCurrentMusicInfo(musicInfo)) return null
+      if (!isCurrentTrace(traceId) || diffCurrentMusicInfo(musicInfo)) return null
       // console.log(url)
       return url
     })
     .catch(async (err: Error) => {
       // console.log('err', err.message)
-      if (!playerState.playing || diffCurrentMusicInfo(musicInfo)) {
+      if (!isCurrentTrace(traceId) || !playerState.playing || diffCurrentMusicInfo(musicInfo)) {
         return null
       }
 
       // if (err.message == requestMsg.tooManyRequests) return delayRetry(musicInfo, isRefresh)
 
-      if (!isRetryed) return getMusicPlayUrl(musicInfo, isRefresh, true)
+      if (!isRetryed) return getMusicPlayUrl(musicInfo, traceId, isRefresh, true)
 
       throw err
     })
@@ -131,19 +133,22 @@ export const setMusicUrl = (musicInfo: AnyListen.Music.MusicInfo, isRefresh?: bo
   if (!playerState.playing || !diffCurrentMusicInfo(musicInfo)) return
   // if (cancelDelayRetry) cancelDelayRetry()
   gettingUrlId = musicInfo.id
-  void getMusicPlayUrl(musicInfo, isRefresh)
+  const traceId = beginTrace()
+  void getMusicPlayUrl(musicInfo, traceId, isRefresh)
     .then((url) => {
-      if (!url) return
+      if (!url || !isCurrentTrace(traceId)) return
+      markTrace('url', traceId)
       setResource(url)
     })
     .catch((err: Error) => {
-      console.log(err)
+      if (!isCurrentTrace(traceId)) return
+      markTrace('resolve-error', traceId)
       commit.setStatusText(err.message)
       playerEvent.error()
       if (settingState.setting['player.autoSkipOnError']) addDelayNextTimeout()
     })
     .finally(() => {
-      if (musicInfo.id === playerState.playMusicInfo?.musicInfo.id) {
+      if (isCurrentTrace(traceId) && musicInfo.id === playerState.playMusicInfo?.musicInfo.id) {
         gettingUrlId = ''
         clearLoadTimeout()
       }
@@ -563,6 +568,14 @@ export const skipNext = async (isAutoSktp = false): Promise<void> => {
   } else if (playerState.isPlayedStop) {
     commit.setPlayedStop(false)
   }
+  if (settingState.setting['player.audioPrefetch'] && settingState.setting['player.togglePlayMethod'] === 'random') {
+    const next = consumeRandomSuccessor()
+    if (next) {
+      handlePlayMusicInfo(next.info, next.historyIndex)
+      if (next.resetPlayed) void setPlayListMusicUnplayedAll()
+    } else handleToggleStop()
+    return
+  }
   const [playLaterList, playList] = parsePlayList()
   // 如果稍后播放列表存在歌曲则直接播放该列表的歌曲
   if (playerState.playMusicInfo?.playLater) {
@@ -779,6 +792,8 @@ export const pause = () => {
  * 停止播放
  */
 export const stop = () => {
+  gettingUrlId = ''
+  resetTrace()
   commit.setPlaying(false)
   setStop()
   commit.setPlayerPlaying(false)

@@ -11,11 +11,27 @@ const assetsAll = {
   desktop: {
     dev: [
       [
+        path.join(rootPath, 'packages/shared/bundled-extensions'),
+        path.join(rootPath, 'packages/desktop/dist/electron/bundled-extensions'),
+      ],
+      [
+        path.join(rootPath, 'packages/shared/app/modules/worker/extensionService/internalExtension/extensions/lxSource'),
+        path.join(rootPath, 'packages/desktop/dist/electron/extensions/lxSource'),
+      ],
+      [
         path.join(rootPath, 'packages/shared/theme/theme_images'),
         path.join(rootPath, 'packages/desktop/dist/electron/theme_images'),
       ],
     ],
     prod: [
+      [
+        path.join(rootPath, 'packages/shared/bundled-extensions'),
+        path.join(rootPath, 'packages/desktop/dist/view-main/bundled-extensions'),
+      ],
+      [
+        path.join(rootPath, 'packages/shared/app/modules/worker/extensionService/internalExtension/extensions/lxSource'),
+        path.join(rootPath, 'packages/desktop/dist/view-main/extensions/lxSource'),
+      ],
       // [
       //   path.join(rootPath, 'packages/desktop/node_modules/better-sqlite3/build/Release/better_sqlite3.node'),
       //   path.join(rootPath, 'packages/desktop/dist/electron/native/better_sqlite3.node'),
@@ -30,11 +46,27 @@ const assetsAll = {
   web: {
     dev: [
       [
+        path.join(rootPath, 'packages/shared/bundled-extensions'),
+        path.join(rootPath, 'packages/web-server/server/public/bundled-extensions'),
+      ],
+      [
+        path.join(rootPath, 'packages/shared/app/modules/worker/extensionService/internalExtension/extensions/lxSource'),
+        path.join(rootPath, 'packages/web-server/server/public/extensions/lxSource'),
+      ],
+      [
         path.join(rootPath, 'packages/shared/theme/theme_images'),
         path.join(rootPath, 'packages/web-server/server/public/theme_images'),
       ],
     ],
     prod: [
+      [
+        path.join(rootPath, 'packages/shared/bundled-extensions'),
+        path.join(rootPath, 'build/public/bundled-extensions'),
+      ],
+      [
+        path.join(rootPath, 'packages/shared/app/modules/worker/extensionService/internalExtension/extensions/lxSource'),
+        path.join(rootPath, 'build/public/extensions/lxSource'),
+      ],
       [path.join(rootPath, 'packages/shared/theme/theme_images'), path.join(rootPath, 'build/public/theme_images')],
       [path.join(rootPath, 'packages/web-server/index.cjs'), path.join(rootPath, 'build/index.cjs')],
       !process.env.SKIP_LIB_COPY && [

@@ -17,34 +17,12 @@ import { getLyricInfo as getLocalLyric, getMusicUrl as getLocalMusicUrl, getMusi
 import { getLyricInfo as getOnlineLyric, getMusicUrl as getOnlineMusicUrl, getMusicPicUrl as getOnlinePicUrl } from './online'
 import { buildLyricInfo } from './shared'
 
-export const getMusicUrl = async ({
-  musicInfo,
-  quality,
-  isRefresh = false,
-}: {
-  musicInfo: AnyListen.Music.MusicInfo
-  isRefresh?: boolean
-  quality?: string
-}): Promise<AnyListen.IPCMusic.MusicUrlInfo> => {
-  if (musicInfo.isLocal) {
-    const info = await getLocalMusicUrl({
-      musicInfo,
-      isRefresh,
-      quality,
-    })
-    if (info) return info
-    // return getLocalMusicUrl({ musicInfo, isRefresh })
-  } else {
-    // return getOnlineMusicUrl({ musicInfo, isRefresh, quality })
+export const getMusicUrl = async (info: AnyListen.IPCMusic.GetMusicUrlInfo): Promise<AnyListen.IPCMusic.MusicUrlInfo> => {
+  if (info.musicInfo.isLocal) {
+    const local = await getLocalMusicUrl({ ...info, musicInfo: info.musicInfo })
+    if (local) return local
   }
-  return getOnlineMusicUrl({ musicInfo, isRefresh, quality })
-  // if ('progress' in musicInfo) {
-  //   return getDownloadMusicUrl({ musicInfo, isRefresh })
-  // } else if (musicInfo.source == 'local') {
-  //   return getLocalMusicUrl({ musicInfo, isRefresh })
-  // } else {
-  //   return getOnlineMusicUrl({ musicInfo, isRefresh, quality })
-  // }
+  return getOnlineMusicUrl(info)
 }
 
 export const getMusicPic = async ({

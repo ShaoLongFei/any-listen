@@ -55,7 +55,8 @@ export const clearCache = async () => {
   const dir = proxyServerState.cacheDir
   const files = await fs.readdir(dir)
   for (const file of files) {
-    if (file.endsWith(TEMP_FILE_EXT)) continue
+    // The shared cache owns its directory, including live writers and readers.
+    if (file === 'shared' || file.endsWith(TEMP_FILE_EXT)) continue
     const filePath = joinPath(dir, file)
     const stat = await fs.stat(filePath)
     if (stat.isFile()) {

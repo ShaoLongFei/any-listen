@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { topSongsDetail } from '@/shared/ipc/resource'
+  import { claimFirstTrack } from '@/modules/player/preparation'
+  import { useSettingValue } from '@/modules/setting/reactive.svelte'
   import Empty from '@/components/material/Empty.svelte'
   import MusicList from '@/components/common/MusicList/MusicList.svelte'
   import Pagination from '@/components/material/Pagination.svelte'
@@ -11,6 +14,7 @@
   import { pushRoute, replaceRoute, setLastHistory } from '@/modules/resource/actions'
   import { generateId } from '@any-listen/common/common'
 
+  const prefetch = useSettingValue('player.audioPrefetch')
   const activeSource = useActiveSource('topSongs', 'topSongs')
 
   let list = $state.raw<AnyListen.Music.MusicInfoOnline[]>([])
@@ -92,6 +96,18 @@
     untrack(() => {
       handleFetch(page, $query.id, $query[topSongsUrlParamKeyMap.date] ?? '')
     })
+  })
+
+  $effect(() => {
+    const source = activeSource.val
+    if (!prefetch.val || !source || !$query.id || listInfo.loading || listInfo.error) return
+    if (listInfo.page === 1) return claimFirstTrack('chart', list[0])
+    let active = true
+    let release: (() => void) | undefined
+    void topSongsDetail({ extensionId: source.extensionId, source: source.id, id: $query.id, page: 1, limit: 1, date: $query[topSongsUrlParamKeyMap.date] ?? '' })
+      .then(result => { if (active) release = claimFirstTrack('chart', result.list[0]) })
+      .catch(() => {})
+    return () => { active = false; release?.() }
   })
 
   $effect(() => {

@@ -9,6 +9,7 @@ import './theme_ipc'
 import './resource_ipc'
 import './desktop_lyric_ipc'
 import './sync_ipc'
+import './diagnostics_ipc'
 
 // type ExcludeSendActions<Actions extends Record<string, any>> = Pick<Actions, {
 //   [K in keyof Actions]: K extends `send${string}` ? never : K
@@ -65,6 +66,7 @@ declare global {
       }) => void
       type WinType = 'main' | 'desktopLyric'
       type ServerCommonActions = _ServerCommonActions &
+        IPCDiagnostics.ServerActions &
         IPCMusic.ServerActions &
         IPCResource.ServerActions &
         IPCSoundEffect.ServerActions

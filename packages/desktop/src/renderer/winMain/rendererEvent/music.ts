@@ -1,20 +1,31 @@
 import { appState } from '@/app'
 import { getLyricInfo, getMusicPic, getMusicUrl } from '@/modules/music'
+import { preparationSession, sessionMusicUrl, sessionPreparation, setSessionPrefetch } from '@any-listen/app/modules/resources/prepareHost'
 import { workers } from '@/worker'
 
 import type { ExposeFunctions } from '.'
+
+const session = (event: Electron.IpcMainEvent) => preparationSession(event.sender, (release) => {
+  event.sender.once('destroyed', release)
+})
 
 // 暴露给前端的方法
 export const createExposeMusic = () => {
   return {
     async getMusicUrl(event, info) {
-      return getMusicUrl(info)
+      return sessionMusicUrl(session(event), info, getMusicUrl)
     },
     async getMusicUrlCount(event) {
       return workers.dbService.musicUrlCount()
     },
     async clearMusicUrl(event) {
       return workers.dbService.musicUrlClear()
+    },
+    async setAudioPrefetch(event, owner, tracks) {
+      setSessionPrefetch(session(event), owner, tracks)
+    },
+    async getAudioPreparation(event, musicInfo) {
+      return sessionPreparation(session(event), musicInfo)
     },
 
     async getMusicPic(event, info) {

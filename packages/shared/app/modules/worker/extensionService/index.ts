@@ -16,6 +16,7 @@ import {
   restartExtension,
   startExtension,
   startExtensions,
+  extensionReady,
   uninstallExtension,
   updateExtension,
   updateExtensionI18nMessages,
@@ -29,6 +30,7 @@ import {
   initOnlineList,
 } from './onlineExtension'
 import { resetI18n } from './onlineExtension/i18n'
+import { getEnabledMusicUrlCandidates, resolveMusicUrlByScriptId } from './sourceResolver'
 import {
   buildExtensionSettings,
   clearExtensionLogs,
@@ -48,6 +50,7 @@ const extension = {
   loadLocalExtensions,
   startExtension,
   startExtensions,
+  extensionReady,
   enableExtension,
   disableExtension,
   restartExtension,
@@ -136,6 +139,21 @@ const extension = {
   getResourceList() {
     return extensionState.resourceList
   },
+  /** Candidates for source racing; only enabled and loaded extensions are returned. */
+  async getEnabledMusicUrlCandidates() {
+    await extensionReady()
+    return getEnabledMusicUrlCandidates()
+  },
+  /** Resolve one source by `<extensionId>:<resourceId>` and preserve its raw URL. */
+  async resolveMusicUrlByScriptId(params: {
+    scriptId: string
+    musicInfo: AnyListen.Music.MusicInfoOnline
+    quality?: string
+    type?: AnyListen.Music.FileType
+  }) {
+    await extensionReady()
+    return resolveMusicUrlByScriptId(params)
+  },
   getNewVersionInfo() {
     return extensionState.newExtensionVersions
   },
@@ -161,6 +179,7 @@ const extension = {
     action: T,
     params: Parameters<AnyListen.IPCExtension.ResourceAction[T]>[0]
   ): Promise<Awaited<ReturnType<AnyListen.IPCExtension.ResourceAction[T]>>> {
+    await extensionReady()
     const context = internalExtensionContextState.contexts.get(params.extensionId)
     if (context) return context.context.resourceAction!(action, params)
     return resourceAction(action, params)

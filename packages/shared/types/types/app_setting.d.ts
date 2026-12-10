@@ -163,6 +163,12 @@ declare global {
        */
       'player.audioVisualization': boolean
 
+      /** 是否启用音频预取 */
+      'player.audioPrefetch': boolean
+
+      /** 是否启用音源竞速 */
+      'player.sourceRacing': boolean
+
       /**
        * 定时暂停播放-是否等待歌曲播放完毕再暂停
        */

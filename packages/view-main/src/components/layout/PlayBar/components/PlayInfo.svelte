@@ -3,6 +3,7 @@
   import { musicInfo, playerPlaying, statusText } from '@/modules/player/reactive.svelte'
   import { useSettingValue } from '@/modules/setting/reactive.svelte'
   import { buildMusicName } from '@any-listen/common/tools'
+  import NextPreparation from '@/components/common/NextPreparation.svelte'
   let nameFormat = useSettingValue('download.fileName')
 
   let status = $derived($playerPlaying && $lyricLines.length ? $lyricLine.text : $statusText)
@@ -16,6 +17,7 @@
 <div class="container">
   <p class="name">{musicLabel}</p>
   <p class="status-text">{status}</p>
+  <NextPreparation compact />
 </div>
 
 <style lang="less">

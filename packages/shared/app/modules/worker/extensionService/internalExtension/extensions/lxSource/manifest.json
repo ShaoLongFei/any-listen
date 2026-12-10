@@ -1,0 +1,10 @@
+{
+  "id": "builtin.lx-source",
+  "name": "LX Music Source Loader (bundled)",
+  "version": "042a1c4e3a3cb51faa545dd496c5a050b7950b00",
+  "description": "Pinned LX Music source scripts executed only by the extension VM.",
+  "main": "",
+  "publicKey": "",
+  "target_engine": "1.0.0",
+  "contributes": { "resource": [], "commands": [] }
+}

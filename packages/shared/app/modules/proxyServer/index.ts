@@ -6,6 +6,7 @@ import { verifyResource, type Options } from '@any-listen/nodejs/request'
 
 // import { logs } from '../logs'
 import { checkAllowedExt, clearTempFiles } from './shared'
+import { SharedDownloadCache } from './cache'
 import { proxyServerState } from './state'
 
 const checkUrl = (url: string) => {
@@ -55,6 +56,10 @@ export const initProxyServer = async (proxyHost: string, proxyBaseUrl: string, c
   proxyServerState.proxyBaseUrl = proxyBaseUrl
   proxyServerState.cacheDir = `${cacheDir}/proxy`
   await checkAndCreateDir(proxyServerState.cacheDir)
+  await checkAndCreateDir(`${proxyServerState.cacheDir}/shared`)
+  // Keep shared-download files isolated; legacy proxy cache paths remain unchanged.
+  proxyServerState.sharedCache = new SharedDownloadCache({ dir: `${proxyServerState.cacheDir}/shared` })
+  await proxyServerState.sharedCache.recover()
   void clearTempFiles()
 }
 
@@ -66,4 +71,6 @@ export const getProxyUrlKey = async () => {
 }
 
 export { proxyRequest, proxyRequestByUrl } from './proxy'
+export { SharedDownloadCache } from './cache'
+export type { CacheStatus, SharedCacheEntry, CacheOptions } from './cache'
 export { proxyServerState } from './state'

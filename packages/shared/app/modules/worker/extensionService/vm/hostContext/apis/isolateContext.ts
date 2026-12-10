@@ -9,8 +9,12 @@ import { joinPath, normalizePath } from '@any-listen/nodejs'
 import { sendIsolateContextMessage } from '../preloadFuncs'
 import { contextState } from '../state'
 
+import { isBundledLoader, verifyLoaderCode } from '../../../bundledLoader'
+import { maxIsolateContexts } from './isolateLimits'
+
+
 const handleCreateIsolateFuncs = (extension: AnyListen.Extension.Extension) => {
-  const MAX_ISOLATE_CONTEXTS = 5
+  const MAX_ISOLATE_CONTEXTS = maxIsolateContexts(isBundledLoader(extension))
 
   const timeouts = new Map<string, Map<string, ['timeout' | 'interval', NodeJS.Timeout]>>()
   const DIR_PREFIXES = [EXTENSION.storageDirPrefix, EXTENSION.extensionDirPrefix] as const
@@ -242,7 +246,9 @@ const handleCreateIsolateFuncs = (extension: AnyListen.Extension.Extension) => {
       }
       const fullPath = normalizePath(filePath)
       if (!fullPath.startsWith(baseDir + path.sep)) throw new Error('Invalid path')
-      vm.runInContext(await fs.readFile(fullPath, 'utf-8'), contextInfo.context, {
+      const bytes = await fs.readFile(fullPath)
+      verifyLoaderCode(extension, bytes, true)
+      vm.runInContext(bytes.toString('utf8'), contextInfo.context, {
         timeout: 10_000,
       })
     },

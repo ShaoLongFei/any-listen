@@ -1,7 +1,10 @@
 import { initResources as initResourcesModule } from '@any-listen/app/modules/resources'
+import { initSourceScores } from '@any-listen/app/modules/resources/sourceScoreStore'
 
+import { appState } from '@/app'
 import { workers } from '@/worker'
 
 export const initResources = async () => {
+  void initSourceScores(appState.dataPath)
   initResourcesModule(workers.extensionService)
 }

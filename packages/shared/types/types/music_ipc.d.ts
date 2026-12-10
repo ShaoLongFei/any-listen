@@ -27,6 +27,8 @@ declare namespace AnyListen {
       musicInfo: Music.MusicInfo
       isRefresh?: boolean
       quality?: string
+      /** 预取/竞速链路追踪标识 */
+      traceId?: string
       // toggleSource?: boolean
     }
     interface MusicUrlInfo {
@@ -34,6 +36,8 @@ declare namespace AnyListen {
       // toggleSource: boolean
       quality: string
       isFromCache: boolean
+      /** 请求链路追踪标识 */
+      traceId?: string
     }
 
     interface GetMusicPicInfo {
@@ -61,6 +65,10 @@ declare namespace AnyListen {
       getMusicUrlCount: () => number
       /** 清理歌曲链接缓存 */
       clearMusicUrl: () => void
+      /** 设置共享音频预取队列 */
+      setAudioPrefetch: (owner: string, tracks: Music.MusicInfo[]) => Promise<void>
+      /** 查询音频准备状态 */
+      getAudioPreparation: (musicInfo: Music.MusicInfo) => Promise<'idle' | 'resolving' | 'buffering' | 'ready' | 'failed'>
 
       /** 获取歌曲链接 */
       getMusicPic: (info: GetMusicPicInfo) => MusicPicInfo

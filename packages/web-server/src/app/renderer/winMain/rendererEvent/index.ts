@@ -6,6 +6,7 @@ import { appLog } from '@/shared/log4js'
 
 import { createExposeApp, createServerApp } from './app'
 import { createExposeData } from './data'
+import { createExposeDiagnostics } from './diagnostics'
 import { createExposeDislike, createServerDislike } from './dislike'
 import { createExposeExtension, createServerExtension } from './extension'
 import { createExposeHotkey, createServerHotkey } from './hotkey'
@@ -53,6 +54,7 @@ export const init = () => {
     ...createExposeApp(),
     ...createExposePlayer(),
     ...createExposeData(),
+    ...createExposeDiagnostics(),
     ...createExposeHotkey(),
     ...createExposeList(),
     ...createExposeMusic(),

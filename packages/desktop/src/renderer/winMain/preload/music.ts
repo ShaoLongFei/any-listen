@@ -6,6 +6,12 @@ export const createClientMusic = (main: MainCall) => {
     async getMusicUrl(id) {
       return main.getMusicUrl(id)
     },
+    async setAudioPrefetch(owner, tracks) {
+      return main.setAudioPrefetch(owner, tracks)
+    },
+    async getAudioPreparation(musicInfo) {
+      return main.getAudioPreparation(musicInfo)
+    },
     async getMusicUrlCount() {
       return main.getMusicUrlCount()
     },

@@ -176,6 +176,21 @@ export const settings: SettingListSection[] = [
           }
         : null,
       {
+        field: 'player.sourceRacing',
+        name: 'settings.player.source_racing',
+        type: 'boolean',
+      },
+      {
+        field: 'player.audioPrefetch',
+        name: 'settings.player.audio_prefetch',
+        type: 'boolean',
+      },
+      {
+        type: 'component',
+        name: 'settings.player.playback_diagnostics',
+        component: async () => import('./PlaybackDiagnostics.svelte'),
+      },
+      {
         field: 'player.isSavePlayTime',
         name: 'settings__play_save_play_time',
         type: 'boolean',

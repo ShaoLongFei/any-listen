@@ -1,5 +1,6 @@
 import dns from 'node:dns'
 import http from 'node:http'
+import { pipeline } from 'node:stream/promises'
 
 import { logs } from '@any-listen/app/modules/logs'
 import { initProxyServer as initProxyServerState, proxyRequest } from '@any-listen/app/modules/proxyServer'
@@ -32,17 +33,8 @@ const createProxyServer = async () => {
           }
           res.statusCode = result.statusCode
           if (result.body) {
-            result.body.pipe(res)
-
-            // 当客户端断开时，销毁所有流
-            const cleanup = () => {
-              if (result.body!.destroyed) return
-              result.body!.destroy() // 中止上游请求
-              res.removeListener('close', cleanup)
-              req.removeListener('close', cleanup)
-            }
-            res.once('close', cleanup)
-            req.once('close', cleanup)
+            // A failed growing-cache reader must close this response, not crash the main process.
+            await pipeline(result.body, res).catch(() => res.destroy())
           } else {
             res.end()
           }

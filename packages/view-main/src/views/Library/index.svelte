@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { claimFirstTrack } from '@/modules/player/preparation'
+  import { useSettingValue } from '@/modules/setting/reactive.svelte'
   import MusicList from '@/components/common/MusicList/MusicList.svelte'
   import { query, replace } from '@/plugins/routes'
   import { getListMusics } from '@/modules/musicLibrary/actions'
@@ -92,6 +94,11 @@
   const listCover = $derived(useListCover(targetListInfo))
   const listInfo = $derived(buildActiveListInfo($resourceList, targetListInfo, listCover.val))
 
+  const prefetch = useSettingValue('player.audioPrefetch')
+  $effect(() => {
+    if (prefetch.val && $query.id) return claimFirstTrack('playlist', list[0])
+  })
+
   let currentId = ''
   const handleScroll = (pos: number) => {
     if (!currentId) return
@@ -102,6 +109,7 @@
     const id = $query.id
     if (id != currentId) {
       currentId = id
+      list = []
       untrack(() => {
         const musicId = $query.mid
         if (!id) return
@@ -127,13 +135,13 @@
     const unsub = musicLibraryEvent.on('listMusicChanged', (ids) => {
       if (!ids.includes(id) || !userListExist(id)) return
       void getListMusics(id).then((_list) => {
-        list = [..._list]
+        if (id === currentId) list = [..._list]
       })
     })
     const unsub2 = musicLibraryEvent.on('listMusicUpdated', (updateInfo) => {
       if (!updateInfo.has(id) || !userListExist(id)) return
       void getListMusics(id).then((_list) => {
-        list = [..._list]
+        if (id === currentId) list = [..._list]
       })
     })
 

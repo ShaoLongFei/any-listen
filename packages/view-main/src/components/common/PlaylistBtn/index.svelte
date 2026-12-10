@@ -1,4 +1,5 @@
 <script lang="ts">
+  import NextPreparation from '@/components/common/NextPreparation.svelte'
   import PopupBtn from '@/components/material/PopupBtn.svelte'
   import { t } from '@/plugins/i18n'
   // import Header from './Header.svelte'
@@ -29,6 +30,8 @@
       <!-- <Header bind:active={activeTab} /> -->
       {#if render}
         <!-- {#if activeTab == 'queue'} -->
+        <h3>{$t('playlist__queue')}</h3>
+        <NextPreparation />
         <QueueList />
         <!-- {:else} -->
         <!-- {/if} -->
@@ -76,9 +79,15 @@
   .container {
     display: flex;
     flex-flow: column nowrap;
-    gap: 10px;
-    width: 500px;
+    gap: var(--ui-space-3);
+    width: min(500px, calc(100vw - 32px));
     min-height: 300px;
-    max-height: 100%;
+    max-height: min(70vh, 620px);
+    padding: var(--ui-space-2);
+    overflow: hidden;
+    border: 1px solid var(--color-border);
+    border-radius: var(--ui-radius-md);
+    background: var(--ui-surface-elevated);
+    box-shadow: var(--ui-shadow-elevated);
   }
 </style>

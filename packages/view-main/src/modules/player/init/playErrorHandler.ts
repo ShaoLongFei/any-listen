@@ -5,9 +5,11 @@ import { createUnsubscriptionSet } from '@/shared'
 
 import { onPlayerCreated } from '../shared'
 import { setMusicUrl, setStatusText, skipNext } from '../store/actions'
+import { createPlayerErrorPolicy } from './errorPolicy'
 import { playerEvent } from '../store/event'
 import { playerState } from '../store/state'
 
+const errorPolicy = createPlayerErrorPolicy(2)
 let retryNum = 0
 let prevTimeoutId: string | null = null
 
@@ -50,8 +52,9 @@ const clearDelayNextTimeout = () => {
 }
 const addDelayNextTimeout = () => {
   clearDelayNextTimeout()
+  const trackId = playerState.musicInfo.id
   delayNextTimeout = setTimeout(() => {
-    if (!playerState.playing) {
+    if (!playerState.playing || !errorPolicy.acceptDelayedSkip(trackId)) {
       // setStatusText('')
       return
     }
@@ -84,16 +87,15 @@ const handleError = (errCode?: number) => {
   clearLoadingTimeout()
   if (!playerState.playing) return
   // if (!isEmpty()) stop()
-  if (playerState.playMusicInfo && errCode !== 1 && retryNum < 2) {
-    // 若音频URL无效则尝试刷新2次URL
-    // console.log(this.retryNum)
+  const decision = errorPolicy.onError({ trackId: playerState.musicInfo.id, code: errCode, playing: playerState.playing, autoSkip: settingState.setting['player.autoSkipOnError'] })
+  if (decision === 'refresh' && playerState.playMusicInfo) {
     retryNum++
     setMusicUrl(playerState.playMusicInfo.musicInfo, true)
     setStatusText(i18n.t('player__refresh_url'))
     return
   }
 
-  if (settingState.setting['player.autoSkipOnError']) {
+  if (decision === 'skip-delay') {
     if (document.hidden) {
       console.warn('error skip to next')
       void skipNext(true)
@@ -106,6 +108,7 @@ const handleError = (errCode?: number) => {
 
 const handleSetPlayInfo = () => {
   retryNum = 0
+  errorPolicy.trackChanged(playerState.musicInfo.id)
   prevTimeoutId = null
   clearDelayNextTimeout()
   clearLoadingTimeout()

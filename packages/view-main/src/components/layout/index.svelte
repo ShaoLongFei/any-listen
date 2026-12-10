@@ -23,14 +23,20 @@
     display: flex;
     flex: auto;
     flex-flow: row nowrap;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
   }
   #app-right {
     position: relative;
     display: flex;
     // border-left: 2px solid var(--color-border);
 
-    flex: auto;
+    flex: 1 1 auto;
     flex-flow: column nowrap;
+    min-width: 0;
+    max-width: 100%;
 
     // border-top-left-radius: @radius-border;
     // border-bottom-left-radius: @radius-border;

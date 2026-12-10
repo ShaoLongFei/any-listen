@@ -1,21 +1,30 @@
 import { appState } from '@/app/app'
 import { checkAllowPath } from '@/app/modules/fileSystem'
 import { getLyricInfo, getMusicPic, getMusicUrl } from '@/app/modules/music'
+import { preparationSession, sessionMusicUrl, sessionPreparation, setSessionPrefetch } from '@any-listen/app/modules/resources/prepareHost'
 import { workers } from '@/app/worker'
 
 import type { ExposeClientFunctions } from '.'
+
+const session = (socket: Parameters<ExposeClientFunctions['getMusicUrl']>[0]) => preparationSession(socket, (release) => { socket.onClose(release) })
 
 // 暴露给前端的方法
 export const createExposeMusic = () => {
   return {
     async getMusicUrl(event, info) {
-      return getMusicUrl(info)
+      return sessionMusicUrl(session(event), info, getMusicUrl)
     },
     async getMusicUrlCount(event) {
       return workers.dbService.musicUrlCount()
     },
     async clearMusicUrl(event) {
       return workers.dbService.musicUrlClear()
+    },
+    async setAudioPrefetch(event, owner, tracks) {
+      setSessionPrefetch(session(event), owner, tracks)
+    },
+    async getAudioPreparation(event, musicInfo) {
+      return sessionPreparation(session(event), musicInfo)
     },
 
     async getMusicPic(event, info) {

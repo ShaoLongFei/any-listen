@@ -32,7 +32,7 @@ const envParamKeys = Object.values(ENV_PARAMS)
       envParams[k] = v
       return true
     }),
-  ].map(([e, v]) => `${e}: ${v}`)
+  ].map(([e]) => e)
   if (envLog.length) console.log(`Load env: \n  ${envLog.join('\n  ')}`)
 }
 
@@ -55,7 +55,7 @@ const mergeConfigFileEnv = (config: Partial<Record<ENV_PARAMS_Value_Type, string
     let value = String(v)
     if (envParamKeys.includes(envKey)) {
       if (envParams[envKey] == null) {
-        envLog.push(`${envKey}: ${value}`)
+        envLog.push(envKey)
         envParams[envKey] = value
       }
     }
@@ -133,8 +133,7 @@ console.log(`Allowed Public Paths:
       .join('\n  ') || '  No Paths'
   }
 `)
-console.log(`Login Password: ${global.anylisten.config.password || 'No Password'}
-`)
+console.log(`Password authentication: ${global.anylisten.config.password ? 'enabled' : 'disabled'}`)
 
 if (import.meta.env.DEV) {
   global.anylisten.config['cors.enabled'] = true

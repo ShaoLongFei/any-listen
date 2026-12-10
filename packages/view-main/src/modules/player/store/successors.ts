@@ -1,0 +1,71 @@
+import type { InitState } from './state'
+
+type Info = AnyListen.Player.PlayMusicInfo
+export interface Successor {
+  info: Info
+  historyIndex: number
+  resetPlayed: boolean
+}
+
+// Model the same removal of consumed play-later entries that the host broadcasts.
+export function planSuccessors(
+  state: Pick<InitState, 'playList' | 'playMusicInfo' | 'playHistoryList' | 'playInfo' | 'dislikeIds' | 'isPlayedStop'>,
+  mode: AnyListen.AppSetting['player.togglePlayMethod'],
+  reserved: Successor[] = []
+): Successor[] {
+  const result: Successor[] = []
+  if (!state.playMusicInfo || state.isPlayedStop) return result
+  const current = state.playMusicInfo
+  const later = state.playList.filter((m) => m.playLater)
+  const laterIdx = later.findIndex((m) => m.itemId === current.itemId)
+  const pending = laterIdx < 0 ? later : [...later.slice(laterIdx + 1), ...later.slice(0, laterIdx)]
+  for (const info of pending.slice(0, 3)) result.push({ info, historyIndex: -1, resetPlayed: false })
+  if (result.length === 3) return result
+  const list = state.playList.filter((m) => !m.playLater && (!state.dislikeIds.has(m.itemId) || m.itemId === current.itemId))
+  if (!list.length) return result
+  let idx = list.findIndex((m) => m.musicInfo.id === state.playInfo.lastTrackId)
+  if (idx < 0 && state.playInfo.lastTrackId) {
+    idx = list.findIndex((m) => m.itemId === current.itemId)
+    if (mode === 'list' || mode === 'listLoop') idx--
+  }
+  let history = pending.length ? -1 : state.playInfo.historyIndex
+  let last = pending.at(-1) ?? current
+  const used = new Set(list.filter((m) => m.played).map((m) => m.itemId))
+  while (result.length < 3) {
+    let info: Info | undefined
+    let historyIndex = -1
+    let resetPlayed = false
+    if (mode === 'random') {
+      if (history >= 0) {
+        while (++history < state.playHistoryList.length) {
+          info = list.find((m) => m.itemId === state.playHistoryList[history].id && !state.dislikeIds.has(m.itemId))
+          if (info) {
+            historyIndex = history
+            break
+          }
+        }
+      }
+      if (!info) {
+        if (!last.playLater) used.add(last.itemId)
+        let pool = list.filter((m) => !used.has(m.itemId) && !state.dislikeIds.has(m.itemId))
+        if (!pool.length) {
+          used.clear()
+          resetPlayed = true
+          pool = list.filter((m) => !state.dislikeIds.has(m.itemId))
+        }
+        const wanted = reserved[result.length]?.info.itemId
+        info = pool.find((m) => m.itemId === wanted) ?? pool[Math.floor(Math.random() * pool.length)]
+      }
+    } else {
+      if (mode === 'list' || mode === 'listLoop') idx++
+      else if (mode !== 'singleLoop') break
+      if (mode === 'listLoop' && idx === list.length) idx = 0
+      info = list[idx]
+    }
+    if (!info || state.dislikeIds.has(info.itemId)) break
+    result.push({ info, historyIndex, resetPlayed })
+    last = info
+    if (mode === 'singleLoop') break
+  }
+  return result
+}

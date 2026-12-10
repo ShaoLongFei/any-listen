@@ -11,7 +11,10 @@
   .view {
     position: relative;
     z-index: 1;
-    flex: auto;
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
     > :global(.view-container) {
       position: absolute !important;
       top: 0;

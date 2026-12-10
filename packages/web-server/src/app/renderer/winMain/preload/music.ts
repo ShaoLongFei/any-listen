@@ -12,6 +12,12 @@ export const createClientMusic = (ipcSocket: IPCSocket) => {
     async clearMusicUrl() {
       return ipcSocket.remote.clearMusicUrl()
     },
+    async setAudioPrefetch(owner, tracks) {
+      return ipcSocket.remote.setAudioPrefetch(owner, tracks)
+    },
+    async getAudioPreparation(musicInfo) {
+      return ipcSocket.remote.getAudioPreparation(musicInfo)
+    },
 
     async getMusicPic(info) {
       return ipcSocket.remote.getMusicPic(info)

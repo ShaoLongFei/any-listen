@@ -1,0 +1,38 @@
+<!doctype html><meta charset="utf-8"><title>Playback fixture (not Any Listen)</title>
+<button id="start">Measure fixture</button><pre id="result"></pre>
+<script type="module">
+import { attachPcmTap } from "/playback-pcm.mjs"
+const once = (target, event) => new Promise(resolve => target.addEventListener(event, resolve, { once: true }))
+async function measure(mode) {
+  const audio = new Audio()
+  const events = []
+  for (const type of ['loadstart','waiting','canplay','playing','stalled','error','ended']) {
+    audio.addEventListener(type, event => events.push({ type, ms: performance.now(), src: new URL(audio.currentSrc || location.href).pathname, trusted: event.isTrusted }))
+  }
+  const tap = await attachPcmTap(); tap.attach(audio)
+  const b = `/b-${mode}.wav`
+  if (mode === 'warm') await (await fetch(b)).arrayBuffer()
+  const reads = async () => (await (await fetch('/stats')).json()).upstreamReads
+  async function play(path) {
+    const ended = once(audio, 'ended'); audio.src = path; await audio.play(); await ended
+  }
+  // Count A separately: prefetch A for both scenarios, outside switch timing.
+  await (await fetch('/a.wav')).arrayBuffer(); const before = await reads()
+  await play('/a.wav'); await play(b)
+  const after = await reads(); const gap = await tap.gap()
+  const aEnded = events.find(e => e.type === 'ended' && e.src === '/a.wav')
+  const target = events.filter(e => e.src === b)
+  const starts = target.find(e => e.type === 'playing')
+  const timing = performance.getEntriesByName(location.origin + b).filter(e => e.initiatorType === 'audio').at(-1)
+  return {mode, eventGapMs: starts.ms - aEnded.ms, graphQuietGapMs: gap,
+    ttfbMs: timing ? timing.responseStart - timing.requestStart : null,
+    initialWaiting:target.filter(e => e.type==='waiting' && e.ms<=starts.ms).length,
+    rebufferWaiting:target.filter(e => e.type==='waiting' && e.ms>starts.ms).length,
+    stalled:target.filter(e => e.type==='stalled').length, upstreamReadsOnSwitch:after-before, events}
+}
+start.onclick = async () => {
+  start.disabled = true
+  try { result.textContent = JSON.stringify([await measure('cold'), await measure('warm')]) }
+  catch(e) { result.textContent = JSON.stringify({error:String(e)}) }
+}
+</script>

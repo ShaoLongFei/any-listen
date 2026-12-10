@@ -33,6 +33,8 @@ const defaultSetting: AnyListen.AppSetting = {
   'player.isPlayAwlrc': true,
   'player.isSavePlayTime': true,
   'player.audioVisualization': false,
+  'player.audioPrefetch': false,
+  'player.sourceRacing': false,
   'player.waitPlayEndStop': true,
   'player.waitPlayEndStopTime': '',
   'player.autoSkipOnError': true,

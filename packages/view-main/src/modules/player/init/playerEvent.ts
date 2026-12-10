@@ -13,6 +13,7 @@ import {
 } from '@/plugins/player'
 import { createUnsubscriptionSet } from '@/shared'
 
+import { markTrace } from '../trace'
 import { onPlayerCreated } from '../shared'
 import { playerEvent } from '../store/event'
 
@@ -23,7 +24,7 @@ export const initPlayerEvent = () => {
     unregistered.register((unregistered) => {
       unregistered.add(
         onPlaying(() => {
-          console.log('onPlaying')
+          markTrace('playing')
           playerEvent.playerPlaying()
           playerEvent.play()
         })
@@ -37,14 +38,14 @@ export const initPlayerEvent = () => {
       )
       unregistered.add(
         onEnded(() => {
-          console.log('onEnded')
+          markTrace('ended')
           playerEvent.playerEnded()
           // playerEvent.pause()
         })
       )
       unregistered.add(
         onError(() => {
-          console.log('onError')
+          markTrace('error')
           const errorCode = getErrorCode()
           playerEvent.error(errorCode)
           playerEvent.playerError(errorCode)
@@ -58,13 +59,13 @@ export const initPlayerEvent = () => {
       )
       unregistered.add(
         onLoadstart(() => {
-          console.log('onLoadstart')
+          markTrace('loadstart')
           playerEvent.playerLoadstart()
         })
       )
       unregistered.add(
         onCanplay(() => {
-          console.log('onCanplay')
+          markTrace('canplay')
           playerEvent.playerCanplay()
         })
       )
@@ -77,7 +78,7 @@ export const initPlayerEvent = () => {
       )
       unregistered.add(
         onWaiting(() => {
-          console.log('onWaiting')
+          markTrace('waiting')
           playerEvent.pause()
           playerEvent.playerWaiting()
         })

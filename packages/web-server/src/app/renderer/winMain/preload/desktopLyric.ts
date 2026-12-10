@@ -16,10 +16,9 @@ export const createClientDesktopLyric = (ipcSocket: IPCSocket) => {
         return
       }
 
-      // TODO: PROD location href
       const winURL = import.meta.env.DEV
         ? `http://localhost:${DEV_SERVER_PORTS['view-lyric']}`
-        : `${location.origin}/view-lyric/index.html`
+        : new URL('./lyric/index.html', document.baseURI).href
 
       const w = 400
       const h = 500

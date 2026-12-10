@@ -77,13 +77,13 @@ const preloadNextMusicUrl = async (curTime: number) => {
     preloadMusicInfo.info = info
     const { url } = await getMusicUrl({ musicInfo: info.musicInfo }).catch(() => ({ url: '' }))
     if (url) {
-      console.log('preload url', url)
+      console.log('preload URL resolved')
       const result = await checkMusicUrl(url)
       if (!result) {
         const { url } = await getMusicUrl({ musicInfo: info.musicInfo, isRefresh: true }).catch(() => ({ url: '' }))
         // 空地址不进检查：audio.src 置空不会触发任何事件，checkMusicUrl 会永远挂起并泄漏监听器
         if (url) void checkMusicUrl(url)
-        console.log('preload url refresh', url)
+        console.log('preload URL refreshed')
       }
     }
   }
@@ -114,6 +114,7 @@ export const initPreloadNextMusic = () => {
       )
       unregistered.add(
         onTimeupdate(() => {
+          if (settingState.setting['player.audioPrefetch']) return
           const time = playerState.progress.nowPlayTime
           const duration = playerState.progress.maxPlayTime
           if (duration > PRELOAD_TIME && duration - time < PRELOAD_TIME && !preloadMusicInfo.info) {

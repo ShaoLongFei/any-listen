@@ -16,10 +16,14 @@ const rootPath = path.join(__dirname, '../../../../')
 
 const updateWebPreloadFileName = async (name: 'view-main' | 'view-lyric') => {
   const publicDir = path.join(rootPath, 'build/public')
-  const ipcFileName = (await fs.readdir(publicDir)).find((f) => f.startsWith(`${name}.ipc.`))
+  const ipcFileName = (await fs.readdir(publicDir)).find((f) => f.startsWith(`${name}.ipc.`) && f.endsWith('.js'))
   if (!ipcFileName) throw new Error(`${name}.ipc file not found`)
-  const idxHtml = path.join(publicDir, 'index.html')
-  await fs.writeFile(idxHtml, (await fs.readFile(idxHtml)).toString().replace(`${name}.ipc.js`, ipcFileName))
+  const lyric = name === 'view-lyric'
+  const idxHtml = path.join(publicDir, lyric ? 'lyric/index.html' : 'index.html')
+  const html = await fs.readFile(idxHtml, 'utf8')
+  const placeholder = `./${name}.ipc.js`
+  if (!html.includes(placeholder)) throw new Error(`Missing ${placeholder} in ${idxHtml}`)
+  await fs.writeFile(idxHtml, html.replace(placeholder, `${lyric ? '..' : '.'}/${ipcFileName}`))
 }
 
 const runMainThread = async () => {
