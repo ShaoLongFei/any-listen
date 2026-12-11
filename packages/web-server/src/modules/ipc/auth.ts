@@ -9,6 +9,7 @@ import { checkClientInfo, createClientInfo, getServerName, getTokenSecret, saveC
 import { toSha256 } from '@/shared/utils'
 
 import store from './cache'
+import { selectAuthPath } from './pairingPolicy'
 import { createToken, getIP, verifyToken } from './tools'
 
 const getAvailableIP = (ip: string) => {
@@ -48,13 +49,15 @@ export const authCode = async (ctx: AnyListen.RequestContext, pwd: string) => {
     if (typeof key == 'string' && key && key.length < 4096) {
       const salt = ctx.headers.s
       let success = false
-      if (typeof salt == 'string' && salt && salt.length < 4096) {
+      const hasSalt = typeof salt === 'string' && salt.length > 0 && salt.length < 4096
+      const authPath = selectAuthPath(pwd, hasSalt)
+      if (authPath === 'pairing' && hasSalt) {
         const token = await verifyByCode(ctx, key, pwd + salt)
         if (token != null) {
           ctx.set('token', token)
           success = true
         }
-      } else {
+      } else if (authPath === 'token') {
         success = (await verifyByKey(key, ip, ctx.headers['user-agent'] ?? '')) != null
       }
       if (success) {
