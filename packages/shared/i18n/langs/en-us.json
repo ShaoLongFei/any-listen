@@ -920,5 +920,10 @@
   "journal.offline": "Online resources are off. You can still listen to your library.",
   "journal.no_provider": "No available provider. Check your extensions.",
   "journal.idle": "Nothing playing",
-  "journal.start": "Choose a track to listen."
+  "journal.start": "Choose a track to listen.",
+  "search.history.title": "Search history",
+  "search.history.clear": "Clear",
+  "search.history.remove": "Remove",
+  "search.history.manage": "Manage",
+  "search.history.done": "Done"
 }

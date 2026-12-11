@@ -921,5 +921,10 @@
   "journal.offline": "線上資源已關閉，仍可收聽音樂庫中的歌曲。",
   "journal.no_provider": "暫無可用來源，請檢查擴充套件。",
   "journal.idle": "尚未播放",
-  "journal.start": "選擇歌曲開始收聽"
+  "journal.start": "選擇歌曲開始收聽",
+  "search.history.title": "搜尋歷史",
+  "search.history.clear": "清空",
+  "search.history.remove": "刪除",
+  "search.history.manage": "管理",
+  "search.history.done": "完成"
 }

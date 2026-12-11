@@ -15,6 +15,9 @@
     autopaste = true,
     disabled,
     searchicon,
+    history = [],
+    onhistoryremove,
+    onhistoryclear,
   }: {
     placeholder?: string
     onbackbtnclick?: () => void
@@ -28,6 +31,9 @@
     disabled?: boolean
     autopaste?: boolean
     searchicon?: Snippet
+    history?: string[]
+    onhistoryremove?: (value: string) => void
+    onhistoryclear?: () => void
   } = $props()
 
   interface ListItem {
@@ -44,10 +50,13 @@
   let selectIndex = $state(-1)
   let list = $state<ListItem[]>([])
   let listStyle = $state('height: 0')
-  let isFocus = false
+  let isFocus = $state(false)
   let isShowList = false
   let maxHeight = '0'
   let delayHideTimeout: number | null = null
+  let isComposing = false
+  let historyManageState = $state(false)
+  let root: HTMLDivElement
 
   const showList = () => {
     if (delayHideTimeout) {
@@ -68,19 +77,13 @@
       isActive = false
     })
   }
-  const delayHideList = () => {
-    isFocus = false
-    if (delayHideTimeout) clearTimeout(delayHideTimeout)
-    delayHideTimeout = setTimeout(() => {
-      delayHideTimeout = null
-      hideList()
-    }, 50)
-  }
+  const leave = () => { isFocus = false; historyManageState = false; hideList() }
   const handleListClick = (index: number) => {
     hideList()
     onlistclick?.(index, list[index]?.id ?? '')
   }
   const handleSearch = () => {
+    if (isComposing) return
     if (selectIndex < 0) {
       hideList()
       onsubmit(text.trim())
@@ -126,7 +129,6 @@
     text = ''
     onsubmit(text)
   }
-
   export const focus = () => {
     domInput?.focus()
   }
@@ -147,7 +149,10 @@
   }
 </script>
 
-<div class="search-input no-drag">
+<svelte:window onpointerdown={(e) => { if (!root?.contains(e.target as Node)) leave() }} />
+<div class="search-input no-drag" bind:this={root} role="group"
+  onfocusout={(event) => { if (!root.contains(event.relatedTarget as Node)) leave() }}
+  onkeydown={(event) => { if (event.key === 'Escape' && !event.isComposing) { domInput?.focus(); leave() } }}>
   <div class={['content', { active: isActive, small, big }]}>
     <div class="form">
       {#if onbackbtnclick}
@@ -161,13 +166,23 @@
         bind:this={domInput}
         bind:value={text}
         {placeholder}
+        onclick={showList}
         onfocus={showList}
-        onblur={delayHideList}
+
+        oncompositionstart={() => {
+          isComposing = true
+        }}
+        oncompositionend={() => {
+          isComposing = false
+        }}
         oninput={(evt) => {
           text = (evt.target as HTMLInputElement).value
+          showList()
+          selectIndex = -1
           oninput?.(text)
         }}
         onkeydown={(event) => {
+          if (event.isComposing || isComposing || event.keyCode === 229) return
           switch (event.key) {
             case 'Enter':
               handleSearch()
@@ -179,6 +194,9 @@
             case 'ArrowUp':
               event.preventDefault()
               handleKeyUp()
+              break
+            case 'Escape':
+              hideList()
               break
           }
         }}
@@ -201,6 +219,30 @@
         {/if}
       </button>
     </div>
+    {#if isFocus && !text.trim() && history.length}
+      <div class="history-chips" role="group" onkeydown={(event) => { if (event.key === ' ' || event.key === 'Enter') event.stopPropagation() }} onkeyup={(event) => { if (event.key === ' ' || event.key === 'Enter') event.stopPropagation() }} aria-label={$t('search.history.title')}>
+        <div class="history-heading">
+          <span>{$t('search.history.title')}</span>
+          <button type="button" onclick={() => { historyManageState = !historyManageState }}>
+            {$t(historyManageState ? 'search.history.done' : 'search.history.manage')}
+          </button>
+          {#if historyManageState}
+            <button type="button" onclick={(event) => { event.stopPropagation(); domInput?.focus(); onhistoryclear?.(); leave() }}>
+              {$t('search.history.clear')}
+            </button>
+          {/if}
+        </div>
+        <div class="history-chip-list">
+          {#each history as value (value)}
+            {#if historyManageState}
+              <button type="button" class="history-chip history-chip-remove" aria-label={`${$t('search.history.remove')} ${value}`} onclick={() => { domInput?.focus(); onhistoryremove?.(value); if (!history.length) historyManageState = false }}>{value} ×</button>
+            {:else}
+              <button type="button" class="history-chip" onclick={() => { text = value; leave(); onsubmit(value) }}>{value}</button>
+            {/if}
+          {/each}
+        </div>
+      </div>
+    {/if}
     <div class="list-content scroll" style={listStyle}>
       <div
         bind:this={domList}
@@ -222,7 +264,7 @@
               }
             }}
             onfocus={showList}
-            onblur={delayHideList}
+
             class:select={selectIndex === index}
             onmouseenter={() => {
               selectIndex = index
@@ -245,6 +287,7 @@
             {#if item.desc}
               <p class="list-item-desc">{item.desc}</p>
             {/if}
+
           </div>
         {/each}
       </div>
@@ -254,6 +297,12 @@
 
 <style lang="less">
   @input-height: @height-toolbar * 0.6;
+  .history-chips { padding: 8px 12px; border-bottom: 1px solid var(--color-border); }
+  .history-heading { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--color-text-secondary); }
+  .history-heading button { border: 0; background: transparent; color: inherit; cursor: pointer; }
+  .history-chip-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .history-chip { font-size: 12px; line-height: 1.3; display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 4px 8px; border: 1px solid var(--color-border); border-radius: 999px; background: var(--color-background); cursor: pointer; }
+  .history-chip-remove { font-size: 14px; line-height: 1; }
   .search-input {
     position: relative;
     width: var(--width, 35%);

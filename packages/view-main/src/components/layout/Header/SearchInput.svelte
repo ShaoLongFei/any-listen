@@ -13,6 +13,7 @@
   import { executeCommand } from '@/modules/command/actions'
   import { commandEvent } from '@/modules/command/event'
   import { appEvent } from '@/modules/app/store/event'
+  import { nextHistory, readHistory, writeHistory, removeHistoryItem } from '@/modules/resource/search/history'
 
   let onlineResourceAvailable = useOnlineResourceAvailable()
 
@@ -20,6 +21,13 @@
   let currentText = ''
   let isCommandMode = false
   let submitted = false
+  let history = $state<string[]>(readHistory())
+
+  const remember = (value: string) => {
+    const next = nextHistory(history, value)
+    history = next
+    writeHistory(next)
+  }
 
   const commands = useCommands()
 
@@ -44,7 +52,7 @@
     if (submitted) return
     if (onlineResourceAvailable.val) {
       if (!text) {
-        isCommandMode ||= false
+        isCommandMode = false
         searchInput?.setList([])
         return
       }
@@ -73,6 +81,8 @@
   }, 50)
   const tipSearch = (text: string) => {
     currentText = text
+    isCommandMode = !onlineResourceAvailable.val || text.startsWith('>')
+    searchInput?.setList([])
     submitted = false
     handleTipSearch(text)
   }
@@ -82,8 +92,8 @@
     submitted = true
     text = text.trim()
     currentText = text
-    console.log('handleSubmit', isCommandMode)
-    if (text && isCommandMode) {
+    const command = text.startsWith('>')
+    if (command) {
       text = text.slice(1).trim()
       searchInput?.setList([])
     }
@@ -93,6 +103,7 @@
       searchInput?.setList([])
       return
     }
+    if (text && !command) remember(text)
     void toOnlineSearch(text)
   }
 
@@ -104,12 +115,13 @@
       setLastUsedCommand(command)
       currentText = ''
       if (onlineResourceAvailable.val) {
-        isCommandMode ||= false
+        isCommandMode = false
         searchInput?.setList([])
       }
       searchInput?.setText('')
       return
     }
+    remember(text)
     void toOnlineSearch(text)
   }
 
@@ -171,7 +183,16 @@
   }}
   onsubmit={handleSubmit}
   onlistclick={handleListClick}
-  onbackbtnclick={onlineResourceAvailable.val
+  history={onlineResourceAvailable.val ? history : []}
+   onhistoryremove={(value) => {
+     history = removeHistoryItem(history, value)
+     writeHistory(history)
+   }}
+   onhistoryclear={() => {
+     history = []
+     writeHistory(history)
+   }}
+   onbackbtnclick={onlineResourceAvailable.val
     ? () => {
         back()
       }
