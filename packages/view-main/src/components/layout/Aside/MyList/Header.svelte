@@ -18,6 +18,6 @@
 
   h2 {
     font-size: 12px;
-    color: var(--color-primary-light-300);
+    color: var(--journal-muted);
   }
 </style>

@@ -913,5 +913,12 @@
   "online.catalog.no_capability": "此平台不支持此项功能。",
   "online.catalog.client_unavailable": "当前客户端暂不支持此类结果。",
   "online.catalog.disabled": "在线资源尚未开启。",
-  "online.catalog.no_sources": "暂无可用的在线来源，请检查扩展。"
+  "online.catalog.no_sources": "暂无可用的在线来源，请检查扩展。",
+  "journal.title": "唱片月刊",
+  "journal.discover": "发现音乐",
+  "journal.selections": "歌单精选",
+  "journal.offline": "在线资源已关闭，仍可收听音乐库中的歌曲。",
+  "journal.no_provider": "暂无可用来源，请检查扩展。",
+  "journal.idle": "尚未播放",
+  "journal.start": "选择歌曲开始收听"
 }

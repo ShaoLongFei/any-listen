@@ -3,9 +3,7 @@
 </script>
 
 {#snippet logo()}
-  <svg class="header-logo" aria-hidden="true" viewBox="0 0 1692.4 253.96" width="90%">
-    <use xlink:href="#icon-header-logo2" />
-  </svg>
+  <span>Any Listen</span>
 {/snippet}
 
 {#if import.meta.env.VITE_IS_DESKTOP}
@@ -26,19 +24,7 @@
     gap: 8px;
     align-items: flex-end;
     padding: 16px 20px;
-    // font-weight: bold;
-    color: var(--color-primary-dark-100-alpha-200);
-    svg {
-      filter: drop-shadow(0 0 4px rgb(0 0 0 / 16%));
-    }
+    font: bold 28px var(--journal-serif);
+    color: var(--journal-ink);
   }
-  .header-logo {
-    min-width: 112px;
-    max-width: 200px;
-    // color: var(--color-primary-dark-100-alpha-200);
-  }
-  // .header-name {
-  //   min-width: 86px;
-  //   max-width: 120px;
-  // }
 </style>

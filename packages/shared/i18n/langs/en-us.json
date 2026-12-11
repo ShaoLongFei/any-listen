@@ -913,5 +913,12 @@
   "online.catalog.no_capability": "This provider does not support this feature.",
   "online.catalog.client_unavailable": "This client does not yet support this result type.",
   "online.catalog.disabled": "Online resources are off.",
-  "online.catalog.no_sources": "No online providers are available. Check your extensions."
+  "online.catalog.no_sources": "No online providers are available. Check your extensions.",
+  "journal.title": "Record Journal",
+  "journal.discover": "Discover",
+  "journal.selections": "Selected playlists",
+  "journal.offline": "Online resources are off. You can still listen to your library.",
+  "journal.no_provider": "No available provider. Check your extensions.",
+  "journal.idle": "Nothing playing",
+  "journal.start": "Choose a track to listen."
 }

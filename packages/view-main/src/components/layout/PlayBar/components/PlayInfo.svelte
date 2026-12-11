@@ -3,6 +3,7 @@
   import { musicInfo, playerPlaying, statusText } from '@/modules/player/reactive.svelte'
   import { useSettingValue } from '@/modules/setting/reactive.svelte'
   import { buildMusicName } from '@any-listen/common/tools'
+  import { t } from '@/plugins/i18n'
   import NextPreparation from '@/components/common/NextPreparation.svelte'
   let nameFormat = useSettingValue('download.fileName')
 
@@ -15,8 +16,8 @@
 </script>
 
 <div class="container">
-  <p class="name">{musicLabel || '尚未播放'}</p>
-  <p class="status-text">{status || (!musicLabel ? '选择歌曲开始收听' : '')}</p>
+  <p class="name">{musicLabel || $t('journal.idle')}</p>
+  <p class="status-text">{status || (!musicLabel ? $t('journal.start') : '')}</p>
   <NextPreparation compact />
 </div>
 
@@ -30,7 +31,7 @@
     padding: 3px 0;
     font-size: 15px;
     font-weight:700;
-    color: var(--color-font);
+    color: var(--journal-ink);
     .mixin-ellipsis-1();
   }
 
@@ -39,7 +40,7 @@
     height: 18px;
     padding-bottom: 3px;
     font-size: 12px;
-    color:var(--color-font-label);
+    color:var(--journal-muted);
     .mixin-ellipsis-1();
   }
 </style>

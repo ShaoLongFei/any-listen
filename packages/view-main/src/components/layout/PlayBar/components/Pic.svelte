@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '@/plugins/i18n'
   import Image from '@/components/base/Image.svelte'
   import { scrollListTo } from '@/modules/app/store/action'
   import { setShowPlayDetail } from '@/modules/playDetail/store/commit'
@@ -9,7 +10,7 @@
 
 <div class="container">
   <button
-    type="button" aria-label="打开播放详情"
+    type="button" aria-label={$t('settings.play_detail')}
     class="btn"
     onclick={() => {
       setShowPlayDetail(true)

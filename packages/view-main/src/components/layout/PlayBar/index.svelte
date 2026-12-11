@@ -1,9 +1,4 @@
 <script>
-  import Pic from './components/Pic.svelte'
-  import PlayInfo from './components/PlayInfo.svelte'
-  import PlayBtns from './components/PlayBtns.svelte'
-  import Container from './components/Container.svelte'
-  import PlaylistBtn from '@/components/common/PlaylistBtn/index.svelte'
   import MiniBar from './MiniBar.svelte'
   import MiddleBar from './MiddleBar.svelte'
   import FullBar from './FullBar.svelte'
@@ -18,7 +13,7 @@
 
 <svelte:window bind:innerWidth={width} />
 {#if width <= 650}
-  <Container padding><Pic /><PlayInfo /><PlayBtns /><PlaylistBtn /></Container>
+  <CenterBar compact />
 {:else if playBarProgressStyle.val == 'mini'}
   <MiniBar />
 {:else if playBarProgressStyle.val == 'middle'}

@@ -22,10 +22,12 @@
     position: relative;
     // padding: 6px;
     z-index: 2;
-    height: max(@height-player, 66px);
+    height: max(@height-player, 87px);
     flex:none;
-    border-top:1px solid var(--color-border);
-    background:var(--ui-surface-elevated);
+    border-top:2px solid var(--journal-accent);
+    background:var(--journal-side);
+    color:var(--journal-ink);
+    @media(max-width:650px) { height:136px; }
     // border-top: 3px solid var(--color-border);
     // display: flex;
     // flex-flow: row nowrap;

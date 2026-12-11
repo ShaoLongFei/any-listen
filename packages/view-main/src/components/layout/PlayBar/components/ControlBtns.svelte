@@ -44,6 +44,8 @@
     flex: none;
     flex-flow: row nowrap;
     gap: 15px;
+    :global(> button:not(:disabled)) { color:var(--journal-muted); }
+    :global(> button:not(:disabled) svg) { opacity:1; }
     padding-right: 10px;
     padding-left: 20px;
 

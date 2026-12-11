@@ -107,10 +107,18 @@ body {
   }
 }
 @media (max-width: 650px) {
+  #app-right > .toolbar { padding-left:46px; }
   html.web:not(.fullscreen) body { position:fixed !important; inset:0 !important; width:100% !important; height:100dvh !important; }
 }
 // Shared visual tokens for the player, queue and content surfaces.
 :root {
+  --journal-paper: #faf6ed;
+  --journal-side: #f1eadf;
+  --journal-line: #d9cfc1;
+  --journal-accent: #883449;
+  --journal-ink: #322d29;
+  --journal-muted: #71645c;
+  --journal-serif: Georgia, 'Songti SC', STSong, 'Noto Serif CJK SC', serif;
   --ui-space-1: 4px;
   --ui-space-2: 8px;
   --ui-space-3: 12px;
