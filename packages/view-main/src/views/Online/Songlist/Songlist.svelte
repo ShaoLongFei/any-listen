@@ -30,7 +30,7 @@
   })
 </script>
 
-<Header source={activeSource} />
+{#key activeSource?.sId}<Header source={activeSource} />{/key}
 <div class="online-songlist-list">
   {#if sList.length}
     <Source
@@ -42,7 +42,7 @@
     />
   {/if}
   {#if activeSource}
-    <List source={activeSource} />
+    {#key activeSource.sId}<List source={activeSource} />{/key}
   {/if}
 </div>
 

@@ -4,7 +4,8 @@
   import { urlParamKeyMap, type SourceType } from '../../shared.svelte'
   import { untrack } from 'svelte'
   import Songlist from '../../Songlist/list/Songlist.svelte'
-  import { generateId } from '@any-listen/common/common'
+
+  import { latestRequest } from '../../catalog'
 
   let { source }: { source?: SourceType } = $props()
   let list = $state.raw<AnyListen.Resource.SongListItem[]>([])
@@ -15,8 +16,8 @@
     loading: boolean
     error: boolean
   }>({ total: 0, page: 1, limit: 20, loading: false, error: false })
+  const beginRequest = latestRequest()
   const searchInfo = {
-    searchId: '',
     extId: '',
     source: '',
     text: '',
@@ -31,29 +32,28 @@
     if (text != null) searchInfo.text = text
     listInfo.page = page
     requestParams = [page, searchInfo.text]
-    const searchId = generateId()
-    searchInfo.searchId = searchId
+    const current = beginRequest()
+    list = []
     listInfo.loading = true
     const { promise, total } = search(extId, sourceId, searchInfo.text, page, listInfo.limit)
     listInfo.total = total
     void promise
       .then(({ list: _list, total, limit, page }) => {
-        if (searchId != searchInfo.searchId) return
+        if (!current()) return
         if (listInfo.total !== total) listInfo.total = total
         if (listInfo.limit !== limit) listInfo.limit = limit
         if (listInfo.page !== page) listInfo.page = page
         listInfo.error = false
         list = _list
-        console.log(_list)
       })
       .catch((err) => {
         console.log(err)
-        if (searchId != searchInfo.searchId) return
+        if (!current()) return
         listInfo.error = true
         list = []
       })
       .finally(() => {
-        if (searchId != searchInfo.searchId) return
+        if (!current()) return
         listInfo.loading = false
       })
   }
@@ -69,6 +69,7 @@
     untrack(() => {
       handleSearch(page, $query[urlParamKeyMap.query] || '')
     })
+    return () => { beginRequest() }
   })
 </script>
 

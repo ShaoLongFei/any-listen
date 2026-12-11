@@ -1,19 +1,17 @@
 <script lang="ts">
   import Tab from '@/components/base/Tab.svelte'
-  import { i18n } from '@/plugins/i18n'
-  import { tabIcons, viewResourceMap, viewTypes, urlParamKeyMap } from './shared.svelte'
+  import { query } from '@/plugins/routes'
+  import { t } from '@/plugins/i18n'
+  import { tabIcons, viewTypes, urlParamKeyMap } from './shared.svelte'
+  import { catalogViews } from './catalog'
   import { resourceList } from '@/modules/extension/reactive.svelte'
   import { pushRoute } from '@/modules/resource/actions'
 
   let { activeview }: { activeview: (typeof viewTypes)[number] } = $props()
   const typeList = $derived.by(() => {
-    const res = Object.keys($resourceList.resources)
-    return viewTypes
-      .filter((t) => {
-        return viewResourceMap[t].some((r) => res.includes(r))
-      })
-      .map((t) => {
-        return { id: t, icon: tabIcons[t], label: i18n.t(`online__type_${t}`) }
+    return catalogViews($resourceList.resources)
+      .map((view) => {
+        return { id: view, icon: tabIcons[view], label: $t(`online__type_${view}`) }
       })
   })
 </script>
@@ -27,7 +25,7 @@
     value={activeview}
     min
     onchange={(item) => {
-      pushRoute('/online', { [urlParamKeyMap.type]: item.id })
+      pushRoute('/online', { [urlParamKeyMap.type]: item.id, s: $query.s })
     }}
   />
   <div id="online-header-right"></div>
@@ -37,7 +35,7 @@
   .header {
     display: flex;
     flex: none;
-    flex-flow: row nowrap;
+    flex-flow: row wrap;
     align-items: center;
     justify-content: space-between;
     padding: 0 15px;

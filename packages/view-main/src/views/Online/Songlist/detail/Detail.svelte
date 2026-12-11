@@ -2,7 +2,8 @@
   import { songlistDetail } from '@/shared/ipc/resource'
   import { claimFirstTrack } from '@/modules/player/preparation'
   import { useSettingValue } from '@/modules/setting/reactive.svelte'
-  import Empty from '@/components/material/Empty.svelte'
+  import { t } from '@/plugins/i18n'
+  const enabled = useSettingValue('onlineResource.enable')
   import MusicList from '@/components/common/MusicList/MusicList.svelte'
   import Pagination from '@/components/material/Pagination.svelte'
   import { detail } from '@/modules/resource/songlist/detail/actions'
@@ -176,7 +177,7 @@
       </div>
     {/if}
   {:else}
-    <Empty />
+    <p role="status">{$t(enabled.val ? 'online.catalog.no_capability' : 'online.catalog.disabled')}</p>
   {/if}
 </div>
 

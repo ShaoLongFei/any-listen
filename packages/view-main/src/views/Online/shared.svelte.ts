@@ -6,6 +6,7 @@ import { extensionEvent } from '@/modules/extension/store/event'
 import { extensionState } from '@/modules/extension/store/state'
 import { useSettingValue } from '@/modules/setting/reactive.svelte'
 import { query } from '@/plugins/routes'
+import { catalogViews } from './catalog'
 
 export const viewTypes = ['search', 'songlist', 'topSongs', 'album', 'singer'] as const
 export type ViewType = (typeof viewTypes)[number]
@@ -39,17 +40,13 @@ export const urlParamKeyMap = {
   page: 'p',
 }
 
-const isOnlineResourceAvailable = () => {
-  const list = extensionState.resourceList
-  const keys = Object.values(viewResourceMap).flat() as AnyListen.Extension.ResourceAction[]
-  return (Object.keys(list.resources) as AnyListen.Extension.ResourceAction[]).some((key) => keys.includes(key))
-}
+const isOnlineResourceAvailable = () => catalogViews(extensionState.resourceList.resources).length > 0
 export const useOnlineResourceAvailable = () => {
   let enabled = useSettingValue('onlineResource.enable')
   let available = $state(isOnlineResourceAvailable())
 
   $effect(() => {
-    if (!enabled) return
+    if (!enabled.val) return
     available = isOnlineResourceAvailable()
     return extensionEvent.on('resourceListUpdated', () => {
       available = isOnlineResourceAvailable()
@@ -106,6 +103,7 @@ export const useResourceList = <T extends keyof ViewResourceMap>(type: T) => {
 
 export const useActiveSource = <T extends keyof ViewResourceMap>(type: T, action: ViewResourceMap[T][number]) => {
   const q = fromStore(query)
+  const enabled = useSettingValue('onlineResource.enable')
   const resource = useResourceList(type)
   let sList = $derived(resource.val[action]!.map((s) => ({ ...s, sId: getSourceId(s) })))
   let activeSource = $derived(
@@ -113,7 +111,7 @@ export const useActiveSource = <T extends keyof ViewResourceMap>(type: T, action
   )
   return {
     get val() {
-      return activeSource
+      return enabled.val ? activeSource : undefined
     },
   }
 }

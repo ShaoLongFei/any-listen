@@ -909,5 +909,9 @@
   "winLegacyMessage.message": "你正在使用专为旧版 Windows 构建的 Any Listen，该版本仅面向无法升级系统的用户。检测到你的系统在标准版支持范围内，建议切换至标准版以获得最佳体验。\n\n注意：旧版缺少安全更新，可能存在安全风险，且部分功能未经完整测试，可能存在兼容性问题。",
   "winLegacyMessage.old_os_message": "你正在使用专为旧版 Windows 构建的 Any Listen，该版本仅面向无法升级系统的用户。\n旧版缺少安全更新，可能存在安全风险，且部分功能未经完整测试，可能存在兼容性问题。\n\n若设备支持 Windows 10 或更高版本，强烈建议升级系统并切换至标准版 Any Listen，以获得更好的安全性与性能。",
   "winLegacyMessage.old_os_title": "Windows 旧版提示",
-  "winLegacyMessage.title": "当前正在使用旧版"
+  "winLegacyMessage.title": "当前正在使用旧版",
+  "online.catalog.no_capability": "此平台不支持此项功能。",
+  "online.catalog.client_unavailable": "当前客户端暂不支持此类结果。",
+  "online.catalog.disabled": "在线资源尚未开启。",
+  "online.catalog.no_sources": "暂无可用的在线来源，请检查扩展。"
 }

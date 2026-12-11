@@ -30,7 +30,7 @@
   })
 
   const handleToggleTag = (id: string) => {
-    replaceRoute('/online', { ...$query, [songlistUrlParamKeyMap.tag]: id })
+    replaceRoute('/online', { ...$query, [songlistUrlParamKeyMap.tag]: id, p: undefined })
     popupVisible = false
   }
 
@@ -100,10 +100,12 @@
     if (!source) return
     const sId = source.sId
     void getData(source.extensionId, source.id).then((_tags) => {
-      if (source.sId != sId) return
+      if (source?.sId != sId) return
       tags = _tags
       list = [...tags.hotTags, ...tags.tags.map((t) => t.list).flat()]
       listSourceId = sId
+    }).catch(() => {
+      // The catalog remains usable with the default filter when optional metadata is unavailable.
     })
   })
   $effect(() => {

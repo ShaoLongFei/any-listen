@@ -8,6 +8,14 @@
   import Empty from '@/components/material/Empty.svelte'
   import { pushRoute } from '@/modules/resource/actions'
 
+  import { query } from '@/plugins/routes'
+  import { catalogScroll } from '../../catalog'
+
+  let grid = $state<HTMLUListElement>()
+  $effect(() => {
+    if (grid && list.length && !listInfo.loading) grid.scrollTop = catalogScroll.read($query)
+  })
+
   let {
     list,
     listInfo,
@@ -29,7 +37,7 @@
 
 <div class="songlist-list">
   <div class="list-container">
-    <ul {@attach verticalScrollbar({ offset: '0.22rem' })}>
+    <ul bind:this={grid} onclickcapture={() => grid && catalogScroll.save($query, grid.scrollTop)} {@attach verticalScrollbar({ offset: '0.22rem' })}>
       {#each list as item (item.id)}
         <ListItem {item} {sId} />
       {/each}

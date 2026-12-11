@@ -1,6 +1,8 @@
 import { getLocation, push, replace, type Params } from '@/plugins/routes'
 import { urlParamKeyMap } from '@/views/Online/shared.svelte'
 
+import { searchParams } from '@/views/Online/catalog'
+
 const historys: Array<[string, Params]> = []
 export const setLastHistory = (path: string, query: Params) => {
   const last = historys[historys.length - 1] as [string, Params] | undefined
@@ -11,7 +13,10 @@ export const setLastHistory = (path: string, query: Params) => {
         last[1] = query
         return
       }
-    } else if (path == last[0]) return
+    } else if (path === last[0] && query.id === last[1].id && (query.sid ?? query.s) === (last[1].sid ?? last[1].s)) {
+      last[1] = query
+      return
+    }
   }
   historys.push([path, query])
 }
@@ -50,36 +55,16 @@ export const back = () => {
   }
 }
 
-const buildQueryParams = (params: Params, text?: string) => {
-  if (text != null) {
-    if (text) params[urlParamKeyMap.query] = text
-    // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
-    else delete params[urlParamKeyMap.query]
-
-    if (params[urlParamKeyMap.type] != 'search') {
-      params[urlParamKeyMap.type] = 'search'
-    }
-  }
-  return params
-}
 export const toOnlineSearch = async (text?: string) => {
   const loc = getLocation()
-  const lastLoc = historys[historys.length - 1] as [string, Params] | undefined
-  if (text) {
-    if (loc.location.startsWith('/online')) {
-      const params = buildQueryParams({ ...loc.query }, text)
-      await replace('/online', params)
-    } else {
-      const params = buildQueryParams(lastLoc ? { ...lastLoc[1] } : {}, text)
-      await push('/online', params)
-    }
-  } else if (loc.location.startsWith('/online')) {
-    const params = buildQueryParams({ ...loc.query }, text)
-    await replace('/online', params)
-    console.log('historys after replace:', [...historys])
-  } else {
-    const [path, query] = lastLoc || ['/online', {}]
-    const params = buildQueryParams(query, text)
-    await push(path, params)
+  const last = historys.at(-1)
+  const online = loc.location.startsWith('/online')
+  if (text != null) {
+    const params = searchParams(online ? loc.query : last?.[1] ?? {}, text)
+    // Keep a catalog or detail entry intact so the resource back button can restore it.
+    if (loc.location === '/online' && loc.query.t === 'search') await replace('/online', params)
+    else await push('/online', params)
+  } else if (!online) {
+    await push(last?.[0] ?? '/online', last?.[1])
   }
 }

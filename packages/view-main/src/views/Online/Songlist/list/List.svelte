@@ -20,7 +20,7 @@
   let searchId = ''
 
   const handleSearch = (page: number, tag?: string, sort?: string) => {
-    if (tag == null || sort == null) return
+    if (tag == null) return
     const _searchId = generateId()
     searchId = _searchId
     requestParams = [page, tag, sort]
@@ -28,7 +28,7 @@
     let sourceId = source!.id
     listInfo.page = page
     listInfo.loading = true
-    const { promise, total } = getData(extId, sourceId, tag, sort, page, listInfo.limit)
+    const { promise, total } = getData(extId, sourceId, tag, sort ?? '', page, listInfo.limit)
     if (total) listInfo.total = total
     void promise
       .then(({ list: _list, total, limit, page }) => {

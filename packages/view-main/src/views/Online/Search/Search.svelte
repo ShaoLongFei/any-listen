@@ -1,85 +1,50 @@
 <script lang="ts">
   import Portal from '@/components/base/Portal.svelte'
-  import { urlParamKeyMap, useActiveType, useResourceList, type ViewType } from '../shared.svelte'
   import Tab from '@/components/base/Tab.svelte'
-  import { i18n } from '@/plugins/i18n'
-  import { query, type Params } from '@/plugins/routes'
-  import Music from './Music/Music.svelte'
-  import Songlist from './Songlist/Songlist.svelte'
-  import Album from './Album/Album.svelte'
-  import Singer from './Singer/Singer.svelte'
-  import { untrack } from 'svelte'
+  import { resourceList } from '@/modules/extension/reactive.svelte'
   import { replaceRoute } from '@/modules/resource/actions'
-  import { searchTypes, searchTypeMap } from './shared.svelte'
+  import { t } from '@/plugins/i18n'
+  import { query } from '@/plugins/routes'
+  import { getSourceId, type SourceType } from '../shared.svelte'
+  import { searchCatalog, type SearchType } from '../catalog'
+  import Source from '../Source.svelte'
+  import Music from './Music/List.svelte'
+  import Songlist from './Songlist/List.svelte'
 
-  const activeType = useActiveType(searchTypes)
-  const resource = useResourceList('search')
-
-  const typeList = $derived.by(() => {
-    let list: Array<{
-      id: string
-      label: string
-    }> = []
-    for (const [type, source] of Object.entries(resource.val) as EntriesObject<(typeof resource)['val']>) {
-      if (!source!.length) continue
-      const sType = searchTypeMap[type]
-      list.push({
-        id: sType,
-        label: i18n.t(`online__search_type_${sType}`),
-      })
+  const providers = $derived.by(() => {
+    const resources: Record<string, SourceType[]> = {}
+    for (const [action, list] of Object.entries($resourceList.resources)) {
+      resources[action] = list.map(s => ({ ...s, sId: getSourceId(s) }))
     }
-    return list
+    return searchCatalog(resources)
   })
-
-  const to = (queryType: string) => {
-    const params: Params = {
-      [urlParamKeyMap.type]: 'search' satisfies ViewType,
-      [urlParamKeyMap.queryType]: queryType,
-    }
-    let activeSource = $query[urlParamKeyMap.source] ?? ''
-    let text = $query[urlParamKeyMap.query] ?? ''
-    if (activeSource) params[urlParamKeyMap.source] = activeSource
-    if (text) params[urlParamKeyMap.query] = text
-    replaceRoute('/online', params)
+  const active = $derived(providers.find(p => p.source.sId === $query.s) ?? providers[0])
+  const type = $derived(active?.types.find(type => type === $query.qt) ?? active?.types[0])
+  const tabs = $derived(active?.types.map(id => ({ id, label: $t(`online__search_type_${id}`) })) ?? [])
+  function select(s: string, qt?: SearchType) {
+    replaceRoute('/online', { t: 'search', s, qt, q: $query.q })
   }
-
   $effect(() => {
-    if (!typeList.length) return
-    if (activeType.val && typeList.some((s) => s.id == activeType.val)) return
-    const s = typeList[0]
-    untrack(() => {
-      to(s.id)
-    })
+    if (active && ($query.s !== active.source.sId || $query.qt !== type)) select(active.source.sId, type)
   })
-  // $inspect(resource)
-  // $inspect(activeType)
 </script>
 
 <Portal to="#online-header-right">
-  <Tab
-    list={typeList}
-    itemkey="id"
-    itemlabel="label"
-    min
-    value={activeType.val}
-    onchange={(item) => {
-      to(item.id)
-    }}
-  />
+  {#if tabs.length}<Tab list={tabs} itemkey="id" itemlabel="label" min value={type} onchange={(item) => active && select(active.source.sId, item.id)} />{/if}
 </Portal>
+<div class="results">
+  <Source list={providers.map(p => p.source)} active={active?.source.sId} onchange={source => {
+    const types = providers.find(p => p.source.sId === source.sId)?.types ?? []
+    select(source.sId, type && types.includes(type) ? type : types[0])
+  }} />
+  {#key active?.source.sId}
+    {#if active && type === 'music'}<Music source={active.source} />
+    {:else if active && type === 'songlist'}<Songlist source={active.source} />
+    {:else}<p role="status">{$t(type === 'album' ? 'online.catalog.client_unavailable' : 'online.catalog.no_capability')}</p>{/if}
+  {/key}
+</div>
 
-{#if activeType.val == 'music'}
-  <Music sourceList={resource.val.musicSearch!} />
-{:else if activeType.val == 'songlist'}
-  <Songlist sourceList={resource.val.songlistSearch!} />
-{:else if activeType.val == 'album'}
-  <Album sourceList={resource.val.albumSearch!} />
-{:else if activeType.val == 'singer'}
-  <Singer sourceList={resource.val.singerSearch!} />
-{/if}
-
-<!-- <style lang="less">
-.container {
-
-}
-</style> -->
+<style lang="less">
+  .results { display: flex; flex: 1; flex-direction: column; min-height: 0; padding-top: 10px; }
+  p { padding: 12px 16px; color: var(--color-font-label); }
+</style>

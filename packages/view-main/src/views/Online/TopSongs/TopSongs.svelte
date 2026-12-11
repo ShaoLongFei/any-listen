@@ -42,7 +42,7 @@
     />
   {/if}
   {#if activeSource}
-    <List source={activeSource} />
+    {#key activeSource.sId}<List source={activeSource} />{/key}
   {/if}
 </div>
 

@@ -22,9 +22,11 @@
     if (!source) return
     const sId = source.sId
     void getData(source.extensionId, source.id).then((list) => {
-      if (source.sId != sId) return
+      if (source?.sId != sId) return
       rawList = list
       listSourceId = sId
+    }).catch(() => {
+      // The catalog remains usable with the default filter when optional metadata is unavailable.
     })
   })
 
@@ -44,6 +46,6 @@
   {value}
   min
   onchange={(item) => {
-    replaceRoute('/online', { ...$query, [songlistUrlParamKeyMap.sort]: item.id })
+    replaceRoute('/online', { ...$query, [songlistUrlParamKeyMap.sort]: item.id, p: undefined })
   }}
 />

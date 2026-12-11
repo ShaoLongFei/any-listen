@@ -909,5 +909,9 @@
   "winLegacyMessage.message": "You are using the legacy build of Any Listen designed for older versions of Windows. It is intended only for users who cannot upgrade their operating system, whereas your system appears to support the standard build. For the best experience, switch to the standard build of Any Listen.\n\nNote: This build lacks security updates and may pose security risks, and its features are untested and may have compatibility issues.",
   "winLegacyMessage.old_os_message": "You are using the legacy build of Any Listen designed for older versions of Windows, intended only for users who cannot upgrade their operating system.\n\nThis build lacks security updates and may pose security risks, and its features are untested and may have compatibility issues. If your device supports Windows 10 or later, we recommend upgrading your OS and switching to the standard build for better security and performance.",
   "winLegacyMessage.old_os_title": "Legacy Windows Build Notice",
-  "winLegacyMessage.title": "Using Legacy Build"
+  "winLegacyMessage.title": "Using Legacy Build",
+  "online.catalog.no_capability": "This provider does not support this feature.",
+  "online.catalog.client_unavailable": "This client does not yet support this result type.",
+  "online.catalog.disabled": "Online resources are off.",
+  "online.catalog.no_sources": "No online providers are available. Check your extensions."
 }
