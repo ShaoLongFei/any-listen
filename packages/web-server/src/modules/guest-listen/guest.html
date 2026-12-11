@@ -1,0 +1,7 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Any Listen · 在线音乐</title><link rel="stylesheet" href="./guest/player.css"><script type="module" src="./guest/player.js"></script></head>
+<body data-device-key="__DEVICE_KEY__"><main><header class="top"><div class="brand">Any Listen</div><a href="?device=1">设备登录</a></header>
+<form class="search" role="search"><input type="search" id="q" aria-label="搜索歌曲或歌手" placeholder="搜索歌曲或歌手" required maxlength="100"><button class="btn">搜索</button></form>
+<section id="recent" aria-label="搜索历史" hidden></section>
+<nav class="filters" aria-label="音乐平台"><span id="platforms"></span></nav><nav class="filters" aria-label="浏览音乐"><button class="chip" data-view="charts">榜单</button><button class="chip" data-view="playlists">歌单</button><button class="chip" data-view="history">播放历史</button></nav>
+<h1 id="heading">在线音乐</h1><section id="results" aria-live="polite">正在获取音乐平台…</section></main><footer class="player"><span id="now" role="status">未播放</span><audio id="player" aria-label="音乐播放器" controls preload="none"></audio><button class="icon" id="next">下一首</button><button class="icon" data-view="queue">队列 <span id="queueCount">0</span></button></footer></body></html>

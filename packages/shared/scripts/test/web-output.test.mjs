@@ -2,6 +2,15 @@ import assert from 'node:assert/strict'
 import { readFile, stat } from 'node:fs/promises'
 import { test } from 'node:test'
 
+test('release includes the guest runtime modules outside the public tree', async () => {
+  for (const name of ['provider.mjs', 'provider-network.mjs', 'provider-worker.mjs']) {
+    const source = new URL(`../../../web-server/src/modules/guest-listen/${name}`, import.meta.url)
+    const release = new URL(`../../../../build/server/${name}`, import.meta.url)
+    assert.deepEqual(await readFile(release), await readFile(source))
+    await assert.rejects(stat(new URL(name, publicDir)), { code: 'ENOENT' })
+  }
+})
+
 // Run after pnpm build:web. Both documents need their own hashed IPC entry.
 const publicDir = new URL('../../../../build/public/', import.meta.url)
 for (const [page, bridge] of [['index.html', 'view-main'], ['lyric/index.html', 'view-lyric']]) {

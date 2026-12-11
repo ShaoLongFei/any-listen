@@ -55,5 +55,7 @@ declare namespace AnyListen {
      * 登录密码
      */
     password: string
+    /** Explicit opt-in for the restricted guest player. */
+    'guest.enabled'?: boolean
   }
 }

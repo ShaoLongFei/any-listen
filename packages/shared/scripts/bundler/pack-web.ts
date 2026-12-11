@@ -41,6 +41,11 @@ const runMainThread = async () => {
   await taskTools.runTasks()
 
   await copyAssets('web')
+  // The guest runtime is dynamically imported by the release host; its worker and
+  // network modules must retain their relative ESM paths outside the public root.
+  for (const name of ['provider.mjs', 'provider-network.mjs', 'provider-worker.mjs']) {
+    await fs.copyFile(path.join(rootPath, 'packages/web-server/src/modules/guest-listen', name), path.join(rootPath, 'build/server', name))
+  }
   await updateWebPreloadFileName('view-main')
   await updateWebPreloadFileName('view-lyric')
 
