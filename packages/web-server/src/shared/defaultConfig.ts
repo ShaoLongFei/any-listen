@@ -26,6 +26,7 @@ const config: AnyListen.Config = {
 
   // Explicit opt-in for the restricted, credential-free guest player.
   'guest.enabled': false,
+  'guest.publicDnsServers': [],
 }
 
 export default config

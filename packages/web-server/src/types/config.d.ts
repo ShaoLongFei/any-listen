@@ -57,5 +57,7 @@ declare namespace AnyListen {
     password: string
     /** Explicit opt-in for the restricted guest player. */
     'guest.enabled'?: boolean
+    /** Process-local DNS fallback for approved origins returning only Fake-IP. */
+    'guest.publicDnsServers'?: string[]
   }
 }

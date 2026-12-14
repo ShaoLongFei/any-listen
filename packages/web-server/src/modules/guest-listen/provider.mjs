@@ -4,21 +4,21 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { MessageChannel, Worker } from 'node:worker_threads'
-import { dependencyGate, readAudio, resourceGateway } from './provider-network.mjs'
+import { createAddressResolver, dependencyGate, readAudio, resourceGateway } from './provider-network.mjs'
 
 const metadataId = 'online-metadata',
   loaderId = 'lx-api-source-loader'
 const scripts = ['qingliang', 'huibq', 'fish']
 const unavailable = () => new Error('Guest resource unavailable')
 // serverDir is the trusted application release's server directory, never a request parameter.
-export async function createGuestRuntime(serverDir) {
+export async function createGuestRuntime(serverDir, options = {}) {
   try {
-    return await startRuntime(serverDir)
+    return await startRuntime(serverDir, createAddressResolver(options.publicDnsServers))
   } catch {
     throw unavailable()
   }
 }
-async function startRuntime(serverDir) {
+async function startRuntime(serverDir, address) {
   if (!path.isAbsolute(serverDir)) throw unavailable()
   const require = createRequire(path.join(serverDir, 'index.js'))
   const { createMessage2Call } = require('./message2call.js')
@@ -46,8 +46,8 @@ async function startRuntime(serverDir) {
   }
   try {
     const secret = randomBytes(24).toString('hex')
-    const canResolve = dependencyGate()
-    gateway = await resourceGateway(secret, canResolve.recordBlocked)
+    const canResolve = dependencyGate(address)
+    gateway = await resourceGateway(secret, canResolve.recordBlocked, address)
     const proxyHost = `guest:${secret}@127.0.0.1`,
       proxyPort = String(gateway.port)
     // Set proxy before the built worker starts (its extension-store initializer also uses HTTP).
@@ -227,7 +227,7 @@ async function startRuntime(serverDir) {
                   musicInfo: song,
                   quality: '128k',
                 })
-                return await readAudio(rawUrl, source, signal)
+                return await readAudio(rawUrl, source, signal, address)
               } catch {
                 /* try the next pinned script */
               }

@@ -25,7 +25,7 @@ export const createServerApp = (config: AnyListen.Config) => {
     // Load only the packaged, pinned runtime. Failure never falls back to the owner worker.
     const entry = pathToFileURL(path.join(__dirname, 'provider.mjs')).href
     const ready = import(/* @vite-ignore */ entry).then(async ({ createGuestRuntime }) => {
-      const runtime = await createGuestRuntime(__dirname)
+      const runtime = await createGuestRuntime(__dirname, { publicDnsServers: config['guest.publicDnsServers'] ?? [] })
       const close = () => { void runtime.close() }
       process.once('SIGINT', close)
       process.once('SIGTERM', close)

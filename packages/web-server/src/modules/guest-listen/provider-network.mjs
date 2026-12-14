@@ -2,7 +2,7 @@ import { lookup } from 'node:dns/promises'
 import { once } from 'node:events'
 import http from 'node:http'
 import https from 'node:https'
-import { connect, isIPv4 } from 'node:net'
+import { BlockList, connect, isIPv4, isIPv6 } from 'node:net'
 import { Transform } from 'node:stream'
 
 const denied = () => new Error('Guest upstream unavailable')
@@ -41,7 +41,7 @@ export function mediaTarget(raw, source) {
 // The pinned Huibq script needs this exact API for EVERY musicUrl request. Fish
 // also contacts a bootstrap host, but we have no verified mandatory per-track
 // dependency for it. Do not infer one from a pooled CONNECT or a track error.
-export function dependencyGate(resolve4 = (host) => lookup(host, { all: true, family: 4 }), now = () => performance.now()) {
+export function dependencyGate(resolveAddress = address, now = () => performance.now()) {
   let blockedUntil = 0,
     pending
   const host = 'lxmusicapi.onrender.com'
@@ -52,14 +52,10 @@ export function dependencyGate(resolve4 = (host) => lookup(host, { all: true, fa
     if (script !== 'huibq') return true
     if (now() < blockedUntil) return false
     pending ??= Promise.resolve()
-      .then(() => resolve4(host))
+      .then(() => resolveAddress(host, recordBlocked))
       .then(
-        (rows) => {
-          const blocked = rows.some((r) => isIPv4(r.address) && !publicAddress(r.address))
-          if (blocked) recordBlocked(host)
-          return !blocked
-        },
-        () => true
+        () => true,
+        () => now() >= blockedUntil
       )
       .finally(() => {
         pending = undefined
@@ -80,15 +76,164 @@ export function dependencyGate(resolve4 = (host) => lookup(host, { all: true, fa
   }
   return Object.assign(canResolve, { recordBlocked })
 }
-async function address(host, onBlocked) {
-  const results = await lookup(host, { all: true, family: 4 })
-  if (!results.length) throw denied()
-  if (results.some((r) => !publicAddress(r.address))) {
-    onBlocked?.(host)
+const reserved6 = new BlockList()
+for (const [prefix, bits] of [
+  ['2001::', 23],
+  ['2001:db8::', 32],
+  ['2002::', 16],
+  ['3fff::', 20],
+])
+  reserved6.addSubnet(prefix, bits, 'ipv6')
+const publicV6 = (ip) => isIPv6(ip) && /^[23][a-f\d]{3}:/i.test(ip) && !ip.includes('%') && !reserved6.check(ip, 'ipv6')
+const fake = (ip) => isIPv4(ip) && /^198\.(18|19)\./.test(ip)
+
+// Operator choices, not caller-supplied URLs. TLS verifies the provider name; TCP uses the listed IP.
+const endpoints = new Map([
+  ['223.5.5.5', 'https://dns.alidns.com/resolve'],
+  ['8.8.8.8', 'https://dns.google/resolve'],
+  ['1.1.1.1', 'https://cloudflare-dns.com/dns-query'],
+])
+async function queryDns(server, host, signal) {
+  const url = new URL(endpoints.get(server))
+  url.searchParams.set('name', host)
+  url.searchParams.set('type', 'A')
+  const req = https.get(url, {
+    signal,
+    agent: false,
+    family: 4,
+    autoSelectFamily: false,
+    servername: url.hostname,
+    rejectUnauthorized: true,
+    lookup: (_name, _options, cb) => cb(null, server, 4),
+    headers: { accept: 'application/dns-json' },
+  })
+  const [res] = await once(req, 'response')
+  try {
+    if (res.statusCode !== 200) throw denied()
+    let size = 0
+    const chunks = []
+    for await (const chunk of res) {
+      if ((size += chunk.length) > 16384) throw denied()
+      chunks.push(chunk)
+    }
+    return JSON.parse(Buffer.concat(chunks).toString('utf8'))
+  } finally {
+    res.destroy()
+  }
+}
+const dnsName = (name) => typeof name === 'string' && name.toLowerCase().replace(/\.$/, '')
+function dnsAnswers(msg, host) {
+  const questions = Array.isArray(msg.Question) ? msg.Question : [msg.Question]
+  if (
+    msg.Status !== 0 ||
+    msg.TC !== false ||
+    questions.length !== 1 ||
+    questions[0]?.type !== 1 ||
+    dnsName(questions[0].name) !== host ||
+    !Array.isArray(msg.Answer) ||
+    !msg.Answer.length
+  )
+    throw denied()
+  const aliases = new Map(),
+    answers = []
+  let ttl = 60
+  for (const row of msg.Answer) {
+    if (!Number.isInteger(row.TTL) || row.TTL < 0) throw denied()
+    ttl = Math.min(ttl, row.TTL)
+    const name = dnsName(row.name)
+    if (row.type === 5 && !aliases.has(name)) aliases.set(name, dnsName(row.data))
+    else if (row.type === 1 && publicAddress(row.data)) answers.push({ name, address: row.data })
+    else throw denied()
+  }
+  let name = host
+  const seen = new Set()
+  while (aliases.has(name)) {
+    seen.add(name)
+    const next = aliases.get(name)
+    aliases.delete(name)
+    if (!next || seen.has(next)) throw denied()
+    name = next
+  }
+  if (aliases.size || !answers.length || answers.some((r) => r.name !== name)) throw denied()
+  return answers.map((r) => ({ address: r.address, ttl }))
+}
+
+// Per-runtime resolver. Only the trusted A answer is cached: system policy is rechecked on every connection.
+export function createAddressResolver(
+  servers = [],
+  { system = (host) => lookup(host, { all: true }), trusted, now = () => performance.now(), timeout = 2000 } = {}
+) {
+  if (
+    !Array.isArray(servers) ||
+    servers.length > endpoints.size ||
+    new Set(servers).size !== servers.length ||
+    !Array.from(servers).every((ip) => endpoints.has(ip))
+  )
+    throw denied()
+  const choices = [...servers]
+  trusted ??= async (host, signal) => {
+    for (const server of choices) {
+      signal.throwIfAborted()
+      let msg
+      try {
+        msg = await queryDns(
+          server,
+          host,
+          AbortSignal.any([signal, AbortSignal.timeout(Math.max(1, Math.floor(timeout / choices.length)))])
+        )
+      } catch {
+        continue
+      }
+      // Never shop another resolver for a more permissive DNS answer.
+      return dnsAnswers(msg, host)
+    }
     throw denied()
   }
-  return results[0].address
+  const cache = new Map()
+  let active = 0
+  return async (host, onBlocked) => {
+    if (active >= 8) throw denied()
+    active++
+    let timer
+    const deadline = new AbortController()
+    const blocked = () => {
+      if (!deadline.signal.aborted) onBlocked?.(host)
+      throw denied()
+    }
+    const work = (async () => {
+      const rows = await system(host)
+      if (deadline.signal.aborted || !rows.length) throw denied()
+      const first = rows.find((r) => publicAddress(r.address))
+      if (first && rows.every((r) => publicAddress(r.address) || publicV6(r.address))) return first.address
+      if (!choices.length || !rows.every((r) => fake(r.address))) return blocked()
+      const hit = cache.get(host)
+      if (hit && hit.until > now()) return hit.ip
+      const answers = await trusted(host, deadline.signal)
+      if (deadline.signal.aborted || !answers.length || !answers.every((r) => publicAddress(r.address))) return blocked()
+      const ttl = Math.min(60, ...answers.map((r) => r.ttl))
+      const ip = answers[0].address
+      if (ttl > 0) {
+        if (cache.size >= 128) cache.delete(cache.keys().next().value)
+        cache.set(host, { ip, until: now() + ttl * 1000 })
+      }
+      return ip
+    })().finally(() => active--)
+    try {
+      return await Promise.race([
+        work,
+        new Promise((_, reject) => {
+          timer = setTimeout(() => {
+            deadline.abort()
+            reject(denied())
+          }, timeout)
+        }),
+      ])
+    } finally {
+      clearTimeout(timer)
+    }
+  }
 }
+const address = createAddressResolver()
 // All script HTTP traffic goes through this loopback-only CONNECT gateway. A fresh
 // random Basic credential prevents other local users from borrowing the capability.
 export function byteLimit(max) {
@@ -101,7 +246,7 @@ export function byteLimit(max) {
     },
   })
 }
-export async function resourceGateway(secret, onBlocked) {
+export async function resourceGateway(secret, onBlocked, resolveAddress = address) {
   const sockets = new Set()
   const server = http.createServer((_req, res) => res.writeHead(403).end())
   server.maxConnections = 16
@@ -122,7 +267,7 @@ export async function resourceGateway(secret, onBlocked) {
         !allowed(match[1], ['kuwo.cn', 'music.163.com', 'lxmusicapi.onrender.com', 'm-api.ceseet.me'])
       )
         throw denied()
-      const host = await address(match[1], onBlocked)
+      const host = await resolveAddress(match[1], onBlocked)
       if (sock.destroyed) return
       const target = connect({ host, port: Number(match[2]) })
       target.on('error', () => sock.destroy())
@@ -168,7 +313,7 @@ function audioType(buf) {
   if (buf.toString('ascii', 4, 8) === 'ftyp') return 'audio/mp4'
   throw denied()
 }
-export async function readAudio(raw, source, caller) {
+export async function readAudio(raw, source, caller, resolveAddress = address) {
   const timeout = AbortSignal.timeout(20000),
     signal = caller ? AbortSignal.any([caller, timeout]) : timeout,
     max = 32 * 1024 * 1024
@@ -180,8 +325,9 @@ export async function readAudio(raw, source, caller) {
       family: 4,
       autoSelectFamily: false,
       signal,
+      ...(url.protocol === 'https:' && { servername: url.hostname, rejectUnauthorized: true }),
       lookup: (host, _, cb) => {
-        address(host).then((ip) => cb(null, ip, 4), cb)
+        resolveAddress(host).then((ip) => cb(null, ip, 4), cb)
       },
     })
     const [res] = await once(req, 'response')
