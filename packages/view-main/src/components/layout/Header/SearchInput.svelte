@@ -172,29 +172,34 @@
   })
 </script>
 
+{#if onlineResourceAvailable.val}
+  <button type="button" class="back no-drag" aria-label={$t('btn_back')} title={$t('btn_back')} onclick={back}>
+    <svg width="17" height="17" aria-hidden="true" viewBox="0 0 24 24"><use href="#icon-back" /></svg>
+  </button>
+{/if}
 <SearchInput
-  --width="52%"
-  --max-width="38rem"
-  --min-width="15rem"
   placeholder={$t('search.placeholder')}
   bind:this={searchInput}
-  oninput={(text: string) => {
-    tipSearch(text.trim())
-  }}
+  oninput={(text) => tipSearch(text.trim())}
   onsubmit={handleSubmit}
   onlistclick={handleListClick}
   history={onlineResourceAvailable.val ? history : []}
-   onhistoryremove={(value) => {
-     history = removeHistoryItem(history, value)
-     writeHistory(history)
-   }}
-   onhistoryclear={() => {
-     history = []
-     writeHistory(history)
-   }}
-   onbackbtnclick={onlineResourceAvailable.val
-    ? () => {
-        back()
-      }
-    : undefined}
+  onhistoryremove={(value) => {
+    history = removeHistoryItem(history, value)
+    writeHistory(history)
+  }}
+  onhistoryclear={() => {
+    history = []
+    writeHistory(history)
+  }}
 />
+
+<style>
+  .back {
+    display: grid; flex: none; place-items: center; width: 34px; height: 34px;
+    border: 1px solid var(--journal-line); border-radius: 50%; color: var(--journal-accent); cursor: pointer;
+    background: transparent;
+  }
+  .back:hover { background: var(--journal-side); }
+  .back:focus-visible { outline: 2px solid var(--journal-accent); outline-offset: 2px; }
+</style>

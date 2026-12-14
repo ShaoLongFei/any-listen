@@ -14,32 +14,7 @@
 </script>
 
 <div class="control">
-  <!-- <a
-    tabindex="0"
-    role="button"
-    href="/extenstion"
-    {@attach link()}
-    class="btn min"
-    class:active={$location == '/extenstion'}
-    aria-label={$t('min')}
-  >
-    <svg class="svg" aria-hidden="true" viewBox="0 0 50 50">
-      <use xlink:href="#icon-extenstion" />
-    </svg>
-  </a>
-  <a
-    tabindex="0"
-    role="button"
-    href="/settings"
-    {@attach link()}
-    class="btn min"
-    class:active={$location == '/settings'}
-    aria-label={$t('min')}
-  >
-    <svg class="svg" aria-hidden="true" viewBox="0 0 512 512">
-      <use xlink:href="#icon-setting-control" />
-    </svg>
-  </a> -->
+
   <button
     type="button"
     class="btn fullscreen"
@@ -61,43 +36,15 @@
   </button>
 </div>
 
-<style lang="less">
-  .control {
-    display: flex;
-    flex: none;
-    align-self: flex-start;
-    height: 30px;
-
-    .btn {
-      position: relative;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      width: 46px;
-      height: 30px;
-      // outline: none;
-      padding: 1px;
-      color: var(--color-font-label);
-      cursor: pointer;
-      background: none;
-      border: none;
-      transition: background-color 0.2s ease-in-out;
-      // &.active {
-      //   background-color: var(--color-button-background-hover);
-      // }
-      &:hover {
-        background-color: var(--color-button-background-hover);
-        // &.min {
-        //   background-color: var(--color-button-background-hover);
-        // }
-        &.close {
-          background-color: var(--color-btn-close);
-        }
-      }
-    }
+<style>
+  .control { display: flex; flex: none; align-items: center; gap: 2px; padding: 0 8px; }
+  .btn {
+    display: grid; place-items: center; width: 32px; height: 32px; padding: 0;
+    color: var(--journal-muted); background: transparent; border: 0; border-radius: 5px; cursor: pointer;
   }
-
-  // .svg {
-  //   height: 16px;
-  // }
+  .btn svg { width: 16px; height: 16px; }
+  .btn:hover, .btn:global(.hover) { color: var(--journal-accent); background: var(--journal-side); }
+  .close:hover, .close:global(.hover) { color: var(--journal-paper); background: var(--journal-accent); }
+  .btn:focus-visible { outline: 2px solid var(--journal-accent); outline-offset: -2px; }
+  @media (max-width: 650px) { .control { padding: 0 3px; } }
 </style>

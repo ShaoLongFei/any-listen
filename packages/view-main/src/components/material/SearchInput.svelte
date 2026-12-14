@@ -1,452 +1,171 @@
 <script lang="ts">
-  import { type Snippet, tick } from 'svelte'
-  import type { MouseEventHandler } from 'svelte/elements'
+  import { tick } from 'svelte'
   import { clipboardReadText } from '@/shared/ipc/app'
   import { t } from '@/plugins/i18n'
 
+  interface ListItem { id: string; title: string; label?: string; desc?: string }
   let {
-    placeholder = 'Search for something...',
-    oninput,
-    onsubmit,
-    onbackbtnclick,
-    onlistclick,
-    small,
-    big,
-    autopaste = true,
-    disabled,
-    searchicon,
-    history = [],
-    onhistoryremove,
-    onhistoryclear,
+    placeholder, oninput, onsubmit, onlistclick, history = [], onhistoryremove, onhistoryclear,
   }: {
-    placeholder?: string
-    onbackbtnclick?: () => void
+    placeholder: string
     oninput?: (text: string) => void
     onsubmit: (text: string) => void
     onlistclick?: (index: number, id: string) => void
-    oncontextmenu?: MouseEventHandler<HTMLInputElement>
-    small?: boolean
-    big?: boolean
-    readonly?: boolean
-    disabled?: boolean
-    autopaste?: boolean
-    searchicon?: Snippet
     history?: string[]
     onhistoryremove?: (value: string) => void
     onhistoryclear?: () => void
   } = $props()
 
-  interface ListItem {
-    id: string
-    title: string
-    label?: string
-    desc?: string
-  }
-
-  let domInput = $state<HTMLInputElement | null>(null)
-  let domList = $state<HTMLDivElement | null>(null)
+  let root: HTMLDivElement
+  let domInput: HTMLInputElement
+  let rows: HTMLDivElement
   let text = $state('')
-  let isActive = $state(false)
+  let open = $state(false)
+  let managing = $state(false)
   let selectIndex = $state(-1)
   let list = $state<ListItem[]>([])
-  let listStyle = $state('height: 0')
-  let isFocus = $state(false)
-  let isShowList = false
-  let maxHeight = '0'
-  let delayHideTimeout: number | null = null
-  let isComposing = false
-  let historyManageState = $state(false)
-  let root: HTMLDivElement
+  let composing = false
+  const uid = $props.id()
+  function historyKey(event: KeyboardEvent) {
+    if ([' ', 'Enter'].includes(event.key)) event.stopPropagation()
+  }
+  const showHistory = $derived(!text.trim() && history.length > 0)
 
-  const showList = () => {
-    if (delayHideTimeout) {
-      clearTimeout(delayHideTimeout)
-      delayHideTimeout = null
-    }
-    isFocus = true
-    isShowList = true
-    isActive = true
-    maxHeight = `${document.body.clientHeight * 0.6}px`
-    listStyle = `height: ${domList?.scrollHeight ?? 0}px; max-height: ${maxHeight};`
+  function close() {
+    open = false
+    managing = false
+    selectIndex = -1
   }
-  const hideList = () => {
-    isShowList = false
-    listStyle = `height: 0; max-height: ${maxHeight};`
-    void tick().then(() => {
-      selectIndex = -1
-      isActive = false
-    })
+  function choose(index: number) {
+    const item = list[index]
+    if (!item) return
+    domInput.focus()
+    close()
+    onlistclick?.(index, item.id)
   }
-  const leave = () => { isFocus = false; historyManageState = false; hideList() }
-  const handleListClick = (index: number) => {
-    hideList()
-    onlistclick?.(index, list[index]?.id ?? '')
+  function submit() {
+    if (composing) return
+    if (open && selectIndex >= 0) return choose(selectIndex)
+    close()
+    onsubmit(text.trim())
   }
-  const handleSearch = () => {
-    if (isComposing) return
-    if (selectIndex < 0) {
-      hideList()
-      onsubmit(text.trim())
-      return
-    }
-    handleListClick(selectIndex)
-  }
-  const handleKeyDown = () => {
-    if (list.length) {
-      selectIndex = selectIndex + 1 < list.length ? selectIndex + 1 : 0
-    } else if (selectIndex > -1) {
-      selectIndex = -1
+  function keydown(event: KeyboardEvent) {
+    if (composing || event.isComposing || event.keyCode === 229) return
+    if (event.key === 'Enter') {
+      event.preventDefault()
+      submit()
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      if (!list.length || showHistory) return
+      event.preventDefault()
+      open = true
+      if (event.key === 'ArrowDown') selectIndex = (selectIndex + 1) % list.length
+      else selectIndex = selectIndex === -1 ? list.length - 1 : selectIndex - 1
+      void tick().then(() => rows?.children[selectIndex]?.scrollIntoView({ block: 'nearest' }))
     }
   }
-  const handleKeyUp = () => {
-    if (list.length) {
-      selectIndex = selectIndex - 1 < -1 ? list.length - 1 : selectIndex - 1
-    } else if (selectIndex > -1) {
-      selectIndex = -1
-    }
-  }
-  const handleContextMenu = async (event: Event) => {
-    if (!domInput || !autopaste || disabled) return
+  async function paste() {
+    const value = (await clipboardReadText()).trim().replace(/\s+/g, ' ')
     if (domInput.selectionStart === null) return
-    let str = await clipboardReadText()
-    str = str.trim()
-    str = str.replace(/\t|\n|\r/g, ' ')
-    str = str.replace(/\s+/g, ' ')
-    let newValue = domInput.value
-    // if (domInput.selectionStart == domInput.selectionEnd) {
-    newValue =
-      newValue.substring(0, domInput.selectionStart) +
-      str +
-      newValue.substring(domInput.selectionEnd ?? domInput.selectionStart, newValue.length)
-    domInput.value = newValue
-    text = newValue
-    oninput?.(newValue)
-    // } else {
-    //   clipboardWriteText(text.substring(domInput.selectionStart, domInput.selectionEnd))
-    // }
+    domInput.setRangeText(value, domInput.selectionStart, domInput.selectionEnd ?? domInput.selectionStart, 'end')
+    text = domInput.value
+    open = true
+    oninput?.(text)
   }
-  const handleClearList = () => {
-    text = ''
-    onsubmit(text)
-  }
-  export const focus = () => {
-    domInput?.focus()
-  }
-  export const setText = (_text: string) => {
-    text = _text
-  }
-  export const setList = (_list: ListItem[]) => {
-    list = _list
-    if (!isFocus) return
-    if (selectIndex > -1) selectIndex = -1
-    void tick().then(() => {
-      if (isShowList) {
-        listStyle = `height: ${domList?.scrollHeight ?? 0}px; max-height: ${document.body.clientHeight * 0.6}px;`
-      } else if (list.length) {
-        showList()
-      }
-    })
-  }
+  export const focus = () => { domInput?.focus(); open = true }
+  export const setText = (value: string) => { text = value }
+  export const setList = (items: ListItem[]) => { list = items; selectIndex = -1 }
 </script>
 
-<svelte:window onpointerdown={(e) => { if (!root?.contains(e.target as Node)) leave() }} />
-<div class="search-input no-drag" bind:this={root} role="group"
-  onfocusout={(event) => { if (!root.contains(event.relatedTarget as Node)) leave() }}
-  onkeydown={(event) => { if (event.key === 'Escape' && !event.isComposing) { domInput?.focus(); leave() } }}>
-  <div class={['content', { active: isActive, small, big }]}>
-    <div class="form">
-      {#if onbackbtnclick}
-        <button type="button" aria-label={$t('btn_back')} onclick={onbackbtnclick}>
-          <svg height="100%" viewBox="0 0 24 24">
-            <use xlink:href="#icon-back" />
-          </svg>
-        </button>
-      {/if}
-      <input
-        bind:this={domInput}
-        bind:value={text}
-        {placeholder}
-        onclick={showList}
-        onfocus={showList}
-
-        oncompositionstart={() => {
-          isComposing = true
-        }}
-        oncompositionend={() => {
-          isComposing = false
-        }}
-        oninput={(evt) => {
-          text = (evt.target as HTMLInputElement).value
-          showList()
-          selectIndex = -1
-          oninput?.(text)
-        }}
-        onkeydown={(event) => {
-          if (event.isComposing || isComposing || event.keyCode === 229) return
-          switch (event.key) {
-            case 'Enter':
-              handleSearch()
-              break
-            case 'ArrowDown':
-              event.preventDefault()
-              handleKeyDown()
-              break
-            case 'ArrowUp':
-              event.preventDefault()
-              handleKeyUp()
-              break
-            case 'Escape':
-              hideList()
-              break
-          }
-        }}
-        oncontextmenu={handleContextMenu}
-      />
-      {#if text}
-        <button type="button" aria-label={$t('btn_clear')} onclick={handleClearList}>
-          <svg height="100%" viewBox="0 0 24 24">
-            <use xlink:href="#icon-window-close" />
-          </svg>
-        </button>
-      {/if}
-      <button type="button" aria-label={$t('btn_submit')} onclick={handleSearch}>
-        {#if searchicon}
-          {@render searchicon()}
-        {:else}
-          <svg height="100%" viewBox="0 0 30.239 30.239">
-            <use xlink:href="#icon-search" />
-          </svg>
-        {/if}
-      </button>
-    </div>
-    {#if isFocus && !text.trim() && history.length}
-      <div class="history-chips" role="group" onkeydown={(event) => { if (event.key === ' ' || event.key === 'Enter') event.stopPropagation() }} onkeyup={(event) => { if (event.key === ' ' || event.key === 'Enter') event.stopPropagation() }} aria-label={$t('search.history.title')}>
-        <div class="history-heading">
-          <span>{$t('search.history.title')}</span>
-          <button type="button" onclick={() => { historyManageState = !historyManageState }}>
-            {$t(historyManageState ? 'search.history.done' : 'search.history.manage')}
-          </button>
-          {#if historyManageState}
-            <button type="button" onclick={(event) => { event.stopPropagation(); domInput?.focus(); onhistoryclear?.(); leave() }}>
-              {$t('search.history.clear')}
-            </button>
-          {/if}
-        </div>
-        <div class="history-chip-list">
-          {#each history as value (value)}
-            {#if historyManageState}
-              <button type="button" class="history-chip history-chip-remove" aria-label={`${$t('search.history.remove')} ${value}`} onclick={() => { domInput?.focus(); onhistoryremove?.(value); if (!history.length) historyManageState = false }}>{value} ×</button>
-            {:else}
-              <button type="button" class="history-chip" onclick={() => { text = value; leave(); onsubmit(value) }}>{value}</button>
-            {/if}
-          {/each}
-        </div>
-      </div>
+<svelte:window onpointerdown={(event) => { if (!root.contains(event.target as Node)) close() }}
+  onkeydown={(event) => {
+    if (root.contains(event.target as Node) && event.key === 'Escape' && !composing && !event.isComposing && event.keyCode !== 229) { domInput.focus(); close() }
+  }} />
+<div class="search-input no-drag" bind:this={root} role="search" aria-label={placeholder}
+  onfocusout={(event) => { if (!root.contains(event.relatedTarget as Node)) close() }}>
+  <div class="field">
+    <input bind:this={domInput} bind:value={text} {placeholder} aria-label={placeholder}
+      role="combobox" aria-autocomplete="list" aria-controls={`${uid}-suggestions`}
+      aria-expanded={open && !showHistory && list.length > 0}
+      aria-activedescendant={open && selectIndex >= 0 ? `${uid}-option-${selectIndex}` : undefined}
+      onfocus={() => { open = true }} onclick={() => { open = true }}
+      oncompositionstart={() => { composing = true }} oncompositionend={() => { composing = false }}
+      oninput={(event) => { open = true; managing = false; oninput?.(event.currentTarget.value) }} onkeydown={keydown} oncontextmenu={paste} />
+    {#if text}
+      <button type="button" class="clear" aria-label={$t('btn_clear')} onclick={() => {
+        text = ''; setList([]); domInput.focus(); open = true; oninput?.(''); onsubmit('')
+      }}><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-window-close" /></svg></button>
     {/if}
-    <div class="list-content scroll" style={listStyle}>
-      <div
-        bind:this={domList}
-        role="list"
-        class="list"
-        onmouseleave={() => {
-          selectIndex = -1
-        }}
-      >
-        {#each list as item, index (index)}
-          <div
-            role="button"
-            class="list-item"
-            tabindex="0"
-            aria-label={item.title}
-            onkeydown={(evt) => {
-              if (evt.key === 'Enter') {
-                handleListClick(index)
-              }
-            }}
-            onfocus={showList}
-
-            class:select={selectIndex === index}
-            onmouseenter={() => {
-              selectIndex = index
-            }}
-            onclick={(evt) => {
-              evt.stopPropagation()
-              handleListClick(index)
-            }}
-          >
-            {#if item.label}
-              <div class="list-item-label-title">
-                <p class="list-item-title">{item.title}</p>
-                <p class="list-item-label">{item.label}</p>
-              </div>
-            {:else}
-              <p class="list-item-title">
-                {item.title}
-              </p>
-            {/if}
-            {#if item.desc}
-              <p class="list-item-desc">{item.desc}</p>
-            {/if}
-
-          </div>
+    <button type="button" class="submit" aria-label={$t('btn_submit')} onclick={submit}>
+      <svg viewBox="0 0 30.239 30.239" aria-hidden="true"><use href="#icon-search" /></svg>
+    </button>
+  </div>
+  {#if open && showHistory}
+    <div class="popover history" role="group" aria-label={$t('search.history.title')}>
+      <div class="heading">
+        <strong>{$t('search.history.title')}</strong>
+        {#if managing}
+          <button type="button" onkeydown={historyKey} onkeyup={historyKey} onclick={() => { domInput.focus(); onhistoryclear?.(); close() }}>{$t('search.history.clear')}</button>
+        {/if}
+        <button type="button" onkeydown={historyKey} onkeyup={historyKey} aria-pressed={managing} onclick={() => { managing = !managing }}>
+          {$t(managing ? 'search.history.done' : 'search.history.manage')}
+        </button>
+      </div>
+      <div class="chips">
+        {#each history as value (value)}
+          <button type="button" onkeydown={historyKey} onkeyup={historyKey} class="chip" aria-label={managing ? `${$t('search.history.remove')} ${value}` : value}
+            onclick={() => {
+              domInput.focus()
+              if (managing) { if (history.length === 1) managing = false; onhistoryremove?.(value) }
+              else { text = value; close(); onsubmit(value) }
+            }}><span>{value}</span>{#if managing}<span aria-hidden="true">×</span>{/if}</button>
         {/each}
       </div>
     </div>
+  {/if}
+  <div class="popover suggestions" role="listbox" id={`${uid}-suggestions`} aria-label={placeholder}
+    bind:this={rows} hidden={!open || showHistory || !list.length}>
+    {#each list as item, index (index)}
+      <button type="button" role="option" id={`${uid}-option-${index}`} aria-selected={selectIndex === index}
+        tabindex="-1" onclick={() => choose(index)}>
+        <span class="item-title">{item.title}</span>
+        {#if item.label}<small>{item.label}</small>{/if}
+        {#if item.desc}<span class="desc">{item.desc}</span>{/if}
+      </button>
+    {/each}
   </div>
 </div>
 
-<style lang="less">
-  @input-height: @height-toolbar * 0.6;
-  .history-chips { padding: 8px 12px; border-bottom: 1px solid var(--color-border); }
-  .history-heading { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--color-text-secondary); }
-  .history-heading button { border: 0; background: transparent; color: inherit; cursor: pointer; }
-  .history-chip-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-  .history-chip { font-size: 12px; line-height: 1.3; display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 4px 8px; border: 1px solid var(--color-border); border-radius: 999px; background: var(--color-background); cursor: pointer; }
-  .history-chip-remove { font-size: 14px; line-height: 1; }
-  .search-input {
-    position: relative;
-    width: var(--width, 35%);
-    min-width: var(--min-width, none);
-    max-width: var(--max-width, none);
-    height: @input-height;
-  }
-  .content {
-    position: absolute;
-    display: flex;
-    flex-flow: column nowrap;
-    width: 100%;
-    background-color: var(--color-primary-light-300-alpha-700);
-    border-radius: @form-radius;
-    transition:
-      box-shadow 0.4s ease,
-      background-color @transition-fast;
-
-    &.active {
-      background-color: var(--color-primary-light-600-alpha-100);
-      box-shadow: 0 1px 5px 0 rgb(0 0 0 / 20%);
-      .form {
-        input {
-          border-bottom-left-radius: 0;
-        }
-        button {
-          border-bottom-right-radius: 0;
-        }
-      }
-    }
-    .form {
-      position: relative;
-      display: flex;
-      height: @input-height;
-      input {
-        flex: auto;
-        min-width: 0;
-        // height: @height-toolbar * .7;
-        padding: 0 5px;
-        overflow: hidden;
-        font-size: 13.5px;
-        // line-height: @input-height + 5px;
-        outline: none;
-        background-color: transparent;
-        // border-bottom: 2px solid var(--color-primary);
-        // border-color: var(--color-primary);
-        border: none;
-        // border: 1px solid;
-        border-top-left-radius: 3px;
-        border-bottom-left-radius: 3px;
-        &::placeholder {
-          font-size: 0.98em;
-          color: var(--color-button-font);
-        }
-      }
-      button {
-        display: flex;
-        flex: none;
-        height: 100%;
-        padding: 6px 7px;
-        color: var(--color-button-font);
-        cursor: pointer;
-        outline: none;
-        // background-color: @color-search-form-background;
-        background-color: transparent;
-        border: none;
-        transition: background-color 0.2s ease;
-
-        &:last-child {
-          border-top-right-radius: 3px;
-          border-bottom-right-radius: 3px;
-        }
-
-        &:hover {
-          background-color: var(--color-button-background-hover);
-        }
-        &:active {
-          background-color: var(--color-button-background-active);
-        }
-      }
-    }
-    .list-content {
-      height: 0;
-      // background-color: @color-search-form-background;
-      max-height: 300px;
-      // overflow: auto;
-      font-size: 13px;
-      transition: 0.3s ease;
-      transition-property: height;
-      .list-item {
-        max-width: 100%;
-        padding: 8px 5px;
-        line-height: 1.3;
-        cursor: pointer;
-        transition: background-color 0.3s ease;
-        .list-item-title {
-          .mixin-ellipsis-1();
-        }
-        .list-item-label-title {
-          display: flex;
-          justify-content: space-between;
-          max-width: 100%;
-          .list-item-title {
-            flex: none;
-            max-width: 100%;
-          }
-          .list-item-label {
-            .mixin-ellipsis-1();
-
-            flex-grow: 0;
-            flex-shrink: 1;
-            margin-left: 10px;
-            font-size: 0.9em;
-            color: var(--color-600);
-          }
-        }
-
-        .list-item-desc {
-          font-size: 0.9em;
-          color: var(--color-600);
-          .mixin-ellipsis-2();
-        }
-
-        &.select {
-          background-color: var(--color-primary-dark-100-alpha-700);
-        }
-        &:last-child {
-          border-bottom-right-radius: 3px;
-          border-bottom-left-radius: 3px;
-        }
-      }
-    }
-  }
-
-  .big {
-    width: 100%;
-    // input {
-    //   line-height: 30px;
-    // }
-    .form {
-      height: 30px;
-      button {
-        padding: 6px 10px;
-      }
-    }
-  }
+<style>
+  .search-input { position: relative; flex: 1; min-width: 0; }
+  .field { display: flex; align-items: center; height: 34px; box-sizing: border-box; padding: 2px;
+    color: var(--journal-ink); background: var(--journal-paper); border: 1px solid var(--journal-line); border-radius: 7px; }
+  .field:focus-within { outline: 2px solid var(--journal-accent); outline-offset: 1px; }
+  input { min-width: 0; flex: 1; height: 100%; padding: 0 9px; color: inherit; caret-color: var(--journal-accent);
+    font: inherit; font-size: 14px; outline: none; border: 0; background: transparent; }
+  input::placeholder, small, .desc { color: var(--journal-muted); }
+  button { color: var(--journal-accent); background: transparent; border: 0; font: inherit; cursor: pointer; }
+  button:hover { background: var(--journal-side); }
+  button:focus-visible { outline: 2px solid var(--journal-accent); outline-offset: -2px; }
+  .field button { display: grid; place-items: center; flex: none; height: 100%; width: 30px; border-radius: 4px; }
+  svg { width: 15px; height: 15px; }
+  .submit { color: var(--journal-paper); background: var(--journal-accent); }
+  .submit:hover { background: var(--journal-ink); }
+  .submit:focus-visible { outline-color: var(--journal-paper); }
+  .popover { position: absolute; top: calc(100% + 6px); inset-inline: 0; box-sizing: border-box; max-height: min(42vh, 20rem);
+    overflow: auto; overscroll-behavior: contain; padding: 6px; color: var(--journal-ink); background: var(--journal-paper);
+    border: 1px solid var(--journal-line); border-radius: 7px; box-shadow: 0 5px 14px rgb(50 45 41 / 12%); }
+  .history { padding: 8px 10px 10px; }
+  .heading, .chips, .chip { display: flex; align-items: center; gap: 5px; }
+  .heading { margin-bottom: 6px; font-size: 12px; }
+  .heading strong { flex: 1; }
+  .heading button { padding: 4px; }
+  .chips { flex-wrap: wrap; }
+  .chip { max-width: 100%; padding: 3px 8px; color: var(--journal-ink); border: 1px solid var(--journal-line);
+    border-radius: 4px; line-height: 18px; font-size: 12px; }
+  .chip span, .item-title, small, .desc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .suggestions button { display: grid; grid-template-columns: minmax(0, 1fr) auto; width: 100%; align-items: baseline;
+    gap: 2px 6px; padding: 6px 8px; border-radius: 3px; text-align: left; font-size: 13px; color: var(--journal-ink); }
+  .suggestions button[aria-selected='true'] { color: var(--journal-accent); background: var(--journal-side); }
+  .suggestions small { max-width: 16ch; }
+  .desc { grid-column: 1 / -1; font-size: 12px; }
 </style>

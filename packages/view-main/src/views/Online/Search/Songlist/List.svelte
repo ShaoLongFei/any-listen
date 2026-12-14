@@ -5,7 +5,8 @@
   import { untrack } from 'svelte'
   import Songlist from '../../Songlist/list/Songlist.svelte'
 
-  import { latestRequest } from '../../catalog'
+  import { latestRequest, resultState } from '../../catalog'
+  import ResultNotice from '../ResultNotice.svelte'
 
   let { source }: { source?: SourceType } = $props()
   let list = $state.raw<AnyListen.Resource.SongListItem[]>([])
@@ -15,14 +16,15 @@
     limit: number
     loading: boolean
     error: boolean
-  }>({ total: 0, page: 1, limit: 20, loading: false, error: false })
+  }>({ total: 0, page: 1, limit: 20, loading: true, error: false })
   const beginRequest = latestRequest()
   const searchInfo = {
     extId: '',
     source: '',
     text: '',
   }
-  let requestParams: unknown[] = []
+  const keyword = $derived(($query[urlParamKeyMap.query] || '').trim())
+  const status = $derived(resultState(keyword, listInfo.loading, listInfo.error, list.length))
 
   const handleSearch = (page: number, text?: string) => {
     searchInfo.extId = source!.extensionId
@@ -31,7 +33,6 @@
     let sourceId = searchInfo.source
     if (text != null) searchInfo.text = text
     listInfo.page = page
-    requestParams = [page, searchInfo.text]
     const current = beginRequest()
     list = []
     listInfo.loading = true
@@ -66,20 +67,19 @@
       if (Number.isNaN(p)) p = 1
       page = p
     }
-    untrack(() => {
-      handleSearch(page, $query[urlParamKeyMap.query] || '')
-    })
+    const text = keyword
+    if (text) untrack(() => handleSearch(page, text))
     return () => { beginRequest() }
   })
 </script>
 
-{#if source}
+{#if status !== 'ready'}
+  <ResultNotice state={status} onretry={() => handleSearch(listInfo.page, keyword)} />
+{:else if source}
   <Songlist
     sId={source.sId}
     {list}
     {listInfo}
-    onreload={() => {
-      handleSearch(...(requestParams as [number, string]))
-    }}
+    onreload={() => handleSearch(listInfo.page, keyword)}
   />
 {/if}

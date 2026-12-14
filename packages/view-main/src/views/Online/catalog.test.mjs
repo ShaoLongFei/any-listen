@@ -32,6 +32,16 @@ test('detail return restores scroll only for the same source, sorting, category 
   assert.equal(catalogScroll.read({ ...query }), 470)
 })
 
+test('search results distinguish idle, pending, failed, no hits and usable rows', async () => {
+  const { resultState } = await import('./catalog.ts')
+  assert.equal(typeof resultState, 'function')
+  assert.equal(resultState('   ', false, false, 0), 'idle')
+  assert.equal(resultState('jazz', true, true, 0), 'loading')
+  assert.equal(resultState('jazz', false, true, 0), 'error')
+  assert.equal(resultState('jazz', false, false, 0), 'empty')
+  assert.equal(resultState('jazz', false, false, 1), 'ready')
+})
+
 test('late responses from an earlier keyword cannot publish after switching', async () => {
   const start = latestRequest()
   const output = []

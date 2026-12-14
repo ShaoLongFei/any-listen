@@ -5,92 +5,34 @@
   import { windowDarg } from '@/shared/browser/widnow.svelte'
 </script>
 
-{#if import.meta.env.VITE_IS_DESKTOP}
-  <div class="toolbar drag-no-any-modal">
-    <div class="left">
-      <SearchInput />
-    </div>
-    <!-- <SearchInput /> -->
-    {#if import.meta.env.VITE_IS_MAC}
-      <Logo />
-    {:else}
-      <ControlBtns />
-    {/if}
+<header class="toolbar" class:drag-no-any-modal={import.meta.env.VITE_IS_DESKTOP} {@attach import.meta.env.VITE_IS_WEB ? windowDarg : undefined}>
+  <div class="search-tools">
+    <SearchInput />
   </div>
-{/if}
-{#if import.meta.env.VITE_IS_WEB}
-  <div class="toolbar" {@attach windowDarg}>
-    <div class="left">
-      <SearchInput />
-    </div>
-    <!-- <SearchInput /> -->
+  {#if import.meta.env.VITE_IS_DESKTOP && import.meta.env.VITE_IS_MAC}
+    <Logo />
+  {:else}
     <ControlBtns />
-  </div>
-{/if}
+  {/if}
+</header>
 
-<style lang="less" module>
+<style lang="less">
   .toolbar {
     position: relative;
     z-index: 2;
     display: flex;
     flex: none;
-    flex-flow: row nowrap;
     align-items: center;
+    justify-content: space-between;
+    gap: 16px;
     height: @height-toolbar;
-    // justify-content: space-between;
-    // background-color: var(--background-color);
-    // border-bottom: 1px solid var(--color-border);
-
-    // &:before {
-    //   .mixin-after();
-    //   left: 0;
-    //   top: 0;
-    //   width: 100%;
-    //   height: 100%;
-    //   background-color: var(--color-main-background);
-    //   opacity: .9;
-    //   z-index: -1;
-    // }
+    padding-left: clamp(12px, 2vw, 28px);
+    color: var(--journal-ink);
+    background: var(--journal-paper);
+    border-bottom: 1px solid var(--journal-line);
   }
-  .left {
-    display: flex;
-    flex: auto;
-    flex-flow: row nowrap;
-    // gap: 25px;
-    align-items: center;
-    height: 100%;
-    margin-left: 12px;
-    :global {
-      .search-input {
-        // background-color: transparent;
-        // border-bottom: 2px solid var(--color-primary-background);
-        &::placeholder {
-          font-size: 0.98em;
-          color: var(--color-button-font);
-        }
-      }
-    }
+  .search-tools { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; max-width: 38rem; }
+  @media (max-width: 650px) {
+    .toolbar, .search-tools { gap: 5px; }
   }
-
-  // .logo {
-  //   box-sizing: border-box;
-  //   padding: 0 @height-toolbar * .4;
-  //   height: @height-toolbar;
-  //   color: var(--color-primary);
-  //   flex: none;
-  //   text-align: center;
-  //   line-height: @height-toolbar;
-  //   font-weight: bold;
-  // }
-  // .search {
-  //   margin-left: 20px;
-  //   :global(.searchInput) {
-  //     background-color: transparent;
-  //     border-bottom: 2px solid var(--color-primary-background);
-  //     &::placeholder {
-  //       color: var(--color-button-font);
-  //       font-size: .98em;
-  //     }
-  //   }
-  // }
 </style>

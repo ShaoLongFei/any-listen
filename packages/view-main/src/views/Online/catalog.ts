@@ -42,6 +42,13 @@ export const catalogScroll = {
   read(q: Params) { return bookmark?.key === scrollKey(q) ? bookmark.top : 0 },
 }
 
+export function resultState(query: string, loading: boolean, error: boolean, count: number) {
+  if (!query.trim()) return 'idle'
+  if (loading) return 'loading'
+  if (error) return 'error'
+  return count ? 'ready' : 'empty'
+}
+
 export function latestRequest() {
   let version = 0
   return () => {

@@ -21,7 +21,7 @@
 
 <div class="view-container container">
   {#if enabled.val && activeView}
-    <div class="intro"><small>ANY LISTEN &nbsp; / &nbsp; CATALOG</small><h1>{$t(`online__type_${activeView}`)}</h1></div>
+    {#if activeView !== 'search'}<div class="intro"><h1>{$t(`online__type_${activeView}`)}</h1></div>{/if}
     <Header activeview={activeView} />
     {#if activeView == 'search'}
       <Search />
@@ -39,7 +39,14 @@
 
 <style lang="less">
   .container {
-    // padding: 10px 15px;
+    background: var(--journal-paper);
+    color: var(--journal-ink);
+    --color-primary: var(--journal-accent);
+    --color-button-font: var(--journal-ink);
+    --color-button-background: transparent;
+    --color-button-background-selected: var(--journal-line);
+    --color-button-background-hover: var(--journal-side);
+    --color-button-background-active: var(--journal-line);
     display: flex;
     flex-flow: column nowrap;
     > :global(div) {

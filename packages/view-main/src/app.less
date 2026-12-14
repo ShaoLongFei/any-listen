@@ -119,6 +119,9 @@ body {
   --journal-ink: #322d29;
   --journal-muted: #71645c;
   --journal-serif: Georgia, 'Songti SC', STSong, 'Noto Serif CJK SC', serif;
+  --journal-scroll-thumb: #938578;
+  --journal-scroll-hover: #756557;
+  --journal-scroll-track: transparent;
   --ui-space-1: 4px;
   --ui-space-2: 8px;
   --ui-space-3: 12px;
@@ -205,7 +208,22 @@ body {
 #view.show-modal > .view-container {
   opacity: 0.2;
 }
+// Native scroll areas (including the Discover page) and virtual lists use the
+// same paper/ink palette. Keep touch scrolling and intentional hidden rails.
 #app-main {
+  scrollbar-color: var(--journal-scroll-thumb) var(--journal-scroll-track);
+  :where(.scroll, .discover, textarea):not(.hide-scrollbar) {
+    scrollbar-width: thin;
+    &::-webkit-scrollbar-track { background: var(--journal-scroll-track); }
+    &::-webkit-scrollbar-thumb { background: var(--journal-scroll-thumb); }
+    &::-webkit-scrollbar-thumb:hover { background: var(--journal-scroll-hover); }
+  }
+  .custom-scrollbar { background: var(--journal-scroll-track); }
+  .custom-scrollbar-thumb {
+    background: var(--journal-scroll-thumb);
+    &:hover { background: var(--journal-scroll-hover); }
+  }
+  @media (forced-colors: active) { scrollbar-color: auto; }
   transition: @transition-normal;
   transition-property: opacity;
 }
