@@ -4,7 +4,7 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { MessageChannel, Worker } from 'node:worker_threads'
-import { readAudio, resourceGateway } from './provider-network.mjs'
+import { dependencyGate, readAudio, resourceGateway } from './provider-network.mjs'
 
 const metadataId = 'online-metadata',
   loaderId = 'lx-api-source-loader'
@@ -46,7 +46,8 @@ async function startRuntime(serverDir) {
   }
   try {
     const secret = randomBytes(24).toString('hex')
-    gateway = await resourceGateway(secret)
+    const canResolve = dependencyGate()
+    gateway = await resourceGateway(secret, canResolve.recordBlocked)
     const proxyHost = `guest:${secret}@127.0.0.1`,
       proxyPort = String(gateway.port)
     // Set proxy before the built worker starts (its extension-store initializer also uses HTTP).
@@ -217,6 +218,8 @@ async function startRuntime(serverDir) {
           limited(options, async (signal) => {
             if (!issued.has(song)) throw unavailable()
             for (const target of targets) {
+              signal.throwIfAborted()
+              if (!(await canResolve(target.sourceScriptId))) continue
               signal.throwIfAborted()
               try {
                 const { rawUrl } = await api.resolveMusicUrlByScriptId({

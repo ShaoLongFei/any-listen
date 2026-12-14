@@ -183,3 +183,57 @@ test('caller cancellation closes a real mid-stream response without waiting for 
   await assert.rejects(reading)
   await socketClosed
 })
+
+test('only a mandatory dependency with a proven non-public DNS answer cools down; retries coalesce and recover', async () => {
+  const { dependencyGate } = await import('./provider-network.mjs')
+  let calls = 0,
+    time = 0,
+    ip = '198.18.0.1'
+  const gate = dependencyGate(
+    async () => {
+      calls++
+      return [{ address: ip }]
+    },
+    () => time
+  )
+  assert.deepEqual(await Promise.all([gate('huibq'), gate('huibq')]), [false, false])
+  assert.equal(calls, 1)
+  assert.equal(await gate('fish'), true)
+  assert.equal(await gate('qingliang'), true)
+  assert.equal(calls, 1)
+  time = 4999
+  assert.equal(await gate('huibq'), false)
+  assert.equal(calls, 1)
+  time = 5000
+  ip = '1.1.1.1'
+  assert.equal(await gate('huibq'), true)
+  assert.equal(calls, 2)
+  const unsure = dependencyGate(async () => {
+    throw Error('transient')
+  })
+  assert.equal(await unsure('huibq'), true)
+})
+
+test('unrelated authenticated tunnel failures cannot cool down any script', async () => {
+  const { dependencyGate } = await import('./provider-network.mjs')
+  let calls = 0,
+    time = 0
+  const gate = dependencyGate(
+    async () => {
+      calls++
+      return [{ address: '1.1.1.1' }]
+    },
+    () => time
+  )
+  gate.recordBlocked('m-api.ceseet.me')
+  assert.equal(await gate('fish'), true)
+  assert.equal(await gate('huibq'), true)
+  assert.equal(calls, 1)
+  gate.recordBlocked('lxmusicapi.onrender.com')
+  assert.equal(await gate('huibq'), false)
+  assert.equal(await gate('qingliang'), true)
+  assert.equal(calls, 1)
+  time = 5000
+  assert.equal(await gate('huibq'), true)
+  assert.equal(calls, 2)
+})

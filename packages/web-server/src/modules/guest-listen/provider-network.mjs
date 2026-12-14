@@ -38,9 +38,55 @@ export function mediaTarget(raw, source) {
     throw denied()
   return url
 }
-async function address(host) {
+// The pinned Huibq script needs this exact API for EVERY musicUrl request. Fish
+// also contacts a bootstrap host, but we have no verified mandatory per-track
+// dependency for it. Do not infer one from a pooled CONNECT or a track error.
+export function dependencyGate(resolve4 = (host) => lookup(host, { all: true, family: 4 }), now = () => performance.now()) {
+  let blockedUntil = 0,
+    pending
+  const host = 'lxmusicapi.onrender.com'
+  function recordBlocked(name) {
+    if (name === host) blockedUntil = now() + 5000
+  }
+  const canResolve = async (script) => {
+    if (script !== 'huibq') return true
+    if (now() < blockedUntil) return false
+    pending ??= Promise.resolve()
+      .then(() => resolve4(host))
+      .then(
+        (rows) => {
+          const blocked = rows.some((r) => isIPv4(r.address) && !publicAddress(r.address))
+          if (blocked) recordBlocked(host)
+          return !blocked
+        },
+        () => true
+      )
+      .finally(() => {
+        pending = undefined
+      })
+    // An inconclusive preflight must not delay a working resolver. The actual
+    // CONNECT always repeats DNS validation and pins the chosen address.
+    let timer
+    try {
+      return await Promise.race([
+        pending,
+        new Promise((resolve) => {
+          timer = setTimeout(() => resolve(true), 250)
+        }),
+      ])
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+  return Object.assign(canResolve, { recordBlocked })
+}
+async function address(host, onBlocked) {
   const results = await lookup(host, { all: true, family: 4 })
-  if (!results.length || results.some((r) => !publicAddress(r.address))) throw denied()
+  if (!results.length) throw denied()
+  if (results.some((r) => !publicAddress(r.address))) {
+    onBlocked?.(host)
+    throw denied()
+  }
   return results[0].address
 }
 // All script HTTP traffic goes through this loopback-only CONNECT gateway. A fresh
@@ -55,7 +101,7 @@ export function byteLimit(max) {
     },
   })
 }
-export async function resourceGateway(secret) {
+export async function resourceGateway(secret, onBlocked) {
   const sockets = new Set()
   const server = http.createServer((_req, res) => res.writeHead(403).end())
   server.maxConnections = 16
@@ -76,7 +122,7 @@ export async function resourceGateway(secret) {
         !allowed(match[1], ['kuwo.cn', 'music.163.com', 'lxmusicapi.onrender.com', 'm-api.ceseet.me'])
       )
         throw denied()
-      const host = await address(match[1])
+      const host = await address(match[1], onBlocked)
       if (sock.destroyed) return
       const target = connect({ host, port: Number(match[2]) })
       target.on('error', () => sock.destroy())
