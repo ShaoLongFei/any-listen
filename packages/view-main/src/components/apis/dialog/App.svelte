@@ -82,9 +82,9 @@
     {message[1]}
   </div>
   <div class="footer">
-    <!-- <Btn onclick={closeModal}>{$t('btn_cancel')}</Btn> -->
-    {#each buttons as btn}
+    {#each buttons as btn, idx}
       <Btn
+        variant={buttons.length > 1 && idx === buttons.length - 1 ? 'primary' : 'secondary'}
         onclick={() => {
           handleComfirm(btn)
         }}
@@ -97,15 +97,22 @@
 <style lang="less">
   .main {
     flex: auto;
-    // max-width: 320px;
     min-width: 320px;
-    min-height: 40px;
-    padding: 15px 15px 0;
+    min-height: 48px;
+    padding: 18px 20px 14px;
     font-size: 14px;
-    line-height: 1.5;
+    line-height: 1.58;
+    color: var(--journal-ink);
     white-space: pre-line;
     &.select {
       user-select: text;
+    }
+
+    h3 {
+      margin-bottom: 8px;
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--journal-ink);
     }
   }
 
@@ -113,12 +120,13 @@
     display: flex;
     flex: none;
     flex-flow: row nowrap;
-    gap: 15px;
+    gap: 10px;
     justify-content: flex-end;
-    padding: 15px;
+    padding: 12px 20px 16px;
+    border-top: 1px solid var(--journal-line);
 
     :global(.btn) {
-      min-width: 70px;
+      min-width: 76px;
     }
   }
 </style>

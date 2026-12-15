@@ -24,11 +24,11 @@
 </script>
 
 {#if maxPage > 1}
-  <div class="pagination">
+  <nav class="pagination" aria-label="Pagination">
     <ul>
       {#if page == 1}
         <li class="disabled">
-          <span>
+          <span aria-disabled="true">
             <svg version="1.1" xmlns="http://www.w3.org/2000/svg" height="100%" viewBox="0 0 451.846 451.847">
               <use xlink:href="#icon-left" />
             </svg>
@@ -67,7 +67,7 @@
       {#each pages as p (p)}
         <li class:active={p == page}>
           {#if page == p}
-            <span>{page}</span>
+            <span aria-current="page">{page}</span>
           {:else}
             <button
               type="button"
@@ -98,7 +98,7 @@
       {/if}
       {#if page == maxPage}
         <li class="disabled">
-          <span>
+          <span aria-disabled="true">
             <svg version="1.1" xmlns="http://www.w3.org/2000/svg" height="100%" viewBox="0 0 451.846 451.847">
               <use xlink:href="#icon-right" />
             </svg>
@@ -120,104 +120,110 @@
         </li>
       {/if}
     </ul>
-  </div>
+  </nav>
 {/if}
 
 <style lang="less">
   .pagination {
     display: inline-block;
-    background-color: var(--color-button-background);
-    // border-top-left-radius: 8px;
-    border-radius: @radius-border;
+    background-color: var(--journal-surface);
+    border: 1px solid var(--journal-line);
+    border-radius: var(--journal-radius-sm);
+    font-variant-numeric: tabular-nums;
+
     ul {
       display: flex;
       flex-flow: row nowrap;
-      // border: .0625rem solid @theme_color2;
-      // border-radius: .3125rem;
+
       li {
         display: flex;
         line-height: 1.2;
-        // margin-right: @padding;
-        // color: var(--color-button-font);
-        // border: .0625rem solid @theme_line;
-        // border-radius: .3125rem;
-        transition: 0.4s ease;
-        transition-property: all;
-        // border-right: none;
-        svg {
-          height: 1em;
+
+        + li {
+          border-left: 1px solid var(--journal-line);
         }
+
+        svg {
+          width: 11px;
+          height: 11px;
+        }
+
         span,
         button {
-          display: block;
-          padding: 7px 12px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          min-width: 34px;
+          height: 34px;
+          padding: 0 10px;
           font-size: 13px;
-          line-height: 1.2;
-          color: var(--color-button-font);
+          line-height: 1;
+          color: var(--journal-ink);
         }
+
         &.active {
           span {
-            background-color: var(--color-button-background-selected);
+            font-weight: 600;
+            color: var(--journal-accent-ink);
+            background-color: var(--journal-accent);
           }
         }
+
         button {
           cursor: pointer;
           background-color: transparent;
           border: none;
-          // outline: none;
-          transition: background-color 0.3s ease;
+          transition:
+            background-color 0.16s ease,
+            color 0.16s ease;
+
           &:hover {
-            background-color: var(--color-button-background-hover);
+            color: var(--journal-accent);
+            background-color: var(--journal-wash-soft);
           }
           &:active {
-            background-color: var(--color-button-background-active);
+            background-color: var(--journal-wash);
+          }
+          &:focus-visible {
+            outline: 2px solid var(--journal-focus);
+            outline-offset: -2px;
+            z-index: 1;
           }
         }
+
         &.disabled {
           span {
-            opacity: 0.3;
+            color: var(--journal-muted);
+            opacity: 0.38;
+            cursor: not-allowed;
           }
         }
+
         &:first-child {
-          span {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-          }
           span,
           button {
-            border-top-left-radius: @radius-border;
-            border-bottom-left-radius: @radius-border;
+            border-top-left-radius: calc(var(--journal-radius-sm) - 1px);
+            border-bottom-left-radius: calc(var(--journal-radius-sm) - 1px);
           }
-          // border-right: .0625rem solid @theme_line;
         }
+
         &:last-child {
-          span {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-          }
           span,
           button {
-            border-top-right-radius: @radius-border;
-            border-bottom-right-radius: @radius-border;
-          }
-          // border-right: .0625rem solid @theme_line;
-        }
-        &:first-child,
-        &:last-child,
-        &.first,
-        &.last {
-          button {
-            line-height: 0;
+            border-top-right-radius: calc(var(--journal-radius-sm) - 1px);
+            border-bottom-right-radius: calc(var(--journal-radius-sm) - 1px);
           }
         }
-        &:first-child,
-        &:last-child {
-          button {
-            line-height: 0;
-          }
-        }
+      }
+    }
+  }
+
+  @media (forced-colors: active) {
+    .pagination {
+      border: 1px solid ButtonText;
+      li.active span {
+        background-color: Highlight;
+        color: HighlightText;
       }
     }
   }

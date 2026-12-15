@@ -61,7 +61,6 @@
 
     svg {
       opacity: 0.5;
-      filter: drop-shadow(0 0 1px rgb(0 0 0 / 20%));
       transition: @transition-fast;
       transition-property: opacity, color;
     }

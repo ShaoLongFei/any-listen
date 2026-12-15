@@ -26,7 +26,6 @@
       // transition-property: opacity @transition-normal;
 
       svg {
-        filter: drop-shadow(0 0 1px rgb(0 0 0 / 20%));
         &:hover {
           opacity: 0.9;
         }

@@ -88,38 +88,40 @@
   </div>
   <div class="footer">
     <Btn onclick={hide}>{$t('btn_cancel')}</Btn>
-    <Btn onclick={handleComfirm}>{$t('btn_confirm')}</Btn>
+    <Btn variant="primary" onclick={handleComfirm}>{$t('btn_confirm')}</Btn>
   </div>
 </Modal>
 
 <style lang="less">
   .main {
     flex: auto;
-    // max-width: 320px;
-    min-width: 320px;
-    min-height: 40px;
-    padding: 15px 15px 0;
+    min-width: 340px;
+    min-height: 48px;
+    padding: 18px 20px 6px;
     font-size: 14px;
+    color: var(--journal-ink);
     white-space: pre-line;
   }
 
   .error-tip {
-    min-height: 36px;
+    min-height: 24px;
     margin-top: 8px;
     font-size: 12px;
-    color: var(--color-font-error);
+    line-height: 1.4;
+    color: var(--journal-danger);
   }
 
   .footer {
     display: flex;
     flex: none;
     flex-flow: row nowrap;
-    gap: 15px;
+    gap: 10px;
     justify-content: flex-end;
-    padding: 15px;
+    padding: 12px 20px 16px;
+    border-top: 1px solid var(--journal-line);
 
     :global(.btn) {
-      min-width: 70px;
+      min-width: 76px;
     }
   }
 </style>

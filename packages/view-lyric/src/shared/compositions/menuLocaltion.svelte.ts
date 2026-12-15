@@ -1,27 +1,40 @@
-import { untrack } from 'svelte'
-
 import { appState } from '@/modules/app/store/state'
 
 const transition1 = 'transform, opacity'
 const transition2 = 'transform, opacity, top, left'
-const getOffsetXY = (dom: HTMLElement, left: number, top: number) => {
-  const listWidth = dom.clientWidth
-  const listHeight = dom.clientHeight
-  const domContainerParant = dom.offsetParent ?? document.body
-  const containerWidth = domContainerParant.clientWidth
-  const containerHeight = domContainerParant.clientHeight
-  const offsetWidth = containerWidth - left - listWidth + appState.rootOffsetX
-  const offsetHeight = containerHeight - top - listHeight + appState.rootOffsetY
-  let x = 0
-  let y = 0
-  if (containerWidth > listWidth && offsetWidth < 12) {
-    x = offsetWidth - 12
+
+const computePosition = (dom: HTMLElement, rawX: number, rawY: number) => {
+  const listWidth = dom.offsetWidth || dom.clientWidth || 160
+  const listHeight = dom.offsetHeight || dom.clientHeight || 120
+  const container = (dom.offsetParent as HTMLElement | null) ?? document.body
+  const containerWidth = container.clientWidth || window.innerWidth
+  const containerHeight = container.clientHeight || window.innerHeight
+  const margin = 8
+
+  let left = rawX - appState.rootOffsetX + 2
+  let top = rawY - appState.rootOffsetY
+
+  if (left + listWidth > containerWidth - margin) {
+    left = Math.max(margin, containerWidth - listWidth - margin)
   }
-  if (containerHeight > listHeight && offsetHeight < 5) {
-    y = offsetHeight - 5
+  if (left < margin) left = margin
+
+  const playBar = document.querySelector<HTMLElement>('.journal-bar')
+  const playBarHeight = playBar ? playBar.offsetHeight : 0
+  const maxBottom =
+    playBarHeight > 0 && top < containerHeight - playBarHeight
+      ? containerHeight - playBarHeight - margin
+      : containerHeight - margin
+
+  if (top + listHeight > maxBottom) {
+    const flippedTop = rawY - appState.rootOffsetY - listHeight
+    top = flippedTop >= margin ? flippedTop : Math.max(margin, maxBottom - listHeight)
   }
-  return `${x}px, ${y}px`
+  if (top < margin) top = margin
+
+  return { left, top }
 }
+
 export interface Position {
   x: number
   y: number
@@ -35,12 +48,12 @@ export const menuLocaltion = ({
     visible: boolean
     location: Position
   }
-  onHide: () => void
+  onHide: (restoreFocus?: boolean) => void
 }) => {
   return (dom: HTMLElement) => {
     let show = false
     let timeout: number | null = null
-    let transitioning = false
+    let focusRaf: number | null = null
 
     const clearHideTimeout = () => {
       if (timeout) {
@@ -49,82 +62,88 @@ export const menuLocaltion = ({
       }
     }
 
-    const handleShow = (location: Position) => {
-      // console.log('handleShow')
-      show = true
-      dom.style.opacity = '1'
-      dom.style.transform = `scale(1) translate(${getOffsetXY(dom, location.x, location.y)})`
-      dom.style.pointerEvents = 'auto'
+    const cancelFocusRaf = () => {
+      if (focusRaf != null) {
+        cancelAnimationFrame(focusRaf)
+        focusRaf = null
+      }
     }
+
+    const positionMenu = (location: Position) => {
+      const { left, top } = computePosition(dom, location.x, location.y)
+      dom.style.left = `${left}px`
+      dom.style.top = `${top}px`
+    }
+
+    const focusMenu = () => {
+      cancelFocusRaf()
+      focusRaf = requestAnimationFrame(() => {
+        focusRaf = null
+        if (!show || !dom.isConnected) return
+        if (!dom.contains(document.activeElement)) {
+          dom.focus({ preventScroll: true })
+        }
+      })
+    }
+
+    const handleShow = (location: Position) => {
+      show = true
+      positionMenu(location)
+      dom.style.opacity = '1'
+      dom.style.transform = 'scale(1)'
+      dom.style.pointerEvents = 'auto'
+      focusMenu()
+    }
+
     const handleHide = () => {
-      // console.log('handleHide')
+      cancelFocusRaf()
       dom.style.opacity = '0'
-      dom.style.transform = 'scale(.8, .7) translate(0, 0)'
+      dom.style.transform = 'scale(.95)'
       dom.style.pointerEvents = 'none'
       show = false
-      transitioning = true
     }
 
-    const handleBlur = async (event: FocusEvent) => {
-      // console.log('handleBlur', show)
+    const handleFocusOut = (event: FocusEvent) => {
+      if (!show) return
       if (timeout) clearTimeout(timeout)
-      if (dom.contains(event.relatedTarget as HTMLElement)) return
-      timeout = setTimeout(() => {
+      const next = event.relatedTarget as Node | null
+      if (next && dom.contains(next)) return
+      timeout = window.setTimeout(() => {
         timeout = null
-        if (show) onHide()
+        if (show && !dom.contains(document.activeElement)) onHide(false)
       }, 150)
     }
-    const handleTransitionEnd = () => {
-      transitioning = false
+
+    const handleDocumentPointerDown = (event: PointerEvent) => {
       if (!show) return
-      dom.focus()
-    }
-
-    const handleDocumentClick = (event: MouseEvent) => {
-      if (!show) return
-
-      if (event.target == dom || dom.contains(event.target as HTMLElement)) return
-
+      if (event.target === dom || dom.contains(event.target as Node)) return
       if (dom.style.transitionProperty != transition1) dom.style.transitionProperty = transition1
-
-      event.preventDefault()
-      // event.stopPropagation()
-      onHide()
+      onHide(false)
     }
 
-    document.addEventListener('click', handleDocumentClick, true)
-    dom.addEventListener('blur', handleBlur)
-    dom.addEventListener('transitionend', handleTransitionEnd)
-
-    untrack(() => {
-      dom.style.left = `${reactives.location.x - appState.rootOffsetX + 2}px`
-      dom.style.top = `${reactives.location.y - appState.rootOffsetY}px`
-      if (reactives.visible) handleShow(reactives.location)
-    })
+    document.addEventListener('pointerdown', handleDocumentPointerDown, true)
+    dom.addEventListener('focusout', handleFocusOut)
 
     $effect(() => {
       clearHideTimeout()
-      // console.log(reactives.visible, show, reactives.location, transitioning)
-      if (reactives.visible == show) {
-        dom.style.left = `${reactives.location.x - appState.rootOffsetX + 2}px`
-        dom.style.top = `${reactives.location.y - appState.rootOffsetY}px`
-        if (transitioning && dom.style.transitionProperty != transition2) dom.style.transitionProperty = transition2
-        // console.log('move', reactives.visible || show)
+      if (reactives.visible === show) {
         if (show) {
           if (dom.style.transitionProperty != transition2) dom.style.transitionProperty = transition2
-          dom.style.transform = `scale(1) translate(${getOffsetXY(dom, reactives.location.x, reactives.location.y)})`
-          setTimeout(() => {
-            dom.focus()
-          }, 300)
+          positionMenu(reactives.location)
+          focusMenu()
         }
-      } else if (reactives.visible) handleShow(reactives.location)
-      else handleHide()
+      } else if (reactives.visible) {
+        handleShow(reactives.location)
+      } else {
+        handleHide()
+      }
     })
 
     return () => {
-      document.removeEventListener('click', handleDocumentClick, true)
-      dom.removeEventListener('blur', handleBlur)
-      dom.removeEventListener('transitionend', handleTransitionEnd)
+      clearHideTimeout()
+      cancelFocusRaf()
+      document.removeEventListener('pointerdown', handleDocumentPointerDown, true)
+      dom.removeEventListener('focusout', handleFocusOut)
     }
   }
 }

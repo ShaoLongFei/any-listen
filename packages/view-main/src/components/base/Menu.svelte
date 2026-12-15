@@ -15,8 +15,7 @@
   type _Menus = MenuList<T>
   let render = $state(false)
   let anim = $state(false)
-
-  // let domMenu: HTMLDivElement
+  let domMenu = $state<HTMLDivElement | null>(null)
 
   let {
     visible = $bindable(false),
@@ -32,33 +31,113 @@
     onclick?: (val: NonNullable<_Menus[number]>) => void
   } = $props()
 
-  const onHide = () => {
+  let prevFocusedNode: HTMLElement | null = null
+  let shouldRestoreFocus = false
+  let closeTimer: number | null = null
+
+  const clearCloseTimer = () => {
+    if (closeTimer != null) {
+      clearTimeout(closeTimer)
+      closeTimer = null
+    }
+  }
+
+  const restoreFocusIfAppropriate = () => {
+    const target = prevFocusedNode
+    prevFocusedNode = null
+    if (!shouldRestoreFocus || !target?.isConnected) return
+    requestAnimationFrame(() => {
+      const active = document.activeElement
+      if (!active || active === document.body || active === document.documentElement || domMenu?.contains(active)) {
+        target.focus({ preventScroll: true })
+      }
+    })
+  }
+
+  const onHide = (restoreFocus = false) => {
+    shouldRestoreFocus = restoreFocus
     visible = false
     onhide?.()
   }
+
   const menuClick = (item: NonNullable<_Menus[number]>) => {
     if (item.disabled) return
+    shouldRestoreFocus = true
+    visible = false
     onclick?.(item)
+    onhide?.()
   }
 
-  // let prevFocusedNode: HTMLElement | null = null
+  const handleKeydown = (event: KeyboardEvent) => {
+    if (!domMenu) return
+    const items = Array.from(domMenu.querySelectorAll<HTMLButtonElement>('button.menu-item:not(:disabled)'))
+    switch (event.key) {
+      case 'Escape':
+        event.preventDefault()
+        event.stopPropagation()
+        onHide(true)
+        break
+      case 'Tab':
+        onHide(false)
+        break
+      case 'ArrowDown': {
+        if (!items.length) return
+        event.preventDefault()
+        const idx = items.indexOf(document.activeElement as HTMLButtonElement)
+        items[(idx + 1) % items.length]?.focus()
+        break
+      }
+      case 'ArrowUp': {
+        if (!items.length) return
+        event.preventDefault()
+        const idx = items.indexOf(document.activeElement as HTMLButtonElement)
+        items[(idx - 1 + items.length) % items.length]?.focus()
+        break
+      }
+      case 'Home':
+        if (items.length) {
+          event.preventDefault()
+          items[0]?.focus()
+        }
+        break
+      case 'End':
+        if (items.length) {
+          event.preventDefault()
+          items[items.length - 1]?.focus()
+        }
+        break
+    }
+  }
+
   $effect(() => {
+    clearCloseTimer()
     if (visible) {
+      prevFocusedNode = document.activeElement as HTMLElement | null
+      shouldRestoreFocus = false
       render = true
       void tick().then(() => {
-        // prevFocusedNode = document.activeElement as HTMLElement
-        anim = true
+        if (visible) anim = true
       })
       return
     }
     anim = false
-    // prevFocusedNode?.focus()
+    restoreFocusIfAppropriate()
+    if (render) {
+      closeTimer = window.setTimeout(() => {
+        closeTimer = null
+        if (!visible) render = false
+      }, 180)
+    }
+    return () => {
+      clearCloseTimer()
+    }
   })
 </script>
 
 {#if render}
   <Portal to="#root">
     <div
+      bind:this={domMenu}
       {@attach menuLocaltion({
         reactives: {
           get visible() {
@@ -71,35 +150,36 @@
         onHide,
       })}
       class="menu"
-      role="toolbar"
+      role="menu"
       tabindex="-1"
       inert={!anim}
-      onclick={onHide}
-      onkeydown={(event) => {
-        if (event.key === 'Escape') {
-          onHide()
+      onkeydown={handleKeydown}
+      ontransitionend={() => {
+        if (!visible) {
+          clearCloseTimer()
+          render = false
         }
-      }}
-      ontransitionend={(event) => {
-        if (!visible) render = false
       }}
     >
       {#each menus as item, idx (item?.action ?? idx)}
         {#if item}
           <button
+            type="button"
             class="menu-item"
+            role="menuitem"
             disabled={item.disabled}
             tabindex="0"
             aria-label={item.label}
             data-ignore-tip
-            onclick={() => {
+            onclick={(event) => {
+              event.stopPropagation()
               menuClick(item)
             }}
           >
             {item.label}
           </button>
         {:else}
-          <span class="hr"></span>
+          <span class="hr" role="separator"></span>
         {/if}
       {/each}
     </div>
@@ -109,68 +189,85 @@
 <style lang="less">
   .menu {
     position: absolute;
-    z-index: 10;
+    z-index: 60;
     display: flex;
     flex-flow: column nowrap;
-    overflow: hidden;
-    font-size: 12px;
+    min-width: 156px;
+    max-width: min(280px, calc(100vw - 16px));
+    max-height: calc(100vh - 16px);
+    padding: 4px;
+    overflow-y: auto;
+    font-size: 13px;
+    color: var(--journal-ink);
     outline: none;
-    background-color: var(--color-content-background);
-    border-radius: @radius-border;
-    box-shadow: @shadow-popup;
+    background-color: var(--journal-surface);
+    border: 1px solid var(--journal-line);
+    border-radius: var(--journal-radius-md);
+    box-shadow: var(--journal-shadow-md);
     opacity: 0;
-    transform: scale(0);
+    transform: scale(0.95);
     transform-origin: 0 0 0;
-    transition: 0.14s ease !important;
-    transition-property: transform, opacity;
-    // padding: 3px 0;
-    // will-change: transform;
-    // border: 1px solid rgba(0, 0, 0, 0.1);
-    // backdrop-filter: blur(4px);
-    // &::before {
-    //   display: block;
-    //   position: absolute;
-    //   content: '';
-    //   inset: 0;
-    //   z-index: -1;
-    //   background-color: var(--color-content-background);
-    //   opacity: 0.7;
-    // }
+    transition:
+      transform 0.14s ease,
+      opacity 0.14s ease;
   }
+
   .menu-item {
-    display: block;
-    min-width: 140px;
-    // color: var(--color-button-font);
-    padding: 0 15px;
-    line-height: 34px;
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-height: 32px;
+    padding: 0 12px;
+    line-height: 1.35;
+    color: var(--journal-ink);
     text-align: left;
     cursor: pointer;
     background-color: transparent;
     border: none;
-    // outline: none;
-    transition: @transition-normal;
-    transition-property: background-color, opacity;
+    border-radius: var(--journal-radius-sm);
+    transition:
+      background-color 0.14s ease,
+      color 0.14s ease,
+      opacity 0.14s ease;
     .mixin-ellipsis-1();
 
-    &:hover {
-      background-color: var(--color-primary-background-hover);
-    }
-    &:active {
-      background-color: var(--color-primary-background-active);
+    &:hover:not(:disabled),
+    &:focus-visible {
+      color: var(--journal-accent);
+      background-color: var(--journal-wash-soft);
+      outline: none;
     }
 
-    &[disabled] {
-      cursor: default;
-      opacity: 0.4;
-      &:hover {
-        background: none !important;
-      }
+    &:active:not(:disabled) {
+      background-color: var(--journal-wash);
+    }
+
+    &:disabled {
+      cursor: not-allowed;
+      opacity: 0.42;
     }
   }
+
   .hr {
-    // margin: 5px 0;
-    // height: 1px;
-    border-top: 1px solid var(--color-primary-background-active);
-    // background-color: var(--color-primary-background-active);
+    display: block;
+    margin: 4px 6px;
+    border-top: 1px solid var(--journal-line);
+  }
+
+  @media (pointer: coarse) {
+    .menu-item {
+      min-height: 38px;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .menu {
+      border: 1px solid ButtonText;
+    }
+    .menu-item:hover:not(:disabled),
+    .menu-item:focus-visible {
+      background-color: Highlight;
+      color: HighlightText;
+    }
   }
 </style>

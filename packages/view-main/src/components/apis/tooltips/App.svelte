@@ -96,7 +96,7 @@
 </script>
 
 {#if visible}
-  <div transition:fade={{ duration: 100 }} bind:this={domTips} {style} class="tips" role="presentation" onoutroend={onafterleave}>
+  <div transition:fade={{ duration: 100 }} bind:this={domTips} {style} class="tips" role="tooltip" onoutroend={onafterleave}>
     {message}
   </div>
 {/if}
@@ -106,28 +106,17 @@
     position: fixed;
     z-index: 10001;
     box-sizing: border-box;
-    padding: 4px 5px;
+    padding: 5px 9px;
     overflow: hidden;
     font-size: 12px;
-    // transform: scale(1);
-    line-height: 1.2;
-    // max-width: 80%;
-    color: var(--color-font);
+    line-height: 1.35;
+    color: var(--journal-ink);
     word-wrap: break-word;
     white-space: pre-wrap;
     pointer-events: none;
-    background: var(--color-content-background);
-    border-radius: 3px;
-    // text-align: justify;
-    box-shadow: 0 1px 8px rgb(0 0 0 / 30%);
+    background: var(--journal-surface);
+    border: 1px solid var(--journal-line);
+    border-radius: var(--journal-radius-sm);
+    box-shadow: var(--journal-shadow-sm);
   }
-
-  // :global(.tips-fade-enter-active),
-  // :global(.tips-fade-leave-active) {
-  //   transition: opacity 0.2s;
-  // }
-  // :global(.tips-fade-enter),
-  // :global(.tips-fade-leave-to) {
-  //   opacity: 0;
-  // }
 </style>

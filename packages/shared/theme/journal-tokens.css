@@ -15,6 +15,7 @@
   --journal-surface: #fffbf4;
   --journal-surface-subtle: #f5efe4;
   --journal-wash: #eadbd5;
+  --journal-wash-soft: #f3ece2;
   --journal-wash-hover: #efe4db;
   --journal-wash-active: #e4d1c8;
 
@@ -35,6 +36,7 @@
   --journal-warning: #8f6224;
   --journal-warning-wash: #f4ead9;
   --journal-error: #a43e36;
+  --journal-danger: var(--journal-error);
   --journal-error-wash: #f6e4e2;
 
   /* Scrollbars */
@@ -65,9 +67,13 @@
   --journal-radius-sm: 4px;
   --journal-radius-md: 6px;
   --journal-radius-lg: 8px;
-  --journal-shadow-overlay: 0 8px 24px rgb(50 45 41 / 14%), 0 1px 3px rgb(50 45 41 / 8%);
-  --journal-shadow-subtle: 0 2px 8px rgb(50 45 41 / 8%);
+  --journal-shadow-sm: 0 2px 8px rgb(50 45 41 / 8%);
+  --journal-shadow-md: 0 8px 24px rgb(50 45 41 / 14%), 0 1px 3px rgb(50 45 41 / 8%);
+  --journal-shadow-lg: 0 14px 36px rgb(50 45 41 / 18%), 0 2px 6px rgb(50 45 41 / 10%);
+  --journal-shadow-overlay: var(--journal-shadow-md);
+  --journal-shadow-subtle: var(--journal-shadow-sm);
   --journal-icon-stroke: 1.6;
+  --journal-focus: var(--journal-accent);
   --journal-focus-ring: 2px solid var(--journal-accent);
   --journal-focus-offset: 2px;
   --journal-disabled-opacity: 0.45;

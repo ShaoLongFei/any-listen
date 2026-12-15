@@ -9,18 +9,25 @@
 
 <style lang="less">
   .btn-merge {
-    display: flex;
+    display: inline-flex;
     flex-flow: row nowrap;
 
     > :global(*) {
       border-radius: 0 !important;
+      &:not(:first-child) {
+        margin-left: -1px;
+      }
       &:first-child {
-        border-top-left-radius: @form-radius !important;
-        border-bottom-left-radius: @form-radius !important;
+        border-top-left-radius: var(--journal-radius-sm) !important;
+        border-bottom-left-radius: var(--journal-radius-sm) !important;
       }
       &:last-child {
-        border-top-right-radius: @form-radius !important;
-        border-bottom-right-radius: @form-radius !important;
+        border-top-right-radius: var(--journal-radius-sm) !important;
+        border-bottom-right-radius: var(--journal-radius-sm) !important;
+      }
+      &:hover,
+      &:focus-visible {
+        z-index: 1;
       }
     }
   }

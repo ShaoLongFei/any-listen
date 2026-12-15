@@ -63,18 +63,13 @@ textarea,
 a {
   color: var(--color-font);
 }
-button {
-  svg {
-    filter: drop-shadow(0 0 2px rgb(0 0 0 / 20%));
-  }
-}
 
 ::placeholder {
-  color: var(--color-font-label);
+  color: var(--journal-muted);
 }
 ::selection {
-  color: var(--color-primary-dark-500-alpha-200);
-  background: var(--color-primary-light-100-alpha-500);
+  color: var(--journal-ink);
+  background: var(--journal-wash);
 }
 
 .hover,
@@ -106,31 +101,29 @@ a {
 .scroll,
 textarea {
   overflow: auto;
+  scrollbar-color: var(--journal-scroll-thumb) var(--journal-scroll-track);
   &::-webkit-scrollbar {
     width: 6px;
     height: 6px;
     background-color: transparent;
   }
   &::-webkit-scrollbar-track {
-    background-color: var(--color-primary-light-100-alpha-800);
+    background-color: var(--journal-scroll-track);
     border-radius: 3px;
-    // background-color: rgba(0, 0, 0, 0.1);
   }
   &::-webkit-scrollbar-thumb {
-    background-color: var(--color-primary-alpha-600);
+    background-color: var(--journal-scroll-thumb);
     border-radius: 3px;
-    // background-color: rgba(0, 0, 0, 0.2);
-    transition: background-color 0.4s ease;
+    transition: background-color 0.25s ease;
   }
   &::-webkit-scrollbar-thumb:hover {
-    background-color: var(--color-primary-alpha-400);
+    background-color: var(--journal-scroll-hover);
     border-radius: 3px;
-    // background-color: rgba(0, 0, 0, 0.4);
-    transition: background-color 0.4s ease;
+    transition: background-color 0.25s ease;
   }
 }
 textarea::-webkit-resizer {
-  border-color: transparent var(--color-primary-light-100-alpha-600) var(--color-primary-light-100-alpha-600) transparent;
+  border-color: transparent var(--journal-line-strong) var(--journal-line-strong) transparent;
   border-style: solid;
   border-width: 3px;
 }
@@ -139,17 +132,17 @@ textarea::-webkit-resizer {
   position: absolute;
   top: 0;
   right: 4px;
-  width: 8px;
+  width: 6px;
   height: 100%;
-  background-color: var(--color-primary-light-100-alpha-800);
-  border-radius: 4px;
+  background-color: var(--journal-scroll-track);
+  border-radius: 3px;
   opacity: 0;
   transition: opacity 1.6s ease-out;
 
   &:hover,
   &.visible {
     opacity: 1;
-    transition: opacity 0.3s ease;
+    transition: opacity 0.25s ease;
   }
 }
 .custom-scrollbar-thumb {
@@ -157,12 +150,12 @@ textarea::-webkit-resizer {
   top: 0;
   left: 0;
   width: 100%;
-  background-color: var(--color-primary-alpha-600);
-  border-radius: 4px;
-  transition: background-color 0.3s ease;
+  background-color: var(--journal-scroll-thumb);
+  border-radius: 3px;
+  transition: background-color 0.25s ease;
 
   &:hover {
-    background-color: var(--color-primary-alpha-400);
+    background-color: var(--journal-scroll-hover);
   }
 }
 

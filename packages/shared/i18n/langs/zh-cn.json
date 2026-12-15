@@ -933,5 +933,10 @@
   "search.history.clear": "清空",
   "search.history.remove": "删除",
   "search.history.manage": "管理",
-  "search.history.done": "完成"
+  "search.history.done": "完成",
+  "player__progress_bar": "播放进度",
+  "journal.nav.discover": "发现",
+  "journal.nav.my_music": "我的音乐",
+  "journal.nav.my_playlists": "我的歌单",
+  "journal.nav.manage": "管理"
 }

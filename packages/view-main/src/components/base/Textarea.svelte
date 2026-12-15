@@ -6,8 +6,10 @@
     min = false,
     placeholder = '',
     disabled = false,
+    error = false,
     value = $bindable(''),
     id,
+    'aria-label': arialabel,
     trim = false,
     stopcontenteventpropagation = true,
     autopaste = true,
@@ -18,9 +20,11 @@
   }: {
     id?: string
     class?: string
+    'aria-label'?: string
     min?: boolean
     placeholder?: string
     disabled?: boolean
+    error?: boolean | string
     value?: string
     trim?: boolean
     stopcontenteventpropagation?: boolean
@@ -52,7 +56,6 @@
     str = str.replace(/\t|\n|\r/g, ' ')
     str = str.replace(/\s+/g, ' ')
     const text = domInput.value
-    // if (domInput.selectionStart == domInput.selectionEnd) {
     const newValue =
       text.substring(0, domInput.selectionStart) +
       str +
@@ -60,9 +63,6 @@
     domInput.value = newValue
     handleInput()
     onchange(domInput.value.trim())
-    // } else {
-    //   clipboardWriteText(text.substring(domInput.selectionStart, domInput.selectionEnd))
-    // }
   }
 
   if (autofocus) {
@@ -76,13 +76,14 @@
 
 <textarea
   bind:this={domInput}
-  class={['textarea', className, { min }]}
+  class={['textarea', className, { min, error: Boolean(error) }]}
   {id}
   {placeholder}
   {value}
   {disabled}
+  aria-label={arialabel}
+  aria-invalid={error ? 'true' : undefined}
   {onblur}
-  tabindex="0"
   oninput={handleInput}
   onchange={() => {
     onchange(domInput.value.trim())
@@ -95,37 +96,60 @@
     display: block;
     min-width: 130px;
     max-width: 100%;
-    height: 90px;
-    padding: 7px 8px;
-    font-size: 14px;
-    color: var(--color-font);
+    min-height: 84px;
+    height: 96px;
+    padding: 8px 10px;
+    font-size: 13.5px;
+    line-height: 1.55;
+    color: var(--journal-ink);
+    background-color: var(--journal-surface);
+    border: 1px solid var(--journal-line);
+    border-radius: var(--journal-radius-sm);
     outline: none;
-    background-color: var(--color-primary-background);
-    border: none;
-    border-radius: @form-radius;
-    transition: background-color 0.2s ease;
+    resize: vertical;
+    user-select: text;
+    transition:
+      border-color 0.16s ease,
+      background-color 0.16s ease,
+      box-shadow 0.16s ease;
 
-    &::-webkit-outer-spin-button,
-    &::-webkit-inner-spin-button {
-      margin: 0;
-      appearance: none;
+    &:hover:not(:disabled):not(:focus) {
+      border-color: var(--journal-line-strong);
     }
 
-    &[disabled] {
-      opacity: 0.4;
-    }
-
-    &:hover,
     &:focus {
-      background-color: var(--color-primary-background-hover) !important;
+      border-color: var(--journal-accent);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--journal-accent) 16%, transparent);
     }
-    &:active {
-      background-color: var(--color-primary-background-active) !important;
+
+    &.error {
+      border-color: var(--journal-danger);
+      &:focus {
+        border-color: var(--journal-danger);
+        box-shadow: 0 0 0 2px color-mix(in srgb, var(--journal-danger) 18%, transparent);
+      }
+    }
+
+    &:disabled {
+      cursor: not-allowed;
+      opacity: 0.48;
+      background-color: var(--journal-side);
     }
   }
 
   .min {
-    padding: 3px 8px;
-    font-size: 12px;
+    padding: 6px 8px;
+    font-size: 12.5px;
+  }
+
+  @media (forced-colors: active) {
+    .textarea {
+      border: 1px solid CanvasText;
+      &:focus {
+        outline: 2px solid Highlight;
+        outline-offset: 1px;
+        box-shadow: none;
+      }
+    }
   }
 </style>

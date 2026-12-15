@@ -3,6 +3,7 @@
   import { debounce, handleScroll } from './utils'
   import type { MouseEventHandler } from 'svelte/elements'
   import { verticalScrollbar } from '@/shared/compositions/verticalScrollbar.svelte'
+  import { onDomSizeChanged } from '@any-listen/web'
 
   let {
     row,
@@ -14,8 +15,8 @@
     itemheight,
     keyname,
     list,
-    scrollbaroffset = '0',
-    scrollbarwidth = '0.5rem',
+    scrollbaroffset = '4px',
+    scrollbarwidth = '6px',
     contain = 'strict',
     onscroll: _onscroll,
     initialscrollindex,
@@ -229,9 +230,11 @@
       })
     }
     window.addEventListener('resize', handleResize)
+    const unsubSize = onDomSizeChanged(domScrollContainer, handleResize)
     return () => {
       domScrollContainer.removeEventListener('scroll', onScroll)
       window.removeEventListener('resize', handleResize)
+      unsubSize()
       if (timeout) clearTimeout(timeout)
       if (cancelScroll) cancelScroll()
     }

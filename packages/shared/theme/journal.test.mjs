@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
+import { readdir, readFile } from 'node:fs/promises'
+import path from 'node:path'
 import test from 'node:test'
+import { fileURLToPath } from 'node:url'
 
 import { JOURNAL_LEGACY_THEME_COLORS, JOURNAL_THEME_ID, JOURNAL_THEME_SETTING, getJournalThemeSetting } from './journal.js'
 
@@ -63,4 +65,33 @@ test('built view-main and view-lyric HTML inline B1 tokens at first frame withou
     assert.ok(html.includes('--journal-paper:#faf6ed') || html.includes('--journal-paper: #faf6ed'), `${rel} missing B1 paper token`)
     assert.ok(!html.includes('dom_style'), `${rel} should not dynamically inject dom_style theme overrides`)
   }
+})
+
+test('every --journal-* custom property referenced in UI sources is defined in journal-tokens.css', async () => {
+  const css = await readFile(tokensCssUrl, 'utf8')
+  const defined = new Set([...css.matchAll(/(--journal-[a-z0-9-]+)\s*:/g)].map((m) => m[1]))
+  const packagesDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
+  const roots = [
+    path.join(packagesDir, 'view-main/src'),
+    path.join(packagesDir, 'view-lyric/src'),
+    path.join(packagesDir, 'web-server/src/modules/guest-listen'),
+  ]
+  const undefinedRefs = new Map()
+  const walk = async (dir) => {
+    for (const entry of await readdir(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name)
+      if (entry.isDirectory()) {
+        await walk(full)
+      } else if (/\.(svelte|less|css|ts|js|html)$/.test(entry.name)) {
+        const text = await readFile(full, 'utf8')
+        for (const match of text.matchAll(/var\((--journal-[a-z0-9-]+)/g)) {
+          if (!defined.has(match[1])) {
+            undefinedRefs.set(match[1], path.relative(packagesDir, full))
+          }
+        }
+      }
+    }
+  }
+  for (const root of roots) await walk(root)
+  assert.deepEqual([...undefinedRefs.entries()], [], 'Undefined --journal-* CSS custom properties found')
 })

@@ -30,57 +30,62 @@
 
   let visible = $state(false)
   let domBtn = $state<HTMLElement | null>(null)
-
-  const handleShowPopup = (evt: MouseEvent) => {
-    if (visible) {
-      evt.stopPropagation()
-      if (autoshow) return
-      handlMsLeave()
-    } else {
-      handlMsEnter()
-    }
-    // setTimeout(() => {
-    //   // if (!)
-    //   visible.value = !visible.value
-    // }, 50)
-  }
-
   let timeout: number | null = null
-  const handlMsEnter = () => {
+
+  const clearTimer = () => {
     if (timeout) {
       clearTimeout(timeout)
       timeout = null
     }
+  }
+
+  const handleShowPopup = (evt: MouseEvent) => {
+    evt.stopPropagation()
+    clearTimer()
+    if (visible) {
+      visible = false
+      onvisible?.(false)
+    } else {
+      visible = true
+      onvisible?.(true)
+    }
+  }
+
+  const handlMsEnter = () => {
+    clearTimer()
     if (visible) return
-    timeout = setTimeout(() => {
+    timeout = window.setTimeout(() => {
+      timeout = null
       visible = true
       onvisible?.(visible)
     }, 100)
   }
   const handlMsLeave = () => {
     if (debug) return
-    if (timeout) {
-      clearTimeout(timeout)
-      timeout = null
-    }
+    clearTimer()
     if (!visible) return
-    timeout = setTimeout(() => {
+    timeout = window.setTimeout(() => {
       timeout = null
       visible = false
       onvisible?.(visible)
-    }, 100)
+    }, 140)
   }
 
   export const hide = () => {
+    clearTimer()
+    if (!visible) return
     visible = false
-    onvisible?.(visible)
+    onvisible?.(false)
   }
 </script>
 
 <button
   bind:this={domBtn}
+  type="button"
   class="container"
   class:btn={btncls}
+  aria-haspopup="dialog"
+  aria-expanded={visible}
   onclick={handleShowPopup}
   onmouseenter={() => {
     if (!autoshow) return
@@ -95,15 +100,23 @@
 >
   {@render children()}
   <Popup
-    {visible}
+    bind:visible
     {height}
     {maxheight}
     btnel={domBtn}
+    onclose={() => {
+      clearTimer()
+      onvisible?.(false)
+    }}
     ontransitionend={() => {
       ontransitionend?.(visible)
     }}
-    onmouseenter={handlMsEnter}
-    onmouseleave={handlMsLeave}
+    onmouseenter={() => {
+      if (autoshow) handlMsEnter()
+    }}
+    onmouseleave={() => {
+      if (autoshow) handlMsLeave()
+    }}
   >
     {@render content()}
   </Popup>
@@ -112,29 +125,41 @@
 <style lang="less">
   .container {
     position: relative;
-    display: inline-block;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     padding: 0;
     background-color: transparent;
     border: none;
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 2px solid var(--journal-focus);
+      outline-offset: 2px;
+      border-radius: var(--journal-radius-sm);
+    }
 
     &.btn {
       flex: none;
-      width: var(--size, 1.6rem);
-      aspect-ratio: 1 / 1;
-      padding: 0.25em;
+      width: var(--size, 1.85rem);
+      height: var(--size, 1.85rem);
+      padding: 0.28em;
       font-size: 14px;
-      color: var(--btn-font, var(--color-button-font));
-      cursor: pointer;
-      background-color: var(--color-button-background);
-      border-radius: @form-radius;
-      // outline: none;
-      transition: @transition-normal;
-      transition-property: background-color, opacity;
+      color: var(--btn-font, var(--journal-ink));
+      background-color: var(--journal-surface);
+      border: 1px solid var(--journal-line);
+      border-radius: var(--journal-radius-sm);
+      transition:
+        background-color 0.16s ease,
+        border-color 0.16s ease,
+        opacity 0.16s ease;
+
       &:hover {
-        background-color: var(--color-button-background-hover);
+        background-color: var(--journal-side);
+        border-color: var(--journal-line-strong);
       }
       &:active {
-        background-color: var(--color-button-background-active);
+        background-color: var(--journal-wash);
       }
 
       :global(svg) {

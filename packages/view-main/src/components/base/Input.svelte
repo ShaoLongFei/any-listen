@@ -7,9 +7,11 @@
     placeholder = '',
     disabled = false,
     readonly = false,
+    error = false,
     value = $bindable(''),
     type = 'text',
     id,
+    'aria-label': arialabel,
     trim = false,
     stopcontenteventpropagation = true,
     autopaste = true,
@@ -24,10 +26,12 @@
   }: {
     id?: string
     class?: string
+    'aria-label'?: string
     min?: boolean
     placeholder?: string
     disabled?: boolean
     readonly?: boolean
+    error?: boolean | string
     value?: string
     type?: HTMLInputTypeAttribute
     trim?: boolean
@@ -57,7 +61,7 @@
     value = newValue
   }
   const handleKeyup = (event: KeyboardEvent) => {
-    if (event.key != 'Enter') return
+    if (event.key != 'Enter' || event.isComposing) return
     onsubmit(domInput.value.trim())
   }
   export const focus = () => {
@@ -72,7 +76,6 @@
     str = str.replace(/\t|\n|\r/g, ' ')
     str = str.replace(/\s+/g, ' ')
     const text = domInput.value
-    // if (domInput.selectionStart == domInput.selectionEnd) {
     let newValue =
       text.substring(0, domInput.selectionStart) +
       str +
@@ -81,9 +84,6 @@
     domInput.value = newValue
     handleInput()
     onchange(domInput.value.trim())
-    // } else {
-    //   clipboardWriteText(text.substring(domInput.selectionStart, domInput.selectionEnd))
-    // }
   }
 
   if (autofocus) {
@@ -97,15 +97,17 @@
 
 <input
   bind:this={domInput}
-  class={['input', className, { min, autoflex }]}
+  class={['input', className, { min, autoflex, error: Boolean(error) }]}
   {id}
   {type}
   {placeholder}
   {value}
   {disabled}
+  {readonly}
+  aria-label={arialabel}
+  aria-invalid={error ? 'true' : undefined}
   {onkeydown}
   {onblur}
-  tabindex="0"
   oninput={handleInput}
   onchange={() => {
     if (readonly) return
@@ -119,7 +121,6 @@
   }}
   onkeyup={handleKeyup}
   oncontextmenu={handleContextMenu}
-  // https://github.com/any-listen/any-listen/issues/298
   onwheel={() => {}}
 />
 
@@ -127,14 +128,20 @@
   .input {
     display: inline-block;
     width: var(--width, auto);
-    padding: 5px 8px;
-    font-size: 14px;
-    color: var(--color-button-font);
+    min-height: 34px;
+    padding: 6px 10px;
+    font-size: 13.5px;
+    line-height: 1.4;
+    color: var(--journal-ink);
+    background-color: var(--journal-surface);
+    border: 1px solid var(--journal-line);
+    border-radius: var(--journal-radius-sm);
     outline: none;
-    background-color: var(--color-primary-background);
-    border: none;
-    border-radius: @form-radius;
-    transition: background-color 0.2s ease;
+    user-select: text;
+    transition:
+      border-color 0.16s ease,
+      background-color 0.16s ease,
+      box-shadow 0.16s ease;
 
     &::-webkit-outer-spin-button,
     &::-webkit-inner-spin-button {
@@ -142,25 +149,49 @@
       appearance: none;
     }
 
-    &[disabled] {
-      opacity: 0.4;
+    &:hover:not(:disabled):not(:focus) {
+      border-color: var(--journal-line-strong);
     }
 
-    &:hover,
     &:focus {
-      background-color: var(--color-primary-background-hover) !important;
+      border-color: var(--journal-accent);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--journal-accent) 16%, transparent);
     }
-    &:active {
-      background-color: var(--color-primary-background-active) !important;
+
+    &.error {
+      border-color: var(--journal-danger);
+
+      &:focus {
+        border-color: var(--journal-danger);
+        box-shadow: 0 0 0 2px color-mix(in srgb, var(--journal-danger) 18%, transparent);
+      }
+    }
+
+    &:disabled {
+      cursor: not-allowed;
+      opacity: 0.48;
+      background-color: var(--journal-side);
     }
   }
 
   .min {
-    padding: 3px 8px;
-    font-size: 12px;
+    min-height: 28px;
+    padding: 4px 8px;
+    font-size: 12.5px;
   }
 
   .autoflex {
     flex: auto;
+  }
+
+  @media (forced-colors: active) {
+    .input {
+      border: 1px solid CanvasText;
+      &:focus {
+        outline: 2px solid Highlight;
+        outline-offset: 1px;
+        box-shadow: none;
+      }
+    }
   }
 </style>

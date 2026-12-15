@@ -3,6 +3,7 @@
   import { onActivePlayProgressTransition } from '@/modules/player/shared'
   import { playerState } from '@/modules/player/store/state'
   import { actions } from '@/shared/actions'
+  import { t } from '@/plugins/i18n'
   import { onMount } from 'svelte'
   const msEvent = {
     isMsDown: false,
@@ -14,16 +15,19 @@
   let isActiveTransition = $state(false)
   let dragProgress = $state(0)
 
+  let displayProgress = $derived(dragging ? dragProgress : ($progress.progress || 0))
+
   const handleDown = (clientX: number, offsetX: number) => {
     msEvent.isMsDown = true
     msEvent.msDownX = clientX
 
-    let val = offsetX / domProgress.clientWidth
+    const width = domProgress.clientWidth || 1
+    let val = offsetX / width
     if (val < 0) val = 0
     if (val > 1) val = 1
 
-    msEvent.msDownProgress = val
-    dragProgress = msEvent.msDownProgress
+    dragProgress = msEvent.msDownProgress = val
+    dragging = true
   }
   const handleMsUp = () => {
     if (msEvent.isMsDown) setProgress(dragProgress * playerState.progress.maxPlayTime)
@@ -33,10 +37,11 @@
   const handleMove = (clientX: number) => {
     dragging ||= true
 
-    let progress = msEvent.msDownProgress + (clientX - msEvent.msDownX) / domProgress.clientWidth
-    if (progress > 1) progress = 1
-    else if (progress < 0) progress = 0
-    dragProgress = progress
+    const width = domProgress.clientWidth || 1
+    let next = msEvent.msDownProgress + (clientX - msEvent.msDownX) / width
+    if (next > 1) next = 1
+    else if (next < 0) next = 0
+    dragProgress = next
   }
   const handleMsMove = (event: MouseEvent) => {
     if (!msEvent.isMsDown) return
@@ -51,7 +56,8 @@
     }
   }
   const handleMsDown = (event: MouseEvent) => {
-    handleDown(event.clientX, event.offsetX)
+    const rect = (event.currentTarget as HTMLDivElement).getBoundingClientRect()
+    handleDown(event.clientX, event.clientX - rect.left)
   }
   const handleTouchDown = (event: TouchEvent) => {
     if (event.changedTouches.length) {
@@ -61,6 +67,31 @@
       handleDown(touch.clientX, offsetX)
     }
   }
+  const handleKeydown = (event: KeyboardEvent) => {
+    const maxTime = playerState.progress.maxPlayTime
+    if (!maxTime) return
+    const curTime = ($progress.progress || 0) * maxTime
+    switch (event.key) {
+      case 'ArrowLeft':
+      case 'ArrowDown':
+        event.preventDefault()
+        setProgress(Math.max(0, curTime - 5))
+        break
+      case 'ArrowRight':
+      case 'ArrowUp':
+        event.preventDefault()
+        setProgress(Math.min(maxTime, curTime + 5))
+        break
+      case 'Home':
+        event.preventDefault()
+        setProgress(0)
+        break
+      case 'End':
+        event.preventDefault()
+        setProgress(maxTime)
+        break
+    }
+  }
 
   const handleTransitionend = () => {
     isActiveTransition = false
@@ -68,7 +99,7 @@
 
   onMount(() => {
     document.addEventListener('mousemove', handleMsMove)
-    document.addEventListener('touchmove', handleTouchMove)
+    document.addEventListener('touchmove', handleTouchMove, { passive: false })
     document.addEventListener('mouseup', handleMsUp)
     document.addEventListener('touchend', handleMsUp)
     const unsub = onActivePlayProgressTransition(() => {
@@ -88,78 +119,136 @@
   }
 </script>
 
-<div class="progress">
+<div class="progress-wrap" class:dragging>
+  <div class="progress">
+    <div
+      class="progress-bar progress-bar2"
+      class:bar-transition={isActiveTransition && !dragging}
+      style={`transform: scaleX(${$progress.progress || 0})`}
+      ontransitionend={handleTransitionend}
+    ></div>
+    <div class:show={dragging} class="progress-bar progress-bar3" style={`transform: scaleX(${dragProgress || 0})`}></div>
+  </div>
+  <div class="progress-thumb" style:left={`${Math.min(1, Math.max(0, displayProgress)) * 100}%`} aria-hidden="true"></div>
   <div
-    class="progress-bar progress-bar2"
-    class:bar-transition={isActiveTransition}
-    style={`transform: scaleX(${$progress.progress || 0})`}
-    ontransitionend={handleTransitionend}
+    role="slider"
+    tabindex="0"
+    aria-label={$t('player__progress_bar')}
+    aria-valuemin={0}
+    aria-valuemax={100}
+    aria-valuenow={Math.round(displayProgress * 100)}
+    bind:this={domProgress}
+    class="progress-mask"
+    onmousedown={handleMsDown}
+    ontouchstart={handleTouchDown}
+    onkeydown={handleKeydown}
   ></div>
-  <div class:show={dragging} class="progress-bar progress-bar3" style={`transform: scaleX(${dragProgress || 0})`}></div>
 </div>
-<div
-  role="slider"
-  tabindex="0"
-  aria-valuenow={$progress.progress}
-  bind:this={domProgress}
-  class="progress-mask"
-  onmousedown={handleMsDown}
-  ontouchstart={handleTouchDown}
-></div>
 
 <style lang="less">
+  .progress-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+    width: 100%;
+    height: 100%;
+
+    &:hover,
+    &.dragging,
+    &:focus-within {
+      .progress-thumb {
+        opacity: 1;
+        transform: translate(-50%, -50%) scale(1);
+      }
+    }
+  }
+
   .progress {
-    // background-color: #f5f5f5;
     position: relative;
     width: 100%;
-    height: 5px;
-    contain: strict;
+    height: 4px;
     overflow: hidden;
-    background-color: var(--color-primary-light-100-alpha-800);
-    border-radius: 40px;
-    transition: @transition-normal;
-    transition-property: background-color;
+    background-color: var(--journal-line);
+    border: 1px solid transparent;
+    border-radius: 999px;
+    transition: background-color 0.16s ease;
   }
+
   .progress-mask {
     position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    contain: strict;
+    inset: 0;
     cursor: pointer;
+    border-radius: var(--journal-radius-sm);
+
+    &:focus-visible {
+      outline: 2px solid var(--journal-focus);
+      outline-offset: 1px;
+    }
   }
+
   .progress-bar {
     position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    transform-origin: 0;
+    inset: 0;
+    transform-origin: 0 50%;
   }
-  // .progress-bar1 {
-  //   background-color: var(--color-primary-light-100-alpha-600);
-  // }
 
   .progress-bar2 {
-    background-color: var(--color-primary-light-100-alpha-400);
+    background-color: var(--journal-accent);
     will-change: transform;
   }
 
   .progress-bar3 {
-    background-color: var(--color-primary-light-100-alpha-200);
-    // box-shadow: 0 0 2px rgba(0, 0, 0, 0.3);
+    background-color: var(--journal-accent-hover);
     opacity: 0;
-    transition: @transition-normal;
-    transition-property: opacity;
+    transition: opacity 0.14s ease;
     &.show {
-      opacity: 0.5;
+      opacity: 0.72;
     }
+  }
+
+  .progress-thumb {
+    position: absolute;
+    top: 50%;
+    left: 0;
+    width: 11px;
+    height: 11px;
+    pointer-events: none;
+    background-color: var(--journal-surface);
+    border: 2px solid var(--journal-accent);
+    border-radius: 50%;
+    box-shadow: 0 1px 2px rgba(50, 45, 41, 0.24);
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.75);
+    transition:
+      opacity 0.14s ease,
+      transform 0.14s ease;
   }
 
   .bar-transition {
     transition-timing-function: ease-out;
     transition-duration: 0.2s;
     transition-property: transform;
+  }
+
+  @media (pointer: coarse) {
+    .progress-thumb {
+      opacity: 1;
+      transform: translate(-50%, -50%) scale(1);
+    }
+  }
+
+  @media (forced-colors: active) {
+    .progress {
+      border: 1px solid CanvasText;
+      background-color: Canvas;
+    }
+    .progress-bar2 {
+      background-color: Highlight;
+    }
+    .progress-thumb {
+      opacity: 1;
+      background-color: Highlight;
+      border-color: CanvasText;
+    }
   }
 </style>

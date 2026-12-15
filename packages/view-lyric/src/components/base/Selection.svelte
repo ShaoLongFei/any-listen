@@ -1,121 +1,229 @@
 <script lang="ts" generics="T, K extends keyof T">
   import { tick } from 'svelte'
-  import type { MouseEventHandler } from 'svelte/elements'
 
   let {
     value = $bindable(),
     list,
     itemkey,
     itemname,
+    disabled = false,
+    placeholder = '',
+    'aria-label': arialabel,
     onchange,
   }: {
     value: T[K]
     list: T[]
     itemkey: K
     itemname: keyof T
+    disabled?: boolean
+    placeholder?: string
+    'aria-label'?: string
     onchange?: (val: T[K]) => void
   } = $props()
 
+  let domRoot: HTMLDivElement
   let domBtn: HTMLButtonElement
   let domList: HTMLDivElement | undefined = $state()
   let visible = $state(false)
-  let listStyle = $state('transform: scaleY(0) translateY(0);')
+  let openAbove = $state(false)
+  let highlightedIndex = $state(-1)
+  let optionEls = $state<Array<HTMLButtonElement | null>>([])
+
   let activeIndex = $derived.by(() => {
     if (value == null) return -1
     return list.findIndex((l) => l[itemkey] == value)
   })
   let label = $derived.by(() => {
-    if (value == null) return ''
-    // if (itemname == null) return value
+    if (value == null) return placeholder
     const item = list[activeIndex]
-    if (!item) return ''
-    return item[itemname]
+    if (!item) return placeholder
+    return String(item[itemname] ?? '')
   })
-  const handleGetOffset = () => {
-    const listHeight = domList!.clientHeight
-    const domSelect = domList!.offsetParent as HTMLButtonElement
-    const domContainer = domSelect.offsetParent as HTMLElement
-    const containerHeight = domContainer.clientHeight
-    if (containerHeight < listHeight) return 0
-    const offsetHeight = domContainer.scrollTop + containerHeight - (domSelect.offsetTop + listHeight)
-    if (offsetHeight > 0) return 0
-    return offsetHeight - 5
+
+  const computeDirection = () => {
+    if (!domBtn) return
+    const rect = domBtn.getBoundingClientRect()
+    const spaceBelow = window.innerHeight - rect.bottom - 16
+    const spaceAbove = rect.top - 16
+    const panelHeight = Math.min(domList?.scrollHeight ?? 220, 240)
+    openAbove = spaceBelow < panelHeight && spaceAbove > spaceBelow
   }
-  const handleShow = async () => {
+
+  const openList = async () => {
+    if (disabled) return
     visible = true
+    highlightedIndex = activeIndex >= 0 ? activeIndex : 0
     await tick()
-    listStyle = `transform: scaleY(1) translateY(${handleGetOffset()}px);`
-
-    const activeItem = domList!.children[activeIndex] as HTMLLIElement
-    if (activeItem) domList!.scrollTop = activeItem.offsetTop - domList!.clientHeight * 0.38
+    computeDirection()
+    const activeItem = domList?.children[Math.max(0, highlightedIndex)] as HTMLElement | undefined
+    if (activeItem && domList) {
+      domList.scrollTop = Math.max(0, activeItem.offsetTop - domList.clientHeight * 0.35)
+    }
+    optionEls[Math.max(0, highlightedIndex)]?.focus()
   }
 
-  const handleHide: MouseEventHandler<Document> = (event) => {
+  const closeList = (restoreFocus = false) => {
     if (!visible) return
-    // if (e && e.target.parentNode != this.$refs.domList && this.show) return this.show = false
-    if (event && (event.target == domBtn || domBtn.contains(event.target as HTMLElement))) return
-    listStyle = 'transform: scaleY(0) translateY(0);'
-    setTimeout(() => {
-      visible = false
-    }, 50)
+    visible = false
+    if (restoreFocus && domBtn?.isConnected) {
+      domBtn.focus()
+    }
   }
 
-  const handleClick = (item: T) => {
-    if (item[itemkey] === value) return
+  const toggleList = () => {
+    if (visible) {
+      closeList(true)
+    } else {
+      void openList()
+    }
+  }
+
+  const handleDocumentPointerDown = (event: PointerEvent) => {
+    if (!visible) return
+    if (domRoot && domRoot.contains(event.target as Node)) return
+    closeList(false)
+  }
+
+  const handleSelect = (item: T) => {
+    const changed = item[itemkey] !== value
     value = item[itemkey]
-    onchange?.(value)
+    if (changed) onchange?.(value)
+    closeList(true)
+  }
+
+  const handleTriggerKeydown = (event: KeyboardEvent) => {
+    if (disabled) return
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault()
+      void openList()
+    }
+  }
+
+  const handleListKeydown = (event: KeyboardEvent) => {
+    if (!visible || !list.length) return
+    switch (event.key) {
+      case 'Escape':
+        event.preventDefault()
+        event.stopPropagation()
+        closeList(true)
+        break
+      case 'Tab':
+        closeList(false)
+        break
+      case 'ArrowDown':
+        event.preventDefault()
+        highlightedIndex = (highlightedIndex + 1) % list.length
+        optionEls[highlightedIndex]?.focus()
+        break
+      case 'ArrowUp':
+        event.preventDefault()
+        highlightedIndex = (highlightedIndex - 1 + list.length) % list.length
+        optionEls[highlightedIndex]?.focus()
+        break
+      case 'Home':
+        event.preventDefault()
+        highlightedIndex = 0
+        optionEls[0]?.focus()
+        break
+      case 'End':
+        event.preventDefault()
+        highlightedIndex = list.length - 1
+        optionEls[highlightedIndex]?.focus()
+        break
+      case 'Enter':
+      case ' ':
+        event.preventDefault()
+        if (highlightedIndex >= 0 && highlightedIndex < list.length) {
+          handleSelect(list[highlightedIndex])
+        }
+        break
+    }
   }
 </script>
 
-<div class={['select', { active: visible }]}>
-  <button bind:this={domBtn} class="button" onclick={handleShow}>
-    <span class="label">{label}</span>
-    <div class="icon">
+<div bind:this={domRoot} class={['select', { active: visible, above: openAbove, disabled }]}>
+  <button
+    bind:this={domBtn}
+    type="button"
+    class="button"
+    {disabled}
+    aria-haspopup="listbox"
+    aria-expanded={visible}
+    aria-label={arialabel}
+    onclick={toggleList}
+    onkeydown={handleTriggerKeydown}
+  >
+    <span class="label" class:placeholder={!label || label === placeholder && activeIndex === -1}>{label}</span>
+    <span class="icon" aria-hidden="true">
       <svg version="1.1" xmlns="http://www.w3.org/2000/svg" height="100%" viewBox="0 0 451.847 451.847">
         <use xlink:href="#icon-down" />
       </svg>
-    </div>
+    </span>
   </button>
   {#if visible}
-    <div bind:this={domList} class="list scroll" style={listStyle}>
-      {#each list as item (item[itemkey])}
+    <div
+      bind:this={domList}
+      class="list scroll"
+      role="listbox"
+      aria-label={arialabel}
+      tabindex="-1"
+      onkeydown={handleListKeydown}
+    >
+      {#each list as item, idx (item[itemkey])}
+        {@const isSelected = item[itemkey] == value}
         <button
+          bind:this={optionEls[idx]}
+          type="button"
+          role="option"
+          aria-selected={isSelected}
           class="list-item"
-          class:active={item[itemkey] == value}
-          aria-label={item[itemname] as string}
+          class:active={isSelected}
           onclick={() => {
-            handleClick(item)
+            handleSelect(item)
           }}
         >
-          {itemname ? item[itemname] : item}
+          <span class="item-label">{itemname ? item[itemname] : item}</span>
+          {#if isSelected}
+            <span class="check" aria-hidden="true">✓</span>
+          {/if}
         </button>
       {/each}
     </div>
   {/if}
 </div>
-<svelte:document onclickcapture={handleHide} />
+<svelte:document onpointerdowncapture={handleDocumentPointerDown} />
 
 <style lang="less">
-  @selection-height: 28px;
+  @selection-height: 34px;
 
   .select {
     position: relative;
     display: inline-block;
-    width: var(--selection-width, 300px);
-    font-size: 12px;
+    width: var(--selection-width, 280px);
+    max-width: 100%;
+    font-size: 13px;
+
+    &.disabled {
+      opacity: 0.48;
+      .button {
+        cursor: not-allowed;
+        background-color: var(--journal-side);
+      }
+    }
 
     &.active {
       .button {
-        background-color: var(--color-button-background);
+        border-color: var(--journal-accent);
+        box-shadow: 0 0 0 2px color-mix(in srgb, var(--journal-accent) 14%, transparent);
       }
-      .list {
-        opacity: 1;
+      .icon svg {
+        transform: rotate(180deg);
       }
-      .icon {
-        svg {
-          transform: rotate(180deg);
-        }
-      }
+    }
+
+    &.above .list {
+      top: auto;
+      bottom: calc(100% + 4px);
     }
   }
 
@@ -123,80 +231,131 @@
     display: flex;
     align-items: center;
     width: 100%;
-    height: @selection-height;
+    min-height: @selection-height;
     padding: 0 10px;
-    // line-height: 27px;
-    line-height: 1.5;
-    color: var(--color-button-font);
+    line-height: 1.4;
+    color: var(--journal-ink);
     text-align: left;
     cursor: pointer;
-    background-color: var(--color-button-background);
-    border: none;
-    border-radius: @form-radius;
-    transition: background-color @transition-normal;
+    background-color: var(--journal-surface);
+    border: 1px solid var(--journal-line);
+    border-radius: var(--journal-radius-sm);
+    transition:
+      border-color 0.16s ease,
+      background-color 0.16s ease,
+      box-shadow 0.16s ease;
 
-    span {
+    .label {
       flex: auto;
+      min-width: 0;
       .mixin-ellipsis-1();
-    }
-    .icon {
-      flex: none;
-      margin-left: 7px;
-      line-height: 0;
-      svg {
-        width: 1em;
-        transform: rotate(0);
-        transition: transform 0.2s ease;
+      &.placeholder {
+        color: var(--journal-muted);
       }
     }
 
-    &:hover {
-      background-color: var(--color-button-background-hover);
+    .icon {
+      display: inline-flex;
+      flex: none;
+      align-items: center;
+      margin-left: 8px;
+      color: var(--journal-muted);
+
+      svg {
+        width: 11px;
+        height: 11px;
+        transform: rotate(0);
+        transition: transform 0.16s ease;
+      }
     }
-    &:active {
-      background-color: var(--color-button-background-active);
+
+    &:hover:not(:disabled) {
+      border-color: var(--journal-line-strong);
+      background-color: var(--journal-paper);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--journal-focus);
+      outline-offset: 2px;
     }
   }
 
   .list {
     position: absolute;
-    top: 0;
+    top: calc(100% + 4px);
     left: 0;
-    z-index: 10;
-    width: 100%;
-    max-height: 200px;
+    z-index: 40;
+    min-width: 100%;
+    width: max-content;
+    max-width: min(320px, calc(100vw - 24px));
+    max-height: 240px;
+    padding: 4px;
     overflow: auto;
-    background-color: var(--color-content-background);
-    border-radius: @form-radius;
-    box-shadow: @shadow-popup;
-    opacity: 0;
-    transform: scaleY(0) translateY(0);
-    transform-origin: 0 (@selection-height / 2) 0;
-    transition: 0.25s ease;
-    transition-property: transform, opacity;
+    background-color: var(--journal-surface);
+    border: 1px solid var(--journal-line);
+    border-radius: var(--journal-radius-md);
+    box-shadow: var(--journal-shadow-md);
   }
+
   .list-item {
-    display: block;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
     width: 100%;
-    padding: 0 10px;
-    line-height: @selection-height;
+    min-height: 32px;
+    padding: 5px 9px;
+    font-size: 13px;
+    line-height: 1.35;
+    color: var(--journal-ink);
     text-align: left;
     cursor: pointer;
     background-color: transparent;
     border: none;
-    // color: var(--color-button-font);
-    // outline: none;
-    transition: background-color @transition-normal;
-    .mixin-ellipsis-1();
+    border-radius: var(--journal-radius-sm);
+    transition: background-color 0.14s ease, color 0.14s ease;
 
-    &:hover {
-      background-color: var(--color-button-background-hover);
+    .item-label {
+      min-width: 0;
+      .mixin-ellipsis-1();
     }
+
+    .check {
+      flex: none;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--journal-accent);
+    }
+
+    &:hover,
+    &:focus-visible {
+      background-color: var(--journal-wash-soft);
+      outline: none;
+    }
+
     &:active {
-      background-color: var(--color-button-background-active);
+      background-color: var(--journal-wash);
     }
+
     &.active {
-      color: var(--color-button-font);
+      color: var(--journal-accent);
+      font-weight: 600;
+      background-color: var(--journal-wash-soft);
+    }
+  }
+
+  @media (forced-colors: active) {
+    .button,
+    .list {
+      border: 1px solid ButtonText;
+    }
+    .list-item.active,
+    .list-item:focus-visible {
+      background-color: Highlight;
+      color: HighlightText;
+      .check {
+        color: HighlightText;
+      }
     }
   }
 </style>

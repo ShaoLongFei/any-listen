@@ -1,5 +1,9 @@
 <script lang="ts">
-  let { status, label, compact = false }: {
+  let {
+    status,
+    label,
+    compact = false,
+  }: {
     status: 'idle' | 'resolving' | 'buffering' | 'ready' | 'failed'
     label: string
     compact?: boolean
@@ -13,21 +17,25 @@
 
 <style lang="less">
   .badge {
-    --badge-color: var(--color-font-label);
+    --badge-color: var(--journal-muted);
     display: inline-flex;
     align-items: center;
     gap: 5px;
     min-width: 0;
-    padding: 3px var(--ui-space-2, 8px);
-    border: 1px solid color-mix(in srgb, var(--badge-color) 26%, transparent);
+    padding: 2px 8px;
+    border: 1px solid color-mix(in srgb, var(--badge-color) 30%, var(--journal-line));
     border-radius: 999px;
-    background: color-mix(in srgb, var(--badge-color) 9%, transparent);
+    background: color-mix(in srgb, var(--badge-color) 10%, var(--journal-surface));
     color: var(--badge-color);
     font-size: 11px;
-    line-height: 1.2;
+    font-weight: 500;
+    line-height: 1.25;
     white-space: nowrap;
   }
-  .compact { padding: 2px 6px; font-size: 10px; }
+  .compact {
+    padding: 1px 6px;
+    font-size: 10.5px;
+  }
   .dot {
     width: 6px;
     height: 6px;
@@ -35,11 +43,38 @@
     border-radius: 50%;
     background: currentColor;
   }
-  [data-preparation-status='resolving'], [data-preparation-status='buffering'] {
-    --badge-color: var(--color-secondary, currentColor);
-    .dot { border-radius: 1px; }
+  [data-preparation-status='resolving'] {
+    --badge-color: var(--journal-warning);
+    .dot {
+      border-radius: 1px;
+      transform: rotate(45deg);
+    }
   }
-  [data-preparation-status='ready'] { --badge-color: var(--color-primary); }
-  [data-preparation-status='failed'] { --badge-color: var(--color-error, currentColor); }
-  [data-preparation-status='resolving'] .dot { transform: rotate(45deg); }
+  [data-preparation-status='buffering'] {
+    --badge-color: var(--journal-warning);
+    .dot {
+      background: transparent;
+      border: 1.5px solid currentColor;
+    }
+  }
+  [data-preparation-status='ready'] {
+    --badge-color: var(--journal-success);
+  }
+  [data-preparation-status='failed'] {
+    --badge-color: var(--journal-danger);
+    .dot {
+      border-radius: 0;
+    }
+  }
+  .label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  @media (forced-colors: active) {
+    .badge {
+      border: 1px solid CanvasText;
+    }
+  }
 </style>

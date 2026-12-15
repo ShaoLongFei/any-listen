@@ -47,8 +47,8 @@
     }}
   />
 {:else}
-  <div style:width style:height class="pic empty-pic">
-    <svg version="1.1" viewBox="0 0 192 192" width="78%">
+  <div style:width style:height class="pic empty-pic" role="img" aria-label={alt}>
+    <svg version="1.1" viewBox="0 0 192 192" width="54%" aria-hidden="true">
       <use xlink:href={`#icon-${icon}`} />
     </svg>
   </div>
@@ -56,27 +56,26 @@
 
 <style lang="less">
   .img {
+    display: block;
     aspect-ratio: 1;
-    // width: 100%;
-    // height: 100%;
     object-fit: cover;
-    border-radius: @radius-border;
-    box-shadow: 0 0 2px var(--color-primary-dark-200-alpha-800);
+    background-color: var(--journal-wash-soft);
+    border: 1px solid color-mix(in srgb, var(--journal-ink) 8%, transparent);
+    border-radius: var(--journal-radius-sm);
   }
   .empty-pic {
-    // width: 100%;
-    // height: 100%;
     display: flex;
     align-items: center;
     justify-content: center;
-    // letter-spacing: 3px;
     aspect-ratio: 1;
-    color: var(--color-primary-light-400-alpha-400);
+    color: var(--journal-muted);
     user-select: none;
-    background-color: var(--color-primary-light-200-alpha-900);
-    // font-size: 20px;
-    // font-family: Consolas, 'Courier New', monospace;
-    border-radius: @radius-border;
-    box-shadow: 0 0 2px var(--color-primary-dark-200-alpha-800);
+    background-color: var(--journal-wash-soft);
+    border: 1px solid var(--journal-line);
+    border-radius: var(--journal-radius-sm);
+
+    svg {
+      opacity: 0.58;
+    }
   }
 </style>

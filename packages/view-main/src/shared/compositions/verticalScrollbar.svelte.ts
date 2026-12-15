@@ -1,18 +1,19 @@
 import { onDomScrollSizeChanged, onDomSizeChanged } from '@any-listen/web'
 
 export const verticalScrollbar = ({
-  scrollbarWidth = '0.5rem',
-  offset = '0.3125rem',
+  scrollbarWidth = '6px',
+  offset = '4px',
   autoHide = true,
 }: { scrollbarWidth?: string; offset?: string; autoHide?: boolean } = {}) => {
   return (dom: HTMLElement) => {
     dom.classList.add('hide-scrollbar')
-    dom.style.overflowY = 'scroll'
+    dom.style.overflowY = 'auto'
     dom.style.position = 'relative'
-    // dom.style.marginRight = 'var(--scrollbar-width-negative)'
 
     const parentNode = dom.parentNode as HTMLElement
-    parentNode.style.position = 'relative'
+    if (parentNode && getComputedStyle(parentNode).position === 'static') {
+      parentNode.style.position = 'relative'
+    }
 
     const scrollbar = document.createElement('div')
     scrollbar.classList.add('custom-scrollbar')
@@ -26,20 +27,44 @@ export const verticalScrollbar = ({
     scrollbarThumb.classList.add('custom-scrollbar-thumb')
     scrollbar.appendChild(scrollbarThumb)
 
-    // 计算滚动条比例
     let scrollbarVisible = true
     let scrollbarHide = false
     let scrollbarThumbHide = false
     let isMouseEnter = false
+    let isMsDown = false
     let scrollbarHeight = 0
     let containerHeight = 0
     let contentHeight = 0
+    let scrollShowTimer: number | null = null
+
+    const updateThumbPosition = () => {
+      const maxScroll = contentHeight - containerHeight
+      if (maxScroll <= 0) {
+        scrollbarThumb.style.transform = 'translateY(0px)'
+        return
+      }
+      const scrollPercentage = Math.min(1, Math.max(0, dom.scrollTop / maxScroll))
+      const trackTravel = Math.max(0, containerHeight - scrollbarHeight)
+      const scrollbarThumbTop = scrollPercentage * trackTravel
+      scrollbarThumb.style.transform = `translateY(${scrollbarThumbTop}px)`
+    }
+
+    const showScrollbar = () => {
+      isMouseEnter = true
+      if (!scrollbarVisible) return
+      scrollbar.classList.add('visible')
+    }
+    const hideScrollbar = () => {
+      isMouseEnter = false
+      if (!scrollbarVisible || !autoHide || isMsDown) return
+      scrollbar.classList.remove('visible')
+    }
+
     const updateScrollbar = () => {
-      if (dom.scrollHeight == contentHeight && dom.clientHeight == containerHeight) return
-      // console.log(scrollbarHide)
+      if (dom.scrollHeight === contentHeight && dom.clientHeight === containerHeight) return
       containerHeight = dom.clientHeight
       contentHeight = dom.scrollHeight
-      if (dom.scrollHeight <= dom.clientHeight) {
+      if (dom.scrollHeight <= dom.clientHeight + 1) {
         if (scrollbarHide) return
         if (autoHide) {
           scrollbar.style.display = 'none'
@@ -59,105 +84,96 @@ export const verticalScrollbar = ({
           scrollbarThumbHide = false
         }
         scrollbarVisible ||= true
-        scrollbarHeight = Math.ceil(Math.max(containerHeight * (containerHeight / contentHeight), 30))
+        scrollbarHeight = Math.min(
+          containerHeight,
+          Math.ceil(Math.max(containerHeight * (containerHeight / contentHeight), 30))
+        )
         scrollbarThumb.style.height = `${scrollbarHeight}px`
         updateThumbPosition()
-        if (isMouseEnter) showScrollbar()
+        if (isMouseEnter || isMsDown) showScrollbar()
       }
     }
 
-    // 更新滚动条的位置
-    const updateThumbPosition = () => {
-      const scrollPercentage = dom.scrollTop / (contentHeight - containerHeight)
-      const scrollbarThumbTop = scrollPercentage * (containerHeight - scrollbarHeight)
-      scrollbarThumb.style.transform = `translateY(${scrollbarThumbTop}px)`
+    const handleScroll = () => {
+      updateThumbPosition()
+      if (autoHide && scrollbarVisible) {
+        scrollbar.classList.add('visible')
+        if (scrollShowTimer != null) clearTimeout(scrollShowTimer)
+        scrollShowTimer = window.setTimeout(() => {
+          scrollShowTimer = null
+          if (!isMouseEnter && !isMsDown) {
+            scrollbar.classList.remove('visible')
+          }
+        }, 800)
+      }
     }
 
-    // 处理内容滚动时同步滚动条滑块
-    dom.addEventListener('scroll', updateThumbPosition, {
-      passive: true,
-    })
+    dom.addEventListener('scroll', handleScroll, { passive: true })
     let unsub = onDomSizeChanged(dom, updateScrollbar)
     let unsub2 = onDomScrollSizeChanged(dom, updateScrollbar)
 
-    const showScrollbar = () => {
-      isMouseEnter = true
-      if (!scrollbarVisible) return
-      scrollbar.classList.add('visible')
-    }
-    const hideScrollbar = () => {
-      isMouseEnter = false
-      if (!scrollbarVisible || !autoHide) return
-      scrollbar.classList.remove('visible')
-    }
     dom.addEventListener('mouseenter', showScrollbar)
     dom.addEventListener('mouseleave', hideScrollbar)
+    scrollbar.addEventListener('mouseenter', showScrollbar)
+    scrollbar.addEventListener('mouseleave', hideScrollbar)
 
     const handleScrollBarMsDown = (event: MouseEvent) => {
       if (event.target !== scrollbar || event.button !== 0) return
       event.preventDefault()
 
+      const maxScroll = contentHeight - containerHeight
+      const trackTravel = containerHeight - scrollbarHeight
+      if (maxScroll <= 0 || trackTravel <= 0) return
+
       const scrollbarRect = scrollbar.getBoundingClientRect()
       const clickY = event.clientY - scrollbarRect.top
-
-      const halfThumbHeight = scrollbarHeight / 2
-      // 计算点击位置，使滑块居中
-      let targetY = clickY - halfThumbHeight
-
-      // 限制滑块在滚动条范围内
-      if (targetY < 0) {
-        targetY = 0 // 滚动到顶部
-      } else if (targetY + scrollbarHeight > containerHeight) {
-        targetY = containerHeight - scrollbarHeight // 滚动到底部
-      }
-
-      // 计算新的内容滚动位置
-      const scrollPercentage = targetY / (containerHeight - scrollbarHeight)
-      const newScrollTop = scrollPercentage * (contentHeight - containerHeight)
-
-      // 设置内容的滚动位置
-      dom.scrollTop = newScrollTop
+      const targetY = Math.min(trackTravel, Math.max(0, clickY - scrollbarHeight / 2))
+      const scrollPercentage = targetY / trackTravel
+      dom.scrollTop = scrollPercentage * maxScroll
     }
     scrollbar.addEventListener('mousedown', handleScrollBarMsDown)
 
-    // 处理拖动滚动条滑块
-    let isMsDown = false
     let startY = 0
     let startScrollTop = 0
+    let prevUserSelect = ''
     const msDown = (e: MouseEvent) => {
+      if (e.button !== 0) return
+      e.preventDefault()
       isMsDown = true
       startY = e.clientY
       startScrollTop = dom.scrollTop
-      document.body.style.userSelect = 'none' // 禁用文本选择
+      prevUserSelect = document.body.style.userSelect
+      document.body.style.userSelect = 'none'
+      scrollbar.classList.add('visible')
     }
     const msMove = (e: MouseEvent) => {
       if (!isMsDown) return
+      const maxScroll = contentHeight - containerHeight
+      const trackTravel = Math.max(1, containerHeight - scrollbarHeight)
+      if (maxScroll <= 0) return
       const deltaY = e.clientY - startY
-      const scrollPercentage = deltaY / containerHeight
-      dom.scrollTop = startScrollTop + scrollPercentage * contentHeight
+      const nextScroll = startScrollTop + (deltaY / trackTravel) * maxScroll
+      dom.scrollTop = Math.min(maxScroll, Math.max(0, nextScroll))
     }
     const msUp = () => {
       if (!isMsDown) return
       isMsDown = false
+      document.body.style.userSelect = prevUserSelect
+      if (autoHide && !isMouseEnter) {
+        scrollbar.classList.remove('visible')
+      }
     }
     scrollbarThumb.addEventListener('mousedown', msDown)
     document.addEventListener('mousemove', msMove)
     document.addEventListener('mouseup', msUp)
 
     const handleCtxMenu = (event: MouseEvent) => {
-      event.preventDefault() // 阻止滚动条的默认右键菜单
-
-      // 暂时禁用滚动条的指针事件
+      event.preventDefault()
       scrollbar.style.pointerEvents = 'none'
-
-      // 获取光标下的元素
       const elementUnderCursor = document.elementFromPoint(event.clientX, event.clientY)
-
-      // 恢复滚动条的指针事件
       scrollbar.style.pointerEvents = 'auto'
 
       if (elementUnderCursor) {
-        // 创建一个新的 contextmenu 事件
         const newEvent = new MouseEvent('contextmenu', {
           bubbles: true,
           cancelable: true,
@@ -170,20 +186,28 @@ export const verticalScrollbar = ({
           screenX: event.screenX,
           screenY: event.screenY,
         })
-
-        // 将事件派发到底层元素
         elementUnderCursor.dispatchEvent(newEvent)
       }
     }
     scrollbar.addEventListener('contextmenu', handleCtxMenu)
+
+    updateScrollbar()
+
     return () => {
+      if (scrollShowTimer != null) clearTimeout(scrollShowTimer)
+      if (isMsDown) {
+        isMsDown = false
+        document.body.style.userSelect = prevUserSelect
+      }
       dom.classList.remove('hide-scrollbar')
-      parentNode.removeChild(scrollbar)
-      dom.removeEventListener('scroll', updateThumbPosition)
+      if (scrollbar.parentNode === parentNode) parentNode.removeChild(scrollbar)
+      dom.removeEventListener('scroll', handleScroll)
       unsub()
       unsub2()
       dom.removeEventListener('mouseenter', showScrollbar)
       dom.removeEventListener('mouseleave', hideScrollbar)
+      scrollbar.removeEventListener('mouseenter', showScrollbar)
+      scrollbar.removeEventListener('mouseleave', hideScrollbar)
 
       scrollbar.removeEventListener('mousedown', handleScrollBarMsDown)
       scrollbarThumb.removeEventListener('mousedown', msDown)

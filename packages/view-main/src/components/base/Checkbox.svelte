@@ -22,119 +22,145 @@
   } = $props()
 </script>
 
-<div class="checkbox">
+<div class="checkbox" class:disabled>
   <input
     {id}
     type="checkbox"
-    aria-hidden="true"
-    class="input"
+    class="sr-input"
+    aria-label={arialabel ?? (children ? undefined : label)}
     {checked}
     {disabled}
     {name}
-    oninput={(event) => {
-      onchange((event.target as HTMLInputElement).checked)
+    onchange={(event) => {
+      if (disabled) return
+      onchange((event.currentTarget as HTMLInputElement).checked)
+    }}
+    onkeydown={(event) => {
+      if (disabled) return
+      if (event.key === 'Enter') {
+        event.preventDefault()
+        event.stopPropagation()
+        onchange(!checked)
+      }
     }}
   />
   <label for={id} class="content">
-    <div
-      class="container"
-      role="checkbox"
-      tabindex="0"
-      aria-label={arialabel ?? label}
-      aria-checked={checked}
-      aria-disabled={disabled}
-      onkeydown={(event) => {
-        if (disabled) return
-        switch (event.key) {
-          case 'Enter':
-          case ' ':
-            event.preventDefault()
-            event.stopPropagation()
-            ;(event.target as HTMLInputElement).checked = !checked
-            onchange(!checked)
-            break
-        }
-      }}
-    >
-      <svg version="1.1" class="icon" xmlns="http://www.w3.org/2000/svg" height="100%" width="100%" viewBox="0 32 448 448">
-        <use xlink:href="#icon-check-true" />
+    <span class="box" aria-hidden="true">
+      <svg class="icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14" fill="none">
+        <path
+          d="M2.75 7.25L5.6 10.1L11.25 3.9"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
       </svg>
-    </div>
+    </span>
     {#if children}
-      {@render children()}
-    {:else}
-      <span class="label">
-        {label}
-      </span>
+      <span class="label">{@render children()}</span>
+    {:else if label}
+      <span class="label">{label}</span>
     {/if}
   </label>
 </div>
 
 <style lang="less">
   .checkbox {
-    display: inline-block;
-    font-size: 14px;
-  }
-  .input {
-    display: none;
-    &[disabled] {
-      + .content {
-        opacity: 0.5;
-        .container,
-        .label {
-          cursor: default;
-        }
-      }
-    }
-    &:checked {
-      + .content {
-        .container {
-          &::after {
-            border-color: var(--color-primary-font);
-          }
-        }
-        .icon {
-          transform: scale(1);
-          // opacity: 1;
-        }
-      }
-    }
-  }
-  .content {
-    display: flex;
-    align-items: center;
-  }
-  .container {
     position: relative;
-    display: flex;
-    flex: none;
-    width: 1em;
-    height: 1em;
-    color: var(--color-primary);
-    cursor: pointer;
-    // border: 1px solid #ccc;
-    &::after {
-      position: absolute;
-      inset: 0;
-      content: ' ';
-      border: 1px solid var(--color-font-label);
-      border-radius: 2px;
-      transition: border-color 0.2s ease;
+    display: inline-flex;
+    align-items: center;
+    font-size: 14px;
+
+    &.disabled {
+      opacity: 0.48;
+      .content,
+      .box,
+      .label {
+        cursor: not-allowed;
+      }
     }
   }
+
+  .sr-input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    padding: 0;
+    opacity: 0;
+    pointer-events: none;
+
+    &:focus-visible + .content .box {
+      outline: 2px solid var(--journal-focus);
+      outline-offset: 2px;
+    }
+
+    &:checked + .content {
+      .box {
+        background-color: var(--journal-accent);
+        border-color: var(--journal-accent);
+        color: var(--journal-accent-ink);
+      }
+      .icon {
+        opacity: 1;
+        transform: scale(1);
+      }
+    }
+  }
+
+  .content {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+
+    &:hover .box {
+      border-color: var(--journal-accent);
+    }
+  }
+
+  .box {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    color: var(--journal-accent-ink);
+    background-color: var(--journal-surface);
+    border: 1.5px solid var(--journal-line-strong);
+    border-radius: 3px;
+    transition:
+      background-color 0.16s ease,
+      border-color 0.16s ease;
+  }
+
   .icon {
-    border-radius: 2px;
-    transform: scale(0);
-    transition: 0.3s ease;
-    transition-property: transform;
-    // opacity: 0;
+    width: 12px;
+    height: 12px;
+    opacity: 0;
+    transform: scale(0.75);
+    transition:
+      transform 0.15s ease,
+      opacity 0.15s ease;
   }
 
   .label {
     flex: auto;
-    margin-left: 5px;
     font-size: 1em;
-    line-height: 1.5;
-    cursor: pointer;
+    line-height: 1.45;
+    color: var(--journal-ink);
+  }
+
+  @media (forced-colors: active) {
+    .box {
+      border: 1.5px solid ButtonText;
+      background-color: Canvas;
+    }
+    .sr-input:checked + .content .box {
+      background-color: Highlight;
+      border-color: Highlight;
+      color: HighlightText;
+    }
   }
 </style>

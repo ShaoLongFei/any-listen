@@ -18,27 +18,28 @@
 </script>
 
 {#if loading}
-  <div class="loading" in:fade={{ delay: 800, duration: 200 }} out:fade={{ duration: 200 }}>
-    <p class="content">{$t('list_loading')}</p>
+  <div class="loading" role="status" aria-live="polite" in:fade={{ delay: 250, duration: 180 }} out:fade={{ duration: 160 }}>
+    <div class="content">
+      <span class="spinner" aria-hidden="true"></span>
+      <p class="msg">{$t('list_loading')}</p>
+    </div>
   </div>
 {/if}
 {#if error}
-  <div class="error" transition:fade={{ duration: 200 }}>
+  <div class="error" role="alert" transition:fade={{ duration: 160 }}>
     <div class="content">
-      <p>{errorMessage ? $t('list_error_message', { msg: errorMessage }) : $t('list_error')}</p>
-      <p>
-        {#if onreload}
-          <Btn
-            icontext
-            onclick={() => {
-              onreload?.()
-            }}
-          >
-            <SvgIcon name="refresh" />
-            {$t('list_reload')}
-          </Btn>
-        {/if}
-      </p>
+      <p class="msg">{errorMessage ? $t('list_error_message', { msg: errorMessage }) : $t('list_error')}</p>
+      {#if onreload}
+        <Btn
+          icontext
+          onclick={() => {
+            onreload?.()
+          }}
+        >
+          <SvgIcon name="refresh" />
+          {$t('list_reload')}
+        </Btn>
+      {/if}
     </div>
   </div>
 {/if}
@@ -47,32 +48,54 @@
   .loading,
   .error {
     position: absolute;
-    top: 0;
-    left: 0;
+    inset: 0;
+    z-index: 4;
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 100%;
-    height: 100%;
-    font-size: 18px;
+    padding: 24px;
 
     &::before {
       position: absolute;
-      top: 0;
-      left: 0;
-      width: 100%;
-      height: 100%;
+      inset: 0;
       content: '';
-      background-color: var(--color-content-background);
-      opacity: 0.7;
+      background-color: color-mix(in srgb, var(--journal-paper) 86%, transparent);
     }
   }
+
   .content {
     position: relative;
     z-index: 1;
     display: flex;
     flex-direction: column;
-    gap: 15px;
+    gap: 12px;
     align-items: center;
+    max-width: 380px;
+    text-align: center;
+  }
+
+  .msg {
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--journal-muted);
+  }
+
+  .error .msg {
+    color: var(--journal-ink);
+  }
+
+  .spinner {
+    width: 22px;
+    height: 22px;
+    border: 2px solid var(--journal-line);
+    border-top-color: var(--journal-accent);
+    border-radius: 50%;
+    animation: journal-spin 0.8s linear infinite;
+  }
+
+  @keyframes journal-spin {
+    to {
+      transform: rotate(360deg);
+    }
   }
 </style>

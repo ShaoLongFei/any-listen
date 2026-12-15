@@ -2,7 +2,7 @@
   import type { Snippet } from 'svelte'
   let {
     value,
-    checked,
+    checked = false,
     id,
     name,
     arialabel,
@@ -23,121 +23,136 @@
   } = $props()
 </script>
 
-<div class="radio">
+<div class="radio" class:disabled>
   <input
     {id}
     type="radio"
-    aria-hidden="true"
-    class="input"
+    class="sr-input"
+    aria-label={arialabel ?? (children ? undefined : label)}
     {checked}
     {disabled}
     {value}
     {name}
-    oninput={() => {
+    onchange={() => {
+      if (disabled) return
       onselect(value)
+    }}
+    onkeydown={(event) => {
+      if (disabled) return
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault()
+        event.stopPropagation()
+        onselect(value)
+      }
     }}
   />
   <label for={id} class="content">
-    <div
-      class="container"
-      role="radio"
-      tabindex="0"
-      aria-label={arialabel ?? label}
-      aria-checked={checked}
-      aria-disabled={disabled}
-      onkeydown={(event) => {
-        if (disabled) return
-        switch (event.key) {
-          case 'Enter':
-          case ' ':
-            event.preventDefault()
-            event.stopPropagation()
-            onselect(value)
-            break
-        }
-      }}
-    >
-      <svg version="1.1" class="icon" xmlns="http://www.w3.org/2000/svg" height="100%" width="100%" viewBox="0 32 448 448">
-        <use xlink:href="#icon-check-true" />
-      </svg>
-    </div>
+    <span class="circle" aria-hidden="true">
+      <span class="dot"></span>
+    </span>
     {#if children}
-      {@render children()}
-    {:else}
-      <span class="label">
-        {label}
-      </span>
+      <span class="label">{@render children()}</span>
+    {:else if label}
+      <span class="label">{label}</span>
     {/if}
   </label>
 </div>
 
 <style lang="less">
   .radio {
-    display: inline-block;
-    // font-size: 56px;
-  }
-  .input {
-    display: none;
-    &[disabled] {
-      + .content {
-        opacity: 0.5;
-        .container,
-        .label {
-          cursor: default;
-        }
-      }
-    }
-    &:checked {
-      + .content {
-        .container {
-          &::after {
-            border-color: var(--color-primary-font);
-          }
-        }
-        .icon {
-          transform: scale(1);
-          // opacity: 1;
-        }
-      }
-    }
-  }
-  .content {
-    display: flex;
-    align-items: center;
-    transition: @transition-normal;
-    transition-property: opacity;
-  }
-  .container {
     position: relative;
-    display: flex;
-    flex: none;
-    width: 1em;
-    height: 1em;
-    color: var(--color-primary);
-    cursor: pointer;
-    // border: 1px solid #ccc;
-    &::after {
-      position: absolute;
-      inset: 0;
-      content: ' ';
-      border: 1px solid var(--color-font-label);
-      border-radius: 2px;
-      transition: border-color 0.2s ease;
+    display: inline-flex;
+    align-items: center;
+    font-size: 14px;
+
+    &.disabled {
+      opacity: 0.48;
+      .content,
+      .circle,
+      .label {
+        cursor: not-allowed;
+      }
     }
   }
-  .icon {
-    border-radius: 2px;
-    transform: scale(0);
-    transition: 0.3s ease;
-    transition-property: transform;
-    // opacity: 0;
+
+  .sr-input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    padding: 0;
+    opacity: 0;
+    pointer-events: none;
+
+    &:focus-visible + .content .circle {
+      outline: 2px solid var(--journal-focus);
+      outline-offset: 2px;
+    }
+
+    &:checked + .content {
+      .circle {
+        border-color: var(--journal-accent);
+      }
+      .dot {
+        opacity: 1;
+        transform: scale(1);
+      }
+    }
+  }
+
+  .content {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+
+    &:hover .circle {
+      border-color: var(--journal-accent);
+    }
+  }
+
+  .circle {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    background-color: var(--journal-surface);
+    border: 1.5px solid var(--journal-line-strong);
+    border-radius: 50%;
+    transition: border-color 0.16s ease;
+  }
+
+  .dot {
+    width: 8px;
+    height: 8px;
+    background-color: var(--journal-accent);
+    border-radius: 50%;
+    opacity: 0;
+    transform: scale(0.4);
+    transition:
+      transform 0.15s ease,
+      opacity 0.15s ease;
   }
 
   .label {
     flex: auto;
-    margin-left: 6px;
-    font-size: 14px;
-    line-height: 1.5;
-    cursor: pointer;
+    font-size: 1em;
+    line-height: 1.45;
+    color: var(--journal-ink);
+  }
+
+  @media (forced-colors: active) {
+    .circle {
+      border: 1.5px solid ButtonText;
+      background-color: Canvas;
+    }
+    .sr-input:checked + .content .circle {
+      border-color: Highlight;
+    }
+    .dot {
+      background-color: Highlight;
+    }
   }
 </style>

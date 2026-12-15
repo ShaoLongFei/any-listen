@@ -8,6 +8,7 @@
     max,
     disabled = false,
     deltaStep,
+    'aria-label': arialabel,
     onchange,
   }: {
     value: number
@@ -16,6 +17,7 @@
     step?: number
     disabled?: boolean
     deltaStep?: number
+    'aria-label'?: string
     onchange: (val: number) => void
   } = $props()
 
@@ -51,6 +53,7 @@
     onchange(formatValue(val, refStep))
   }
 
+  let isDragging = $state(false)
   const sliderEvent = {
     isMsDown: false,
     msDownX: 0,
@@ -58,24 +61,36 @@
   }
   let domSliderBar: HTMLElement
 
+  let ratio = $derived.by(() => {
+    const range = max - min
+    if (!range) return 0
+    return Math.min(1, Math.max(0, (value - min) / range))
+  })
+
   const handleDown = (clientX: number, offsetX: number) => {
     sliderEvent.isMsDown = true
+    isDragging = true
     sliderEvent.msDownX = clientX
 
-    sliderEvent.msDownValue = offsetX / domSliderBar.clientWidth
+    const width = domSliderBar.clientWidth || 1
+    sliderEvent.msDownValue = Math.min(1, Math.max(0, offsetX / width))
     const val = snapToSlideStep(sliderEvent.msDownValue * (max - min) + min)
     emitChange(val, getSlideStep())
   }
   const handleSliderMsUp = () => {
     sliderEvent.isMsDown = false
+    isDragging = false
   }
   const handleMove = (clientX: number) => {
-    const value = snapToSlideStep(
-      (sliderEvent.msDownValue + (clientX - sliderEvent.msDownX) / domSliderBar.clientWidth) * (max - min) + min
+    const width = domSliderBar.clientWidth || 1
+    const val = snapToSlideStep(
+      (sliderEvent.msDownValue + (clientX - sliderEvent.msDownX) / width) * (max - min) + min
     )
-    emitChange(value, getSlideStep())
+    emitChange(val, getSlideStep())
   }
   const handleWheel = (event: WheelEvent) => {
+    if (disabled) return
+    event.preventDefault()
     const _step = getDeltaStep()
     let val = clamp(value - (event.deltaY / 100) * _step)
     emitChange(val, _step)
@@ -92,17 +107,27 @@
       case 'ArrowUp':
         event.preventDefault()
         event.stopPropagation()
-        break
+        emitChange(clamp(value + _step), _step)
+        return
+      case 'Home':
+        event.preventDefault()
+        event.stopPropagation()
+        emitChange(min, _step)
+        return
+      case 'End':
+        event.preventDefault()
+        event.stopPropagation()
+        emitChange(max, _step)
+        return
       default:
         return
     }
-    const val = clamp(value + _step)
-    emitChange(val, _step)
   }
 
   const handleMouseDown = (event: MouseEvent) => {
     if (disabled) return
-    handleDown(event.clientX, event.offsetX)
+    const rect = (event.currentTarget as HTMLDivElement).getBoundingClientRect()
+    handleDown(event.clientX, event.clientX - rect.left)
   }
   const handleTouchDown = (event: TouchEvent) => {
     if (disabled) return
@@ -127,7 +152,7 @@
   }
 
   onMount(() => {
-    document.addEventListener('touchmove', handleTouchMove)
+    document.addEventListener('touchmove', handleTouchMove, { passive: false })
     document.addEventListener('touchend', handleSliderMsUp)
     document.addEventListener('mousemove', handleMouseMove)
     document.addEventListener('mouseup', handleSliderMsUp)
@@ -141,14 +166,18 @@
   })
 </script>
 
-<div class="slider" class:disabled>
+<div class="slider" class:disabled class:dragging={isDragging}>
   <div class="slider-content">
-    <div class="slider-bar" bind:this={domSliderBar} style:transform={`scaleX(${(value - min) / (max - min) || 0})`}></div>
+    <div class="slider-bar" bind:this={domSliderBar} style:transform={`scaleX(${ratio})`}></div>
   </div>
+  <div class="slider-thumb" style:left={`${ratio * 100}%`} aria-hidden="true"></div>
   <div
     class="slider-mask"
     role="slider"
-    tabindex="0"
+    tabindex={disabled ? -1 : 0}
+    aria-label={arialabel}
+    aria-valuemin={min}
+    aria-valuemax={max}
     aria-valuenow={value}
     aria-disabled={disabled}
     onwheel={handleWheel}
@@ -161,64 +190,86 @@
 <style lang="less">
   .slider {
     position: relative;
-    // margin-right: 10px;
     display: flex;
     flex: none;
     align-items: center;
-    width: 100px;
-    padding: 5px 0;
-    opacity: 0.5;
-    transition: opacity @transition-normal;
-    &:hover {
-      opacity: 1;
+    width: 112px;
+    height: 22px;
+    padding: 0;
+
+    &:hover:not(.disabled),
+    &.dragging,
+    &:focus-within {
+      .slider-thumb {
+        transform: translate(-50%, -50%) scale(1.1);
+      }
     }
+
     &.disabled {
-      opacity: 0.3;
+      opacity: 0.42;
       .slider-mask {
-        cursor: default;
+        cursor: not-allowed;
       }
     }
   }
 
   .slider-content {
-    // background-color: #f5f5f5;
     position: relative;
-    // cursor: pointer;
     width: 100%;
     height: 5px;
     overflow: hidden;
-    background-color: var(--color-primary-alpha-700);
-    border-radius: 20px;
-    transition: @transition-normal;
-    transition-property: background-color, opacity;
-    // border-radius: @radius-progress-border;
+    background-color: var(--journal-line);
+    border: 1px solid transparent;
+    border-radius: 999px;
   }
-
-  // .muted {
-  //   opacity: .5;
-  // }
 
   .slider-bar {
     position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background-color: var(--color-button-font);
-    box-shadow: 0 0 2px rgb(0 0 0 / 20%);
+    inset: 0;
+    background-color: var(--journal-accent);
     transform: scaleX(0);
-    transform-origin: 0;
-    transition-timing-function: ease;
-    // border-radius: @radius-progress-border;
-    transition-duration: 0.2s;
-    transition-property: transform;
+    transform-origin: 0 50%;
+    transition: transform 0.08s ease;
+  }
+
+  .slider-thumb {
+    position: absolute;
+    top: 50%;
+    left: 0;
+    width: 12px;
+    height: 12px;
+    pointer-events: none;
+    background-color: var(--journal-surface);
+    border: 2px solid var(--journal-accent);
+    border-radius: 50%;
+    box-shadow: 0 1px 2px rgba(50, 45, 41, 0.22);
+    transform: translate(-50%, -50%) scale(1);
+    transition: transform 0.14s ease;
   }
 
   .slider-mask {
     position: absolute;
-    top: 0;
-    width: 100%;
-    height: 100%;
+    inset: 0;
     cursor: pointer;
+    border-radius: var(--journal-radius-sm);
+
+    &:focus-visible {
+      outline: 2px solid var(--journal-focus);
+      outline-offset: 2px;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .slider-content {
+      border: 1px solid CanvasText;
+      background-color: Canvas;
+    }
+    .slider-bar {
+      background-color: Highlight;
+    }
+    .slider-thumb {
+      background-color: Highlight;
+      border-color: CanvasText;
+    }
   }
 </style>

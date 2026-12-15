@@ -933,5 +933,10 @@
   "search.history.clear": "Clear",
   "search.history.remove": "Remove",
   "search.history.manage": "Manage",
-  "search.history.done": "Done"
+  "search.history.done": "Done",
+  "player__progress_bar": "Playback progress",
+  "journal.nav.discover": "Discover",
+  "journal.nav.my_music": "My Music",
+  "journal.nav.my_playlists": "My Playlists",
+  "journal.nav.manage": "Manage"
 }

@@ -3,6 +3,7 @@
   import type { NotifyItem } from './shared'
   import { onDestroy, onMount } from 'svelte'
   import { onSettingChanged } from '@/modules/setting/shared'
+  import { t } from '@/plugins/i18n'
   import Btn from '@/components/base/Btn.svelte'
   import SvgIcon from '@/components/base/SvgIcon.svelte'
 
@@ -86,6 +87,7 @@
     icon
     min
     link
+    aria-label={$t('btn_close')}
     onclick={() => {
       clearAutoCloseTimer()
       onhide()
@@ -103,22 +105,23 @@
     box-sizing: border-box;
     display: flex;
     flex-flow: row nowrap;
-    gap: 5px;
+    gap: 8px;
     align-items: center;
     justify-content: space-between;
-    min-width: 100px;
-    max-width: 100%;
-    padding: 8px 8px 8px 14px;
+    min-width: 140px;
+    max-width: min(520px, 100%);
+    padding: 9px 10px 9px 14px;
     overflow: hidden;
-    font-size: 14px;
-    // transform: scale(1);
-    line-height: 1.2;
-    color: var(--color-font);
-    background: var(--color-content-background);
-    border-radius: @radius-border;
-    box-shadow: 0 1px 4px rgb(0 0 0 / 20%);
+    font-size: 13.5px;
+    line-height: 1.4;
+    color: var(--journal-ink);
+    background: var(--journal-surface);
+    border: 1px solid var(--journal-line);
+    border-left: 3px solid var(--journal-accent);
+    border-radius: var(--journal-radius-md);
+    box-shadow: var(--journal-shadow-md);
     transform: translateX(-50%);
-    transition: transform @transition-normal;
+    transition: transform 0.22s ease;
 
     .content {
       flex: auto;
@@ -133,25 +136,11 @@
     }
 
     :global(.btn) {
-      opacity: 0.4;
-      &:hover {
+      opacity: 0.6;
+      &:hover,
+      &:focus-visible {
         opacity: 1;
       }
     }
-
-    span {
-      margin-right: 5px;
-      font-size: 12px;
-      color: var(--color-primary-dark-500-alpha-300);
-    }
   }
-
-  // :global(.tips-fade-enter-active),
-  // :global(.tips-fade-leave-active) {
-  //   transition: opacity 0.2s;
-  // }
-  // :global(.tips-fade-enter),
-  // :global(.tips-fade-leave-to) {
-  //   opacity: 0;
-  // }
 </style>

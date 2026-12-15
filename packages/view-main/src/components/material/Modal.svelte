@@ -45,7 +45,6 @@
     children: Snippet
   } = $props()
 
-  // let showContent = $state(visible)
   let domContainer: HTMLElement | null = $state(null)
   let headerEl: HTMLElement | null = $state(null)
 
@@ -61,7 +60,6 @@
   let parentNode: HTMLElement | null = null
   let prevFocusedNode: HTMLElement | null = null
   const handleShowChange = async (val: boolean) => {
-    // console.log(val)
     if (val) {
       await tick()
       if (!domContainer) return
@@ -69,17 +67,20 @@
       let modalCount = (modalCounts.get(parentNode) || 0) + 1
       modalCounts.set(parentNode, modalCount)
       if (modalCount == 1) parentNode.classList.add(MODAL_CLASSNAMES.modal)
-      prevFocusedNode = document.activeElement as HTMLElement
-      ;(domContainer.querySelector('.content') as HTMLDivElement).focus()
-      // showContent = true
+      prevFocusedNode = document.activeElement as HTMLElement | null
+      ;(domContainer.querySelector('.content') as HTMLDivElement | null)?.focus({ preventScroll: true })
     } else {
-      let modalCount = (modalCounts.get(parentNode!) || 0) - 1
-      if (modalCount <= 0) {
-        parentNode?.classList.remove(MODAL_CLASSNAMES.modal)
-        modalCounts.delete(parentNode!)
-      } else modalCounts.set(parentNode!, modalCount)
-      prevFocusedNode?.focus()
-      // showContent = false
+      if (parentNode) {
+        let modalCount = (modalCounts.get(parentNode) || 0) - 1
+        if (modalCount <= 0) {
+          parentNode.classList.remove(MODAL_CLASSNAMES.modal)
+          modalCounts.delete(parentNode)
+        } else modalCounts.set(parentNode, modalCount)
+      }
+      if (prevFocusedNode?.isConnected) {
+        prevFocusedNode.focus({ preventScroll: true })
+      }
+      prevFocusedNode = null
     }
   }
   const handleAfterLeave = () => {
@@ -107,7 +108,7 @@
   {/if}
   <span class="space"></span>
   {#if closebtn}
-    <button class="no-drag" type="button" onclick={close} aria-label={$t('btn_close')}>
+    <button class="no-drag close-btn" type="button" onclick={close} aria-label={$t('btn_close')}>
       <svg version="1.1" xmlns="http://www.w3.org/2000/svg" height="100%" viewBox="0 0 212.982 212.982">
         <use xlink:href="#icon-delete" />
       </svg>
@@ -121,7 +122,7 @@
       role="presentation"
       bind:this={domContainer}
       class="modal"
-      transition:fly={{ y: -30 }}
+      transition:fly={{ y: -16, duration: 160 }}
       class:filter={teleport == '#root'}
       {@attach domClick(() => {
         if (bgclose) void close()
@@ -139,7 +140,9 @@
         : undefined}
     >
       <div
-        role="presentation"
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
         class="content"
         tabindex="-1"
         style={contentStyle}
@@ -148,20 +151,24 @@
           e.stopPropagation()
         }}
         onkeydown={(e) => {
-          if (e.key == 'Escape' && (e.target as HTMLElement)?.tagName != 'INPUT' && keyclose) {
+          if (e.key == 'Escape' && !e.isComposing && keyclose) {
+            e.preventDefault()
+            e.stopPropagation()
             void close()
           }
         }}
       >
-        {#if import.meta.env.VITE_IS_DESKTOP}
-          <header class="header" bind:this={headerEl}>
-            {@render header()}
-          </header>
-        {/if}
-        {#if import.meta.env.VITE_IS_WEB}
-          <header class="header" {@attach windowDarg}>
-            {@render header()}
-          </header>
+        {#if title || closebtn}
+          {#if import.meta.env.VITE_IS_DESKTOP}
+            <header class="header" class:compact={!title} bind:this={headerEl}>
+              {@render header()}
+            </header>
+          {/if}
+          {#if import.meta.env.VITE_IS_WEB}
+            <header class="header" class:compact={!title} {@attach windowDarg}>
+              {@render header()}
+            </header>
+          {/if}
         {/if}
         {@render children()}
       </div>
@@ -172,35 +179,13 @@
 <style lang="less">
   .modal {
     position: absolute;
-    top: 0;
-    left: 0;
+    inset: 0;
     z-index: 99;
-    // background-color: rgba(0, 0, 0, .2);
-    // background-color: rgba(255, 255, 255, .6);
-    // background-color: var(--color-primary-light-600-alpha-900);
-    // backdrop-filter: blur(4px);
-    // backdrop-filter: grayscale(70%);
     display: grid;
     place-items: center center;
-    width: 100%;
-    height: 100%;
-    // will-change: transform;
+    padding: 16px;
+    background-color: rgba(50, 45, 41, 0.34);
     contain: strict;
-
-    &.filter {
-      backdrop-filter: grayscale(40%);
-    }
-
-    // &:before {
-    //   .mixin-after();
-    //   position: absolute;
-    //   left: 0;
-    //   top: 0;
-    //   width: 100%;
-    //   height: 100%;
-    //   background-color: var(--color-000);
-    //   opacity: .6;
-    // }
   }
 
   .content {
@@ -208,19 +193,15 @@
     z-index: 100;
     display: flex;
     flex-flow: column nowrap;
-    // max-height: 80%;
-    // max-width: 76%;
-    // width: var(--width, auto);
-    // height: var(--height, auto);
-    // max-height: var(--max-height, 76%);
-    // max-width: var(--max-width, 76%);
-    // min-width: var(--min-width, 280px);
-    min-height: 250px;
+    min-height: 200px;
+    max-width: calc(100vw - 32px);
     overflow: hidden;
+    color: var(--journal-ink);
     outline: none;
-    background-color: var(--color-content-background);
-    border-radius: 4px;
-    box-shadow: 0 0 4px rgb(0 0 0 / 25%);
+    background-color: var(--journal-surface);
+    border: 1px solid var(--journal-line);
+    border-radius: var(--journal-radius-lg);
+    box-shadow: var(--journal-shadow-lg);
   }
 
   .header {
@@ -228,40 +209,66 @@
     flex: none;
     align-items: center;
     justify-content: space-between;
-    height: 18px;
-    background-color: var(--color-primary-light-100-alpha-400);
+    min-height: 36px;
+    padding-left: 14px;
+    background-color: var(--journal-side);
+    border-bottom: 1px solid var(--journal-line);
+
+    &.compact {
+      min-height: 28px;
+      padding-left: 8px;
+    }
 
     h3 {
-      padding: 0 4px;
-      font-size: 12px;
-      color: var(--color-primary-dark-500-alpha-600);
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--journal-ink);
+      .mixin-ellipsis-1();
     }
 
     .space {
       flex: auto;
     }
 
-    button {
+    .close-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 34px;
       height: 100%;
-      padding: 0 7px;
-      line-height: 0;
-      color: var(--color-primary-dark-500-alpha-500);
+      min-height: 28px;
+      padding: 0;
+      color: var(--journal-muted);
       cursor: pointer;
       background-color: transparent;
       border: none;
-      // outline: none;
-      transition: background-color 0.2s ease;
+      transition:
+        background-color 0.16s ease,
+        color 0.16s ease;
 
       svg {
-        height: 0.7em;
+        width: 10px;
+        height: 10px;
       }
 
       &:hover {
-        background-color: var(--color-primary-dark-100-alpha-600);
+        color: var(--journal-ink);
+        background-color: var(--journal-wash-soft);
       }
       &:active {
-        background-color: var(--color-primary-dark-200-alpha-600);
+        color: var(--journal-accent);
+        background-color: var(--journal-wash);
       }
+      &:focus-visible {
+        outline: 2px solid var(--journal-focus);
+        outline-offset: -2px;
+      }
+    }
+  }
+
+  @media (forced-colors: active) {
+    .content {
+      border: 2px solid CanvasText;
     }
   }
 </style>

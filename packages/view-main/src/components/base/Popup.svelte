@@ -11,6 +11,7 @@
     maxheight,
     btnel,
     children,
+    onclose,
     onmouseenter,
     onmouseleave,
     ontransitionend,
@@ -20,11 +21,13 @@
     maxheight?: number
     btnel: HTMLElement | null
     children: Snippet
+    onclose?: () => void
     onmouseenter: MouseEventHandler<HTMLDivElement>
     onmouseleave: MouseEventHandler<HTMLDivElement>
     ontransitionend?: TransitionEventHandler<HTMLDivElement>
   } = $props()
 
+  let domPopup = $state<HTMLDivElement | null>(null)
   let domContent = $state<HTMLDivElement | null>(null)
   let isShowTop = $state(false)
   let render = $state(false)
@@ -33,7 +36,7 @@
 
   const arrowHeight = 9
   const arrowWidth = 8
-  const sidePadding = 15
+  const sidePadding = 12
   const popupStyleObj = {
     maxHeight: 'none' as string | number,
     top: 0,
@@ -42,23 +45,25 @@
     '--arrow-left': 0,
   }
   const updateStyle = () => {
-    popupStyle = `max-height: ${popupStyleObj.maxHeight}px; height: ${height}; top: ${popupStyleObj.top}px; left: ${popupStyleObj.left}px; --arrow-left: ${popupStyleObj['--arrow-left']}px;`
+    popupStyle = `max-height: ${popupStyleObj.maxHeight}px; height: ${height ?? 'auto'}; top: ${popupStyleObj.top}px; left: ${popupStyleObj.left}px; --arrow-left: ${popupStyleObj['--arrow-left']}px;`
   }
 
   const cmpStyle = () => {
-    const rect = btnel!.getBoundingClientRect()
-    const maxHeight = document.body.clientHeight
+    if (!btnel || !domContent) return
+    const rect = btnel.getBoundingClientRect()
+    const maxHeight = document.body.clientHeight || window.innerHeight
     const elTop = rect.top - appState.rootOffsetY
     const bottomTopVal = elTop + rect.height
-    const contentHeight = domContent!.scrollHeight + arrowHeight + sidePadding
+    const contentHeight = domContent.scrollHeight + arrowHeight + sidePadding
     if (bottomTopVal + contentHeight < maxHeight || (contentHeight > elTop && elTop <= maxHeight - bottomTopVal)) {
       isShowTop = false
       popupStyleObj.top = bottomTopVal + arrowHeight
-      popupStyleObj.maxHeight = maxHeight - bottomTopVal - arrowHeight - sidePadding
+      popupStyleObj.maxHeight = Math.max(80, maxHeight - bottomTopVal - arrowHeight - sidePadding)
     } else {
       isShowTop = true
-      let maxContentHeight = elTop - arrowHeight - sidePadding
-      popupStyleObj.top = elTop - (elTop < contentHeight ? elTop : contentHeight) + sidePadding
+      let maxContentHeight = Math.max(80, elTop - arrowHeight - sidePadding)
+      const actualHeight = Math.min(contentHeight, maxContentHeight + arrowHeight + sidePadding)
+      popupStyleObj.top = Math.max(sidePadding, elTop - actualHeight + sidePadding)
       popupStyleObj.maxHeight = maxContentHeight
     }
     if (maxheight && maxheight < popupStyleObj.maxHeight) {
@@ -66,49 +71,80 @@
     }
     if (height) popupStyleObj.height = height
 
-    const maxWidth = document.body.clientWidth - 20
-    let center = domContent!.clientWidth / 2
+    const maxWidth = (document.body.clientWidth || window.innerWidth) - sidePadding
+    let center = domContent.clientWidth / 2
     let left = rect.left + rect.width / 2 - appState.rootOffsetX - center
     if (left < sidePadding) {
       center -= sidePadding - left
       left = sidePadding
-    } else if (left + domContent!.clientWidth > maxWidth) {
-      let newLeft = maxWidth - domContent!.clientWidth
+    } else if (left + domContent.clientWidth > maxWidth) {
+      let newLeft = Math.max(sidePadding, maxWidth - domContent.clientWidth)
       center = center + left - newLeft
       left = newLeft
     }
     popupStyleObj.left = left
-    popupStyleObj['--arrow-left'] = center - arrowWidth
+    popupStyleObj['--arrow-left'] = Math.max(10, Math.min(domContent.clientWidth - 20, center - arrowWidth))
     updateStyle()
   }
+
+  let closeTimer: number | null = null
+  const clearCloseTimer = () => {
+    if (closeTimer != null) {
+      clearTimeout(closeTimer)
+      closeTimer = null
+    }
+  }
+
+  const requestClose = (restoreFocus = false) => {
+    if (!visible) return
+    visible = false
+    onclose?.()
+    if (restoreFocus && btnel?.isConnected) {
+      requestAnimationFrame(() => btnel?.focus({ preventScroll: true }))
+    }
+  }
+
   const handleTransitionEnd: TransitionEventHandler<HTMLDivElement> = (event) => {
-    if (!visible) render = false
+    if (!visible) {
+      clearCloseTimer()
+      render = false
+    }
     ontransitionend?.(event)
   }
-  // $effect(() => {
-  //   if (!visible || !domContent || !btnel) return
-  //   cmpStyle()
-  // })
 
-  let prevFocusedNode: HTMLElement | null = null
+  const handleDocumentPointerDown = (event: PointerEvent) => {
+    if (!visible) return
+    const target = event.target as Node | null
+    if (!target) return
+    if (domPopup?.contains(target) || btnel?.contains(target)) return
+    requestClose(false)
+  }
+
+  const handleDocumentKeydown = (event: KeyboardEvent) => {
+    if (!visible || event.key !== 'Escape' || event.isComposing) return
+    event.preventDefault()
+    event.stopPropagation()
+    requestClose(true)
+  }
+
   let isInited = false
   $effect(() => {
+    clearCloseTimer()
     if (visible) {
       render = true
       let unsub: (() => void) | null = null
       let cancelled = false
       void tick().then(() => {
-        if (cancelled) return
-        // cmpStyle()
+        if (cancelled || !domContent) return
         anim = true
-        prevFocusedNode = document.activeElement as HTMLElement
-        if (isInited) domContent!.focus()
-        unsub = onDomSizeChanged(domContent!, () => {
+        cmpStyle()
+        if (isInited) domContent.focus({ preventScroll: true })
+        unsub = onDomSizeChanged(domContent, () => {
           cmpStyle()
           if (!isInited) {
             setTimeout(() => {
-              domContent!.focus()
-            }, 100)
+              if (!cancelled && visible) domContent?.focus({ preventScroll: true })
+            }, 60)
             isInited = true
           }
         })
@@ -120,20 +156,39 @@
       }
     }
     anim = false
-    prevFocusedNode?.focus()
+    if (render) {
+      closeTimer = window.setTimeout(() => {
+        closeTimer = null
+        if (!visible) render = false
+      }, 200)
+    }
+    return () => {
+      clearCloseTimer()
+    }
   })
 </script>
+
+<svelte:document onpointerdowncapture={handleDocumentPointerDown} onkeydown={handleDocumentKeydown} />
 
 {#if render}
   <Portal to="#root">
     <div
+      bind:this={domPopup}
       class={['popup', { top: isShowTop, active: anim }]}
       style={popupStyle}
       inert={!anim}
+      tabindex="-1"
       onclick={(e) => {
         e.stopPropagation()
       }}
-      role="presentation"
+      onkeydown={(e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault()
+          e.stopPropagation()
+          requestClose(true)
+        }
+      }}
+      role="dialog"
       {onmouseenter}
       {onmouseleave}
       ontransitionend={handleTransitionEnd}
@@ -148,33 +203,44 @@
 <style lang="less">
   .popup {
     position: absolute;
-    z-index: 10;
+    z-index: 55;
     display: flex;
-    // top: -100%;
-    // width: 645px;
-    // left: 8px;
-    // margin-top: 12px;
-    max-width: 98%;
-    max-height: 250px;
+    max-width: calc(100vw - 24px);
+    max-height: 280px;
     pointer-events: none;
-    background-color: var(--color-content-background);
-    border-radius: 4px;
+    color: var(--journal-ink);
+    background-color: var(--journal-surface);
+    border: 1px solid var(--journal-line);
+    border-radius: var(--journal-radius-md);
+    box-shadow: var(--journal-shadow-md);
     opacity: 0;
-    filter: drop-shadow(0 0 3px rgb(0 0 0 / 12%));
-    transform: scale(0.8);
+    transform: scale(0.94);
     transform-origin: 50% 0 0;
-    transition: 0.16s ease;
-    transition-property: transform, opacity;
+    transition:
+      transform 0.16s ease,
+      opacity 0.16s ease;
 
-    &::before {
+    &::before,
+    &::after {
       position: absolute;
-      top: -6px;
       left: var(--arrow-left);
       width: 0;
       height: 0;
       content: ' ';
+      pointer-events: none;
+    }
+
+    &::before {
+      top: -8px;
       border-right: 8px solid transparent;
-      border-bottom: 8px solid var(--color-content-background);
+      border-bottom: 8px solid var(--journal-line);
+      border-left: 8px solid transparent;
+    }
+
+    &::after {
+      top: -7px;
+      border-right: 8px solid transparent;
+      border-bottom: 8px solid var(--journal-surface);
       border-left: 8px solid transparent;
     }
 
@@ -185,20 +251,31 @@
     }
 
     &.top {
-      filter: drop-shadow(0 1px 3px rgb(0 0 0 / 12%));
       transform-origin: 50% 100% 0;
 
       &::before {
         top: 100%;
-        border-top: 8px solid var(--color-content-background);
+        border-top: 8px solid var(--journal-line);
+        border-bottom: none;
+      }
+
+      &::after {
+        top: calc(100% - 1px);
+        border-top: 8px solid var(--journal-surface);
         border-bottom: none;
       }
     }
   }
+
   .popup-content {
     min-height: 0;
     padding: 10px;
     outline: none;
-    // box-shadow: 0 0 4px rgba(0, 0, 0, .2);
+  }
+
+  @media (forced-colors: active) {
+    .popup {
+      border: 1px solid ButtonText;
+    }
   }
 </style>
