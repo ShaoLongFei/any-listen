@@ -1,15 +1,12 @@
 <script lang="ts">
   import { t } from '@/plugins/i18n'
   import { extT } from '@/modules/extension/i18n'
-  import { musicInfo } from '@/modules/player/reactive.svelte'
-  import { setShowPlayDetail } from '@/modules/playDetail/store/commit'
-  import { userListsAll } from '@/modules/musicLibrary/reactive.svelte'
   import { LIST_IDS } from '@any-listen/common/constants'
   import SvgIcon from '@/components/base/SvgIcon.svelte'
   import { link } from '@/plugins/routes'
+  import { setLastHistory } from '@/modules/resource/actions'
   import Image from '@/components/base/Image.svelte'
   import { getSourceId, useResourceList } from '../Online/shared.svelte'
-  import { useSettingValue } from '@/modules/setting/reactive.svelte'
   import { getData as getCharts, resetTopSongs } from '@/modules/resource/topSongs/list/actions'
   import { getData as getLists, resetListInfo } from '@/modules/resource/songlist/list/actions'
   import { getData as getSorts } from '@/modules/resource/songlist/sorts/actions'
@@ -21,11 +18,14 @@
 
   const services = useResourceList('songlist')
   const rankings = useResourceList('topSongs')
-  const enabled = useSettingValue('onlineResource.enable')
-  const provider = $derived((enabled.val && services.val.songlist?.[0]) || undefined)
-  const chartProvider = $derived((enabled.val && rankings.val.topSongs?.[0]) || undefined)
+  const provider = $derived(services.val.songlist?.[0] || undefined)
+  const chartProvider = $derived(rankings.val.topSongs?.[0] || undefined)
   const providerLabel = $derived(provider ? $extT(provider.extensionId, provider.name) : '')
   const chartProviderLabel = $derived(chartProvider ? $extT(chartProvider.extensionId, chartProvider.name) : '')
+
+  $effect(() => {
+    setLastHistory('/', {})
+  })
 
   let revision = $state(0)
   let playing = $state(false)
@@ -73,31 +73,7 @@
 <main class="view-container discover scroll">
   <div class="page">
     <section class="feature">
-      {#if !enabled.val}
-        <div class="hero">
-          <div class="hero-copy">
-            <small class="kicker">{$t('journal.title')}</small>
-            <h1>{$musicInfo.name || $t('library__collection')}</h1>
-            <p class="subtitle">{$musicInfo.singer || $t('journal.offline')}</p>
-            <div class="actions">
-              <a class="primary" href={'/library?id=' + LIST_IDS.LOVE} {@attach link()}>{$t('list_name__love')}</a>
-              <a class="secondary-link" href="/settings?type=app&id=onlineResource" {@attach link()}>{$t('setting')} ↗</a>
-            </div>
-          </div>
-          {#if $musicInfo.id}
-            <button
-              type="button"
-              class="jacket"
-              aria-label={$t('settings.play_detail')}
-              onclick={() => setShowPlayDetail(true)}
-            >
-              <Image src={$musicInfo.pic} alt={$musicInfo.name || ''} />
-            </button>
-          {:else}
-            <div class="record-sleeve" aria-hidden="true"><div class="record"></div></div>
-          {/if}
-        </div>
-      {:else if lists}
+      {#if lists}
         {#await lists}
           {@render notice($t('list_loading'))}
         {:then items}
@@ -149,38 +125,13 @@
           <h1>{$t('journal.discover')}</h1>
           {@render notice($t('journal.no_provider'))}
           <div class="actions">
-            <a class="primary" href="/extenstion" {@attach link()}>{$t('extenstion')}</a>
-            <a class="secondary-link" href={'/library?id=' + LIST_IDS.LOVE} {@attach link()}>{$t('list_name__love')} ↗</a>
+            <a class="primary" href={'/library?id=' + LIST_IDS.LOVE} {@attach link()}>{$t('list_name__love')}</a>
           </div>
         </div>
       {/if}
     </section>
 
-    {#if !enabled.val}
-      <section class="library-section">
-        <div class="heading">
-          <h2>{$t('my_list')}</h2>
-        </div>
-        <div class="library-grid">
-          {#each $userListsAll.slice(0, 8) as row (row.id)}
-            <a class="library-row" href={'/library?id=' + encodeURIComponent(row.id)} {@attach link()}>
-              <SvgIcon
-                name={row.id === LIST_IDS.LOVE
-                  ? 'love'
-                  : row.id === LIST_IDS.LAST_PLAYED
-                    ? 'memories'
-                    : 'playlist'}
-              />
-              <strong>{row.name}</strong>
-              {#if 'songCount' in row.meta && row.meta.songCount != null}
-                <span class="row-count">{row.meta.songCount}</span>
-              {/if}
-            </a>
-          {/each}
-        </div>
-      </section>
-    {:else}
-      <div class="sections">
+    <div class="sections">
         <section>
           <div class="heading">
             <div class="heading-title">
@@ -219,7 +170,7 @@
               {@render notice($t('list_error'), true)}
             {/await}
           {:else}
-            <a class="secondary-link" href="/extenstion" {@attach link()}>{$t('extenstion')} ↗</a>
+            {@render notice($t('journal.no_provider'))}
           {/if}
         </section>
 
@@ -260,7 +211,6 @@
           {/if}
         </section>
       </div>
-    {/if}
   </div>
 </main>
 
@@ -341,14 +291,6 @@
     opacity: 0.5;
   }
 
-  .subtitle {
-    margin: 4px 0 0;
-    font-size: 14px;
-    line-height: 1.5;
-    color: var(--journal-muted);
-    max-width: 44ch;
-  }
-
   .hero-meta {
     display: flex;
     flex-wrap: wrap;
@@ -370,8 +312,7 @@
     }
   }
 
-  .jacket,
-  .record-sleeve {
+  .jacket {
     display: block;
     width: 100%;
     max-width: 340px;
@@ -390,22 +331,6 @@
   .cover :global(.pic) {
     border-radius: 0;
     border: none;
-  }
-
-  .record-sleeve {
-    display: grid;
-    place-items: center;
-    background: #d7b8ab;
-    cursor: default;
-  }
-
-  .record {
-    height: 82%;
-    aspect-ratio: 1;
-    border-radius: 50%;
-    background:
-      radial-gradient(circle, #e3cdb2 0 2%, var(--journal-accent) 2.5% 28%, #342f2d 29% 30%, transparent 31%),
-      repeating-radial-gradient(circle, #383331 0 2px, #2c2826 3px 4px);
   }
 
   .actions {
@@ -578,8 +503,7 @@
     flex-direction: column;
   }
 
-  .chart,
-  .library-row {
+  .chart {
     display: flex;
     align-items: center;
     gap: 12px;
@@ -624,26 +548,6 @@
     overflow: hidden;
   }
 
-  .library-grid {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0 20px;
-  }
-
-  .library-row :global(svg) {
-    flex: none;
-    width: 18px;
-    height: 18px;
-    color: var(--journal-accent);
-  }
-
-  .row-count {
-    flex: none;
-    font-size: 12px;
-    font-variant-numeric: tabular-nums;
-    color: var(--journal-muted);
-  }
-
   .notice {
     display: flex;
     flex-direction: column;
@@ -676,14 +580,9 @@
       grid-template-columns: minmax(0, 1fr) 36%;
       gap: 12px;
     }
-    .jacket,
-    .record-sleeve {
+    .jacket {
       height: 128px;
       border-width: 4px;
-    }
-    .record {
-      height: auto;
-      width: 82%;
     }
     h1 {
       font-size: 24px;
@@ -695,10 +594,6 @@
     .shelf {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 12px;
-    }
-    .library-grid {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 0 12px;
     }
   }
 </style>

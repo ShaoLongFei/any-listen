@@ -10,27 +10,32 @@ interface WindowInfo {
   offsetX: number
   offsetY: number
   isMaximized: boolean
+  version?: number
 }
 const DEFAULT_OFFSET = 8
+const WINDOW_INFO_VERSION = 2
 const getWindowInfo = (): WindowInfo => {
   let info = getItem(LOCAL_STORE_KEYS.windowInfo)
   if (info) {
     try {
       const parsed = JSON.parse(info) as WindowInfo
-      parsed.offsetX ||= DEFAULT_OFFSET
-      parsed.offsetY ||= DEFAULT_OFFSET
-      parsed.isMaximized ||= false
-      return parsed
+      if (parsed.version === WINDOW_INFO_VERSION) {
+        parsed.offsetX ||= DEFAULT_OFFSET
+        parsed.offsetY ||= DEFAULT_OFFSET
+        parsed.isMaximized = parsed.isMaximized !== false
+        return parsed
+      }
     } catch {}
   }
   return {
     offsetX: DEFAULT_OFFSET,
     offsetY: DEFAULT_OFFSET,
     isMaximized: true,
+    version: WINDOW_INFO_VERSION,
   }
 }
 const saveWindowInfo = (params: WindowInfo) => {
-  setItem(LOCAL_STORE_KEYS.windowInfo, JSON.stringify(params))
+  setItem(LOCAL_STORE_KEYS.windowInfo, JSON.stringify({ ...params, version: WINDOW_INFO_VERSION }))
 }
 const saveWindowInfoDebounce = debounce(saveWindowInfo, 100)
 const resetWindow = () => {

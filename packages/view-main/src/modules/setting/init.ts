@@ -17,6 +17,11 @@ const init = async () => {
     console.log('Set lang', setting['common.langId'])
   }
 
+  if (!setting['onlineResource.enable']) {
+    setting['onlineResource.enable'] = true
+    newSetting.set('onlineResource.enable', true)
+  }
+
   if (import.meta.env.VITE_IS_DESKTOP) {
     if (
       !setting['common.startInFullscreen'] &&

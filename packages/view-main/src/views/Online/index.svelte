@@ -7,10 +7,8 @@
   import TopSongs from './TopSongs/TopSongs.svelte'
   import { resourceList } from '@/modules/extension/reactive.svelte'
   import { link } from '@/plugins/routes'
-  import { useSettingValue } from '@/modules/setting/reactive.svelte'
   import { setLastHistory } from '@/modules/resource/actions'
 
-  const enabled = useSettingValue('onlineResource.enable')
   const activeView = $derived(activeCatalogView($resourceList.resources, $query.t))
 
   $effect(() => {
@@ -19,7 +17,7 @@
 </script>
 
 <div class="view-container container">
-  {#if enabled.val && activeView}
+  {#if activeView}
     {#if activeView !== 'search'}
       <header class="catalog-masthead">
         <h1>{$t(`online__type_${activeView}`)}</h1>
@@ -45,9 +43,9 @@
     <div class="offline-box">
       <small>{$t('journal.title')}</small>
       <h1>{$t('online_resources')}</h1>
-      <p>{$t(enabled.val ? 'online.catalog.no_sources' : 'online.catalog.disabled')}</p>
-      <a class="cta" href={enabled.val ? '/extenstion' : '/settings?type=app&id=onlineResource'} {@attach link()}>
-        {$t(enabled.val ? 'extenstion' : 'setting')} ↗
+      <p>{$t('online.catalog.no_sources')}</p>
+      <a class="cta" href="/" {@attach link()}>
+        {$t('journal.discover')} ↗
       </a>
     </div>
   {/if}

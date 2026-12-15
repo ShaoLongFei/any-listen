@@ -1,5 +1,4 @@
 <script lang="ts">
-  import NextPreparation from '@/components/common/NextPreparation.svelte'
   import Portal from '@/components/base/Portal.svelte'
   import Btn from '@/components/base/Btn.svelte'
   import SvgIcon from '@/components/base/SvgIcon.svelte'
@@ -117,10 +116,6 @@
             </button>
           </div>
         </header>
-
-        <div class="drawer-prep">
-          <NextPreparation />
-        </div>
 
         <div class="drawer-body">
           <QueueList onlocate={closeDrawer} />
@@ -273,17 +268,6 @@
     &:focus-visible {
       outline: 2px solid var(--journal-focus);
       outline-offset: 1px;
-    }
-  }
-
-  .drawer-prep {
-    flex: none;
-    padding: 0 16px;
-
-    &:not(:empty) {
-      padding: 8px 16px;
-      background-color: var(--journal-paper);
-      border-bottom: 1px solid var(--journal-line);
     }
   }
 

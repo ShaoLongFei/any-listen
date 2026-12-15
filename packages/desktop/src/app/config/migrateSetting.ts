@@ -49,5 +49,8 @@ export default (setting: Record<string, unknown>): Partial<AnyListen.AppSetting>
     }
   }
 
+  setting['onlineResource.enable'] = true
+  setting['common.tryAutoUpdate'] = false
+
   return setting
 }

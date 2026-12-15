@@ -1,3 +1,4 @@
+import { logs } from '@any-listen/app/modules/logs'
 import { getPlayInfo, playerEvent } from '@/modules/player'
 
 import type { ExposeFunctions } from '.'
@@ -26,6 +27,7 @@ export const createExposePlayer = () => {
           playerEvent.status(pEvent.data)
           break
         case 'statusText':
+          if (pEvent.data) logs.App.logcat.info('[player.status]', pEvent.data)
           playerEvent.statusText(pEvent.data)
           break
         case 'lyricText':

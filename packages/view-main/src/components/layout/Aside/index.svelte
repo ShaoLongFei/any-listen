@@ -1,7 +1,6 @@
 <script lang="ts">
   import { t } from '@/plugins/i18n'
   import { link, location, query } from '@/plugins/routes'
-  import { useExtensionError, useExtensionNewVersionNum } from '@/modules/extension/reactive.svelte'
   import type { Position } from '@/components/base/Menu.svelte'
   import SvgIcon from '@/components/base/SvgIcon.svelte'
   import Logo from './Logo.svelte'
@@ -14,9 +13,6 @@
   let menuBtn = $state<HTMLButtonElement | null>(null)
   let listMenu = $state<ComponentExports<typeof MyListMenu> | null>(null)
   let activeMenuListId = $state<string | null>(null)
-
-  const updates = useExtensionNewVersionNum()
-  const extError = useExtensionError()
 
   $effect(() => {
     void $location
@@ -92,19 +88,6 @@
         >
           <SvgIcon name="settings" />
           <span class="label">{$t('setting')}</span>
-        </a>
-        <a
-          href="/extenstion"
-          {@attach link()}
-          class="nav-link"
-          class:active={$location === '/extenstion'}
-          aria-current={$location === '/extenstion' ? 'page' : undefined}
-        >
-          <SvgIcon name="puzzle" />
-          <span class="label">{$t('extenstion')}</span>
-          {#if updates.val || extError.val}
-            <span class="pill" class:error={extError.val}>{extError.val ? '!' : updates.val}</span>
-          {/if}
         </a>
       </section>
     </div>
@@ -215,29 +198,6 @@
       flex: 1;
       min-width: 0;
       .mixin-ellipsis-1();
-    }
-
-    .pill {
-      flex: none;
-      min-width: 18px;
-      height: 18px;
-      padding: 0 5px;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 11px;
-      font-weight: 600;
-      font-variant-numeric: tabular-nums;
-      color: var(--journal-accent);
-      background: var(--journal-surface);
-      border: 1px solid color-mix(in srgb, var(--journal-accent) 30%, var(--journal-line));
-      border-radius: 999px;
-
-      &.error {
-        color: var(--journal-accent-ink);
-        background: var(--journal-danger);
-        border-color: var(--journal-danger);
-      }
     }
   }
 

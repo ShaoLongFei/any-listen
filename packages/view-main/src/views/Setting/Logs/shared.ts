@@ -6,4 +6,4 @@ export interface LogItem {
 
 export type LogType = 'app' | 'extension'
 
-export const LogTypeTabs: LogType[] = ['app', 'extension']
+export const LogTypeTabs: LogType[] = ['app']

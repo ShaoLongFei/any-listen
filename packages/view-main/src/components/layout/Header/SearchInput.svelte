@@ -1,7 +1,7 @@
 <script lang="ts">
   import SearchInput from '@/components/material/SearchInput.svelte'
   import { tipSearch as search } from '@/modules/resource/search/tip'
-  import { getLocation, query } from '@/plugins/routes'
+  import { getLocation, location, query } from '@/plugins/routes'
   import { debounce } from '@/shared'
   import { urlParamKeyMap, useOnlineResourceAvailable } from '@/views/Online/shared.svelte'
   import { workers } from '@/worker'
@@ -173,7 +173,14 @@
 </script>
 
 {#if onlineResourceAvailable.val}
-  <button type="button" class="back no-drag" aria-label={$t('btn_back')} title={$t('btn_back')} onclick={back}>
+  <button
+    type="button"
+    class="back no-drag"
+    aria-label={$t('btn_back')}
+    title={$t('btn_back')}
+    disabled={$location === '/'}
+    onclick={back}
+  >
     <svg width="17" height="17" aria-hidden="true" viewBox="0 0 24 24"><use href="#icon-back" /></svg>
   </button>
 {/if}
@@ -208,13 +215,17 @@
     background: var(--journal-surface);
     transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
   }
-  .back:hover {
+  .back:active:not(:disabled) {
+    background: var(--journal-wash);
+  }
+  .back:disabled {
+    opacity: 0.42;
+    cursor: default;
+  }
+  .back:hover:not(:disabled) {
     color: var(--journal-accent);
     background: var(--journal-wash-soft);
     border-color: var(--journal-line-strong);
-  }
-  .back:active {
-    background: var(--journal-wash);
   }
   .back:focus-visible {
     outline: 2px solid var(--journal-focus);

@@ -45,5 +45,8 @@ export const migrateSetting = (setting: Record<string, unknown>): Partial<AnyLis
   // TODO
   // setting['playDetail.isZoomActiveLrc'] ||= true
 
+  setting['onlineResource.enable'] = true
+  setting['common.tryAutoUpdate'] = false
+
   return setting
 }

@@ -1,14 +1,18 @@
 <script lang="ts">
   import { lyricLine, lyricLines } from '@/modules/lyric/reactive.svelte'
-  import { musicInfo, playerPlaying, statusText } from '@/modules/player/reactive.svelte'
+  import { musicInfo, playerPlaying } from '@/modules/player/reactive.svelte'
   import { setShowPlayDetail } from '@/modules/playDetail/store/commit'
   import { useSettingValue } from '@/modules/setting/reactive.svelte'
   import { buildMusicName } from '@any-listen/common/tools'
   import { t } from '@/plugins/i18n'
-  import NextPreparation from '@/components/common/NextPreparation.svelte'
 
   let nameFormat = useSettingValue('download.fileName')
-  let status = $derived($playerPlaying && $lyricLines.length ? $lyricLine.text : $statusText)
+  let subtitle = $derived.by(() => {
+    const info = $musicInfo
+    if (!info.id) return $t('journal.start')
+    if ($playerPlaying && $lyricLines.length && $lyricLine.text) return $lyricLine.text
+    return info.singer || ''
+  })
   let musicLabel = $derived.by(() => {
     const info = $musicInfo
     if (!info.id) return ''
@@ -26,9 +30,8 @@
     }}
   >
     <span class="name">{musicLabel || $t('journal.idle')}</span>
-    <span class="status-text">{status || (!musicLabel ? $t('journal.start') : '')}</span>
+    <span class="status-text">{subtitle}</span>
   </button>
-  <NextPreparation compact />
 </div>
 
 <style lang="less">

@@ -28,7 +28,9 @@
 
 <div class="log-header">
   <div class="log-header-type">
-    <Tab list={logTypeTabs} bind:value={activeLogType} itemkey="value" itemlabel="name" min />
+    {#if logTypeTabs.length > 1}
+      <Tab list={logTypeTabs} bind:value={activeLogType} itemkey="value" itemlabel="name" min />
+    {/if}
   </div>
   <div class="log-header-action">
     {#if logs.length}

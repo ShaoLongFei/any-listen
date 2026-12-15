@@ -1,3 +1,4 @@
+import { logs } from '@any-listen/app/modules/logs'
 import { appState } from '@/app/app'
 import { checkAllowPath } from '@/app/modules/fileSystem'
 import { getLyricInfo, getMusicPic, getMusicUrl } from '@/app/modules/music'
@@ -7,6 +8,7 @@ import { workers } from '@/app/worker'
 import type { ExposeClientFunctions } from '.'
 
 const session = (socket: Parameters<ExposeClientFunctions['getMusicUrl']>[0]) => preparationSession(socket, (release) => { socket.onClose(release) })
+const lastPrepStatus = new Map<string, string>()
 
 // 暴露给前端的方法
 export const createExposeMusic = () => {
@@ -21,10 +23,19 @@ export const createExposeMusic = () => {
       return workers.dbService.musicUrlClear()
     },
     async setAudioPrefetch(event, owner, tracks) {
+      if (tracks.length) {
+        logs.App.logcat.info('[player.next]', `prefetch(${owner}):`, tracks.map((t) => t.name).join(', '))
+      }
       setSessionPrefetch(session(event), owner, tracks)
     },
     async getAudioPreparation(event, musicInfo) {
-      return sessionPreparation(session(event), musicInfo)
+      const status = await sessionPreparation(session(event), musicInfo)
+      if (lastPrepStatus.get(musicInfo.id) !== status) {
+        if (lastPrepStatus.size > 50) lastPrepStatus.clear()
+        lastPrepStatus.set(musicInfo.id, status)
+        logs.App.logcat.info('[player.next]', `${musicInfo.name}:`, status)
+      }
+      return status
     },
 
     async getMusicPic(event, info) {

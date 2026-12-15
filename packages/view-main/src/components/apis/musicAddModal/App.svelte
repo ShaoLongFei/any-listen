@@ -8,6 +8,7 @@
   import { verticalScrollbar } from '@/shared/compositions/verticalScrollbar.svelte'
   import { addMusic, moveMusic } from './shared'
   import { GENERAL_LIST_TYPES } from '@/shared/constants'
+  import { LIST_IDS } from '@any-listen/common/constants'
 
   let {
     onafterleave,
@@ -35,7 +36,9 @@
 
   const userLists = useUserList(null)
   const lists = $derived(
-    [...$defaultLists, ...userLists.val].filter((l) => l.id != listId && GENERAL_LIST_TYPES.includes(l.type))
+    [...$defaultLists, ...userLists.val].filter(
+      (l) => l.id != listId && l.id != LIST_IDS.DEFAULT && GENERAL_LIST_TYPES.includes(l.type)
+    )
   )
 
   const closeModal = () => {

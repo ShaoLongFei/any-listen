@@ -4,9 +4,8 @@ import { DEFAULT_LANG } from '@any-listen/common/constants'
 import { parseEnvParams } from '@any-listen/nodejs/env'
 
 import { setProxyByHost } from '@/app/shared/request'
-import { startCheckUpdateTimeout, update } from '@/app/shared/update'
 import { socketEvent } from '@/modules/ipc/event'
-import { appLog, logger } from '@/shared/log4js'
+import { logger } from '@/shared/log4js'
 import { checkAndCreateDir, removePath } from '@/shared/utils'
 
 import { version } from '../../../package.json' with { type: 'json' }
@@ -70,7 +69,6 @@ const listenerAppEvent = () => {
   })
   appEvent.on('inited', () => {
     handleProxyChange()
-    if (process.env.NODE_ENV === 'production') void startCheckUpdateTimeout()
   })
   appEvent.on('proxy_changed', (host, port) => {
     setProxyByHost(host, port)
@@ -79,42 +77,6 @@ const listenerAppEvent = () => {
     setImmediate(() => {
       appEvent.clientConnected(socket)
     })
-  })
-
-  update.on('checking_for_update', () => {
-    appState.version.status = 'checking'
-  })
-  update.on('update_available', (info) => {
-    appState.version.isLatest = false
-    appState.version.status = 'idle'
-    appState.version.newVersion = info
-  })
-  update.on('update_not_available', (info) => {
-    appState.version.isLatest = true
-    appState.version.status = 'idle'
-    appState.version.newVersion = info
-  })
-  update.on('error', (err) => {
-    console.log(err)
-    appState.version.status = 'error'
-    appLog.info('Check Update Error:', err)
-  })
-  update.on('download_progress', (info) => {
-    if (appState.version.status != 'downloading') {
-      appState.version.status = 'downloading'
-    }
-    appState.version.progress = info
-
-    let logMessage = `Download speed: ${info.bytesPerSecond}`
-    logMessage = `${logMessage} - Downloaded ${info.percent}%`
-    logMessage = `${logMessage} (${info.transferred}/${info.total})`
-    appLog.info(logMessage)
-  })
-  update.on('update_downloaded', (info) => {
-    appState.version.status = 'downloaded'
-  })
-  update.on('ignore_version', (version) => {
-    appState.version.ignoreVersion = version
   })
 }
 

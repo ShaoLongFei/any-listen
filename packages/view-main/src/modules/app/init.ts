@@ -24,6 +24,9 @@ const init = async () => {
 }
 // let unregistereds = createUnsubscriptionSet()
 export const initApp = () => {
+  if (import.meta.env.VITE_IS_WEB) {
+    initWindowInfo()
+  }
   // onRelease(unregistereds.clear.bind(unregistereds))
   onConnected(() => {
     void init()

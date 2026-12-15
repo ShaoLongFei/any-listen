@@ -4,7 +4,6 @@ import { fromStore } from 'svelte/store'
 import { resourceList } from '@/modules/extension/reactive.svelte'
 import { extensionEvent } from '@/modules/extension/store/event'
 import { extensionState } from '@/modules/extension/store/state'
-import { useSettingValue } from '@/modules/setting/reactive.svelte'
 import { query } from '@/plugins/routes'
 import { catalogViews } from './catalog'
 
@@ -42,11 +41,9 @@ export const urlParamKeyMap = {
 
 const isOnlineResourceAvailable = () => catalogViews(extensionState.resourceList.resources).length > 0
 export const useOnlineResourceAvailable = () => {
-  let enabled = useSettingValue('onlineResource.enable')
   let available = $state(isOnlineResourceAvailable())
 
   $effect(() => {
-    if (!enabled.val) return
     available = isOnlineResourceAvailable()
     return extensionEvent.on('resourceListUpdated', () => {
       available = isOnlineResourceAvailable()
@@ -55,7 +52,7 @@ export const useOnlineResourceAvailable = () => {
 
   return {
     get val() {
-      return enabled.val && available
+      return available
     },
   }
 }
@@ -103,7 +100,6 @@ export const useResourceList = <T extends keyof ViewResourceMap>(type: T) => {
 
 export const useActiveSource = <T extends keyof ViewResourceMap>(type: T, action: ViewResourceMap[T][number]) => {
   const q = fromStore(query)
-  const enabled = useSettingValue('onlineResource.enable')
   const resource = useResourceList(type)
   let sList = $derived(resource.val[action]!.map((s) => ({ ...s, sId: getSourceId(s) })))
   let activeSource = $derived(
@@ -111,7 +107,7 @@ export const useActiveSource = <T extends keyof ViewResourceMap>(type: T, action
   )
   return {
     get val() {
-      return enabled.val ? activeSource : undefined
+      return activeSource
     },
   }
 }

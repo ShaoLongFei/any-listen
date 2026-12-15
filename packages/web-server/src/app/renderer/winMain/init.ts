@@ -7,13 +7,11 @@ import { extensionEvent } from '@/app/modules/extension'
 import { hotKeyEvent } from '@/app/modules/hotKey'
 import { themeEvent } from '@/app/modules/theme'
 
-import { initUpdate } from './autoUpdate'
 import { init as initRendererEvent, rendererIPC } from './rendererEvent'
-// import { initUpdate } from './autoUpdate'
 
 export const initWinMain = () => {
   initRendererEvent()
-  if (process.env.NODE_ENV === 'production') initUpdate()
+  // Auto-update disabled: updates are managed externally.
 
   appEvent.on('inited', () => {
     winMainReadyEvent.emit()

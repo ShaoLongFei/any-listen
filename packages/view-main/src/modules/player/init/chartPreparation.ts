@@ -14,7 +14,7 @@ export function initChartPreparation() {
   let timer: number | undefined
   let running = false
   const claims = new Map<string, { id: string; release: () => void }>()
-  const enabled = () => connected && settingState.setting['player.audioPrefetch'] && settingState.setting['onlineResource.enable']
+  const enabled = () => connected && settingState.setting['player.audioPrefetch']
   const clear = () => {
     for (const claim of claims.values()) claim.release()
     claims.clear()
@@ -75,7 +75,7 @@ export function initChartPreparation() {
   extensionEvent.on('resourceListUpdated', refresh)
   settingEvent.on('updated', (keys) => {
     if (keys.includes('player.playQuality')) clear()
-    if (keys.includes('player.audioPrefetch') || keys.includes('onlineResource.enable') || keys.includes('player.playQuality'))
+    if (keys.includes('player.audioPrefetch') || keys.includes('player.playQuality'))
       refresh()
   })
   onDesconnected(() => {

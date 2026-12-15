@@ -2,7 +2,8 @@
   import { claimFirstTrack } from '@/modules/player/preparation'
   import { useSettingValue } from '@/modules/setting/reactive.svelte'
   import MusicList from '@/components/common/MusicList/MusicList.svelte'
-  import { query, replace } from '@/plugins/routes'
+  import { location, query, replace } from '@/plugins/routes'
+  import { setLastHistory } from '@/modules/resource/actions'
   import { getListMusics } from '@/modules/musicLibrary/actions'
   import { musicLibraryEvent } from '@/modules/musicLibrary/store/event'
   import type { ListInfo } from '@/components/common/MusicList/type'
@@ -154,11 +155,12 @@
   $effect(() => {
     const id = $query.id
     if (!$userListInited) return
-    if (id && $userListsAll.some((l) => l.id == id)) {
+    if (id && id !== LIST_IDS.DEFAULT && $userListsAll.some((l) => l.id == id)) {
       void saveListPrevSelectId(id)
+      setLastHistory($location, { id })
     } else {
       void getListPrevSelectId().then((prevId) => {
-        if (!prevId || $userListsAll.every((l) => l.id != prevId)) prevId = LIST_IDS.LOVE
+        if (!prevId || prevId === LIST_IDS.DEFAULT || $userListsAll.every((l) => l.id != prevId)) prevId = LIST_IDS.LOVE
         void replace(`/library?id=${prevId}`)
       })
     }

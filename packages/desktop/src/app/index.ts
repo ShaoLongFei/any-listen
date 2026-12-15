@@ -15,7 +15,6 @@ import { rendererIPC } from '@/renderer/winMain/rendererEvent'
 import { buildElectronProxyConfig, trashItem } from '@/shared/electron'
 import { log, logger } from '@/shared/log'
 import { setProxyByHost } from '@/shared/request'
-import { startCheckUpdateTimeout, update } from '@/shared/update'
 
 import { version } from '../../package.json'
 import { setSkipTrayQuit } from './actions'
@@ -242,7 +241,6 @@ const listenerAppEvent = () => {
       void app.setProxy(buildElectronProxyConfig(appState.proxy.host, appState.proxy.port))
     } catch {}
     handleProxyChange()
-    if (process.env.NODE_ENV === 'production') void startCheckUpdateTimeout()
   })
   appEvent.on('proxy_changed', (host, port, electronProxy) => {
     setProxyByHost(host, port)
@@ -253,41 +251,6 @@ const listenerAppEvent = () => {
       }
     } catch {}
     // console.log(electronProxy)
-  })
-  update.on('checking_for_update', () => {
-    appState.version.status = 'checking'
-  })
-  update.on('update_available', (info) => {
-    appState.version.isLatest = false
-    appState.version.status = 'idle'
-    appState.version.newVersion = info
-  })
-  update.on('update_not_available', (info) => {
-    appState.version.isLatest = true
-    appState.version.status = 'idle'
-    appState.version.newVersion = info
-  })
-  update.on('error', (err) => {
-    console.log(err)
-    appState.version.status = 'error'
-    log.info('Check Update Error:', err)
-  })
-  update.on('download_progress', (info) => {
-    if (appState.version.status != 'downloading') {
-      appState.version.status = 'downloading'
-    }
-    appState.version.progress = info
-
-    let logMessage = `Download speed: ${info.bytesPerSecond}`
-    logMessage = `${logMessage} - Downloaded ${info.percent}%`
-    logMessage = `${logMessage} (${info.transferred}/${info.total})`
-    log.info(logMessage)
-  })
-  update.on('update_downloaded', (info) => {
-    appState.version.status = 'downloaded'
-  })
-  update.on('ignore_version', (version) => {
-    appState.version.ignoreVersion = version
   })
 }
 

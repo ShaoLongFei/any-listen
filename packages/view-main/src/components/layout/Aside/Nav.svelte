@@ -22,7 +22,6 @@
   ])
 
   const loveInfo = $derived($defaultLists.find((l) => l.id === LIST_IDS.LOVE))
-  const defaultInfo = $derived($defaultLists.find((l) => l.id === LIST_IDS.DEFAULT))
 
   const myMusicItems = $derived([
     {
@@ -40,14 +39,6 @@
       icon: 'memories',
       count: undefined as number | undefined,
       listInfo: undefined as AnyListen.List.MyListInfo | undefined,
-    },
-    {
-      id: LIST_IDS.DEFAULT,
-      url: `/library?id=${LIST_IDS.DEFAULT}`,
-      name: defaultInfo?.name || $t('list_name__default'),
-      icon: 'playlist',
-      count: defaultInfo?.meta.songCount,
-      listInfo: defaultInfo,
     },
   ])
 

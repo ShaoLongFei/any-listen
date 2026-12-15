@@ -1,3 +1,4 @@
+import { logs } from '@any-listen/app/modules/logs'
 import { appState } from '@/app'
 import { getLyricInfo, getMusicPic, getMusicUrl } from '@/modules/music'
 import { preparationSession, sessionMusicUrl, sessionPreparation, setSessionPrefetch } from '@any-listen/app/modules/resources/prepareHost'
@@ -8,6 +9,7 @@ import type { ExposeFunctions } from '.'
 const session = (event: Electron.IpcMainEvent) => preparationSession(event.sender, (release) => {
   event.sender.once('destroyed', release)
 })
+const lastPrepStatus = new Map<string, string>()
 
 // 暴露给前端的方法
 export const createExposeMusic = () => {
@@ -22,10 +24,19 @@ export const createExposeMusic = () => {
       return workers.dbService.musicUrlClear()
     },
     async setAudioPrefetch(event, owner, tracks) {
+      if (tracks.length) {
+        logs.App.logcat.info('[player.next]', `prefetch(${owner}):`, tracks.map((t) => t.name).join(', '))
+      }
       setSessionPrefetch(session(event), owner, tracks)
     },
     async getAudioPreparation(event, musicInfo) {
-      return sessionPreparation(session(event), musicInfo)
+      const status = await sessionPreparation(session(event), musicInfo)
+      if (lastPrepStatus.get(musicInfo.id) !== status) {
+        if (lastPrepStatus.size > 50) lastPrepStatus.clear()
+        lastPrepStatus.set(musicInfo.id, status)
+        logs.App.logcat.info('[player.next]', `${musicInfo.name}:`, status)
+      }
+      return status
     },
 
     async getMusicPic(event, info) {

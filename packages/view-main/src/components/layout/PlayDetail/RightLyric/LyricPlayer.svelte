@@ -1,7 +1,7 @@
 <script lang="ts">
   import { useSettingValue } from '@/modules/setting/reactive.svelte'
   import { lyricLines } from '@/modules/lyric/reactive.svelte'
-  import { musicInfo, statusText } from '@/modules/player/reactive.svelte'
+  import { musicInfo } from '@/modules/player/reactive.svelte'
   import { t } from '@/plugins/i18n'
   import { useLyric } from './useLyric.svelte'
   import Btn from '@/components/base/Btn.svelte'
@@ -28,7 +28,6 @@
 
   const emptyMessage = $derived.by(() => {
     if (!$musicInfo.name) return $t('journal.start')
-    if ($statusText) return $statusText
     return $t('play_detail.no_lyric')
   })
 

@@ -10,7 +10,7 @@ const defaultSetting: AnyListen.AppSetting = {
   'common.isAgreePact': false,
   'common.playBarProgressStyle': 'centerControl',
   'common.transparentWindow': true,
-  'common.tryAutoUpdate': true,
+  'common.tryAutoUpdate': false,
   'common.allowPreRelease': false,
   'common.showChangeLog': true,
   'common.enableTrash': true,
@@ -134,7 +134,7 @@ const defaultSetting: AnyListen.AppSetting = {
   'download.savePath': '',
   'download.fileName': '%name% - %singer%',
 
-  'onlineResource.enable': false,
+  'onlineResource.enable': true,
   'onlineResource.tipSearchSource': '',
 
   'network.proxy.enable': false,

@@ -26,6 +26,10 @@ export default {
     if (options.modal) {
       return showMessageBox(extId, key, options)
     }
+    if (extId) {
+      if (options.detail) console.info('[ext.notice]', extId, options.detail)
+      return 0
+    }
     return showNotifyBox(extId, key, options)
   },
   async showInputBox(key, extId, options, validateInput) {

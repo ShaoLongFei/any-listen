@@ -16,7 +16,6 @@ import { themeEvent } from '@/modules/theme'
 import { initMainWindowHandler as initMainWindowHandlerTray } from '@/modules/tray'
 import { exitApp } from '@/shared/electron'
 
-import { initUpdate } from './autoUpdate'
 import { winMainEvent } from './event'
 import {
   closeWindow,
@@ -41,8 +40,7 @@ export const initWinMain = () => {
   initRendererEvent((name, data) => {
     getWebContents()?.send(name, data)
   })
-  // initUpdate()
-  if (process.env.NODE_ENV === 'production') initUpdate()
+  // Auto-update disabled: updates are managed externally.
   initMainWindowHandlerTray(winMainEvent, isExistWindow, isShowWindow)
   // initMainWindowHandlerUserApi(winMainEvent)
   // initMainWindowHandlerSync(winMainEvent)

@@ -1,9 +1,14 @@
 <script lang="ts">
   import Header from './Header.svelte'
-  import { query } from '@/plugins/routes'
+  import { location, query } from '@/plugins/routes'
+  import { setLastHistory } from '@/modules/resource/actions'
   import { viewTypes } from './shared'
 
   const activeView = $derived<(typeof viewTypes)[number]>(viewTypes.find((t) => t == $query.type) ?? 'app')
+
+  $effect(() => {
+    setLastHistory($location, { ...$query })
+  })
 </script>
 
 <div class="view-container container">
@@ -11,10 +16,6 @@
   {#if activeView == 'app'}
     {#await import('./AppSetting/AppSetting.svelte') then { default: AppSetting }}
       <AppSetting />
-    {/await}
-  {:else if activeView == 'extension'}
-    {#await import('./ExtensionSetting/ExtensionSetting.svelte') then { default: ExtensionSetting }}
-      <ExtensionSetting />
     {/await}
   {:else if activeView == 'logs'}
     {#await import('./Logs/Logs.svelte') then { default: Logs }}

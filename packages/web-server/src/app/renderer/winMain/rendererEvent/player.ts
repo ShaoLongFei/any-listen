@@ -1,3 +1,4 @@
+import { logs } from '@any-listen/app/modules/logs'
 import { onPlayHistoryListAction, onPlayListAction } from '@any-listen/app/modules/player'
 
 import { getPlayInfo, playerEvent } from '@/app/modules/player'
@@ -29,6 +30,7 @@ export const createExposePlayer = () => {
           playerEvent.status(pEvent.data)
           break
         case 'statusText':
+          if (pEvent.data) logs.App.logcat.info('[player.status]', pEvent.data)
           playerEvent.statusText(pEvent.data)
           break
         case 'lyricText':

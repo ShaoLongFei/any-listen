@@ -3,7 +3,6 @@
   import LeftControlBtns from './LeftControlBtns.svelte'
   import MiddlePlayProgress from './MiddlePlayProgress.svelte'
   import PlayBtns from './PlayBtns.svelte'
-  import PlayStatusText from './PlayStatusText.svelte'
   import { fade } from 'svelte/transition'
 
   let { introend }: { introend: boolean } = $props()
@@ -22,7 +21,6 @@
           <RightControlBtns />
         </div>
       </div>
-      <PlayStatusText />
     </div>
   {/if}
 </footer>

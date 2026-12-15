@@ -5,6 +5,11 @@ import { searchParams } from '@/views/Online/catalog'
 
 const historys: Array<[string, Params]> = []
 export const setLastHistory = (path: string, query: Params) => {
+  if (path === '/') {
+    historys.length = 0
+    historys.push(['/', {}])
+    return
+  }
   const last = historys[historys.length - 1] as [string, Params] | undefined
   if (last) {
     if (path == '/online') {
@@ -13,6 +18,9 @@ export const setLastHistory = (path: string, query: Params) => {
         last[1] = query
         return
       }
+    } else if (path === '/settings' && last[0] === '/settings') {
+      last[1] = query
+      return
     } else if (path === last[0] && query.id === last[1].id && (query.sid ?? query.s) === (last[1].sid ?? last[1].s)) {
       last[1] = query
       return
@@ -26,7 +34,7 @@ export const pushRoute = (path: string, query: Params) => {
 }
 export const replaceRoute = (path: string, query: Params) => {
   const last = historys[historys.length - 1] as [string, Params] | undefined
-  if (last) {
+  if (last && last[0] === path && (path !== '/online' || query[urlParamKeyMap.type] === last[1][urlParamKeyMap.type])) {
     last[0] = path
     last[1] = query
   } else {
@@ -37,22 +45,22 @@ export const replaceRoute = (path: string, query: Params) => {
 
 export const back = () => {
   const loc = getLocation()
-  if (loc.location.startsWith('/online')) {
-    const last = historys.pop()
-    if (last && historys.length) {
-      const current = historys[historys.length - 1]
-      void replace(current[0], current[1])
-      return
-    }
-    void replace('/online')
-  } else {
+  if (loc.location === '/') {
+    historys.length = 0
+    historys.push(['/', {}])
+    return
+  }
+  if (historys.length) {
+    const top = historys[historys.length - 1]
+    if (top[0] === loc.location) historys.pop()
     if (historys.length) {
       const current = historys[historys.length - 1]
-      void replace(current[0], current[1])
+      void replace(current[0], Object.keys(current[1]).length ? current[1] : undefined)
       return
     }
-    void replace('/online')
   }
+  historys.push(['/', {}])
+  void replace('/')
 }
 
 export const toOnlineSearch = async (text?: string) => {

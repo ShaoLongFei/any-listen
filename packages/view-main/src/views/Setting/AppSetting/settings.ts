@@ -1,10 +1,9 @@
 import { windowSizeList } from '@any-listen/common/constants'
 import type { Component } from 'svelte'
 
-import { showNotify } from '@/components/apis/notify'
 import { appEvent } from '@/modules/app/store/event'
 import { appState } from '@/modules/app/store/state'
-import { i18n, langList, type Message } from '@/plugins/i18n'
+import { langList, type Message } from '@/plugins/i18n'
 
 import About from './About.svelte'
 import Font from './Font.svelte'
@@ -76,37 +75,30 @@ export const settings: SettingListSection[] = [
         name: 'settings__basic_animate',
         type: 'boolean',
       },
-      {
-        field: 'common.windowSizeId',
-        name: 'settings__basic_window_size',
-        type: 'radio',
-        enum: (import.meta.env.VITE_IS_WEB ? windowSizeList.slice(0, 4) : windowSizeList).map((w) => ({
-          value: w.id,
-          name: `settings__basic_window_size_${w.name}` as keyof Message,
-        })),
-        enumUpdated: (updated) => {
-          const handleUpdate = (isFullScreen: boolean) => {
-            updated(
-              (import.meta.env.VITE_IS_WEB ? windowSizeList.slice(0, 4) : windowSizeList).map((w) => ({
-                value: w.id,
-                disabled: isFullScreen,
-                name: `settings__basic_window_size_${w.name}` as keyof Message,
-              }))
-            )
-          }
-          if (appState.isFullscreen) handleUpdate(true)
-          return appEvent.on('fullscreen', handleUpdate)
-        },
-        onChnaged: import.meta.env.VITE_IS_WEB
-          ? () => {
-              if (window.os === 'mac') {
-                showNotify(i18n.t('settings__basic_window_size_tip_mac'))
-              } else {
-                showNotify(i18n.t('settings__basic_window_size_tip'))
+      import.meta.env.VITE_IS_DESKTOP
+        ? {
+            field: 'common.windowSizeId',
+            name: 'settings__basic_window_size',
+            type: 'radio',
+            enum: windowSizeList.map((w) => ({
+              value: w.id,
+              name: `settings__basic_window_size_${w.name}` as keyof Message,
+            })),
+            enumUpdated: (updated) => {
+              const handleUpdate = (isFullScreen: boolean) => {
+                updated(
+                  windowSizeList.map((w) => ({
+                    value: w.id,
+                    disabled: isFullScreen,
+                    name: `settings__basic_window_size_${w.name}` as keyof Message,
+                  }))
+                )
               }
-            }
-          : undefined,
-      },
+              if (appState.isFullscreen) handleUpdate(true)
+              return appEvent.on('fullscreen', handleUpdate)
+            },
+          }
+        : null,
       {
         name: 'settings.basic.font',
         type: 'component',
@@ -303,85 +295,6 @@ export const settings: SettingListSection[] = [
     ],
   },
   {
-    id: 'extension',
-    // t('settings.extension')
-    name: 'settings.extension',
-    list: [
-      {
-        name: 'settings.extension.gh_mirror_hosts',
-        type: 'component',
-        component: async () => import('./ExtensionGHMirrorHosts.svelte'),
-      },
-    ],
-  },
-  {
-    id: 'onlineResource',
-    // t('settings.online_resource.enable_desc')
-    name: 'settings.online_resource',
-    list: [
-      {
-        field: 'onlineResource.enable',
-        name: 'settings.online_resource.enable',
-        description: 'settings.online_resource.enable_desc',
-        type: 'boolean',
-      },
-    ],
-  },
-  {
-    id: 'network',
-    // t('settings.network.proxy_all_resources_desc')
-    name: 'settings.network',
-    list: [
-      import.meta.env.VITE_IS_WEB
-        ? {
-            field: 'network.proxyAllResources',
-            name: 'settings.network.proxy_all_resources',
-            description: 'settings.network.proxy_all_resources_desc',
-            type: 'boolean',
-          }
-        : null,
-      {
-        name: 'settings.network.proxy',
-        type: 'component',
-        component: async () => import('./Network.svelte'),
-      },
-    ],
-  },
-  {
-    id: 'dataSync',
-    // t('settings.dataSync')
-    name: 'settings.dataSync',
-    list: [
-      {
-        id: 'settings.dataSync.webdav',
-        type: 'component',
-        component: async () => import('./DataSyncWebdav.svelte'),
-      },
-    ],
-  },
-  {
-    id: 'backup',
-    // t('settings.backup')
-    name: 'settings.backup',
-    list: [
-      {
-        id: 'settings.backup.backup',
-        type: 'component',
-        component: async () => import('./Backup/Backup.svelte'),
-      },
-      {
-        id: 'settings.backup.export_other',
-        type: 'component',
-        component: async () => import('./Backup/ExportOther.svelte'),
-      },
-      {
-        id: 'settings.backup.auto_backup',
-        type: 'component',
-        component: async () => import('./Backup/AutoBackup.svelte'),
-      },
-    ],
-  },
-  {
     id: 'other',
     name: 'settings.other',
     list: [
@@ -436,36 +349,6 @@ export const settings: SettingListSection[] = [
         name: 'settings.other.dislike_list',
         type: 'component',
         component: async () => import('./DislikedList.svelte'),
-      },
-    ],
-  },
-  {
-    id: 'update',
-    name: 'settings.update',
-    list: [
-      // t('settings.update.try_auto_update')
-      {
-        field: 'common.tryAutoUpdate',
-        name: 'settings.update.try_auto_update',
-        description: 'settings.update.try_auto_update_desc',
-        type: 'boolean',
-      },
-      {
-        field: 'common.allowPreRelease',
-        name: 'settings.update.allow_pre_release',
-        description: 'settings.update.allow_pre_release_desc',
-        type: 'boolean',
-      },
-      {
-        field: 'common.showChangeLog',
-        name: 'settings.update.show_change_log',
-        description: 'settings.update.show_change_log_desc',
-        type: 'boolean',
-      },
-      {
-        name: 'settings.update',
-        type: 'component',
-        component: async () => import('./Update.svelte'),
       },
     ],
   },

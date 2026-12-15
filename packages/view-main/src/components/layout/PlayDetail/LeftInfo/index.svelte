@@ -1,5 +1,4 @@
 <script lang="ts">
-  import NextPreparation from '@/components/common/NextPreparation.svelte'
   import Cover from './Cover.svelte'
   import Info from './Info.svelte'
 </script>
@@ -8,9 +7,6 @@
   <div class="sleeve-block">
     <Cover />
     <Info />
-    <div class="prep-wrap">
-      <NextPreparation />
-    </div>
   </div>
 </div>
 
@@ -35,11 +31,6 @@
     gap: 14px;
   }
 
-  .prep-wrap {
-    width: 100%;
-    min-width: 0;
-  }
-
   @media (max-width: 720px) {
     .left-info {
       justify-content: flex-start;
@@ -50,10 +41,6 @@
       flex-flow: row nowrap;
       align-items: center;
       gap: 14px;
-    }
-
-    .prep-wrap {
-      display: none;
     }
   }
 </style>

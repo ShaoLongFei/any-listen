@@ -6,7 +6,6 @@
   import { verticalScrollbar } from '@/shared/compositions/verticalScrollbar.svelte'
   import { useUserList } from '@/modules/musicLibrary/reactive.svelte'
   import { sortable } from '@/shared/compositions/sortable.svelte'
-  import { showListEditModal } from '@/components/apis/listEditModal'
   import { t } from '@/plugins/i18n'
   import { updateUserListPosition } from './action'
 
@@ -62,18 +61,6 @@
             </li>
           {/each}
         </ul>
-      {:else}
-        <div class="empty-playlists">
-          <button
-            type="button"
-            class="empty-create"
-            onclick={() => {
-              void showListEditModal()
-            }}
-          >
-            + {$t('user_list_menu__create')}
-          </button>
-        </div>
       {/if}
     </div>
   {:catch error}
@@ -102,35 +89,6 @@
   .list-item {
     padding: 0 12px;
     -webkit-user-drag: revert-layer;
-  }
-  .empty-playlists {
-    padding: 8px 16px;
-  }
-  .empty-create {
-    width: 100%;
-    padding: 7px 10px;
-    font-size: 12.5px;
-    color: var(--journal-muted);
-    text-align: left;
-    background: transparent;
-    border: 1px dashed var(--journal-line);
-    border-radius: var(--journal-radius-sm);
-    cursor: pointer;
-    transition:
-      color 0.16s ease,
-      border-color 0.16s ease,
-      background-color 0.16s ease;
-
-    &:hover {
-      color: var(--journal-accent);
-      border-color: var(--journal-line-strong);
-      background: var(--journal-wash-soft);
-    }
-
-    &:focus-visible {
-      outline: 2px solid var(--journal-focus);
-      outline-offset: 2px;
-    }
   }
   .tip {
     display: flex;
