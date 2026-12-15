@@ -1,8 +1,8 @@
 code[class*='language-'],
 pre[class*='language-'] {
   font-size: 1em;
-  line-height: 1.5;
-  color: white;
+  line-height: 1.55;
+  color: var(--journal-ink);
   text-align: left;
   word-spacing: normal;
   hyphens: none;
@@ -10,104 +10,32 @@ pre[class*='language-'] {
   word-wrap: normal;
   tab-size: 2;
   white-space: pre;
-  // text-shadow: 0 -0.1em 0.2em black;
   background: none;
 }
-
-// @media print {
-//   code[class*='language-'],
-//   pre[class*='language-'] {
-//     text-shadow: none;
-//   }
-// }
-
-// pre[class*='language-'],
-// :not(pre) > code[class*='language-'] {
-//   background: hsl(30deg 20% 25%);
-// }
-
-/* Code blocks */
-// pre[class*='language-'] {
-//   padding: 1em;
-//   margin: 0.5em 0;
-//   overflow: auto;
-//   border: 0.3em solid hsl(30deg 20% 40%);
-//   border-radius: 0.5em;
-//   box-shadow: 1px 1px 0.5em black inset;
-// }
-
-/* Inline code */
-// :not(pre) > code[class*='language-'] {
-//   padding: 0.15em 0.2em 0.05em;
-//   white-space: normal;
-//   border: 0.13em solid hsl(30deg 20% 40%);
-//   border-radius: 0.3em;
-//   box-shadow: 1px 1px 0.3em -0.1em black inset;
-// }
 
 .token.operator,
 .token.comment,
 .token.prolog,
 .token.doctype,
-.token.cdata {
-  opacity: 0.6;
-}
-
-.token.punctuation {
-  opacity: 0.6;
-}
-
+.token.cdata,
+.token.punctuation,
 .token.namespace {
-  opacity: 0.6;
+  color: var(--journal-muted);
 }
-
-// .token.property,
-// .token.tag,
-// .token.boolean,
-// .token.number,
-// .token.constant,
-// .token.symbol {
-//   color: hsl(350deg 40% 70%);
-// }
-
-// .token.selector,
-// .token.attr-name,
-// .token.string,
-// .token.char,
-// .token.builtin,
-// .token.inserted {
-//   color: hsl(75deg 70% 60%);
-// }
-
-// .token.operator,
-// .token.punctuation,
-// .token.variable {
-//   color: #6a938e;
-// }
-
-// .token.atrule,
-// .token.attr-value,
-// .token.keyword {
-//   color: hsl(350deg 40% 70%);
-// }
-
-// .token.regex,
-// .token.important {
-//   color: #e90;
-// }
 
 .token.uuid,
 .token.hash,
 .token.symbol,
 .token.boolean,
 .token.number {
-  color: var(--color-primary);
+  color: var(--journal-accent);
 }
 
 .token.important,
 .token.bold {
-  font-weight: bold;
+  font-weight: 700;
 }
+
 .token.italic {
   font-style: italic;
 }
@@ -116,30 +44,41 @@ pre[class*='language-'] {
   cursor: help;
 }
 
-// .token.deleted {
-//   color: red;
-// }
-
 .token.date,
 .token.time {
-  // color: var(--color-600);
-  color: inherit;
-  opacity: 0.4;
+  color: var(--journal-muted);
+  font-variant-numeric: tabular-nums;
 }
+
+.token.level {
+  display: inline-block;
+  padding: 0 4px;
+  font-weight: 700;
+  border-radius: 3px;
+}
+
 .token.level.info {
-  color: #3f81c7;
+  color: #1f5c8a;
+  background-color: rgba(31, 92, 138, 0.1);
 }
+
 .token.level.warning {
-  color: #e1af17;
+  color: #8a5a00;
+  background-color: rgba(180, 120, 10, 0.14);
 }
+
 .token.level.error {
-  color: #d16060;
+  color: var(--journal-danger);
+  background-color: rgba(168, 44, 58, 0.12);
 }
+
 .token.level.debug {
-  color: #91bb7c;
+  color: #3f6b3a;
+  background-color: rgba(63, 107, 58, 0.1);
 }
 
 .token.url,
 .token.file-path {
+  color: var(--journal-accent);
   text-decoration: underline;
 }

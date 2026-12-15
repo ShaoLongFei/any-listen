@@ -15,9 +15,9 @@
   let grants = $derived(ext.grant.map((g) => ({ id: g, icon: `ext_grant_${g}`, label: i18n.t(`extension__grant_${g}`) })))
 </script>
 
-<li class="list-item" class:disabled={!ext.enabled}>
+<li class="list-item" class:disabled={!ext.enabled} class:has-error={Boolean(!ext.loaded && ext.errorMessage)}>
   <div class="top">
-    <Btn link onclick={onshowdetail}>
+    <button type="button" class="detail-trigger" onclick={onshowdetail}>
       <div class="left">
         <Image src={ext.icon} />
       </div>
@@ -29,12 +29,15 @@
               <SvgIcon name="guarantee" />
             </span>
           {/if}
+          <span class="status-pill" class:enabled={ext.enabled}>
+            {ext.enabled ? $t('extension__type_enabled') : $t('extension__type_disabled')}
+          </span>
         </div>
         {#if ext.description}
-          <p class="label">{$extT(ext.id, ext.description)}</p>
+          <p class="desc">{$extT(ext.id, ext.description)}</p>
         {/if}
       </div>
-    </Btn>
+    </button>
   </div>
   <div class="footer">
     <div class="left">
@@ -45,16 +48,14 @@
           {/each}
         </div>
       {/if}
-      <p class="label">{version}</p>
+      <span class="meta-text">{version}</span>
       {#if ext.author}
-        <p class="author">{ext.author}</p>
+        <span class="author">{ext.author}</span>
       {/if}
       {#if ext.loaded}
-        <p class="load-time">
-          {ext.loadTimestamp}ms
-        </p>
+        <span class="load-time">{ext.loadTimestamp}ms</span>
       {:else if ext.errorMessage}
-        <p
+        <span
           class="load-error"
           aria-label={$t('extension.load_error', { msg: ext.errorMessage })}
           data-ignore-tip
@@ -62,13 +63,14 @@
         >
           <SvgIcon name="warning" />
           <span>{ext.errorMessage}</span>
-        </p>
+        </span>
       {/if}
     </div>
     <div class="right">
       {#if !latest.val}
         <Btn
           min
+          variant="primary"
           onclick={async () => {
             await installOrUpdate(ext)
           }}
@@ -84,132 +86,202 @@
 <style lang="less">
   .list-item {
     display: flex;
-    flex: 1;
     flex-flow: column nowrap;
-    gap: 6px;
-    min-width: 300px;
-    // max-width: 440px;
-    height: 100px;
-    padding: 10px;
-    background-color: var(--color-primary-light-200-alpha-900);
-    border-radius: @radius-border;
-    transition: opacity @transition-normal;
+    gap: 10px;
+    min-width: 0;
+    padding: 14px;
+    background-color: var(--journal-surface);
+    border: 1px solid var(--journal-line);
+    border-radius: var(--journal-radius-md);
+    transition:
+      border-color 0.16s ease,
+      box-shadow 0.16s ease;
+
+    &:hover {
+      border-color: var(--journal-line-strong);
+      box-shadow: var(--journal-shadow-sm);
+    }
 
     &.disabled {
-      opacity: 0.6;
+      background-color: var(--journal-paper);
+      .left :global(img),
+      h3,
+      .desc {
+        opacity: 0.72;
+      }
     }
-    &:hover {
-      opacity: 0.8;
-      // background-color: var(--color-primary-light-500-alpha-900);
+
+    &.has-error {
+      border-color: color-mix(in srgb, var(--journal-danger) 42%, var(--journal-line));
     }
   }
+
   .top {
     display: flex;
-    flex: auto;
+    flex: 1 1 auto;
     min-height: 0;
+  }
 
-    :global(.btn) {
-      display: flex;
-      flex-flow: row nowrap;
-      gap: 10px;
-      align-items: center;
-      width: 100%;
-      color: inherit;
-      text-align: left;
+  .detail-trigger {
+    display: flex;
+    flex-flow: row nowrap;
+    gap: 12px;
+    align-items: flex-start;
+    width: 100%;
+    padding: 0;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+    background: transparent;
+    border: none;
+
+    &:focus-visible {
+      outline: 2px solid var(--journal-focus);
+      outline-offset: 2px;
+      border-radius: var(--journal-radius-sm);
+    }
+
+    &:hover h3 {
+      color: var(--journal-accent);
     }
 
     .left {
       flex: none;
-      height: 100%;
-      aspect-ratio: 1;
+      width: 48px;
+      height: 48px;
+      overflow: hidden;
+      border: 1px solid var(--journal-line);
+      border-radius: var(--journal-radius-sm);
     }
+
     .right {
       display: flex;
-      flex: auto;
+      flex: 1 1 auto;
       flex-flow: column nowrap;
-      gap: 2px;
+      gap: 4px;
       min-width: 0;
-      height: 100%;
+
       .title {
         display: flex;
-        flex: none;
         flex-flow: row nowrap;
-        gap: 4px;
+        gap: 6px;
         align-items: center;
-        justify-content: space-between;
         min-width: 0;
 
         h3 {
+          flex: 1 1 auto;
           min-width: 0;
-          .auto-hidden();
-
+          margin: 0;
           font-size: 14px;
+          font-weight: 600;
+          color: var(--journal-ink);
+          transition: color 0.16s ease;
+          .mixin-ellipsis-1();
         }
+
         .official {
+          display: inline-flex;
           flex: none;
-          color: var(--color-badge-secondary);
+          color: var(--journal-accent);
         }
       }
-      .label {
-        font-size: 12px;
-        color: var(--color-font-label);
+
+      .desc {
+        margin: 0;
+        font-size: 12.5px;
+        line-height: 1.45;
+        color: var(--journal-muted);
         .mixin-ellipsis-2();
       }
     }
   }
+
+  .status-pill {
+    flex: none;
+    padding: 1px 7px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--journal-muted);
+    background-color: var(--journal-side);
+    border-radius: 999px;
+
+    &.enabled {
+      color: var(--journal-accent);
+      background-color: var(--journal-accent-soft);
+    }
+  }
+
   .footer {
     display: flex;
     flex: none;
     flex-flow: row nowrap;
     gap: 10px;
+    align-items: center;
     justify-content: space-between;
+    padding-top: 8px;
+    border-top: 1px solid var(--journal-line);
+
     .left {
       display: flex;
-      flex: auto;
+      flex: 1 1 auto;
       flex-flow: row nowrap;
-      gap: 10px;
+      gap: 8px;
       align-items: center;
       min-width: 0;
+
       .grant {
-        display: flex;
+        display: inline-flex;
         flex: none;
-        flex-flow: row nowrap;
-        gap: 8px;
-        color: var(--color-primary-alpha-600);
+        gap: 6px;
+        color: var(--journal-accent);
+        :global(svg) {
+          width: 14px;
+          height: 14px;
+        }
       }
-      .author {
-        font-size: 12px;
-        color: var(--color-font-label);
-        .auto-hidden();
-      }
-      .label {
-        flex: none;
-        max-width: 120px;
-        font-size: 12px;
-        color: var(--color-font-label);
-        .auto-hidden();
-      }
+
+      .meta-text,
       .load-time {
         flex: none;
         font-size: 12px;
-        color: var(--color-font-label);
+        color: var(--journal-muted);
+        font-variant-numeric: tabular-nums;
       }
-      .load-error {
-        flex-grow: 0;
-        flex-shrink: 1;
-        color: var(--color-font-error);
+
+      .author {
+        min-width: 0;
+        font-size: 12px;
+        color: var(--journal-muted);
         .mixin-ellipsis-1();
+      }
+
+      .load-error {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        min-width: 0;
+        color: var(--journal-danger);
+        .mixin-ellipsis-1();
+
+        :global(svg) {
+          flex: none;
+          width: 14px;
+          height: 14px;
+        }
+
         span {
           font-size: 12px;
+          .mixin-ellipsis-1();
         }
       }
     }
+
     .right {
       display: flex;
       flex: none;
       flex-flow: row nowrap;
-      gap: 10px;
-      font-size: 16px;
+      gap: 6px;
+      align-items: center;
     }
   }
 </style>

@@ -2,14 +2,12 @@
   import Empty from '@/components/material/Empty.svelte'
   import { useOnlineExtensionList } from '@/modules/extension/reactive.svelte'
   import { getOnlineExtensionList } from '@/modules/extension/store/actions'
-
-  // import { extensionList } from '@/modules/extension/reactive'
   import ListItemOnline from './ListItemOnline.svelte'
   import { t } from '@/plugins/i18n'
   import { verticalScrollbar } from '@/shared/compositions/verticalScrollbar.svelte'
   import { showExtensionDetailModal } from '@/components/apis/extensionDetail'
-  let loading = $state(false)
 
+  let loading = $state(false)
   const list = useOnlineExtensionList()
 
   $effect(() => {
@@ -22,7 +20,7 @@
 
 <div class="container">
   {#if list.val.length}
-    <ul class="list" {@attach verticalScrollbar({ offset: '0.22rem' })}>
+    <ul class="list" {@attach verticalScrollbar({ offset: '4px' })}>
       {#each list.val as ext (ext.id)}
         <ListItemOnline
           {ext}
@@ -41,17 +39,21 @@
   .container {
     position: relative;
     display: flex;
-    flex: auto;
+    flex: 1 1 auto;
     flex-flow: column nowrap;
     min-height: 0;
-    margin-top: 15px;
+    overflow: hidden;
   }
+
   .list {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-    gap: 16px;
+    grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+    gap: 14px;
+    align-content: start;
     min-height: 0;
-    padding: 0 16px 16px;
+    margin: 0;
+    padding: 16px clamp(16px, 2.5vw, 28px) 32px;
+    list-style: none;
     overflow: hidden;
   }
 </style>

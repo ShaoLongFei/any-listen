@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { File } from './shared'
   import SvgIcon from '@/components/base/SvgIcon.svelte'
-  // console.log(querystring)
+
   let {
     file,
     picstyle,
@@ -71,7 +71,7 @@
       <SvgIcon name="folder" />
     {/if}
   </div>
-  <div class="name" aria-label={file.name}>
+  <div class="name" title={file.name}>
     {file.name}
   </div>
 </div>
@@ -81,30 +81,40 @@
     position: relative;
     display: flex;
     flex-flow: row nowrap;
-    gap: 5px;
+    gap: 10px;
     align-items: center;
     height: 100%;
-    padding: 5px;
+    padding: 0 12px;
     font-size: 13px;
+    color: var(--journal-ink);
+    cursor: pointer;
     background-color: transparent;
-    border: 1px dashed transparent;
-    border-radius: @radius-border;
-    transition: 0.3s ease;
-    transition-property: color, background-color, opacity, border-color;
+    border-bottom: 1px solid var(--journal-line);
+    transition: background-color 0.14s ease, color 0.14s ease;
 
-    &:not(.selected) {
-      &:hover {
-        background-color: var(--color-primary-background-hover);
-      }
+    &:not(.selected):not(.disabled):hover {
+      background-color: var(--journal-wash-soft);
     }
+
+    &:focus-visible {
+      outline: 2px solid var(--journal-focus);
+      outline-offset: -2px;
+    }
+
     &.selected {
-      background-color: var(--color-primary-background-selected);
+      color: var(--journal-accent);
+      font-weight: 500;
+      background-color: var(--journal-accent-soft);
     }
+
     &.disabled {
-      opacity: 0.5;
+      cursor: not-allowed;
+      opacity: 0.45;
     }
+
     &.selectedactive {
-      border-color: var(--color-primary-alpha-700);
+      outline: 1px dashed var(--journal-accent);
+      outline-offset: -1px;
     }
   }
 
@@ -114,18 +124,17 @@
     flex: none;
     align-items: center;
     justify-content: center;
-    overflow: hidden;
-    color: var(--color-primary-font);
-    border-radius: @radius-border;
+    color: var(--journal-accent);
+
     :global(svg) {
       width: 100%;
       height: 100%;
-      transition: opacity @transition-normal;
     }
   }
 
   .name {
-    flex: auto;
+    flex: 1 1 auto;
+    min-width: 0;
     .mixin-ellipsis-1();
   }
 </style>

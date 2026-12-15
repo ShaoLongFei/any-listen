@@ -3,12 +3,14 @@
   import { query, replace } from '@/plugins/routes'
   import ExtenstionList from './ExtenstionList.svelte'
   import SettingView from './SettingView.svelte'
+  import Empty from '@/components/material/Empty.svelte'
   import { onMount } from 'svelte'
   import { getAllExtensionSettings } from '@/modules/extension/store/actions'
   import { extensionEvent } from '@/modules/extension/store/event'
   import type { ExtenstionListItem } from './shared'
 
   let extSettings = $state<AnyListen.Extension.ExtensionSetting[]>([])
+  let loaded = $state(false)
 
   const settings = $derived.by(() => {
     return extSettings.map((extension) => {
@@ -42,13 +44,17 @@
       }
     })
   })
-  const activeExt = $derived(Object.values(settings).find((e) => e.id == $query.id) ?? settings[0])
+  const hasExplicitExt = $derived(Boolean($query.id && settings.some((e) => e.id == $query.id)))
+  const activeExt = $derived(settings.find((e) => e.id == $query.id) ?? settings[0])
 
   onMount(() => {
-    // TODO reload setting when list updated
-    void getAllExtensionSettings().then((settings) => {
-      extSettings = settings
-    })
+    void getAllExtensionSettings()
+      .then((res) => {
+        extSettings = res
+      })
+      .finally(() => {
+        loaded = true
+      })
 
     const unsub = extensionEvent.on('extenstionSettingUpdated', (setting) => {
       const targetExt = extSettings.find((e) => e.id == setting.id)
@@ -87,31 +93,69 @@
       unsub()
     }
   })
-
-  // $inspect(settings)
 </script>
 
-<div class="settings-extension-container">
+<div class="settings-extension-container" class:has-detail={hasExplicitExt}>
   {#if settings.length}
     <ExtenstionList
       list={settings}
-      active={activeExt.id}
+      active={activeExt?.id}
       onchange={(ext: ExtenstionListItem) => {
         void replace('/settings', { type: 'extension', id: ext.id })
       }}
     />
-  {/if}
-  {#if activeExt}
-    <SettingView id={activeExt.id} name={activeExt.name} list={activeExt.settings} />
+    {#if activeExt}
+      <SettingView
+        id={activeExt.id}
+        name={activeExt.name}
+        list={activeExt.settings}
+        onback={() => {
+          void replace('/settings', { type: 'extension' })
+        }}
+      />
+    {/if}
+  {:else if loaded}
+    <div class="empty-wrap">
+      <Empty />
+    </div>
   {/if}
 </div>
 
 <style lang="less">
   .settings-extension-container {
     display: flex;
+    flex: 1 1 auto;
     flex-flow: row nowrap;
-    height: 100%;
     min-height: 0;
-    padding-top: 10px;
+    overflow: hidden;
+  }
+
+  .empty-wrap {
+    flex: 1 1 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  @media (max-width: 700px) {
+    .settings-extension-container {
+      :global(.settings-list-container) {
+        display: none;
+      }
+      :global(.settings-extension-list) {
+        width: 100%;
+        max-width: none;
+        border-right: none;
+      }
+
+      &.has-detail {
+        :global(.settings-extension-list) {
+          display: none;
+        }
+        :global(.settings-list-container) {
+          display: flex;
+        }
+      }
+    }
   }
 </style>

@@ -26,91 +26,124 @@
 </script>
 
 <TitleContent name={$t('settings.other.dislike_list')}>
-  <div class="settings-item-content">
-    <div class="gap-top">
-      <p class="p">{$t('settings.other.dislike_list_count')}{dislikedCount.val}</p>
-      <p class="p">
-        <Btn min onclick={handleShow}>
-          {$t('settings.other.dislike_list_manage')}
-        </Btn>
-      </p>
+  <div class="dislike-card">
+    <div class="metric">
+      <span class="label">{$t('settings.other.dislike_list_count')}</span>
+      <strong class="value">{dislikedCount.val}</strong>
     </div>
-    <Modal bind:visible teleport="#view" height="80%" bgclose={false}>
-      <div class="main">
-        <h2>{$t('settings.other.dislike_list_title')}</h2>
-        <div class="content">
-          <Textarea
-            id="settings.other.dislike_list_input"
-            value={rules}
-            onchange={(val) => {
-              rules = val
-            }}
-            placeholder={$t('settings.other.dislike_list_input_tip')}
-          />
-        </div>
-      </div>
-      <div class="footer">
-        <div class="tips">{$t('settings.other.dislike_list_tips')}</div>
-        <Btn onclick={handleSave}>{$t('settings.other.dislike_list_save_btn')}</Btn>
-      </div>
-    </Modal>
+    <Btn min onclick={handleShow}>
+      {$t('settings.other.dislike_list_manage')}
+    </Btn>
   </div>
+  <Modal bind:visible teleport="#root" height="76%" width="min(560px, 92vw)" bgclose={false}>
+    <div class="main">
+      <h2>{$t('settings.other.dislike_list_title')}</h2>
+      <div class="content">
+        <Textarea
+          id="settings.other.dislike_list_input"
+          value={rules}
+          onchange={(val) => {
+            rules = val
+          }}
+          placeholder={$t('settings.other.dislike_list_input_tip')}
+        />
+      </div>
+    </div>
+    <div class="footer">
+      <div class="tips">{$t('settings.other.dislike_list_tips')}</div>
+      <div class="footer-btns">
+        <Btn onclick={() => (visible = false)}>{$t('btn_cancel')}</Btn>
+        <Btn variant="primary" onclick={handleSave}>{$t('settings.other.dislike_list_save_btn')}</Btn>
+      </div>
+    </div>
+  </Modal>
 </TitleContent>
 
 <style lang="less">
+  .dislike-card {
+    display: flex;
+    flex-flow: row wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    max-width: 520px;
+    padding: 12px 14px;
+    background-color: var(--journal-surface);
+    border: 1px solid var(--journal-line);
+    border-radius: var(--journal-radius-md);
+  }
+
+  .metric {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    font-size: 13px;
+  }
+
+  .label {
+    color: var(--journal-muted);
+  }
+
+  .value {
+    font-weight: 600;
+    color: var(--journal-ink);
+    font-variant-numeric: tabular-nums;
+  }
+
   .main {
     display: flex;
     flex: auto;
     flex-flow: column nowrap;
-    justify-content: center;
+    min-height: 0;
+
     h2 {
-      margin: 20px;
-      font-size: 16px;
-      line-height: 1.3;
-      color: var(--color-font);
-      text-align: center;
+      margin: 0;
+      padding: 16px 20px 12px;
+      font-family: var(--journal-serif);
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--journal-ink);
+      border-bottom: 1px solid var(--journal-line);
     }
   }
 
   .content {
     display: flex;
     flex: auto;
-    // min-height: 100px;
-    max-height: 100%;
-    padding: 0 15px;
+    min-height: 0;
+    padding: 14px 20px;
 
-    :global {
-      textarea {
-        box-sizing: border-box;
-        width: 100%;
-        height: 100%;
-        resize: none;
-      }
+    :global(textarea) {
+      box-sizing: border-box;
+      width: 100%;
+      height: 100%;
+      resize: none;
     }
   }
 
   .footer {
-    box-sizing: border-box;
-    // padding: 2px 0;
     display: flex;
     flex: none;
-    gap: 15px;
+    flex-flow: row wrap;
+    gap: 12px;
     align-items: center;
     justify-content: space-between;
-    // width: @width;
-    padding: 15px;
-
-    :global {
-      button {
-        min-width: 80px;
-      }
-    }
+    padding: 12px 20px 16px;
+    border-top: 1px solid var(--journal-line);
   }
+
+  .footer-btns {
+    display: flex;
+    flex: none;
+    gap: 8px;
+    margin-left: auto;
+  }
+
   .tips {
-    // padding: 10px 15px;
+    flex: 1 1 200px;
     font-size: 12px;
-    line-height: 1.25;
-    color: var(--color-550);
+    line-height: 1.45;
+    color: var(--journal-muted);
     white-space: pre-wrap;
   }
 </style>

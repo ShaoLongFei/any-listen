@@ -3,7 +3,7 @@
   import { t } from '@/plugins/i18n'
   import TitleContent from '../components/TitleContent.svelte'
   import Input from '@/components/base/Input.svelte'
-  import Checkbox from '@/components/base/Checkbox.svelte'
+  import Switch from '@/components/base/Switch.svelte'
   import { settingState } from '@/modules/setting/store/state'
   import { debounce } from '@/shared'
   import { onMount } from 'svelte'
@@ -12,9 +12,9 @@
   let enable = $state(settingState.setting['network.proxy.enable'])
   let host = $state(settingState.setting['network.proxy.host'])
   let port = $state(settingState.setting['network.proxy.port'])
-  const handleSaveEnabled = debounce((enable: boolean) => {
+  const handleSaveEnabled = debounce((next: boolean) => {
     void updateSetting({
-      'network.proxy.enable': enable,
+      'network.proxy.enable': next,
     })
   })
 
@@ -34,20 +34,18 @@
 </script>
 
 <TitleContent name={$t('settings.network.proxy')} desc={$t('settings.network.proxy_desc')}>
-  <div class="settings-item-content">
-    <div class="gap-top">
-      <Checkbox
-        id="settings.network.proxy_enable"
-        label={$t('settings.network.proxy_enable')}
-        checked={enable}
-        disabled={!import.meta.env.VITE_IS_DESKTOP}
-        onchange={(val) => {
-          enable = val
-          handleSaveEnabled(val)
-        }}
-      />
-    </div>
-    <div class="gap-top">
+  <div class="network-form">
+    <Switch
+      id="settings.network.proxy_enable"
+      label={$t('settings.network.proxy_enable')}
+      checked={enable}
+      disabled={!import.meta.env.VITE_IS_DESKTOP}
+      onchange={(val) => {
+        enable = val
+        handleSaveEnabled(val)
+      }}
+    />
+    <div class="proxy-inputs">
       <Input
         id="settings.network.proxy_host"
         placeholder={$t('settings.network.proxy_host_placeholder')}
@@ -62,8 +60,6 @@
           })
         }}
       />
-    </div>
-    <div class="gap-top">
       <Input
         id="settings.network.proxy_port"
         placeholder={$t('settings.network.proxy_port_placeholder')}
@@ -80,9 +76,28 @@
       />
     </div>
     {#if import.meta.env.VITE_IS_WEB}
-      <div class="gap-top">
-        <p class="small">{$t('settings.extension.gh_mirror_hosts_web_tip')}</p>
-      </div>
+      <p class="small">{$t('settings.extension.gh_mirror_hosts_web_tip')}</p>
     {/if}
   </div>
 </TitleContent>
+
+<style lang="less">
+  .network-form {
+    display: flex;
+    flex-flow: column nowrap;
+    gap: 10px;
+    max-width: 520px;
+  }
+
+  .proxy-inputs {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  @media (max-width: 520px) {
+    .proxy-inputs {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

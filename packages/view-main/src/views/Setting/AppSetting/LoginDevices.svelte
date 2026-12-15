@@ -1,8 +1,9 @@
 <script lang="ts">
   import TitleContent from '../components/TitleContent.svelte'
   import Btn from '@/components/base/Btn.svelte'
+  import { showSimpleConfirmModal } from '@/components/apis/dialog'
   import { getLoginDevices, removeLoginDevice } from '@/modules/app/store/action'
-  import { t } from '@/plugins/i18n'
+  import { i18n, t } from '@/plugins/i18n'
   import { dateFormat } from '@/shared'
   import { onMount } from 'svelte'
 
@@ -22,54 +23,56 @@
   }
 
   const removeSession = async (id: string) => {
+    const confirmed = await showSimpleConfirmModal(i18n.t('settings.remove_device_confirm'), {
+      cancelBtn: i18n.t('cancel_button_text'),
+      confirmBtn: i18n.t('confirm_button_text'),
+    })
+    if (!confirmed) return
     await removeLoginDevice(id)
     const newList = [...list]
-    newList.splice(
-      newList.findIndex((l) => l.clientId == id),
-      1
-    )
+    const idx = newList.findIndex((l) => l.clientId == id)
+    if (idx >= 0) newList.splice(idx, 1)
     list = newList
     iniList()
   }
+
   onMount(() => {
     iniList()
   })
 </script>
 
 <TitleContent name={$t('settings__security_login_devices')}>
-  <div class="settings-item-content settings-login-devices">
+  <div class="settings-login-devices">
     {#each list as item (item.clientId)}
-      <div class="list-item">
+      <div class="list-item" class:current={item.isCurrent}>
         <div class="content">
           <div class="sub-row">
-            <div class="id">
-              {item.clientId}
+            <div class="id code">{item.clientId}</div>
+            <div class="ip code">{item.ip}</div>
+          </div>
+          <div class="meta-times">
+            <div class="time">
+              <span>{$t('login_devices_last_active')}</span>
+              <time class="code" title={new Date(item.lastActive).toLocaleString()}>
+                {dateFormat(item.lastActive, 'Y-M-D h:m:s')}
+              </time>
             </div>
-            <div class="ip code">
-              {item.ip}
+            <div class="time">
+              <span>{$t('login_devices_create_time')}</span>
+              <time class="code" title={new Date(item.timestamp).toLocaleString()}>
+                {dateFormat(item.timestamp, 'Y-M-D h:m:s')}
+              </time>
             </div>
           </div>
-          <div class="time">
-            {$t('login_devices_last_active')}
-            <time class="code" title={new Date(item.lastActive).toLocaleString()}>
-              {dateFormat(item.lastActive, 'Y-M-D h:m:s')}
-            </time>
-          </div>
-          <div class="time">
-            {$t('login_devices_create_time')}
-            <time class="code" title={new Date(item.timestamp).toLocaleString()}>
-              {dateFormat(item.timestamp, 'Y-M-D h:m:s')}
-            </time>
-          </div>
-          <div class="ua code">
-            {item.userAgent}
-          </div>
+          <div class="ua code">{item.userAgent}</div>
         </div>
         <div class="btns">
           {#if item.isCurrent}
             <span class="current-session">{$t('login_devices_current_device')}</span>
           {:else}
             <Btn
+              min
+              variant="danger"
               onclick={async () => {
                 await removeSession(item.clientId)
               }}>{$t('btn_remove')}</Btn
@@ -85,53 +88,95 @@
   .settings-login-devices {
     display: flex;
     flex-flow: column nowrap;
-    gap: 16px;
-    font-size: 14px;
+    gap: 10px;
+    font-size: 13.5px;
   }
+
   .list-item {
     display: flex;
-    flex-flow: row nowrap;
-    padding: 12px;
-    background-color: var(--color-primary-light-300-alpha-900);
-    border-radius: @radius-border;
+    flex-flow: row wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 16px;
+    padding: 12px 14px;
+    background-color: var(--journal-surface);
+    border: 1px solid var(--journal-line);
+    border-radius: var(--journal-radius-md);
+
+    &.current {
+      border-color: color-mix(in srgb, var(--journal-accent) 32%, var(--journal-line));
+    }
   }
+
   .content {
     display: flex;
-    flex: auto;
+    flex: 1 1 260px;
     flex-flow: column nowrap;
     gap: 6px;
     min-width: 0;
   }
+
   .sub-row {
     display: flex;
-    flex-direction: row;
+    flex-flow: row wrap;
+    align-items: center;
     justify-content: space-between;
+    gap: 6px 12px;
   }
+
   .id {
     font-size: 13px;
+    font-weight: 600;
+    color: var(--journal-ink);
+    word-break: break-all;
   }
+
   .ip {
+    font-size: 12.5px;
+    color: var(--journal-muted);
     user-select: text;
+    font-variant-numeric: tabular-nums;
   }
+
+  .meta-times {
+    display: flex;
+    flex-flow: row wrap;
+    gap: 4px 16px;
+  }
+
   .time {
     display: flex;
-    flex-direction: row;
-    color: var(--color-font-label);
+    flex-flow: row nowrap;
+    gap: 4px;
+    font-size: 12.5px;
+    color: var(--journal-muted);
+
     time {
-      color: var(--color-font);
+      color: var(--journal-ink);
+      font-variant-numeric: tabular-nums;
     }
   }
+
   .ua {
-    font-size: 12px;
-    color: var(--color-font-label);
+    font-size: 11.5px;
+    line-height: 1.45;
+    color: var(--journal-muted);
+    word-break: break-word;
     user-select: text;
   }
+
   .btns {
     flex: none;
-    align-self: center;
-    padding-left: 12px;
   }
+
   .current-session {
-    color: var(--color-primary);
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--journal-accent);
+    background-color: var(--journal-accent-soft);
+    border-radius: 999px;
   }
 </style>

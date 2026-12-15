@@ -68,6 +68,9 @@
     onchange={(id) => {
       avtiveLog = id
     }}
+    ontobottom={() => {
+      cmpContent?.toBottom(true)
+    }}
     onclear={async () => {
       if (activeLogType === 'app') {
         await appLog.clearAppLog(avtiveLog as AnyListen.LogType)
@@ -84,11 +87,11 @@
 <style lang="less">
   .log-container {
     display: flex;
-    flex: auto;
+    flex: 1 1 auto;
     flex-flow: column nowrap;
     min-width: 0;
-    margin: 10px;
+    min-height: 0;
+    padding: 12px clamp(16px, 2.5vw, 28px) 16px;
     overflow: hidden;
-    // padding-left: 10px;
   }
 </style>

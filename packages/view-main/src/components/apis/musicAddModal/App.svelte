@@ -16,22 +16,21 @@
   } = $props()
 
   const listItemHeight = useListItemHeight(3.2)
-  const picStyle = $derived(`height:${listItemHeight.val * 0.8}px;width:${listItemHeight.val * 0.8}px;`)
+  const picStyle = $derived(`height:${listItemHeight.val * 0.78}px;width:${listItemHeight.val * 0.78}px;`)
 
   let visible = $state(false)
   let isMove = $state(false)
   let listId = ''
   let musicInfos = $state.raw<AnyListen.Music.MusicInfo[]>([])
   let existListIds = $state.raw<string[]>([])
-  // let targetId: string | undefined
   let title = $derived(
     musicInfos.length > 1
       ? isMove
         ? $t('music_add_modal__multiple_move_title', { num: musicInfos.length })
         : $t('music_add_modal__multiple_add_title', { num: musicInfos.length })
       : isMove
-        ? $t('music_add_modal__move_title', { name: musicInfos[0].name })
-        : $t('music_add_modal__add_title', { name: musicInfos[0].name })
+        ? $t('music_add_modal__move_title', { name: musicInfos[0]?.name ?? '' })
+        : $t('music_add_modal__add_title', { name: musicInfos[0]?.name ?? '' })
   )
 
   const userLists = useUserList(null)
@@ -44,7 +43,6 @@
   }
 
   const handleClick = (toId: string) => {
-    // await createUserList(listType, listName, targetId)
     if (isMove) {
       void moveMusic(listId, toId, musicInfos)
     } else {
@@ -65,19 +63,15 @@
     }
     visible = true
   }
-
-  // $effect(() => {
-  //   if (!visible) return
-  // })
 </script>
 
-<Modal bind:visible teleport="#root" width="65%" maxwidth="60rem" {onafterleave}>
+<Modal bind:visible teleport="#root" width="min(640px, 92vw)" maxheight="80%" {onafterleave}>
   <main class="main">
     <div class="header">
       <h2>{title}</h2>
     </div>
     <div class="content">
-      <div class="list" {@attach verticalScrollbar({ offset: '0' })}>
+      <div class="list" {@attach verticalScrollbar({ offset: '2px' })}>
         {#each lists as list (list.id)}
           <ListItem
             picstyle={picStyle}
@@ -90,9 +84,6 @@
         {/each}
       </div>
     </div>
-    <!-- <div class="footer">
-      <Btn onclick={handleComfirm}>{$t('btn_confirm')}</Btn>
-    </div> -->
   </main>
 </Modal>
 
@@ -101,52 +92,38 @@
     display: flex;
     flex: auto;
     flex-flow: column nowrap;
-    // width: 560px;
     min-height: 0;
-    padding: 0 10px;
-    // max-height: 100%;
-    // overflow: hidden;
   }
+
   .header {
     flex: none;
-    padding: 10px;
-    text-align: center;
+    padding: 16px 20px 12px;
+    border-bottom: 1px solid var(--journal-line);
+
     h2 {
-      font-size: 14px;
-      color: var(--color-font);
-      word-break: break-all;
+      margin: 0;
+      font-family: var(--journal-serif);
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--journal-ink);
+      word-break: break-word;
     }
   }
 
   .content {
     display: flex;
-    flex: auto;
+    flex: 1 1 auto;
     flex-flow: column nowrap;
     min-height: 0;
-    margin-bottom: 10px;
+    padding: 12px 16px 16px;
     overflow: hidden;
   }
+
   .list {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-    gap: 6px;
+    grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
+    gap: 8px;
     align-content: start;
     max-height: 100%;
-    // gap: 10px;
-    // font-size: 14px;
-    // color: var(--color-font-label);
-    // padding: 10px 0 8px;
   }
-
-  // .footer {
-  //   flex: none;
-  //   margin: 20px 0 15px auto;
-  //   display: flex;
-  //   flex-direction: row;
-  //   gap: 10px;
-
-  //   :global(.btn) {
-  //     min-width: 70px;
-  //   }
-  // }
 </style>

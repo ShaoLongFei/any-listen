@@ -4,6 +4,7 @@
   import { useSettingValue } from '@/modules/setting/reactive.svelte'
   import { updateSetting } from '@/modules/setting/store/action'
   import Checkbox from '@/components/base/Checkbox.svelte'
+  import Switch from '@/components/base/Switch.svelte'
   import { runSyncWebDAV } from '@/shared/ipc/sync'
   import Input from '@/components/base/Input.svelte'
   import { settingState } from '@/modules/setting/store/state'
@@ -11,6 +12,7 @@
   import { dateFormat } from '@/shared'
   import { showDataMergeModeModal } from '@/components/apis/dataMergeModeModal'
   import Btn from '@/components/base/Btn.svelte'
+
   const webdavEnable = useSettingValue('sync.webdav.enable')
   const webdavDebugEnable = useSettingValue('sync.webdav.debugEnable')
   const webdavUrl = useSettingValue('sync.webdav.url')
@@ -64,28 +66,26 @@
 </script>
 
 <TitleContent name={$t('settings.dataSync.webdav')}>
-  <div class="settings-item-content">
-    <div class="gap-top">
-      <Checkbox
+  <div class="webdav-form">
+    <div class="toggle-group">
+      <Switch
         label={$t('settings.dataSync.webdav_enable')}
         id="settings.dataSync.webdav_enable"
         checked={webdavEnable.val}
         onchange={handleEnableWebdav}
         {disabled}
       />
-    </div>
-    <div class="gap-top">
-      <Checkbox
+      <Switch
         label={$t('settings.dataSync.webdav_debug_enable')}
         id="settings.dataSync.webdav_debug_enable"
         checked={webdavDebugEnable.val}
         onchange={async (enabled) => updateSetting({ 'sync.webdav.debugEnable': enabled })}
       />
     </div>
-    <div class="gap-top">
+
+    <div class="field-stack">
       <Input
         id="settings.dataSync.webdav.url"
-        class="input-url"
         placeholder={$t('settings.dataSync.webdav_url_placeholder')}
         value={url}
         type="url"
@@ -97,11 +97,8 @@
           void updateSetting({ 'sync.webdav.url': url })
         }}
       />
-    </div>
-    <div class="gap-top">
       <Input
         id="settings.dataSync.webdav.path"
-        class="input-url"
         placeholder={$t('settings.dataSync.webdav_path_placeholder')}
         value={path}
         disabled={webdavEnable.val}
@@ -112,35 +109,36 @@
           void updateSetting({ 'sync.webdav.path': path })
         }}
       />
+      <div class="credentials-row">
+        <Input
+          id="settings.dataSync.webdav.username"
+          placeholder={$t('settings.dataSync.webdav_username_placeholder')}
+          value={username}
+          disabled={webdavEnable.val}
+          onchange={(val) => {
+            username = val
+          }}
+          onblur={() => {
+            void updateSetting({ 'sync.webdav.username': username })
+          }}
+        />
+        <Input
+          id="settings.dataSync.webdav.password"
+          placeholder={$t('settings.dataSync.webdav_password_placeholder')}
+          value={password}
+          type="password"
+          disabled={webdavEnable.val}
+          onchange={(val) => {
+            password = val
+          }}
+          onblur={() => {
+            void updateSetting({ 'sync.webdav.password': password })
+          }}
+        />
+      </div>
     </div>
-    <div class="gap-top">
-      <Input
-        id="settings.dataSync.webdav.username"
-        placeholder={$t('settings.dataSync.webdav_username_placeholder')}
-        value={username}
-        disabled={webdavEnable.val}
-        onchange={(val) => {
-          username = val
-        }}
-        onblur={() => {
-          void updateSetting({ 'sync.webdav.username': username })
-        }}
-      />
-      <Input
-        id="settings.dataSync.webdav.password"
-        placeholder={$t('settings.dataSync.webdav_password_placeholder')}
-        value={password}
-        type="password"
-        disabled={webdavEnable.val}
-        onchange={(val) => {
-          password = val
-        }}
-        onblur={() => {
-          void updateSetting({ 'sync.webdav.password': password })
-        }}
-      />
-    </div>
-    <div class="gap-top">
+
+    <div class="checkbox-group">
       <Checkbox
         label={$t('settings.dataSync.webdav_syncEnable_list')}
         id="settings.dataSync.webdav_syncEnable_list"
@@ -150,8 +148,6 @@
           void updateSetting({ 'sync.webdav.syncEnable.list': val })
         }}
       />
-    </div>
-    <div class="gap-top">
       <Checkbox
         label={$t('settings.dataSync.webdav_syncEnable_dislike')}
         id="settings.dataSync.webdav_syncEnable_dislike"
@@ -162,27 +158,73 @@
         }}
       />
     </div>
-    <div class="gap-top">
-      <Btn disabled={disabledSyncBtn} onclick={runSync}>{$t('settings.dataSync.webdav_sync')}</Btn>
-    </div>
-    <div class="gap-top">
+
+    <div class="sync-footer">
+      <Btn variant="primary" min disabled={disabledSyncBtn} onclick={runSync}>
+        {$t('settings.dataSync.webdav_sync')}
+      </Btn>
       {#if webdavStateText}
-        <p class="small">{webdavStateText}</p>
+        <p class="sync-status" class:error={webdavState.val.status === 'error'}>{webdavStateText}</p>
       {/if}
     </div>
   </div>
 </TitleContent>
 
 <style lang="less">
-  .gap-top {
+  .webdav-form {
     display: flex;
-    flex-flow: row nowrap;
-    gap: 20px;
-    align-items: center;
+    flex-flow: column nowrap;
+    gap: 14px;
+    max-width: 540px;
+  }
 
-    :global(.input-url) {
-      width: 500px;
-      max-width: 100%;
+  .toggle-group {
+    display: flex;
+    flex-flow: row wrap;
+    gap: 10px 24px;
+    align-items: center;
+  }
+
+  .field-stack {
+    display: flex;
+    flex-flow: column nowrap;
+    gap: 10px;
+  }
+
+  .credentials-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .checkbox-group {
+    display: flex;
+    flex-flow: row wrap;
+    gap: 10px 24px;
+    align-items: center;
+  }
+
+  .sync-footer {
+    display: flex;
+    flex-flow: row wrap;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .sync-status {
+    margin: 0;
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: var(--journal-muted);
+
+    &.error {
+      color: var(--journal-danger);
+    }
+  }
+
+  @media (max-width: 520px) {
+    .credentials-row {
+      grid-template-columns: 1fr;
     }
   }
 </style>

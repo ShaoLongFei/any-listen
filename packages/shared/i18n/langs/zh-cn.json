@@ -942,5 +942,10 @@
   "journal.featured_charts": "重点榜单",
   "journal.more_charts": "更多榜单",
   "journal.preview_unavailable": "预览暂不可用，点击进入完整榜单",
-  "journal.open_chart": "完整榜单"
+  "journal.open_chart": "完整榜单",
+  "settings.back_to_chapters": "返回设置目录",
+  "settings.clear_confirm": "确定要清理{name}吗？此操作无法撤销。",
+  "settings.remove_device_confirm": "确定要移除该登录设备吗？移除后该设备需重新验证。",
+  "logs.btn_to_bottom": "定位到最新",
+  "file_explorer.retry": "重试"
 }

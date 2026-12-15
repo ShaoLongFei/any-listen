@@ -200,7 +200,7 @@
   </div>
 {/snippet}
 
-<Modal teleport="#root" bind:visible maxwidth="72%" {onafterleave} minheight="0">
+<Modal teleport="#root" bind:visible width="min(620px, 92vw)" {onafterleave} minheight="0">
   {#if versionInfo.val.isLatest}
     <main class="version-modal-main">
       <h2>{$t('update_modal.latest_title')}</h2>
@@ -350,21 +350,23 @@
     display: flex;
     flex-flow: column nowrap;
     justify-content: center;
-    // max-width: 450px;
-    min-width: 500px;
-    padding: 15px 0;
+    width: 100%;
+    min-width: 0;
+    padding: 18px 0 16px;
     overflow: hidden;
-    // overflow-y: auto;
     * {
       box-sizing: border-box;
     }
     h2 {
       flex: 0 0 none;
-      margin-bottom: 15px;
-      font-size: 16px;
+      margin: 0 0 14px;
+      padding: 0 20px 12px;
+      font-family: var(--journal-serif);
+      font-size: 17px;
+      font-weight: 700;
       line-height: 1.3;
-      color: var(--color-font);
-      text-align: center;
+      color: var(--journal-ink);
+      border-bottom: 1px solid var(--journal-line);
     }
     h3 {
       font-size: 14px;

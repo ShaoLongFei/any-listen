@@ -45,67 +45,72 @@
 </script>
 
 <TitleContent name={$t('settings.player.media_device')}>
-  <div class="settings-item-content">
-    <div class="gap-top">
-      <Selection
-        itemkey="deviceId"
-        itemname="label"
-        value={mediaDeviceId}
-        list={deviceList}
-        onchange={(val) => {
-          void saveMediaDeviceIdSetting(val)
-        }}
-      />
-    </div>
-    {#if import.meta.env.VITE_IS_WEB}
-      {#if !hasDevicePermission}
-        <div class="gap-top permission-tip">
-          <p><SvgIcon name="warning" />{$t('settings.player.media_device_permission_tip')}</p>
-          <div>
-            <Btn
-              min
-              onclick={async () => {
-                try {
-                  await requestMediaDevicePermission()
-                  void getMediaDevices().then((devices) => {
-                    deviceList = devices
-                  })
-                  hasDevicePermission = getHasMediaDevicePermission()
-                } catch (err) {
-                  showNotify(i18n.t('settings.player.media_device_get_permission_failed', { msg: (err as Error).message }))
-                }
-              }}>{$t('settings.player.media_device_get_permission')}</Btn
-            >
-          </div>
+  <div class="media-device">
+    <Selection
+      itemkey="deviceId"
+      itemname="label"
+      value={mediaDeviceId}
+      list={deviceList}
+      onchange={(val) => {
+        void saveMediaDeviceIdSetting(val)
+      }}
+    />
+    {#if import.meta.env.VITE_IS_WEB && !hasDevicePermission}
+      <div class="permission-tip">
+        <p><SvgIcon name="warning" /><span>{$t('settings.player.media_device_permission_tip')}</span></p>
+        <div>
+          <Btn
+            min
+            onclick={async () => {
+              try {
+                await requestMediaDevicePermission()
+                void getMediaDevices().then((devices) => {
+                  deviceList = devices
+                })
+                hasDevicePermission = getHasMediaDevicePermission()
+              } catch (err) {
+                showNotify(i18n.t('settings.player.media_device_get_permission_failed', { msg: (err as Error).message }))
+              }
+            }}>{$t('settings.player.media_device_get_permission')}</Btn
+          >
         </div>
-      {/if}
+      </div>
     {/if}
   </div>
 </TitleContent>
 
 <style lang="less">
+  .media-device {
+    display: flex;
+    flex-flow: column nowrap;
+    gap: 10px;
+  }
+
   .permission-tip {
     display: flex;
     flex-flow: column nowrap;
     gap: 8px;
-    width: 460px;
-    max-width: 100%;
-    padding: 12px;
-    background-color: var(--color-primary-light-300-alpha-900);
-    border-radius: @radius-border;
+    max-width: 480px;
+    padding: 12px 14px;
+    background-color: var(--journal-surface);
+    border: 1px solid var(--journal-line);
+    border-radius: var(--journal-radius-md);
 
     p {
       display: flex;
       flex-flow: row nowrap;
-      gap: 6px;
-      align-items: center;
-      font-size: 13px;
-      color: var(--color-font-error);
+      gap: 8px;
+      align-items: flex-start;
+      margin: 0;
+      font-size: 12.5px;
+      line-height: 1.5;
+      color: var(--journal-danger);
 
       :global(.svg-icon) {
         flex: none;
-        width: 1.6em;
-        height: 1.6em;
+        width: 16px;
+        height: 16px;
+        margin-top: 2px;
       }
     }
   }

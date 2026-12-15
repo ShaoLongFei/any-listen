@@ -1,11 +1,12 @@
 <script lang="ts">
-  import Checkbox from '@/components/base/Checkbox.svelte'
+  import Switch from '@/components/base/Switch.svelte'
+
   let {
     id,
     name,
     desc,
     checked,
-    disabled,
+    disabled = false,
     onchange,
   }: {
     id: string
@@ -15,33 +16,61 @@
     checked: boolean
     onchange: (checked: boolean) => void
   } = $props()
-  // let id = $derived(`${name}_${desc}_${f}`)
 </script>
 
-<div class="settings-item-checkbox">
-  <Checkbox label={name} {id} {checked} {onchange} {disabled} />
-  {#if desc}
-    <p class="settings-item-desc">{desc}</p>
-  {/if}
+<div class="settings-switch-row" class:disabled>
+  <div class="switch-copy">
+    <label for={id} class="switch-title">{name}</label>
+    {#if desc}
+      <p class="switch-desc">{desc}</p>
+    {/if}
+  </div>
+  <div class="switch-action">
+    <Switch {id} {checked} {disabled} {onchange} arialabel={name} />
+  </div>
 </div>
 
 <style lang="less">
-  .settings-item-checkbox {
-    margin-left: 16px;
-    :global {
-      .checkbox {
-        margin-bottom: 5px;
-        font-size: 14px;
+  .settings-switch-row {
+    display: flex;
+    flex-flow: row nowrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+
+    &.disabled {
+      .switch-title {
+        cursor: not-allowed;
+        opacity: 0.6;
       }
     }
   }
-  // .settings-item-title {
-  //   font-size: 15px;
-  // }
-  .settings-item-desc {
-    margin-top: -3px;
-    margin-bottom: 6px;
-    font-size: 12px;
-    opacity: 0.7;
+
+  .switch-copy {
+    display: flex;
+    flex: 1 1 auto;
+    flex-flow: column nowrap;
+    gap: 3px;
+    min-width: 0;
+  }
+
+  .switch-title {
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1.4;
+    color: var(--journal-ink);
+    cursor: pointer;
+  }
+
+  .switch-desc {
+    margin: 0;
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: var(--journal-muted);
+    max-width: 58ch;
+  }
+
+  .switch-action {
+    flex: none;
   }
 </style>

@@ -102,7 +102,7 @@
   })
 </script>
 
-<Modal bind:visible teleport="#root" minheight="16rem" maxwidth="36rem" bgclose={false} {onafterleave} onclose={close}>
+<Modal bind:visible teleport="#root" width="min(460px, 92vw)" minheight="0" bgclose={false} {onafterleave} onclose={close}>
   <div class="main">
     <div class="field">
       <div class="label">{$t('settings.hotkey.key')}</div>
@@ -139,7 +139,7 @@
   </div>
   <div class="footer">
     <Btn onclick={close}>{$t('btn_cancel')}</Btn>
-    <Btn disabled={!fullCommand} onclick={submit}>{$t('btn_confirm')}</Btn>
+    <Btn variant="primary" disabled={!fullCommand} onclick={submit}>{$t('btn_confirm')}</Btn>
   </div>
 </Modal>
 
@@ -149,8 +149,8 @@
     flex: auto;
     flex-direction: column;
     gap: 16px;
-    min-width: 380px;
-    padding: 12px;
+    min-width: 0;
+    padding: 18px 20px 14px;
   }
   .field {
     display: flex;
@@ -159,63 +159,69 @@
   }
   .label {
     font-size: 13px;
+    font-weight: 600;
+    color: var(--journal-ink);
   }
   .key-input,
   .command-input {
     display: flex;
     justify-content: center;
-    min-height: 36px;
-    padding: 8px 10px;
-    color: var(--color-font);
+    min-height: 38px;
+    padding: 8px 12px;
+    color: var(--journal-ink);
     text-align: left;
-    background: var(--color-content-background);
-    border: 1px solid var(--color-button-background-hover);
-    border-radius: @form-radius;
+    background: var(--journal-surface);
+    border: 1px solid var(--journal-line-strong);
+    border-radius: var(--journal-radius-sm);
   }
   .key-input {
-    font-size: 15px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 14px;
     text-align: center;
     cursor: text;
-    transition: 0.2s ease;
-    transition-property: color, border-color;
+    transition: border-color 0.16s ease, box-shadow 0.16s ease;
     &.recording {
-      color: var(--color-font-label);
-      border-color: var(--color-primary-font);
+      color: var(--journal-accent);
+      border-color: var(--journal-accent);
+      box-shadow: 0 0 0 2px var(--journal-accent-soft);
     }
   }
   .command-input {
     flex-flow: column nowrap;
     gap: 2px;
     cursor: pointer;
-    transition: background 0.2s ease;
+    transition: background-color 0.16s ease, border-color 0.16s ease;
     &:hover {
-      background: var(--color-button-background-hover);
+      background: var(--journal-wash-soft);
+      border-color: var(--journal-muted);
     }
 
     .name {
-      font-size: 13px;
-      .mixin-ellipsis-1;
+      margin: 0;
+      font-size: 13.5px;
+      .mixin-ellipsis-1();
     }
 
     .desc {
+      margin: 0;
       font-size: 12px;
-      color: var(--color-font-label);
-      .mixin-ellipsis-2;
+      color: var(--journal-muted);
+      .mixin-ellipsis-2();
     }
   }
   .tip {
+    margin: 0;
     font-size: 12px;
-    color: var(--color-font-label);
+    color: var(--journal-muted);
   }
   .footer {
     display: flex;
-    gap: 12px;
+    gap: 10px;
     justify-content: flex-end;
-    padding: 0 12px 12px;
-    :global {
-      button {
-        min-width: 80px;
-      }
+    padding: 12px 20px 16px;
+    border-top: 1px solid var(--journal-line);
+    :global(button) {
+      min-width: 72px;
     }
   }
 </style>

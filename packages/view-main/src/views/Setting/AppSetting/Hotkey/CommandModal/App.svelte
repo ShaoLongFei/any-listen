@@ -51,7 +51,7 @@
   }
 </script>
 
-<Modal bind:visible teleport="#root" minheight="20rem" maxwidth="52rem" bgclose={false} onafterleave={afterLeave} onclose={close}>
+<Modal bind:visible teleport="#root" width="min(620px, 92vw)" minheight="20rem" bgclose={false} onafterleave={afterLeave} onclose={close}>
   <div class="header">
     <h2>{$t('settings.hotkey.command')}</h2>
   </div>
@@ -62,7 +62,7 @@
       containerclass="list"
       itemheight={listItemHeight.val}
       contain="content"
-      scrollbaroffset="0"
+      scrollbaroffset="2px"
     >
       {#snippet row(command)}
         <ListItem {command} active={selectedCommand === command.fullCommand} onpick={pick} />
@@ -71,42 +71,46 @@
   </div>
   <div class="footer">
     <Btn onclick={close}>{$t('btn_cancel')}</Btn>
-    <Btn disabled={!selectedCommand} onclick={confirm}>{$t('btn_confirm')}</Btn>
+    <Btn variant="primary" disabled={!selectedCommand} onclick={confirm}>{$t('btn_confirm')}</Btn>
   </div>
 </Modal>
 
 <style lang="less">
   .header {
     flex: none;
-    padding: 12px 12px 0;
-    text-align: center;
+    padding: 16px 20px 12px;
+    border-bottom: 1px solid var(--journal-line);
     h2 {
-      font-size: 14px;
-      word-break: break-all;
+      margin: 0;
+      font-family: var(--journal-serif);
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--journal-ink);
     }
   }
   .main {
     display: flex;
     flex: auto;
     flex-direction: column;
+    min-width: 0;
     min-height: 0;
-    padding: 10px 12px 0;
+    padding: 10px 16px 0;
 
     :global(.list) {
-      min-width: 460px;
-      min-height: 200px;
+      width: 100%;
+      min-width: 0;
+      min-height: 220px;
       font-size: 13px;
     }
   }
   .footer {
     display: flex;
-    gap: 12px;
+    gap: 10px;
     justify-content: flex-end;
-    padding: 12px;
-    :global {
-      button {
-        min-width: 80px;
-      }
+    padding: 12px 20px 16px;
+    border-top: 1px solid var(--journal-line);
+    :global(button) {
+      min-width: 72px;
     }
   }
 </style>

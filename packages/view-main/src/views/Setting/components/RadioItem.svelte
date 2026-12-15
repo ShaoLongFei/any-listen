@@ -1,5 +1,6 @@
 <script lang="ts" generics="T">
   import Radio from '@/components/base/Radio.svelte'
+
   let {
     id,
     name,
@@ -17,7 +18,6 @@
     value: T
     onselect: (checked: T) => void
   } = $props()
-  // let id = $derived(`${name}_${desc}_${f}`)
 </script>
 
 <div class="settings-item-radio">
@@ -30,20 +30,14 @@
 <style lang="less">
   .settings-item-radio {
     display: inline-flex;
-    margin-right: 12px;
-    :global {
-      .radio {
-        font-size: 14px;
-      }
-    }
+    flex-flow: column nowrap;
+    gap: 2px;
   }
-  // .settings-item-title {
-  //   font-size: 15px;
-  // }
+
   .settings-item-desc {
-    margin-top: -3px;
-    margin-bottom: 6px;
+    margin: 0;
     font-size: 12px;
-    opacity: 0.7;
+    line-height: 1.45;
+    color: var(--journal-muted);
   }
 </style>

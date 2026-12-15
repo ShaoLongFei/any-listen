@@ -1,7 +1,6 @@
 <script lang="ts">
   import Btn from '@/components/base/Btn.svelte'
   import Selection from '@/components/base/Selection.svelte'
-  // import SvgIcon from '@/components/base/SvgIcon.svelte'
   import type { LogType } from './shared'
   import SvgIcon from '@/components/base/SvgIcon.svelte'
   import { t } from '@/plugins/i18n'
@@ -13,31 +12,34 @@
     activeLogType = $bindable(),
     avtiveLog,
     onchange,
+    ontobottom,
     onclear,
   }: {
     logs: Array<{ value: string; name: string }>
     activeLogType: LogType
     avtiveLog: string
     onchange: (id: string) => void
+    ontobottom?: () => void
     onclear: () => void
   } = $props()
 
-  // t(`logs.app`)
   let logTypeTabs = $derived(LogTypeTabs.map((type) => ({ name: $t(`logs.${type}`), value: type })))
 </script>
 
 <div class="log-header">
   <div class="log-header-type">
-    <Tab list={logTypeTabs} bind:value={activeLogType} itemkey="value" itemlabel="name"></Tab>
+    <Tab list={logTypeTabs} bind:value={activeLogType} itemkey="value" itemlabel="name" min />
   </div>
   <div class="log-header-action">
     {#if logs.length}
       <Selection value={avtiveLog} list={logs} itemkey="value" itemname="name" {onchange} />
-      <Btn icon onclick={onclear} aria-label={$t('logs.btn_clear')}><SvgIcon name="erase" /></Btn>
+      {#if ontobottom}
+        <Btn min onclick={ontobottom}>{$t('logs.btn_to_bottom')}</Btn>
+      {/if}
+      <Btn icon onclick={onclear} aria-label={$t('logs.btn_clear')}>
+        <SvgIcon name="erase" />
+      </Btn>
     {/if}
-    <!-- <Btn icontext>
-      <SvgIcon name="clear" />
-    </Btn> -->
   </div>
 </div>
 
@@ -45,24 +47,18 @@
   .log-header {
     display: flex;
     flex: none;
-    flex-flow: row nowrap;
+    flex-flow: row wrap;
+    gap: 8px 16px;
     align-items: center;
     justify-content: space-between;
     min-width: 0;
-    padding: 0 2px 10px;
-
-    :global(.btn) {
-      width: 28px;
-      height: 28px;
-    }
+    padding-bottom: 10px;
   }
-  // .log-header-type {
-  // flex: auto;
-  // }
+
   .log-header-action {
     display: flex;
-    flex-flow: row nowrap;
-    gap: 6px;
+    flex-flow: row wrap;
+    gap: 8px;
     align-items: center;
   }
 </style>

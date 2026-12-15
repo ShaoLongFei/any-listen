@@ -19,10 +19,10 @@
   let fontSize = useSettingValue('common.fontSize')
   const fontSizeList = [14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]
   const updateFonts = (font1: string, font2: string) => {
-    let font: string[] = []
-    if (font1) font.push(font1)
-    if (font2) font.push(font2)
-    void updateSetting({ 'common.font': font.join(', ') })
+    let list: string[] = []
+    if (font1) list.push(font1)
+    if (font2) list.push(font2)
+    void updateSetting({ 'common.font': list.join(', ') })
   }
 
   onMount(() => {
@@ -41,10 +41,10 @@
 </script>
 
 <TitleContent name={$t('settings.basic.font')}>
-  <div class="settings-item-content">
-    <div class="settings-item-content-item">
+  <div class="font-controls">
+    <div class="font-control-item">
+      <span class="field-label">{$t('settings.basic.font_family')}</span>
       {#if import.meta.env.VITE_IS_DESKTOP}
-        <span>{$t('settings.basic.font_family')}</span>
         <Selection
           --selection-width="11rem"
           itemkey="value"
@@ -77,14 +77,14 @@
         />
       {/if}
     </div>
-    <div class="settings-item-content-item">
-      <span>{$t('settings.basic.font_size')}</span>
+    <div class="font-control-item">
+      <span class="field-label">{$t('settings.basic.font_size')}</span>
       <Selection
-        --selection-width="3.75rem"
+        --selection-width="4.5rem"
         itemkey="value"
         itemname="label"
         value={fontSize.val}
-        list={fontSizeList.map((n) => ({ label: String(n), value: n }))}
+        list={fontSizeList.map((n) => ({ label: `${n}px`, value: n }))}
         onchange={(val) => {
           void updateSetting({ 'common.fontSize': val })
         }}
@@ -94,22 +94,23 @@
 </TitleContent>
 
 <style lang="less">
-  .settings-item-content {
+  .font-controls {
     display: flex;
     flex-flow: row wrap;
-    gap: 25px;
+    gap: 12px 24px;
     align-items: center;
-    padding-top: 5px;
-
-    // :global(input) {
-    //   height: 28px;
-    //   padding: 0 4px;
-    // }
   }
-  .settings-item-content-item {
+
+  .font-control-item {
     display: flex;
-    flex-flow: row nowrap;
-    gap: 6px;
+    flex-flow: row wrap;
+    gap: 8px;
     align-items: center;
+  }
+
+  .field-label {
+    font-size: 13px;
+    color: var(--journal-muted);
+    white-space: nowrap;
   }
 </style>

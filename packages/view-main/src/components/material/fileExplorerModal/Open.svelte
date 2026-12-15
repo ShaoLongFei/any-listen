@@ -97,7 +97,7 @@
         select.handleSelect(index)
       }
     },
-    (file, index) => {
+    (file, _index) => {
       select.clearSelect()
       void fileListModal?.gotoDir(buildFilesPath(currentDir, [file])[0])
     }
@@ -154,6 +154,7 @@
   {#snippet footerleft()}
     {#if options.multi}
       <Btn
+        min
         onclick={() => {
           if (select.list.length) {
             select.clearSelect()
@@ -181,14 +182,14 @@
         closeModal()
       }}>{$t('btn_cancel')}</Btn
     >
-    <Btn disabled={!verifyStatus} onclick={handleComfirm}>{options.confirmText || $t('btn_confirm')}</Btn>
+    <Btn variant="primary" disabled={!verifyStatus} onclick={handleComfirm}>{options.confirmText || $t('btn_confirm')}</Btn>
   {/snippet}
 </FileListModal>
 
 <style lang="less">
   .tip {
     font-size: 12px;
-    color: var(--color-font-label);
-    .mixin-ellipsis-2;
+    color: var(--journal-muted);
+    .mixin-ellipsis-2();
   }
 </style>

@@ -4,7 +4,7 @@
   let {
     name,
     text,
-    align = 'center',
+    align = 'left',
     children,
   }: {
     name?: string
@@ -34,25 +34,26 @@
     gap: 12px;
     align-items: center;
     width: 100%;
-    margin: 20px 0;
+    margin: 10px 0 4px;
 
     .hr-line {
       min-width: 0;
-      border-top: 1px solid var(--hr-color, var(--color-border));
+      border-top: 1px solid var(--journal-line-strong);
     }
 
     .hr-text {
       flex: 0 0 auto;
       font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
       line-height: 1;
+      color: var(--journal-accent);
       white-space: nowrap;
-      opacity: 0.7;
     }
 
     &.hr-align-left {
       .hr-line:first-child {
-        flex: 0;
-        width: 16px;
+        display: none;
       }
 
       .hr-line:last-child {

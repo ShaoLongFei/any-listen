@@ -25,8 +25,8 @@
 </script>
 
 <TitleContent name={$t('settings.extension.gh_mirror_hosts')} desc={$t('settings.extension.gh_mirror_hosts_desc')}>
-  <div class="settings-item-content">
-    <div class="gap-top code">
+  <div class="mirror-form">
+    <div class="code">
       <Textarea
         id="settings.extension.gh_mirror_hosts"
         {value}
@@ -38,7 +38,7 @@
       />
     </div>
     {#if import.meta.env.VITE_IS_DESKTOP}
-      <div class="gap-top">
+      <div>
         <Btn
           min
           disabled={defVal == value.trim()}
@@ -54,23 +54,21 @@
       </div>
     {/if}
     {#if import.meta.env.VITE_IS_WEB}
-      <div class="gap-top">
-        <p class="small">{$t('settings.extension.gh_mirror_hosts_web_tip')}</p>
-      </div>
+      <p class="small">{$t('settings.extension.gh_mirror_hosts_web_tip')}</p>
     {/if}
   </div>
 </TitleContent>
 
 <style lang="less">
-  .settings-item-content {
-    :global {
-      textarea {
-        width: 100%;
-        min-width: 200px;
-        max-width: 500px;
-        min-height: 160px;
-        margin-top: 5px;
-      }
+  .mirror-form {
+    display: flex;
+    flex-flow: column nowrap;
+    gap: 10px;
+    max-width: 520px;
+
+    :global(textarea) {
+      width: 100%;
+      min-height: 150px;
     }
   }
 </style>

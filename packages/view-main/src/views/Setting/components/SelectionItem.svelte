@@ -1,6 +1,7 @@
 <script lang="ts" generics="T extends string | number">
   import Selection from '@/components/base/Selection.svelte'
   import TitleContent from './TitleContent.svelte'
+
   let {
     name,
     desc,
@@ -24,12 +25,7 @@
 
 <style lang="less">
   .settings-item-selection {
-    // :global {
-    //   .select {
-    //     // margin-top: 5px;
-    //     // font-size: 14px;
-    //   }
-    // }
-    margin-left: 16px;
+    display: flex;
+    align-items: center;
   }
 </style>

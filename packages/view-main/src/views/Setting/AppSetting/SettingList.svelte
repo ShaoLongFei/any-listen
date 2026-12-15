@@ -12,81 +12,140 @@
     active?: SettingListSection['id']
     onchange: (id: string) => void
   } = $props()
-
-  let domList: HTMLDivElement
 </script>
 
-<div class="settings-app-list">
-  <div bind:this={domList} class="list" {@attach verticalScrollbar({ offset: '0', scrollbarWidth: '0.4rem' })}>
+<nav class="settings-app-list" aria-label={$t('settings__type_app')}>
+  <div class="list" {@attach verticalScrollbar({ offset: '2px', scrollbarWidth: '5px' })}>
     {#each settings as item (item.id)}
-      <div
-        role="button"
-        tabindex="0"
+      {@const isActive = item.id == active}
+      <button
+        type="button"
         class="list-item"
-        class:active={item.id == active}
-        aria-label={$t(item.name)}
-        onkeydown={(e) => {
-          if (e.key === 'Enter') {
-            onchange(item.id)
-          }
-        }}
+        class:active={isActive}
+        aria-current={isActive ? 'page' : undefined}
         onclick={() => {
           onchange(item.id)
         }}
       >
-        {#if item.id == active}
+        <span class="item-label">{$t(item.name)}</span>
+        <span class="item-chevron" aria-hidden="true">
           <SvgIcon name="angle-right-solid" />
-        {/if}
-        {$t(item.name)}
-      </div>
+        </span>
+      </button>
     {/each}
   </div>
-</div>
+</nav>
 
 <style lang="less">
   .settings-app-list {
     flex: none;
-    width: 18%;
-    max-width: 200px;
-    margin-bottom: 12px;
-    margin-left: 12px;
+    width: 204px;
+    min-height: 0;
     overflow: hidden;
-    // border-right: 1px solid var(--color-border);
-    background-color: var(--color-primary-light-300-alpha-900);
-    border-radius: @radius-border;
-    // border-top-left-radius: 8px;
-    // border-top-right-radius: 8px;
-    // border-bottom-right-radius: 8px;
+    background-color: var(--journal-paper);
+    border-right: 1px solid var(--journal-line);
 
     .list {
+      display: flex;
+      flex-flow: column nowrap;
+      gap: 2px;
       height: 100%;
+      padding: 12px 10px 36px;
     }
+
     .list-item {
       position: relative;
-      display: block;
-      padding: 0 10px;
-      font-size: 13px;
-      line-height: 36px;
+      display: flex;
+      flex: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      width: 100%;
+      min-height: 36px;
+      padding: 6px 12px;
+      font-size: 13.5px;
+      font-weight: 500;
+      line-height: 1.35;
+      color: var(--journal-ink);
+      text-align: left;
+      cursor: pointer;
       background-color: transparent;
-      border-radius: @radius-border;
-      transition: 0.3s ease;
-      transition-property: color, background-color;
-      .mixin-ellipsis-1();
+      border: 1px solid transparent;
+      border-radius: var(--journal-radius-sm);
+      transition:
+        color 0.16s ease,
+        background-color 0.16s ease,
+        border-color 0.16s ease;
 
       &:hover:not(.active) {
-        cursor: pointer;
-        background-color: var(--color-primary-background-hover);
-      }
-      &.active {
-        // background-color:
-        color: var(--color-primary);
+        background-color: var(--journal-wash-soft);
       }
 
-      & > :global(svg) {
-        width: 0.9em;
-        height: 0.9em;
-        margin-left: -0.45em;
-        vertical-align: -0.05em;
+      &:focus-visible {
+        outline: 2px solid var(--journal-focus);
+        outline-offset: -2px;
+      }
+
+      &.active {
+        color: var(--journal-accent);
+        font-weight: 600;
+        background-color: var(--journal-accent-soft);
+
+        &::before {
+          content: '';
+          position: absolute;
+          left: 0;
+          top: 7px;
+          bottom: 7px;
+          width: 3px;
+          border-radius: 2px;
+          background-color: var(--journal-accent);
+        }
+      }
+    }
+
+    .item-label {
+      flex: 1 1 auto;
+      min-width: 0;
+      .mixin-ellipsis-1();
+    }
+
+    .item-chevron {
+      display: none;
+      flex: none;
+      color: var(--journal-muted);
+      :global(svg) {
+        width: 12px;
+        height: 12px;
+      }
+    }
+  }
+
+  @media (max-width: 700px) {
+    .settings-app-list {
+      .list {
+        gap: 0;
+        padding: 8px 16px 36px;
+      }
+
+      .list-item {
+        min-height: 46px;
+        padding: 10px 6px;
+        font-size: 15px;
+        border-radius: 0;
+        border-bottom: 1px solid var(--journal-line);
+
+        &.active {
+          background-color: transparent;
+          &::before {
+            display: none;
+          }
+        }
+      }
+
+      .item-chevron {
+        display: inline-flex;
+        align-items: center;
       }
     }
   }

@@ -5,6 +5,7 @@
   import type { viewTypes } from './shared'
   import { verticalScrollbar } from '@/shared/compositions/verticalScrollbar.svelte'
   import { showExtensionDetailModal } from '@/components/apis/extensionDetail'
+
   let { type }: { type: Omit<(typeof viewTypes)[number], 'online'> } = $props()
   let list = $derived(
     type == 'installed'
@@ -17,7 +18,7 @@
 
 <div class="container">
   {#if list.length}
-    <ul class="list" {@attach verticalScrollbar({ offset: '0.22rem' })}>
+    <ul class="list" {@attach verticalScrollbar({ offset: '4px' })}>
       {#each list as ext (ext.id)}
         <ListItem
           {ext}
@@ -36,17 +37,21 @@
   .container {
     position: relative;
     display: flex;
-    flex: auto;
+    flex: 1 1 auto;
     flex-flow: column nowrap;
     min-height: 0;
-    margin-top: 15px;
+    overflow: hidden;
   }
+
   .list {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-    gap: 16px;
+    grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+    gap: 14px;
+    align-content: start;
     min-height: 0;
-    padding: 0 16px 16px;
+    margin: 0;
+    padding: 16px clamp(16px, 2.5vw, 28px) 32px;
+    list-style: none;
     overflow: hidden;
   }
 </style>

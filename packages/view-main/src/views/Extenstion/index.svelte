@@ -19,8 +19,10 @@
 
 <style lang="less">
   .container {
-    // padding: 10px 15px;
     display: flex;
     flex-flow: column nowrap;
+    min-height: 0;
+    background-color: var(--journal-paper);
+    color: var(--journal-ink);
   }
 </style>

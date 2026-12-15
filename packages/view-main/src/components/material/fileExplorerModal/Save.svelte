@@ -78,10 +78,10 @@
   }
 
   const handleClick = createClickHandle<[File, number]>(
-    (file, index) => {
+    (file, _index) => {
       if (selectFolder) fileName = buildFilesPath(currentDir, [{ name: file.name }])[0]
     },
-    (file, index) => {
+    (file, _index) => {
       void fileListModal?.gotoDir(buildFilesPath(currentDir, [file])[0])
     }
   )
@@ -150,16 +150,16 @@
   {#snippet footerleft()}
     {#if selectFolder}
       <div class="btns">
-        <Btn disabled={!currentDir} onclick={handleCreateFolder}>{$t('btn_create_folder')}</Btn>
+        <Btn min disabled={!currentDir} onclick={handleCreateFolder}>{$t('btn_create_folder')}</Btn>
       </div>
       {#if fileName}
         <span class="tip" title={fileName}>{$t('btn_selected_single_tip', { path: fileName })}</span>
       {/if}
     {:else}
-      <p class="label">{$t('file_explorer.file_name')}</p>
+      <span class="label">{$t('file_explorer.file_name')}</span>
       <Input bind:value={fileName} placeholder={$t('placeholder_file_name')} autoflex />
       <div class="btns">
-        <Btn disabled={!currentDir} onclick={handleCreateFolder}>{$t('btn_create_folder')}</Btn>
+        <Btn min disabled={!currentDir} onclick={handleCreateFolder}>{$t('btn_create_folder')}</Btn>
       </div>
     {/if}
   {/snippet}
@@ -170,7 +170,7 @@
         closeModal()
       }}>{$t('btn_cancel')}</Btn
     >
-    <Btn disabled={!verifyStatus} onclick={handleComfirm}>{confirmText || $t('btn_confirm')}</Btn>
+    <Btn variant="primary" disabled={!verifyStatus} onclick={handleComfirm}>{confirmText || $t('btn_confirm')}</Btn>
   {/snippet}
 </FileListModal>
 
@@ -179,11 +179,13 @@
     flex: none;
   }
   .label {
-    font-size: 14px;
+    font-size: 13px;
+    color: var(--journal-muted);
+    white-space: nowrap;
   }
   .tip {
     font-size: 12px;
-    color: var(--color-font-label);
-    .mixin-ellipsis-2;
+    color: var(--journal-muted);
+    .mixin-ellipsis-2();
   }
 </style>

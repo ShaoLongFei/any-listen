@@ -56,7 +56,7 @@
   let disabledConfirm = $derived(!selectedTypes.length)
 </script>
 
-<Modal bind:visible teleport="#root" minheight="0" bgclose={false} onclose={hide} onafterleave={handleAfterLeave}>
+<Modal bind:visible teleport="#root" minheight="0" width="min(420px, 90vw)" bgclose={false} onclose={hide} onafterleave={handleAfterLeave}>
   <div class="main">
     <h3 class="title">{mode == 'export' ? $t('settings.backup.export_type_title') : $t('settings.backup.import_type_title')}</h3>
     <ul class="type-list">
@@ -80,51 +80,58 @@
   </div>
   <div class="footer">
     <Btn onclick={hide}>{$t('btn_cancel')}</Btn>
-    <Btn disabled={disabledConfirm} onclick={handleComfirm}>{$t('btn_confirm')}</Btn>
+    <Btn variant="primary" disabled={disabledConfirm} onclick={handleComfirm}>{$t('btn_confirm')}</Btn>
   </div>
 </Modal>
 
 <style lang="less">
   .main {
     flex: auto;
-    min-width: 320px;
-    min-height: 40px;
-    padding: 15px 15px 0;
+    padding: 18px 20px 14px;
   }
 
   .title {
-    padding-bottom: 10px;
-    font-size: 14px;
+    margin: 0 0 14px;
+    font-family: var(--journal-serif);
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--journal-ink);
   }
 
   .type-list {
     display: flex;
     flex-flow: column nowrap;
-    gap: 10px;
+    gap: 12px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
   }
 
   .type-item {
     display: flex;
     flex-flow: column nowrap;
+    gap: 4px;
   }
 
   .tip {
-    margin-top: 3px;
-    margin-left: 20px;
+    margin: 0;
+    padding-left: 24px;
     font-size: 12px;
-    color: var(--color-font-label);
+    line-height: 1.45;
+    color: var(--journal-muted);
   }
 
   .footer {
     display: flex;
     flex: none;
     flex-flow: row nowrap;
-    gap: 15px;
+    gap: 10px;
     justify-content: flex-end;
-    padding: 15px;
+    padding: 12px 20px 16px;
+    border-top: 1px solid var(--journal-line);
 
     :global(.btn) {
-      min-width: 70px;
+      min-width: 72px;
     }
   }
 </style>

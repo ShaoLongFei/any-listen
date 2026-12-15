@@ -67,8 +67,8 @@
 </script>
 
 <TitleContent name={$t('settings.backup')}>
-  <div class="settings-item-content">
-    <Btn min onclick={handleExportData}>
+  <div class="backup-actions">
+    <Btn min variant="primary" onclick={handleExportData}>
       {$t('settings.backup.export')}
     </Btn>
     <Btn min onclick={handleSelectImportFile}>
@@ -78,9 +78,9 @@
 </TitleContent>
 
 <style lang="less">
-  .settings-item-content {
+  .backup-actions {
     display: flex;
     flex-flow: row wrap;
-    gap: 15px;
+    gap: 10px;
   }
 </style>

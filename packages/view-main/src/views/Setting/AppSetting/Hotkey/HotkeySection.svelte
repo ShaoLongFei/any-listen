@@ -1,5 +1,5 @@
 <script lang="ts">
-  import Checkbox from '@/components/base/Checkbox.svelte'
+  import Switch from '@/components/base/Switch.svelte'
   import { showSimpleConfirmModal } from '@/components/apis/dialog'
   import { useConfig, useEnabled } from '@/modules/hotkey/reactive.svelte'
   import { getHotkeyStatus, saveConfig, saveEnabled, setEditing } from '@/modules/hotkey/store/actions'
@@ -30,8 +30,8 @@
     if (type === 'global') hotkeyStatus = await getHotkeyStatus()
   }
 
-  const persistBindings = async (bindings: HotkeyBinding[]) => {
-    await saveConfig(type, Object.fromEntries(bindings.map(({ key, fullCommand }) => [key, fullCommand])))
+  const persistBindings = async (next: HotkeyBinding[]) => {
+    await saveConfig(type, Object.fromEntries(next.map(({ key, fullCommand }) => [key, fullCommand])))
     await refreshHotkeyStatus()
   }
 
@@ -112,9 +112,9 @@
 </script>
 
 <TitleContent name={$t(type === 'local' ? 'settings.hotkey.local' : 'settings.hotkey.global')}>
-  <div class="settings-item-content">
-    <div class="gap-top">
-      <Checkbox
+  <div class="hotkey-section">
+    <div class="hotkey-enable">
+      <Switch
         id={`settings.hotkey.${type}.enable`}
         label={$t('settings.hotkey.enable')}
         checked={enabled.val}
@@ -124,42 +124,49 @@
         }}
       />
     </div>
-    <div class="gap-top">
-      <div class="bindings">
-        {#each bindings as item (item.key)}
-          <ListItem
-            name={item.name}
-            description={item.description}
-            keyText={item.key ? formatHotKeyName(item.key) : $t('settings.hotkey.unset')}
-            error={type === 'global' && enabled.val && hotkeyStatus.get(item.key) === false}
-            onedit={async () => {
-              await openEditor(item)
-            }}
-            onremove={async () => {
-              await removeBinding(item)
-            }}
-          />
-        {/each}
-        <div>
-          <Btn
-            middle
-            onclick={async () => {
-              await openEditor()
-            }}
-          >
-            {$t('settings.hotkey.add')}
-          </Btn>
-        </div>
+    <div class="bindings">
+      {#each bindings as item (item.key)}
+        <ListItem
+          name={item.name}
+          description={item.description}
+          keyText={item.key ? formatHotKeyName(item.key) : $t('settings.hotkey.unset')}
+          error={type === 'global' && enabled.val && hotkeyStatus.get(item.key) === false}
+          onedit={async () => {
+            await openEditor(item)
+          }}
+          onremove={async () => {
+            await removeBinding(item)
+          }}
+        />
+      {/each}
+      <div class="add-wrap">
+        <Btn
+          min
+          onclick={async () => {
+            await openEditor()
+          }}
+        >
+          {$t('settings.hotkey.add')}
+        </Btn>
       </div>
     </div>
   </div>
 </TitleContent>
 
 <style lang="less">
+  .hotkey-section {
+    display: flex;
+    flex-flow: column nowrap;
+    gap: 12px;
+  }
+
   .bindings {
     display: flex;
     flex-direction: column;
-    gap: 12px;
-    margin-top: 8px;
+    gap: 8px;
+  }
+
+  .add-wrap {
+    padding-top: 4px;
   }
 </style>

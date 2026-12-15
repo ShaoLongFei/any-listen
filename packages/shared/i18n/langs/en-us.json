@@ -942,5 +942,10 @@
   "journal.featured_charts": "Featured Charts",
   "journal.more_charts": "More Charts",
   "journal.preview_unavailable": "Preview unavailable — open full chart",
-  "journal.open_chart": "Full chart"
+  "journal.open_chart": "Full chart",
+  "settings.back_to_chapters": "All Sections",
+  "settings.clear_confirm": "Clear {name}? This action cannot be undone.",
+  "settings.remove_device_confirm": "Remove this paired device? It will need to sign in again.",
+  "logs.btn_to_bottom": "Jump to latest",
+  "file_explorer.retry": "Retry"
 }

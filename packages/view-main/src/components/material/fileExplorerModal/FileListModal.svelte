@@ -9,6 +9,7 @@
   import { MEDIA_FILE_TYPES_LOCAL } from '@any-listen/common/constants'
   import SvgIcon from '@/components/base/SvgIcon.svelte'
   import { keyboardEvent } from '@/modules/hotkey/keyboard'
+  import { t } from '@/plugins/i18n'
 
   let {
     currentDir = $bindable(),
@@ -31,7 +32,7 @@
   } = $props()
 
   const listItemHeight = useListItemHeight(2.6)
-  const picStyle = $derived(`height:${listItemHeight.val * 0.6}px;width:${listItemHeight.val * 0.6}px;`)
+  const picStyle = $derived(`height:${listItemHeight.val * 0.56}px;width:${listItemHeight.val * 0.56}px;`)
   let virtualizedList = $state<ComponentExports<typeof VirtualizedList<File>> | null>(null)
 
   $effect(() => {
@@ -156,49 +157,54 @@
   bgclose={false}
   title={options.modalTitle}
   {onafterleave}
-  width="65%"
-  maxwidth="56rem"
-  maxheight="80%"
+  width="min(720px, 92vw)"
+  maxheight="82%"
   {onclose}
 >
-  <div class="header">
+  <div class="explorer-header">
     <h2>{options.title}</h2>
-    <Btn
-      icon
-      onclick={() => {
-        void gotoDir()
-      }}
-    >
-      <SvgIcon name="home" />
-    </Btn>
-    <Btn
-      icon
-      onclick={() => {
-        void options.onReadRootDir().then(async (files) => {
-          return gotoDir(getParentDir(currentDir, files))
-        })
-      }}
-    >
-      <SvgIcon name="back" />
-    </Btn>
-    <Input
-      bind:value={dirInputValue}
-      onkeydown={(event) => {
-        if (event.key === 'Enter') {
-          void gotoDir(dirInputValue.trim())
-        }
-      }}
-    />
-    <Btn
-      icon
-      onclick={() => {
-        void gotoDir(currentDir, true)
-      }}
-    >
-      <SvgIcon name="reset" />
-    </Btn>
+    <div class="path-bar">
+      <Btn
+        icon
+        onclick={() => {
+          void gotoDir()
+        }}
+        aria-label="Home"
+      >
+        <SvgIcon name="home" />
+      </Btn>
+      <Btn
+        icon
+        onclick={() => {
+          void options.onReadRootDir().then(async (files) => {
+            return gotoDir(getParentDir(currentDir, files))
+          })
+        }}
+        aria-label="Up"
+      >
+        <SvgIcon name="back" />
+      </Btn>
+      <Input
+        bind:value={dirInputValue}
+        autoflex
+        onkeydown={(event) => {
+          if (event.key === 'Enter') {
+            void gotoDir(dirInputValue.trim())
+          }
+        }}
+      />
+      <Btn
+        icon
+        onclick={() => {
+          void gotoDir(currentDir, true)
+        }}
+        aria-label="Refresh"
+      >
+        <SvgIcon name="reset" />
+      </Btn>
+    </div>
   </div>
-  <div class="main">
+  <div class="explorer-main">
     <VirtualizedList
       {list}
       keyname="id"
@@ -206,17 +212,20 @@
       bind:this={virtualizedList}
       contain="content"
       containerclass="list"
-      scrollbaroffset="0"
+      scrollbaroffset="2px"
     >
       {#snippet row(file, index)}
         {@render listitem(file, index, picStyle)}
       {/snippet}
     </VirtualizedList>
     {#if errorMessage}
-      <div class="error-view">{errorMessage}</div>
+      <div class="error-view">
+        <p class="error-msg">{errorMessage}</p>
+        <Btn min onclick={() => gotoDir(currentDir, true)}>{$t('file_explorer.retry')}</Btn>
+      </div>
     {/if}
   </div>
-  <div class="footer">
+  <div class="explorer-footer">
     <div class="left">
       {#if footerleft}
         {@render footerleft()}
@@ -231,124 +240,103 @@
 </Modal>
 
 <style lang="less">
-  // .main {
-  //   flex: auto;
-  //   padding: 0 15px;
-  //   width: 600px;
-  //   display: flex;
-  //   flex-flow: column nowrap;
-  //   min-height: 0;
-  //   // max-height: 100%;
-  //   // overflow: hidden;
-  // }
-  .header {
+  .explorer-header {
     display: flex;
     flex: none;
-    flex-direction: row;
-    align-items: center;
-    padding: 15px;
-    text-align: center;
+    flex-flow: column nowrap;
+    gap: 10px;
+    padding: 16px 18px 12px;
+    border-bottom: 1px solid var(--journal-line);
+
     h2 {
-      font-size: 14px;
-      color: var(--color-font);
-      word-break: break-all;
-    }
-    :global {
-      .btn {
-        width: 30px;
-        height: 30px;
-
-        &:first-of-type {
-          margin-left: 15px;
-          border-top-right-radius: 0;
-          border-bottom-right-radius: 0;
-        }
-
-        + .btn {
-          border-left: 1px solid var(--color-border);
-          border-radius: 0;
-        }
-      }
-      .input {
-        flex: auto;
-        height: 30px;
-        border-left: 1px solid var(--color-border);
-        border-radius: 0;
-
-        + .btn {
-          margin-left: 0;
-          border-left: 1px solid var(--color-border);
-          border-top-left-radius: 0;
-          border-bottom-left-radius: 0;
-        }
-      }
+      margin: 0;
+      font-family: var(--journal-serif);
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--journal-ink);
+      word-break: break-word;
     }
   }
 
-  .main {
+  .path-bar {
+    display: flex;
+    flex-flow: row nowrap;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .explorer-main {
     position: relative;
     display: flex;
-    flex: auto;
+    flex: 1 1 auto;
     flex-flow: column nowrap;
-    min-height: 0;
-    margin: 0 15px;
+    min-width: 0;
+    min-height: 220px;
+    margin: 12px 18px 0;
     overflow: hidden;
-    // min-height: 300px;
+    background-color: var(--journal-surface);
+    border: 1px solid var(--journal-line);
+    border-radius: var(--journal-radius-md);
 
     :global(.list) {
-      min-width: 460px;
-      min-height: 200px;
+      width: 100%;
+      min-width: 0;
+      min-height: 220px;
       font-size: 13px;
-      transition-property: height;
     }
   }
+
   .error-view {
     position: absolute;
-    top: 0;
-    left: 0;
+    inset: 0;
     display: flex;
+    flex-flow: column nowrap;
+    gap: 12px;
     align-items: center;
     justify-content: center;
-    width: 100%;
-    height: 100%;
-    padding: 15px;
-    font-size: 20px;
-    color: var(--color-font-label);
-    word-break: break-all;
+    padding: 20px;
+    text-align: center;
+    background-color: var(--journal-surface);
   }
 
-  .footer {
+  .error-msg {
+    margin: 0;
+    font-size: 13.5px;
+    color: var(--journal-danger);
+    word-break: break-word;
+  }
+
+  .explorer-footer {
     display: flex;
     flex: none;
-    flex-direction: row;
-    gap: 20px;
-    // justify-content: space-between;
-    margin: 20px 15px 15px;
+    flex-flow: row wrap;
+    gap: 12px 16px;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 18px 16px;
+    margin-top: 12px;
+    border-top: 1px solid var(--journal-line);
 
     .left {
       display: flex;
-      flex: auto;
-      flex-direction: row;
-      gap: 10px;
+      flex: 1 1 200px;
+      flex-flow: row wrap;
+      gap: 8px 10px;
       align-items: center;
+      min-width: 0;
     }
-    // .exts {
-    //   font-size: 12px;
-    // }
-    // .tip {
-    //   font-size: 12px;
-    //   color: var(--color-font-label);
-    //   .mixin-ellipsis-2;
-    // }
+
     .right {
       display: flex;
       flex: none;
-      flex-direction: row;
-      gap: 10px;
+      flex-flow: row nowrap;
+      gap: 8px;
+      margin-left: auto;
     }
 
     :global(.btn) {
-      min-width: 70px;
+      min-width: 72px;
     }
   }
 </style>

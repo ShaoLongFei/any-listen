@@ -31,6 +31,7 @@
   --journal-accent-hover: #73293c;
   --journal-accent-active: #5f2131;
   --journal-accent-ink: #fffbf4;
+  --journal-accent-soft: var(--journal-wash);
   --journal-success: #52684d;
   --journal-success-wash: #e8efe6;
   --journal-warning: #8f6224;

@@ -48,7 +48,7 @@
         aria-label={item[itemlabel] as string}
         data-ignore-tip
         aria-selected={value == item[itemkey]}
-        onclick={(evt) => {
+        onclick={() => {
           handleToggle(item)
         }}
       >
@@ -63,6 +63,7 @@
   {:else}
     {#each list as item (item[itemkey])}
       <button
+        type="button"
         class="list-item"
         class:active={value == item[itemkey]}
         tabindex="0"
@@ -89,9 +90,13 @@
   .list {
     display: flex;
     flex-flow: row nowrap;
-    gap: 24px;
-    font-size: 12px;
-    // padding: 0 15px;
+    gap: 20px;
+    font-size: 13.5px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    &::-webkit-scrollbar {
+      display: none;
+    }
 
     &:global(.left) {
       justify-content: flex-start;
@@ -104,52 +109,60 @@
     }
 
     &.min {
-      gap: 12px;
+      gap: 14px;
+      font-size: 13px;
     }
     &.disabled {
       pointer-events: none;
-      opacity: 0.5;
+      opacity: 0.48;
     }
   }
+
   .list-item {
     display: block;
+    flex: none;
     padding: 0;
-    // padding: 5px 15px;
+    color: var(--journal-muted);
+    font-weight: 500;
     cursor: pointer;
     background-color: transparent;
     border: none;
-    transition: color @transition-normal;
+    white-space: nowrap;
+    transition: color 0.16s ease;
 
     &.link {
       text-decoration: none;
     }
 
     &:hover {
-      color: var(--color-primary);
+      color: var(--journal-ink);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--journal-focus);
+      outline-offset: -2px;
+      border-radius: var(--journal-radius-sm);
     }
 
     &.active {
-      color: var(--color-primary);
+      color: var(--journal-accent);
+      font-weight: 600;
       cursor: default;
 
-      > .label {
-        &::after {
-          // background-color: var(--color-primary);
-          opacity: 1;
-          transform: translateY(0);
-        }
+      > .label::after {
+        opacity: 1;
+        transform: translateY(0);
       }
     }
   }
 
   .label {
     position: relative;
-    display: block;
     display: flex;
     flex-flow: row nowrap;
-    gap: 4px;
+    gap: 6px;
     align-items: center;
-    padding: 8px 1px;
+    padding: 8px 2px 10px;
 
     &::after {
       .mixin-after();
@@ -158,12 +171,11 @@
       left: 0;
       width: 100%;
       height: 2px;
-      background-color: var(--color-primary-alpha-300);
-      border-radius: 20px;
+      background-color: var(--journal-accent);
+      border-radius: 2px;
       opacity: 0;
-      transform: translateY(-4px);
-      transition: @transition-fast;
-      transition-property: transform, opacity;
+      transform: translateY(-2px);
+      transition: transform 0.16s ease, opacity 0.16s ease;
     }
   }
 </style>

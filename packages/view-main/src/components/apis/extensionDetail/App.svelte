@@ -19,7 +19,6 @@
   import Readme from './Readme.svelte'
   import Contributes from './Contributes.svelte'
   import { generateIdSimple } from '@/shared'
-  // import Content from './Contributes.svelte'
 
   let { onafterleave }: { onafterleave: () => void } = $props()
 
@@ -106,7 +105,7 @@
   }
 </script>
 
-<Modal bind:visible teleport="#root" bgclose maxheight="84%" width="80%" {onafterleave} onclose={closeModal}>
+<Modal bind:visible teleport="#root" bgclose maxheight="84%" width="min(820px, 92vw)" {onafterleave} onclose={closeModal}>
   {#if ext}
     <main class="main">
       <div class="header">
@@ -115,7 +114,7 @@
         </div>
         <div class="header__info">
           <h2 class="header__title" class:disabled={localExt && !localExt.enabled}>
-            {ext.name}
+            <span>{ext.name}</span>
             {#if ext.official}
               <span class="official" aria-label={$t('extension.official')} data-ignore-tip {@attach tooltip()}>
                 <SvgIcon name="guarantee" />
@@ -148,24 +147,36 @@
               </span>
             {/if}
           </div>
+          {#if info?.grants.length}
+            <div class="header__grants">
+              {#each info.grants as grant (grant.id)}
+                <span class="grant-chip">
+                  <SvgIcon name={grant.icon} />
+                  <span>{grant.label}</span>
+                </span>
+              {/each}
+            </div>
+          {/if}
         </div>
         <div class="header__action">
           {#if localExt}
             {#if !latest.val}
-              <Btn onclick={handleInstall}>{$t('extension__action_update')}</Btn>
+              <Btn min variant="primary" onclick={handleInstall}>{$t('extension__action_update')}</Btn>
             {/if}
-            <Btn onclick={handleToggleEnable}>
+            <Btn min onclick={handleToggleEnable}>
               {localExt.enabled ? $t('extension__action_disable') : $t('extension__action_enable')}
             </Btn>
-            <Btn onclick={handleUninstall}>{$t('extension__action_uninstall')}</Btn>
+            <Btn min variant="danger" onclick={handleUninstall}>{$t('extension__action_uninstall')}</Btn>
           {:else}
-            <Btn onclick={handleInstall}>{$t('extension__action_install')}</Btn>
+            <Btn min variant="primary" onclick={handleInstall}>{$t('extension__action_install')}</Btn>
           {/if}
         </div>
       </div>
-      <div class="main">
+      <div class="body-split">
         <div class="left">
-          <Tab list={tabList} itemkey="id" itemlabel="label" bind:value={tabValue} />
+          <div class="tabs-bar">
+            <Tab list={tabList} itemkey="id" itemlabel="label" bind:value={tabValue} min />
+          </div>
           <div class="content">
             {#if tabValue == 'readme'}
               <Readme {ext} />
@@ -186,32 +197,33 @@
     display: flex;
     flex: auto;
     flex-flow: column nowrap;
-    // width: 80%;
     min-height: 0;
-    padding: 0 15px 15px;
+    padding: 0 20px 18px;
   }
 
   .header {
     display: flex;
     flex: none;
-    flex-flow: row nowrap;
+    flex-flow: row wrap;
     gap: 14px;
-    align-items: center;
-    padding: 15px 4px 12px;
+    align-items: flex-start;
+    padding: 18px 0 14px;
+    border-bottom: 1px solid var(--journal-line);
 
     &__icon {
       flex: none;
       width: 56px;
       height: 56px;
-      // overflow: hidden;
-      // border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid var(--journal-line);
+      border-radius: var(--journal-radius-sm);
     }
 
     &__info {
       display: flex;
-      flex: auto;
+      flex: 1 1 220px;
       flex-flow: column nowrap;
-      gap: 3px;
+      gap: 6px;
       min-width: 0;
     }
 
@@ -221,121 +233,138 @@
       gap: 6px;
       align-items: center;
       margin: 0;
-      font-size: 16px;
-      color: var(--color-font);
+      font-family: var(--journal-serif);
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--journal-ink);
 
       &.disabled {
-        opacity: 0.5;
+        opacity: 0.65;
       }
 
       .official {
         flex: none;
-        color: var(--color-badge-secondary);
+        color: var(--journal-accent);
       }
     }
 
     &__meta {
       display: flex;
-      flex-flow: row nowrap;
-      // gap: 8px;
+      flex-flow: row wrap;
+      gap: 6px 12px;
       align-items: center;
-      color: var(--color-font-label);
-
-      > span {
-        font-size: 13px;
-        &::before {
-          margin: 0 10px;
-          font-size: 1.2em;
-          color: var(--color-font-label);
-          content: '·';
-          opacity: 0.5;
-        }
-
-        &:first-child::before {
-          margin: 0;
-          content: '';
-        }
-      }
+      font-size: 12.5px;
+      color: var(--journal-muted);
 
       .status {
-        flex: none;
-        padding: 1px 6px;
-        font-size: 12px;
-        border-radius: 4px;
+        display: inline-flex;
+        padding: 1px 8px;
+        font-size: 11.5px;
+        font-weight: 600;
+        border-radius: 999px;
+
         &--enabled {
-          color: var(--color-primary);
-          background: var(--color-primary-light-100-alpha-800);
+          color: var(--journal-accent);
+          background: var(--journal-accent-soft);
         }
 
         &--disabled {
-          color: var(--color-font-label);
-          background: var(--color-primary-dark-200-alpha-900);
+          color: var(--journal-muted);
+          background: var(--journal-side);
         }
       }
 
       .error {
-        display: flex;
-        flex: auto;
-        flex-flow: row nowrap;
+        display: inline-flex;
         gap: 4px;
         align-items: center;
         min-width: 0;
-        color: var(--color-font-error);
+        color: var(--journal-danger);
         :global(svg) {
           flex: none;
-          width: 18px;
-          height: 18px;
+          width: 15px;
+          height: 15px;
         }
         > span {
-          .mixin-ellipsis-1();
-
-          flex: auto;
-          padding: 2px 0;
           font-size: 12px;
+          .mixin-ellipsis-1();
         }
       }
+    }
+
+    &__grants {
+      display: flex;
+      flex-flow: row wrap;
+      gap: 6px;
     }
 
     &__action {
       display: flex;
       flex: none;
-      flex-direction: row;
-      gap: 10px;
-      margin: 14px 0 15px auto;
-
-      :global(.btn) {
-        min-width: 70px;
-      }
+      flex-flow: row wrap;
+      gap: 8px;
+      margin-left: auto;
     }
   }
 
-  div.main {
+  .grant-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    font-size: 11.5px;
+    color: var(--journal-muted);
+    background-color: var(--journal-paper);
+    border: 1px solid var(--journal-line);
+    border-radius: 999px;
+
+    :global(svg) {
+      width: 12px;
+      height: 12px;
+      color: var(--journal-accent);
+    }
+  }
+
+  .body-split {
     display: flex;
+    flex: 1 1 auto;
     flex-flow: row nowrap;
     min-height: 0;
+    padding-top: 12px;
   }
+
   .left {
     position: relative;
     display: flex;
-    flex: auto;
+    flex: 1 1 auto;
     flex-flow: column nowrap;
     min-width: 0;
-    border-right: 1px solid var(--color-border);
+    padding-right: 16px;
+    border-right: 1px solid var(--journal-line);
   }
+
+  .tabs-bar {
+    flex: none;
+    border-bottom: 1px solid var(--journal-line);
+  }
+
   .content {
     display: flex;
-    flex: auto;
+    flex: 1 1 auto;
     flex-flow: column nowrap;
     min-height: 0;
-    margin-top: 15px;
+    padding-top: 12px;
     overflow: hidden;
   }
 
-  // .description {
-  //   margin: 0;
-  //   font-size: 0.9em;
-  //   line-height: 1.5;
-  //   color: var(--color-font-label);
-  //   overflow-wrap: anywhere;
-  // }
+  @media (max-width: 640px) {
+    .body-split {
+      flex-flow: column nowrap;
+      gap: 14px;
+    }
+    .left {
+      padding-right: 0;
+      border-right: none;
+    }
+  }
 </style>

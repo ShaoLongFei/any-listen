@@ -14,7 +14,7 @@
 </script>
 
 <TitleContent {name} {desc}>
-  <div class="settings-item-radio-group">
+  <div class="settings-item-radio-group" role="radiogroup" aria-label={name}>
     {#if children}
       {@render children()}
     {/if}
@@ -25,9 +25,7 @@
   .settings-item-radio-group {
     display: flex;
     flex-flow: row wrap;
-    gap: 8px;
-    margin-top: 5px;
-    margin-bottom: 5px;
-    margin-left: 16px;
+    gap: 10px 18px;
+    align-items: center;
   }
 </style>

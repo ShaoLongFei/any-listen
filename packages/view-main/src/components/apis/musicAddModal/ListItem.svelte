@@ -63,16 +63,21 @@
     align-items: center;
     min-width: 0;
     height: 100%;
-    padding: 6px;
-    background-color: transparent;
-    border-radius: @radius-border;
-    transition: 0.3s ease;
-    transition-property: color, background-color, opacity;
+    padding: 8px 10px;
+    background-color: var(--journal-surface);
+    border: 1px solid var(--journal-line);
+    border-radius: var(--journal-radius-sm);
+    transition: background-color 0.14s ease, border-color 0.14s ease, opacity 0.14s ease;
     &:not(.disabled) {
       &:hover {
         cursor: pointer;
-        background-color: var(--color-primary-background-hover);
+        background-color: var(--journal-wash-soft);
+        border-color: var(--journal-line-strong);
       }
+    }
+    &:focus-visible {
+      outline: 2px solid var(--journal-focus);
+      outline-offset: -2px;
     }
   }
   .disabled {

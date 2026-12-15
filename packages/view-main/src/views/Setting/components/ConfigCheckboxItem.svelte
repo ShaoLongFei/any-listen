@@ -4,6 +4,7 @@
   import Btn from '@/components/base/Btn.svelte'
   import { t } from '@/plugins/i18n'
   import { executeCommand } from '@/modules/command/actions'
+
   let {
     item,
     onchange,
@@ -16,9 +17,8 @@
     onchange: (value: string, checked: boolean) => void
     onremove: (value: string) => Promise<void>
   } = $props()
-  // let id = $derived(`${name}_${desc}_${f}`)
-  // console.log(item)
-  let disabled = $derived(
+
+  let maxReached = $derived(
     item.type == 'configCheckboxMultiple' && item.max != null && item.value != null && item.value.length >= item.max
   )
 </script>
@@ -29,40 +29,50 @@
   checked: boolean,
   onchange: (checked: boolean) => void
 )}
-  <div class="settings-item-config-checkbox-item">
-    <div class="settings-item-config-checkbox-item-content">
+  <div class="config-option-row" class:checked>
+    <div class="config-option-main">
       <Checkbox
         label={checkboxItem.name}
         id={`extenstion_${item.type}_${item.field}_${checkboxItem.value}`}
         {checked}
         {onchange}
-        disabled={!checked && disabled}
+        disabled={!checked && maxReached}
       />
-      {#if removeable}
-        <Btn
-          min
-          onclick={async () => {
-            await onremove(checkboxItem.value)
-          }}
-        >
-          {$t('btn_remove')}
-        </Btn>
+      {#if checkboxItem.description}
+        <p class="config-option-desc">{checkboxItem.description}</p>
       {/if}
     </div>
-    {#if checkboxItem.description}
-      <p class="settings-item-desc">{checkboxItem.description}</p>
+    {#if removeable}
+      <Btn
+        min
+        variant="ghost"
+        onclick={async () => {
+          await onremove(checkboxItem.value)
+        }}
+      >
+        {$t('btn_remove')}
+      </Btn>
     {/if}
   </div>
 {/snippet}
 
 <TitleContent name={item.name} desc={item.description}>
   <div class="settings-item-config-checkbox">
-    {#each item.enum as enumItem, idx (idx)}
-      {@render CheckBoxItem(enumItem, item.removeable ?? false, item.value?.includes(enumItem.value) ?? false, (checked) => {
-        onchange(enumItem.value, checked)
-      })}
-    {/each}
-    {#if item.actionCommands}
+    {#if item.enum.length}
+      <div class="config-option-list">
+        {#each item.enum as enumItem, idx (enumItem.value ?? idx)}
+          {@render CheckBoxItem(
+            enumItem,
+            item.removeable ?? false,
+            item.value?.includes(enumItem.value) ?? false,
+            (checked) => {
+              onchange(enumItem.value, checked)
+            }
+          )}
+        {/each}
+      </div>
+    {/if}
+    {#if item.actionCommands?.length}
       <div class="settings-item-config-checkbox-action">
         {#each item.actionCommands as cmd, idx (idx)}
           <Btn
@@ -79,44 +89,63 @@
 
 <style lang="less">
   .settings-item-config-checkbox {
-    margin-left: 16px;
-    :global {
-      .checkbox {
-        margin-bottom: 5px;
-        font-size: 14px;
-      }
-    }
-  }
-  .settings-item-desc {
-    margin-top: -3px;
-    margin-bottom: 6px;
-    font-size: 12px;
-    opacity: 0.7;
-  }
-  .settings-item-config-checkbox-action {
-    display: flex;
-    flex-flow: row nowrap;
-    gap: 8px;
-    margin-top: 8px;
-  }
-  .settings-item-config-checkbox-item {
     display: flex;
     flex-flow: column nowrap;
+    gap: 10px;
+  }
 
-    .settings-item-config-checkbox-item-content {
-      display: flex;
-      flex-flow: row nowrap;
-      gap: 10px;
-      align-items: center;
-      margin-bottom: 3px;
+  .config-option-list {
+    display: flex;
+    flex-flow: column nowrap;
+    border: 1px solid var(--journal-line);
+    border-radius: var(--journal-radius-md);
+    background-color: var(--journal-surface);
+    overflow: hidden;
+  }
 
-      :global(.checkbox) {
-        margin-bottom: 0;
-      }
+  .config-option-row {
+    display: flex;
+    flex-flow: row nowrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--journal-line);
+    transition: background-color 0.14s ease;
+
+    &:last-child {
+      border-bottom: none;
+    }
+
+    &.checked {
+      background-color: var(--journal-wash-soft);
     }
 
     :global(.btn) {
       flex: none;
     }
+  }
+
+  .config-option-main {
+    display: flex;
+    flex: 1 1 auto;
+    flex-flow: column nowrap;
+    gap: 3px;
+    min-width: 0;
+  }
+
+  .config-option-desc {
+    margin: 0;
+    padding-left: 24px;
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--journal-muted);
+    word-break: break-word;
+  }
+
+  .settings-item-config-checkbox-action {
+    display: flex;
+    flex-flow: row wrap;
+    gap: 8px;
   }
 </style>

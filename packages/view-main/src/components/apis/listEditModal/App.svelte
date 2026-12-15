@@ -43,6 +43,7 @@
     }
     closeModal()
   }
+
   export const show = (_targetId?: string, _isEdit = false) => {
     targetId = _targetId
     isEdit = _isEdit
@@ -52,16 +53,14 @@
       if (!info) return
       targetInfo = info
       listType = info.type
+    } else {
+      targetInfo = null
     }
     visible = true
   }
-
-  // $effect(() => {
-  //   if (!visible) return
-  // })
 </script>
 
-<Modal bind:visible teleport="#root" bgclose={false} {onafterleave} maxheight="84%">
+<Modal bind:visible teleport="#root" bgclose={false} {onafterleave} width="min(500px, 92vw)" maxheight="84%">
   <main class="main">
     <div class="header">
       <h2>{isEdit ? $t('edit_list_modal__edit_title') : $t('edit_list_modal__new_title')}</h2>
@@ -79,8 +78,8 @@
       {/if}
     </div>
     <div class="footer">
-      <!-- <Btn onclick={closeModal}>{$t('btn_cancel')}</Btn> -->
-      <Btn onclick={handleComfirm}>{$t('btn_confirm')}</Btn>
+      <Btn onclick={closeModal}>{$t('btn_cancel')}</Btn>
+      <Btn variant="primary" onclick={handleComfirm}>{$t('btn_confirm')}</Btn>
     </div>
   </main>
 </Modal>
@@ -90,42 +89,46 @@
     display: flex;
     flex: auto;
     flex-flow: column nowrap;
-    width: 480px;
+    width: 100%;
     min-height: 0;
-    padding: 0 15px;
-    // max-height: 100%;
-    // overflow: hidden;
   }
+
   .header {
     flex: none;
-    padding: 15px;
-    text-align: center;
+    padding: 16px 20px 12px;
+    border-bottom: 1px solid var(--journal-line);
+
     h2 {
-      color: var(--color-font);
-      word-break: break-all;
+      margin: 0;
+      font-family: var(--journal-serif);
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--journal-ink);
+      word-break: break-word;
     }
   }
 
   .content {
     display: flex;
-    flex: auto;
+    flex: 1 1 auto;
     flex-flow: column nowrap;
-    gap: 10px;
+    gap: 12px;
     min-height: 0;
-    // font-size: 14px;
-    // color: var(--color-font-label);
-    // padding: 10px 0 8px;
+    padding: 14px 20px;
+    overflow: auto;
   }
 
   .footer {
     display: flex;
     flex: none;
-    flex-direction: row;
+    flex-flow: row nowrap;
     gap: 10px;
-    margin: 20px 0 15px auto;
+    justify-content: flex-end;
+    padding: 12px 20px 16px;
+    border-top: 1px solid var(--journal-line);
 
     :global(.btn) {
-      min-width: 70px;
+      min-width: 72px;
     }
   }
 </style>
