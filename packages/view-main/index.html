@@ -2,7 +2,8 @@
 <html style="background-color: transparent">
   <head>
     <title>Any Listen</title>
-    <!-- <meta name="theme-color" content="#fff" /> -->
+    <meta name="theme-color" content="#faf6ed" />
+    <style id="journal-theme-tokens"><%- journalTokens %></style>
   </head>
   <body id="body" style="background-color: transparent">
     <div id="root" style="display: none"></div>
@@ -17,36 +18,8 @@
           document.documentElement.setAttribute('lang', formatLang(lang))
         }
         window.setLang()
-        // let scrollbarWidth
-        // const initScrollbarWidth = () => {
-        //   let scrollDiv = document.createElement('div')
-        //   scrollDiv.style.cssText = `position:absolute;top:-9999px;width:30px;height:30px;overflow:scroll;`
-        //   document.body.appendChild(scrollDiv)
-        //   scrollbarWidth = scrollDiv.offsetWidth - scrollDiv.clientWidth
-        //   window.scrollbarWidth = scrollbarWidth
-        //   document.body.removeChild(scrollDiv)
-        //   scrollDiv = null
-        //   document.documentElement.style.setProperty('--scrollbar-width', `${scrollbarWidth}px`)
-        //   document.documentElement.style.setProperty('--scrollbar-width-negative', `${-scrollbarWidth}px`)
-        // }
-        // initScrollbarWidth()
-        // if (scrollbarWidth) {
-        //   let currentZoom = window.devicePixelRatio
-        //   window.addEventListener('resize', () => {
-        //     if (currentZoom == window.devicePixelRatio) return
-        //     currentZoom = window.devicePixelRatio
-        //     initScrollbarWidth()
-        //   })
-        // }
-        window.dom_style = document.createElement('style')
-        document.body.appendChild(window.dom_style)
-        window.setTheme = (colors) => {
-          window.dom_style.innerText = `:root {${Object.entries(colors)
-            .map(([key, value]) => `${key}:${value};`)
-            .join('')}}`
-
-          // document.querySelector('meta[name="theme-color"]')?.setAttribute('content', colors['--color-primary-light-1000'])
-        }
+        // B1 "唱片月刊" appearance is fixed via #journal-theme-tokens; legacy setTheme calls are no-ops.
+        window.setTheme = () => {}
         //<%- envScript %>
       }
     </script>

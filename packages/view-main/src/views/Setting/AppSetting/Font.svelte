@@ -77,21 +77,19 @@
         />
       {/if}
     </div>
-    {#if import.meta.env.VITE_IS_DESKTOP}
-      <div class="settings-item-content-item">
-        <span>{$t('settings.basic.font_size')}</span>
-        <Selection
-          --selection-width="3.75rem"
-          itemkey="value"
-          itemname="label"
-          value={fontSize.val}
-          list={fontSizeList.map((n) => ({ label: String(n), value: n }))}
-          onchange={(val) => {
-            void updateSetting({ 'common.fontSize': val })
-          }}
-        />
-      </div>
-    {/if}
+    <div class="settings-item-content-item">
+      <span>{$t('settings.basic.font_size')}</span>
+      <Selection
+        --selection-width="3.75rem"
+        itemkey="value"
+        itemname="label"
+        value={fontSize.val}
+        list={fontSizeList.map((n) => ({ label: String(n), value: n }))}
+        onchange={(val) => {
+          void updateSetting({ 'common.fontSize': val })
+        }}
+      />
+    </div>
   </div>
 </TitleContent>
 

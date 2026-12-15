@@ -146,7 +146,7 @@ export const createWindow = () => {
     options.titleBarStyle = 'hidden'
     options.trafficLightPosition = { x: 12, y: 8 }
   }
-  if (appState.envParams.cmdParams.dt) options.backgroundColor = theme.colors['--color-primary-light-1000']
+  if (appState.envParams.cmdParams.dt) options.backgroundColor = theme.colors['--color-primary-light-1000'] || '#faf6ed'
   if (appState.appSetting['common.startInFullscreen']) {
     options.fullscreen = true
     winMainState.isFullScreen = true
@@ -161,15 +161,9 @@ export const createWindow = () => {
   const winURL = import.meta.env.DEV
     ? `http://localhost:${DEV_SERVER_PORTS['view-main']}`
     : `file://${path.join(encodePath(__dirname), '../view-main/index.html')}`
-  if (import.meta.env.DEV) {
-    void browserWindow.loadURL(
-      `${winURL}?os=${getPlatform()}&osver=${encodeURIComponent(getOSVersion())}&dt=${appState.envParams.cmdParams.dt}`
-    )
-  } else {
-    void browserWindow.loadURL(
-      `${winURL}?os=${getPlatform()}&osver=${encodeURIComponent(getOSVersion())}&dt=${appState.envParams.cmdParams.dt}&t=${encodeURIComponent(JSON.stringify(theme.colors))}`
-    )
-  }
+  void browserWindow.loadURL(
+    `${winURL}?os=${getPlatform()}&osver=${encodeURIComponent(getOSVersion())}&dt=${appState.envParams.cmdParams.dt}`
+  )
 
   winEvent()
 

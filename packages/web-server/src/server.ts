@@ -12,6 +12,7 @@ import streamBody from './middleware/stream-body'
 import router from './modules'
 import { createGuestHandler } from './modules/guest-listen/handler.mjs'
 import { guestRoutes } from './modules/guest-listen/router'
+import journalTokens from '@any-listen/theme/journal-tokens.css?raw'
 import page from './modules/guest-listen/guest.html?raw'
 import script from './modules/guest-listen/guest.js?raw'
 import style from './modules/guest-listen/guest.css?raw'
@@ -34,7 +35,7 @@ export const createServerApp = (config: AnyListen.Config) => {
     app.use(guestRoutes(async (method, target, signal) => {
       const handle = await ready
       return handle ? handle(method, target, signal) : new Response(null, { status: 503 })
-    }, { page, script, style }, getServerId()))
+    }, { page, script, style: `${journalTokens}\n${style}` }, getServerId()))
     // Owner-generated media and proxy handles are not guest capabilities.
     app.use(async (ctx, next) => {
       const pathname = ctx.path.toLowerCase()

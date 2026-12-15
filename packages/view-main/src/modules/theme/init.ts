@@ -1,12 +1,11 @@
 import { onConnected, onRelease } from '@/modules/app/shared'
 import { createUnsubscriptionSet } from '@/shared'
 
-import { applyTheme, getThemeSetting, registerRemoteThemeAction } from './store/action'
+import { getThemeSetting, registerRemoteThemeAction } from './store/action'
 import { updateTheme } from './store/commit'
 
 const init = async () => {
   const theme = await getThemeSetting()
-  applyTheme(theme.colors)
   updateTheme(theme)
 }
 

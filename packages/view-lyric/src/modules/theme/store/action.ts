@@ -2,31 +2,22 @@ import { themeChangedEvent } from '@/shared/ipcMain/event'
 import { ipc } from '@/shared/ipcMain/ipc'
 
 import * as commit from './commit'
-import { themeState } from './state'
 
-export const applyTheme = (colors: AnyListen.ThemeSetting['colors']) => {
-  window.setTheme(colors)
+export const applyTheme = (_colors: AnyListen.ThemeSetting['colors']) => {
+  // B1 "唱片月刊" tokens are fixed in index.html; ignore runtime theme overrides.
 }
 
-export const setThemePreview = (preview: boolean) => {
-  commit.setThemePreview(preview)
+export const setThemePreview = (_preview: boolean) => {
+  commit.setThemePreview(false)
 }
 
-export const themePreview = (colors: AnyListen.ThemeSetting['colors'] | null) => {
-  if (colors) {
-    applyTheme(colors)
-    setThemePreview(true)
-  } else {
-    applyTheme(themeState.theme.colors)
-    setThemePreview(false)
-  }
+export const themePreview = (_colors: AnyListen.ThemeSetting['colors'] | null) => {
+  commit.setThemePreview(false)
 }
 
 export const registerRemoteThemeAction = () => {
   return themeChangedEvent.on((theme) => {
     commit.updateTheme(theme)
-    if (themeState.themePreview) return
-    applyTheme(theme.colors)
   })
 }
 

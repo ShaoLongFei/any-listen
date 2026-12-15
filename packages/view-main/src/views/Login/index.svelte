@@ -62,7 +62,7 @@
     justify-content: center;
     width: 100%;
     height: 100%;
-    background-color: #fff;
+    background-color: var(--journal-paper);
   }
   .login-content {
     display: flex;

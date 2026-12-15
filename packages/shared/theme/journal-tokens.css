@@ -1,0 +1,417 @@
+/* Any Listen B1 "唱片月刊" Canonical Design Tokens & Legacy Compatibility Mapping
+ * Single source of truth loaded at first frame in:
+ *   1. Device Web (packages/view-main/index.html)
+ *   2. Electron Main Window (packages/view-main/index.html)
+ *   3. Independent Lyric Window (packages/view-lyric/index.html)
+ *   4. Guest Page (packages/web-server/src/server.ts -> /guest/player.css)
+ */
+:root {
+  color-scheme: light;
+  accent-color: #883449;
+
+  /* Surfaces */
+  --journal-paper: #faf6ed;
+  --journal-side: #f1eadf;
+  --journal-surface: #fffbf4;
+  --journal-surface-subtle: #f5efe4;
+  --journal-wash: #eadbd5;
+  --journal-wash-hover: #efe4db;
+  --journal-wash-active: #e4d1c8;
+
+  /* Ink & Rules */
+  --journal-ink: #322d29;
+  --journal-muted: #71645c;
+  --journal-subtle: #8b7d72;
+  --journal-line: #d9cfc1;
+  --journal-line-strong: #c4b6a4;
+
+  /* Accent & Status */
+  --journal-accent: #883449;
+  --journal-accent-hover: #73293c;
+  --journal-accent-active: #5f2131;
+  --journal-accent-ink: #fffbf4;
+  --journal-success: #52684d;
+  --journal-success-wash: #e8efe6;
+  --journal-warning: #8f6224;
+  --journal-warning-wash: #f4ead9;
+  --journal-error: #a43e36;
+  --journal-error-wash: #f6e4e2;
+
+  /* Scrollbars */
+  --journal-scroll-track: transparent;
+  --journal-scroll-thumb: #938578;
+  --journal-scroll-hover: #756557;
+
+  /* Typography */
+  --journal-serif: Georgia, 'Songti SC', STSong, 'Noto Serif CJK SC', 'Source Han Serif SC', serif;
+  --journal-sans: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', system-ui, sans-serif;
+  --journal-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --journal-text-brand: 1.625rem;
+  --journal-text-hero: clamp(2rem, 3.6vw, 2.75rem);
+  --journal-text-page: clamp(1.5rem, 2.4vw, 1.875rem);
+  --journal-text-section: 1.25rem;
+  --journal-text-body-lg: 0.9375rem;
+  --journal-text-body: 0.875rem;
+  --journal-text-meta: 0.75rem;
+
+  /* Spacing, Radii, Elevation, Icons, Focus & States */
+  --journal-space-1: 4px;
+  --journal-space-2: 8px;
+  --journal-space-3: 12px;
+  --journal-space-4: 16px;
+  --journal-space-5: 24px;
+  --journal-space-6: 32px;
+  --journal-radius-xs: 3px;
+  --journal-radius-sm: 4px;
+  --journal-radius-md: 6px;
+  --journal-radius-lg: 8px;
+  --journal-shadow-overlay: 0 8px 24px rgb(50 45 41 / 14%), 0 1px 3px rgb(50 45 41 / 8%);
+  --journal-shadow-subtle: 0 2px 8px rgb(50 45 41 / 8%);
+  --journal-icon-stroke: 1.6;
+  --journal-focus-ring: 2px solid var(--journal-accent);
+  --journal-focus-offset: 2px;
+  --journal-disabled-opacity: 0.45;
+
+  /* Transitional UI aliases */
+  --ui-space-1: var(--journal-space-1);
+  --ui-space-2: var(--journal-space-2);
+  --ui-space-3: var(--journal-space-3);
+  --ui-space-4: var(--journal-space-4);
+  --ui-space-5: var(--journal-space-5);
+  --ui-radius-sm: var(--journal-radius-sm);
+  --ui-radius-md: var(--journal-radius-md);
+  --ui-surface-elevated: var(--journal-surface);
+  --ui-shadow-elevated: var(--journal-shadow-overlay);
+
+  /* =========================================================================
+   * Legacy Theme Variable Compatibility Mapping (Unique Canonical Location)
+   * Maps all --color-* and --background-* references in shared/extension views
+   * directly to B1 semantic values, covering #root and body portals alike.
+   * ========================================================================= */
+  --color-primary: rgb(136 52 73);
+  --color-primary-alpha-100: rgb(136 52 73 / 90%);
+  --color-primary-alpha-200: rgb(136 52 73 / 80%);
+  --color-primary-alpha-300: rgb(136 52 73 / 70%);
+  --color-primary-alpha-400: rgb(136 52 73 / 60%);
+  --color-primary-alpha-500: rgb(136 52 73 / 50%);
+  --color-primary-alpha-600: rgb(136 52 73 / 40%);
+  --color-primary-alpha-700: rgb(136 52 73 / 30%);
+  --color-primary-alpha-800: rgb(136 52 73 / 20%);
+  --color-primary-alpha-900: rgb(136 52 73 / 10%);
+
+  --color-primary-dark-100: rgb(122 47 66);
+  --color-primary-dark-100-alpha-100: rgb(122 47 66 / 90%);
+  --color-primary-dark-100-alpha-200: rgb(122 47 66 / 80%);
+  --color-primary-dark-100-alpha-300: rgb(122 47 66 / 70%);
+  --color-primary-dark-100-alpha-400: rgb(122 47 66 / 60%);
+  --color-primary-dark-100-alpha-500: rgb(122 47 66 / 50%);
+  --color-primary-dark-100-alpha-600: rgb(122 47 66 / 40%);
+  --color-primary-dark-100-alpha-700: rgb(122 47 66 / 30%);
+  --color-primary-dark-100-alpha-800: rgb(122 47 66 / 20%);
+  --color-primary-dark-100-alpha-900: rgb(122 47 66 / 10%);
+
+  --color-primary-dark-200: rgb(110 42 59);
+  --color-primary-dark-200-alpha-100: rgb(110 42 59 / 90%);
+  --color-primary-dark-200-alpha-200: rgb(110 42 59 / 80%);
+  --color-primary-dark-200-alpha-300: rgb(110 42 59 / 70%);
+  --color-primary-dark-200-alpha-400: rgb(110 42 59 / 60%);
+  --color-primary-dark-200-alpha-500: rgb(110 42 59 / 50%);
+  --color-primary-dark-200-alpha-600: rgb(110 42 59 / 40%);
+  --color-primary-dark-200-alpha-700: rgb(110 42 59 / 30%);
+  --color-primary-dark-200-alpha-800: rgb(110 42 59 / 20%);
+  --color-primary-dark-200-alpha-900: rgb(110 42 59 / 10%);
+
+  --color-primary-dark-300: rgb(99 38 53);
+  --color-primary-dark-300-alpha-100: rgb(99 38 53 / 90%);
+  --color-primary-dark-300-alpha-200: rgb(99 38 53 / 80%);
+  --color-primary-dark-300-alpha-300: rgb(99 38 53 / 70%);
+  --color-primary-dark-300-alpha-400: rgb(99 38 53 / 60%);
+  --color-primary-dark-300-alpha-500: rgb(99 38 53 / 50%);
+  --color-primary-dark-300-alpha-600: rgb(99 38 53 / 40%);
+  --color-primary-dark-300-alpha-700: rgb(99 38 53 / 30%);
+  --color-primary-dark-300-alpha-800: rgb(99 38 53 / 20%);
+  --color-primary-dark-300-alpha-900: rgb(99 38 53 / 10%);
+
+  --color-primary-dark-400: rgb(89 34 48);
+  --color-primary-dark-400-alpha-100: rgb(89 34 48 / 90%);
+  --color-primary-dark-400-alpha-200: rgb(89 34 48 / 80%);
+  --color-primary-dark-400-alpha-300: rgb(89 34 48 / 70%);
+  --color-primary-dark-400-alpha-400: rgb(89 34 48 / 60%);
+  --color-primary-dark-400-alpha-500: rgb(89 34 48 / 50%);
+  --color-primary-dark-400-alpha-600: rgb(89 34 48 / 40%);
+  --color-primary-dark-400-alpha-700: rgb(89 34 48 / 30%);
+  --color-primary-dark-400-alpha-800: rgb(89 34 48 / 20%);
+  --color-primary-dark-400-alpha-900: rgb(89 34 48 / 10%);
+
+  --color-primary-dark-500: rgb(80 31 43);
+  --color-primary-dark-500-alpha-100: rgb(80 31 43 / 90%);
+  --color-primary-dark-500-alpha-200: rgb(80 31 43 / 80%);
+  --color-primary-dark-500-alpha-300: rgb(80 31 43 / 70%);
+  --color-primary-dark-500-alpha-400: rgb(80 31 43 / 60%);
+  --color-primary-dark-500-alpha-500: rgb(80 31 43 / 50%);
+  --color-primary-dark-500-alpha-600: rgb(80 31 43 / 40%);
+  --color-primary-dark-500-alpha-700: rgb(80 31 43 / 30%);
+  --color-primary-dark-500-alpha-800: rgb(80 31 43 / 20%);
+  --color-primary-dark-500-alpha-900: rgb(80 31 43 / 10%);
+
+  --color-primary-dark-600: rgb(72 27 39);
+  --color-primary-dark-600-alpha-100: rgb(72 27 39 / 90%);
+  --color-primary-dark-600-alpha-200: rgb(72 27 39 / 80%);
+  --color-primary-dark-600-alpha-300: rgb(72 27 39 / 70%);
+  --color-primary-dark-600-alpha-400: rgb(72 27 39 / 60%);
+  --color-primary-dark-600-alpha-500: rgb(72 27 39 / 50%);
+  --color-primary-dark-600-alpha-600: rgb(72 27 39 / 40%);
+  --color-primary-dark-600-alpha-700: rgb(72 27 39 / 30%);
+  --color-primary-dark-600-alpha-800: rgb(72 27 39 / 20%);
+  --color-primary-dark-600-alpha-900: rgb(72 27 39 / 10%);
+
+  --color-primary-dark-700: rgb(65 24 35);
+  --color-primary-dark-700-alpha-100: rgb(65 24 35 / 90%);
+  --color-primary-dark-700-alpha-200: rgb(65 24 35 / 80%);
+  --color-primary-dark-700-alpha-300: rgb(65 24 35 / 70%);
+  --color-primary-dark-700-alpha-400: rgb(65 24 35 / 60%);
+  --color-primary-dark-700-alpha-500: rgb(65 24 35 / 50%);
+  --color-primary-dark-700-alpha-600: rgb(65 24 35 / 40%);
+  --color-primary-dark-700-alpha-700: rgb(65 24 35 / 30%);
+  --color-primary-dark-700-alpha-800: rgb(65 24 35 / 20%);
+  --color-primary-dark-700-alpha-900: rgb(65 24 35 / 10%);
+
+  --color-primary-dark-800: rgb(59 22 32);
+  --color-primary-dark-800-alpha-100: rgb(59 22 32 / 90%);
+  --color-primary-dark-800-alpha-200: rgb(59 22 32 / 80%);
+  --color-primary-dark-800-alpha-300: rgb(59 22 32 / 70%);
+  --color-primary-dark-800-alpha-400: rgb(59 22 32 / 60%);
+  --color-primary-dark-800-alpha-500: rgb(59 22 32 / 50%);
+  --color-primary-dark-800-alpha-600: rgb(59 22 32 / 40%);
+  --color-primary-dark-800-alpha-700: rgb(59 22 32 / 30%);
+  --color-primary-dark-800-alpha-800: rgb(59 22 32 / 20%);
+  --color-primary-dark-800-alpha-900: rgb(59 22 32 / 10%);
+
+  --color-primary-dark-900: rgb(53 19 28);
+  --color-primary-dark-900-alpha-100: rgb(53 19 28 / 90%);
+  --color-primary-dark-900-alpha-200: rgb(53 19 28 / 80%);
+  --color-primary-dark-900-alpha-300: rgb(53 19 28 / 70%);
+  --color-primary-dark-900-alpha-400: rgb(53 19 28 / 60%);
+  --color-primary-dark-900-alpha-500: rgb(53 19 28 / 50%);
+  --color-primary-dark-900-alpha-600: rgb(53 19 28 / 40%);
+  --color-primary-dark-900-alpha-700: rgb(53 19 28 / 30%);
+  --color-primary-dark-900-alpha-800: rgb(53 19 28 / 20%);
+  --color-primary-dark-900-alpha-900: rgb(53 19 28 / 10%);
+
+  --color-primary-dark-1000: rgb(48 17 25);
+  --color-primary-dark-1000-alpha-100: rgb(48 17 25 / 90%);
+  --color-primary-dark-1000-alpha-200: rgb(48 17 25 / 80%);
+  --color-primary-dark-1000-alpha-300: rgb(48 17 25 / 70%);
+  --color-primary-dark-1000-alpha-400: rgb(48 17 25 / 60%);
+  --color-primary-dark-1000-alpha-500: rgb(48 17 25 / 50%);
+  --color-primary-dark-1000-alpha-600: rgb(48 17 25 / 40%);
+  --color-primary-dark-1000-alpha-700: rgb(48 17 25 / 30%);
+  --color-primary-dark-1000-alpha-800: rgb(48 17 25 / 20%);
+  --color-primary-dark-1000-alpha-900: rgb(48 17 25 / 10%);
+
+  --color-primary-light-100: rgb(159 87 104);
+  --color-primary-light-100-alpha-100: rgb(159 87 104 / 90%);
+  --color-primary-light-100-alpha-200: rgb(159 87 104 / 80%);
+  --color-primary-light-100-alpha-300: rgb(159 87 104 / 70%);
+  --color-primary-light-100-alpha-400: rgb(159 87 104 / 60%);
+  --color-primary-light-100-alpha-500: rgb(159 87 104 / 50%);
+  --color-primary-light-100-alpha-600: rgb(159 87 104 / 40%);
+  --color-primary-light-100-alpha-700: rgb(159 87 104 / 30%);
+  --color-primary-light-100-alpha-800: rgb(159 87 104 / 20%);
+  --color-primary-light-100-alpha-900: rgb(159 87 104 / 10%);
+
+  --color-primary-light-200: rgb(180 121 134);
+  --color-primary-light-200-alpha-100: rgb(180 121 134 / 90%);
+  --color-primary-light-200-alpha-200: rgb(180 121 134 / 80%);
+  --color-primary-light-200-alpha-300: rgb(180 121 134 / 70%);
+  --color-primary-light-200-alpha-400: rgb(180 121 134 / 60%);
+  --color-primary-light-200-alpha-500: rgb(180 121 134 / 50%);
+  --color-primary-light-200-alpha-600: rgb(180 121 134 / 40%);
+  --color-primary-light-200-alpha-700: rgb(180 121 134 / 30%);
+  --color-primary-light-200-alpha-800: rgb(180 121 134 / 20%);
+  --color-primary-light-200-alpha-900: rgb(180 121 134 / 10%);
+
+  --color-primary-light-300: rgb(199 152 162);
+  --color-primary-light-300-alpha-100: rgb(199 152 162 / 90%);
+  --color-primary-light-300-alpha-200: rgb(199 152 162 / 80%);
+  --color-primary-light-300-alpha-300: rgb(199 152 162 / 70%);
+  --color-primary-light-300-alpha-400: rgb(199 152 162 / 60%);
+  --color-primary-light-300-alpha-500: rgb(199 152 162 / 50%);
+  --color-primary-light-300-alpha-600: rgb(199 152 162 / 40%);
+  --color-primary-light-300-alpha-700: rgb(199 152 162 / 30%);
+  --color-primary-light-300-alpha-800: rgb(199 152 162 / 20%);
+  --color-primary-light-300-alpha-900: rgb(199 152 162 / 10%);
+
+  --color-primary-light-400: rgb(216 181 186);
+  --color-primary-light-400-alpha-100: rgb(216 181 186 / 90%);
+  --color-primary-light-400-alpha-200: rgb(216 181 186 / 80%);
+  --color-primary-light-400-alpha-300: rgb(216 181 186 / 70%);
+  --color-primary-light-400-alpha-400: rgb(216 181 186 / 60%);
+  --color-primary-light-400-alpha-500: rgb(216 181 186 / 50%);
+  --color-primary-light-400-alpha-600: rgb(216 181 186 / 40%);
+  --color-primary-light-400-alpha-700: rgb(216 181 186 / 30%);
+  --color-primary-light-400-alpha-800: rgb(216 181 186 / 20%);
+  --color-primary-light-400-alpha-900: rgb(216 181 186 / 10%);
+
+  --color-primary-light-500: rgb(228 202 202);
+  --color-primary-light-500-alpha-100: rgb(228 202 202 / 90%);
+  --color-primary-light-500-alpha-200: rgb(228 202 202 / 80%);
+  --color-primary-light-500-alpha-300: rgb(228 202 202 / 70%);
+  --color-primary-light-500-alpha-400: rgb(228 202 202 / 60%);
+  --color-primary-light-500-alpha-500: rgb(228 202 202 / 50%);
+  --color-primary-light-500-alpha-600: rgb(228 202 202 / 40%);
+  --color-primary-light-500-alpha-700: rgb(228 202 202 / 30%);
+  --color-primary-light-500-alpha-800: rgb(228 202 202 / 20%);
+  --color-primary-light-500-alpha-900: rgb(228 202 202 / 10%);
+
+  --color-primary-light-600: rgb(234 219 213);
+  --color-primary-light-600-alpha-100: rgb(234 219 213 / 90%);
+  --color-primary-light-600-alpha-200: rgb(234 219 213 / 80%);
+  --color-primary-light-600-alpha-300: rgb(234 219 213 / 70%);
+  --color-primary-light-600-alpha-400: rgb(234 219 213 / 60%);
+  --color-primary-light-600-alpha-500: rgb(234 219 213 / 50%);
+  --color-primary-light-600-alpha-600: rgb(234 219 213 / 40%);
+  --color-primary-light-600-alpha-700: rgb(234 219 213 / 30%);
+  --color-primary-light-600-alpha-800: rgb(234 219 213 / 20%);
+  --color-primary-light-600-alpha-900: rgb(234 219 213 / 10%);
+
+  --color-primary-light-700: rgb(239 228 219);
+  --color-primary-light-700-alpha-100: rgb(239 228 219 / 90%);
+  --color-primary-light-700-alpha-200: rgb(239 228 219 / 80%);
+  --color-primary-light-700-alpha-300: rgb(239 228 219 / 70%);
+  --color-primary-light-700-alpha-400: rgb(239 228 219 / 60%);
+  --color-primary-light-700-alpha-500: rgb(239 228 219 / 50%);
+  --color-primary-light-700-alpha-600: rgb(239 228 219 / 40%);
+  --color-primary-light-700-alpha-700: rgb(239 228 219 / 30%);
+  --color-primary-light-700-alpha-800: rgb(239 228 219 / 20%);
+  --color-primary-light-700-alpha-900: rgb(239 228 219 / 10%);
+
+  --color-primary-light-800: rgb(241 234 223);
+  --color-primary-light-800-alpha-100: rgb(241 234 223 / 90%);
+  --color-primary-light-800-alpha-200: rgb(241 234 223 / 80%);
+  --color-primary-light-800-alpha-300: rgb(241 234 223 / 70%);
+  --color-primary-light-800-alpha-400: rgb(241 234 223 / 60%);
+  --color-primary-light-800-alpha-500: rgb(241 234 223 / 50%);
+  --color-primary-light-800-alpha-600: rgb(241 234 223 / 40%);
+  --color-primary-light-800-alpha-700: rgb(241 234 223 / 30%);
+  --color-primary-light-800-alpha-800: rgb(241 234 223 / 20%);
+  --color-primary-light-800-alpha-900: rgb(241 234 223 / 10%);
+
+  --color-primary-light-900: rgb(246 240 230);
+  --color-primary-light-900-alpha-100: rgb(246 240 230 / 90%);
+  --color-primary-light-900-alpha-200: rgb(246 240 230 / 80%);
+  --color-primary-light-900-alpha-300: rgb(246 240 230 / 70%);
+  --color-primary-light-900-alpha-400: rgb(246 240 230 / 60%);
+  --color-primary-light-900-alpha-500: rgb(246 240 230 / 50%);
+  --color-primary-light-900-alpha-600: rgb(246 240 230 / 40%);
+  --color-primary-light-900-alpha-700: rgb(246 240 230 / 30%);
+  --color-primary-light-900-alpha-800: rgb(246 240 230 / 20%);
+  --color-primary-light-900-alpha-900: rgb(246 240 230 / 10%);
+
+  --color-primary-light-1000: #faf6ed;
+  --color-primary-light-1000-alpha-100: rgb(250 246 237 / 90%);
+  --color-primary-light-1000-alpha-200: rgb(250 246 237 / 80%);
+  --color-primary-light-1000-alpha-300: rgb(250 246 237 / 70%);
+  --color-primary-light-1000-alpha-400: rgb(250 246 237 / 60%);
+  --color-primary-light-1000-alpha-500: rgb(250 246 237 / 50%);
+  --color-primary-light-1000-alpha-600: rgb(250 246 237 / 40%);
+  --color-primary-light-1000-alpha-700: rgb(250 246 237 / 30%);
+  --color-primary-light-1000-alpha-800: rgb(250 246 237 / 20%);
+  --color-primary-light-1000-alpha-900: rgb(250 246 237 / 10%);
+
+  --color-theme: var(--journal-accent);
+
+  --color-1000: #322d29;
+  --color-950: #3b3530;
+  --color-900: #453e38;
+  --color-850: #322d29;
+  --color-800: #584f48;
+  --color-750: #655a52;
+  --color-700: #71645c;
+  --color-650: #7b6e65;
+  --color-600: #86786e;
+  --color-550: #71645c;
+  --color-500: #938578;
+  --color-450: #71645c;
+  --color-400: #8b7d72;
+  --color-350: #a89a8d;
+  --color-300: #8b7d72;
+  --color-250: #a6988b;
+  --color-200: #d9cfc1;
+  --color-150: #e5dccf;
+  --color-100: #f1eadf;
+  --color-050: #faf6ed;
+  --color-000: #fffbf4;
+
+  --color-app-background: var(--journal-side);
+  --color-main-background: var(--journal-paper);
+  --color-content-background: var(--journal-paper);
+  --color-border: var(--journal-line);
+  --color-nav-font: var(--journal-accent);
+  --color-btn-hide: var(--journal-success);
+  --color-btn-min: var(--journal-warning);
+  --color-btn-close: var(--journal-error);
+  --color-badge-primary: var(--journal-accent);
+  --color-badge-secondary: var(--journal-success);
+  --color-badge-tertiary: var(--journal-warning);
+  --color-font: var(--journal-ink);
+  --color-font-label: var(--journal-muted);
+  --color-label: var(--journal-muted);
+  --color-font-warning: var(--journal-warning);
+  --color-font-error: var(--journal-error);
+  --color-error: var(--journal-error);
+  --color-secondary: var(--journal-muted);
+  --color-primary-font: var(--journal-accent);
+  --color-primary-font-hover: var(--journal-accent-hover);
+  --color-primary-font-active: var(--journal-accent-active);
+  --color-primary-background: var(--journal-wash);
+  --color-primary-background-hover: var(--journal-wash-hover);
+  --color-primary-background-selected: var(--journal-wash);
+  --color-primary-background-active: var(--journal-wash-active);
+  --color-button-font: var(--journal-accent);
+  --color-button-font-selected: var(--journal-accent-active);
+  --color-button-background: var(--journal-wash);
+  --color-button-background-selected: var(--journal-wash-active);
+  --color-button-background-hover: var(--journal-wash-hover);
+  --color-button-background-active: var(--journal-wash-active);
+  --background-image: none;
+  --background-image-position: center;
+  --background-image-size: cover;
+  --background-blur: 0;
+}
+
+/* Global root interaction & accessibility defaults */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: var(--journal-focus-ring);
+  outline-offset: var(--journal-focus-offset);
+}
+
+:root {
+  scrollbar-color: var(--journal-scroll-thumb) var(--journal-scroll-track);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media (forced-colors: active) {
+  :root {
+    scrollbar-color: auto;
+  }
+
+  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+
+  :where(button, input, select, textarea, [role='button'], [role='checkbox'], [role='radio'], [role='switch'], [role='tab']) {
+    forced-color-adjust: auto;
+  }
+}

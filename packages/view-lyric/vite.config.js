@@ -60,6 +60,8 @@ export const buildConfig = (target, port = 9300, ipcScript) => {
         scriptCSPHash: true,
         inject: {
           data: {
+            journalTokens: fs
+              .readFileSync(path.join(rootPath, 'packages/shared/theme/journal-tokens.css'), 'utf8'),
             envScript: fs
               .readFileSync(path.join(import.meta.dirname, 'build-config', target == 'web' ? 'web.js' : 'desktop.js'))
               .toString(),

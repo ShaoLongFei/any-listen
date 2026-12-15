@@ -4,9 +4,6 @@ import type { Component } from 'svelte'
 import { showNotify } from '@/components/apis/notify'
 import { appEvent } from '@/modules/app/store/event'
 import { appState } from '@/modules/app/store/state'
-import { updateSetting } from '@/modules/setting/store/action'
-import { settingState } from '@/modules/setting/store/state'
-import { getThemeList } from '@/modules/theme/store/action'
 import { i18n, langList, type Message } from '@/plugins/i18n'
 
 import About from './About.svelte'
@@ -80,31 +77,6 @@ export const settings: SettingListSection[] = [
         type: 'boolean',
       },
       {
-        field: 'theme.id',
-        name: 'settings__basic_theme',
-        type: 'radio',
-        async asyncEnum() {
-          // t('settings__basic_theme_auto_desc')
-          const themeList = (await getThemeList()).themes.map((t) => ({ name: `theme_${t.id}` as keyof Message, value: t.id }))
-          // console.log(themeList)
-          return [...themeList, { name: 'theme_auto', value: 'auto' }]
-        },
-        onUpdate(value) {
-          if (value === 'auto') {
-            void updateSetting({
-              'theme.id': value,
-              'theme.lightId': settingState.setting['theme.id'] === 'black' ? undefined : settingState.setting['theme.id'],
-            })
-            showNotify(i18n.t('settings__basic_theme_auto_desc'))
-          } else {
-            void updateSetting({
-              'theme.id': value as string,
-              'theme.lightId': value === 'black' ? undefined : (value as string),
-            })
-          }
-        },
-      },
-      {
         field: 'common.windowSizeId',
         name: 'settings__basic_window_size',
         type: 'radio',
@@ -145,22 +117,6 @@ export const settings: SettingListSection[] = [
         name: 'settings__basic_lang',
         type: 'radio',
         enum: langList.map((l) => ({ value: l.locale, name: l.name as keyof Message })),
-      },
-      // t('settings.basic.play_bar_style_center_control_btn')
-      // t('settings.basic.play_bar_style_center_control_middle_btn')
-      // t('settings.basic.play_bar_style_center_control_full_btn')
-      {
-        field: 'common.playBarProgressStyle',
-        name: 'settings.basic.play_bar_style',
-        type: 'radio',
-        enum: [
-          { value: 'mini', name: 'settings.basic.play_bar_style_mini' },
-          { value: 'middle', name: 'settings.basic.play_bar_style_middle' },
-          { value: 'full', name: 'settings.basic.play_bar_style_full' },
-          { value: 'centerControl', name: 'settings.basic.play_bar_style_center_control_btn' },
-          { value: 'centerControlMiddle', name: 'settings.basic.play_bar_style_center_control_middle_btn' },
-          { value: 'centerControlFull', name: 'settings.basic.play_bar_style_center_control_full_btn' },
-        ] satisfies Array<{ value: AnyListen.AppSetting['common.playBarProgressStyle']; name: keyof Message }>,
       },
     ],
   },
@@ -278,12 +234,6 @@ export const settings: SettingListSection[] = [
     id: 'playDetail',
     name: 'settings.play_detail',
     list: [
-      // t('settings.play_detail.cover_style_square')
-      {
-        field: 'playDetail.isDynamicBackground',
-        name: 'settings.play_detail.dynamic_background',
-        type: 'boolean',
-      },
       {
         field: 'playDetail.isDelayScroll',
         name: 'settings.play_detail.delay_scroll',
@@ -298,15 +248,6 @@ export const settings: SettingListSection[] = [
         field: 'playDetail.style.fontWeight',
         name: 'settings.play_detail.style_font_weight',
         type: 'boolean',
-      },
-      {
-        field: 'playDetail.coverStyle',
-        name: 'settings.play_detail.cover_style',
-        type: 'radio',
-        enum: [
-          { value: 'cd', name: 'settings.play_detail.cover_style_cd' },
-          { value: 'square', name: 'settings.play_detail.cover_style_square' },
-        ] satisfies Array<{ value: AnyListen.AppSetting['playDetail.coverStyle']; name: keyof Message }>,
       },
       {
         field: 'playDetail.style.align',

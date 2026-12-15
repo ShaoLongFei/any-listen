@@ -1,0 +1,16 @@
+export declare const JOURNAL_THEME_ID: 'journal_b1'
+export declare const JOURNAL_THEME_NAME: string
+export declare const JOURNAL_TOKENS: Record<string, string>
+export declare const JOURNAL_LEGACY_THEME_COLORS: Record<string, string>
+export declare const JOURNAL_THEME_SETTING: Readonly<{
+  id: 'journal_b1'
+  name: string
+  isDark: false
+  colors: Readonly<Record<string, string>>
+}>
+export declare function getJournalThemeSetting(): {
+  id: 'journal_b1'
+  name: string
+  isDark: false
+  colors: Record<string, string>
+}

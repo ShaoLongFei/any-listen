@@ -1,8 +1,7 @@
 // import { createUnsubscriptionSet } from '@/shared'
 import { setTitle } from '@/shared'
-import { getSystemThemeIsDark, onSystemThemeModeChanged } from '@/shared/browser/tools'
 import { handleConfigChange, handleRelease, initWindowInfo, setMaximized } from '@/shared/browser/widnow.svelte'
-import { closeWindow, setSystemThemeMode } from '@/shared/ipc/app'
+import { closeWindow } from '@/shared/ipc/app'
 
 import { commandEvent } from '../command/event'
 import { keyboardEvent } from '../hotkey/keyboard'
@@ -11,19 +10,15 @@ import { playerEvent } from '../player/store/event'
 import { playerState } from '../player/store/state'
 import { settingEvent } from '../setting/store/event'
 import { settingState } from '../setting/store/state'
-import { onConnected, onDesconnected, onRelease } from './shared'
+import { onConnected, onRelease } from './shared'
 import { getAppInfo, sendInitedEvent, setFullScreen, setAppInfo, setWorkerInitPromise } from './store/action'
 import { appEvent } from './store/event'
 import { appState } from './store/state'
 
-let systemThemeModeChangedUnregister: (() => void) | null = null
 const init = async () => {
   const appInfo = await getAppInfo()
   setAppInfo(appInfo)
   if (import.meta.env.VITE_IS_WEB) {
-    systemThemeModeChangedUnregister ||= onSystemThemeModeChanged((isDark) => {
-      void setSystemThemeMode(isDark)
-    })
     initWindowInfo()
   }
 }
@@ -36,9 +31,6 @@ export const initApp = () => {
   settingEvent.on('inited', async () => {
     // unregistereds.register((subscriptions) => {})
     await sendInitedEvent()
-    if (import.meta.env.VITE_IS_WEB) {
-      void setSystemThemeMode(getSystemThemeIsDark())
-    }
   })
   let mainWorkerResolve: () => void
   setWorkerInitPromise(
@@ -130,10 +122,6 @@ export const initApp = () => {
       handleRelease()
       document.documentElement.style.fontSize = '16px'
       document.body.classList.remove('no-animation')
-    })
-    onDesconnected(() => {
-      systemThemeModeChangedUnregister?.()
-      systemThemeModeChangedUnregister = null
     })
   }
 }

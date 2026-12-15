@@ -5,7 +5,6 @@ import { getPlatform, isLinux } from '@any-listen/nodejs/index'
 import { BrowserWindow, session } from 'electron'
 
 import { appState, updateSetting } from '@/app'
-import { themeState } from '@/modules/theme'
 import { encodePath } from '@/shared/electron'
 import { debounce } from '@/shared/utils'
 
@@ -138,7 +137,6 @@ export const createWindow = () => {
   const winSize = initWindowSize()
   updateSetting(buildConfig(winSize))
 
-  const theme = themeState
   const ses = session.fromPartition('persist:view-lyric')
   if (appState.proxy.host) {
     void ses.setProxy({
@@ -196,13 +194,7 @@ export const createWindow = () => {
   const winURL = import.meta.env.DEV
     ? `http://localhost:${DEV_SERVER_PORTS['view-lyric']}`
     : `file://${path.join(encodePath(__dirname), '../view-lyric/index.html')}`
-  if (import.meta.env.DEV) {
-    void browserWindow.loadURL(`${winURL}?os=${getPlatform()}&dt=${appState.envParams.cmdParams.dt}`)
-  } else {
-    void browserWindow.loadURL(
-      `${winURL}?os=${getPlatform()}&dt=${appState.envParams.cmdParams.dt}&t=${encodeURIComponent(JSON.stringify(theme.colors))}`
-    )
-  }
+  void browserWindow.loadURL(`${winURL}?os=${getPlatform()}&dt=${appState.envParams.cmdParams.dt}`)
 
   winEvent()
   winLyricEvent.created(browserWindow)

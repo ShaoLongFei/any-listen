@@ -66,8 +66,8 @@ const defaultSetting: AnyListen.AppSetting = {
   'playDetail.style.align': 'left',
   'playDetail.style.fontWeight': false,
   'playDetail.isDelayScroll': false,
-  'playDetail.isDynamicBackground': true,
-  'playDetail.coverStyle': 'cd',
+  'playDetail.isDynamicBackground': false,
+  'playDetail.coverStyle': 'square',
 
   'list.isShowActionBtn': true,
   'list.addMusicLocationType': 'top',
@@ -147,23 +147,13 @@ const defaultSetting: AnyListen.AppSetting = {
   // 'tray.isToTray': false,
   'tray.themeId': 1,
 
-  // 'theme.id': 'blue_plus',
-  'theme.id': 'blue2',
-  'theme.lightId': 'blue2',
+  // Fixed B1 "唱片月刊" theme; legacy theme keys are kept for stored-data compatibility only.
+  'theme.id': 'journal_b1',
+  'theme.lightId': 'journal_b1',
   'theme.darkId': 'black',
 
   'extension.onlineExtensionHost': '',
   'extension.ghMirrorHosts': 'https://ghproxy.net\nhttps://gh-proxy.com\nhttps://ghproxy.cn\nhttps://github.moeyy.xyz',
-}
-
-// 使用新年皮肤
-if (new Date().getMonth() < 2) {
-  defaultSetting['theme.id'] = 'happy_new_year'
-  defaultSetting['desktopLyric.multiLine.style.lyricPlayedColor'] = 'rgba(255, 57, 71, 1)'
-
-  defaultSetting['desktopLyric.classic.style.lyricUnplayColor'] = 'rgba(255, 57, 71, 1)'
-  defaultSetting['desktopLyric.classic.style.lyricPlayedColor'] = 'rgba(255, 242, 87, 1)'
-  defaultSetting['desktopLyric.classic.style.lyricShadowColor'] = 'rgba(111, 0, 0, 0.58)'
 }
 
 export default defaultSetting
