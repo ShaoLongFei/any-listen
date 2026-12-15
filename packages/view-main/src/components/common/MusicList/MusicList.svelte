@@ -6,7 +6,7 @@
   import type { ListInfo } from './type'
   import { updateSetting } from '@/modules/setting/store/action'
   import { getRandom } from '@/shared'
-  import type { ComponentExports } from 'svelte'
+  import type { ComponentExports, Snippet } from 'svelte'
   import MiniHeader from './MiniHeader.svelte'
   import Loading from '@/components/base/Loading.svelte'
   import { getListMetaInfo } from './shared'
@@ -18,6 +18,7 @@
     miniheader = false,
     list,
     listinfo,
+    extraActions,
     onscroll,
     onsave,
     onsaveasgeneral,
@@ -30,6 +31,7 @@
     miniheader?: boolean
     list: AnyListen.Music.MusicInfo[]
     listinfo: ListInfo
+    extraActions?: Snippet
     onscroll?: (pos: number) => void
     onsave?: () => Promise<void>
     onsaveasgeneral?: () => Promise<void>
@@ -99,6 +101,7 @@
       <Header
         disabled={loading || error}
         {listinfo}
+        {extraActions}
         musiccount={listinfo.count ?? list.length}
         {source}
         saveable={listinfo.saveable}

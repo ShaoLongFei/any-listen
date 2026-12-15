@@ -46,5 +46,5 @@
 </script>
 
 {#if source}
-  <Songlist sId={source.sId} {list} {listInfo} onreload={() => handleSearch()} />
+  <Songlist {source} sId={source.sId} {list} {listInfo} onreload={() => handleSearch()} />
 {/if}

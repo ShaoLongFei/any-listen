@@ -1,20 +1,16 @@
 <script lang="ts">
   import Pagination from '@/components/material/Pagination.svelte'
-  import { getLocation } from '@/plugins/routes'
+  import { getLocation, query } from '@/plugins/routes'
   import { urlParamKeyMap } from '../../shared.svelte'
   import { verticalScrollbar } from '@/shared/compositions/verticalScrollbar.svelte'
   import ListItem from './ListItem.svelte'
   import Loading from '@/components/base/Loading.svelte'
   import Empty from '@/components/material/Empty.svelte'
   import { pushRoute } from '@/modules/resource/actions'
-
-  import { query } from '@/plugins/routes'
   import { catalogScroll } from '../../catalog'
+  import { tick } from 'svelte'
 
   let grid = $state<HTMLUListElement>()
-  $effect(() => {
-    if (grid && list.length && !listInfo.loading) grid.scrollTop = catalogScroll.read($query)
-  })
 
   let {
     list,
@@ -33,11 +29,24 @@
     sId: string
     onreload?: () => void
   } = $props()
+
+  $effect(() => {
+    if (grid && list.length && !listInfo.loading) {
+      const targetTop = catalogScroll.read($query)
+      void tick().then(() => {
+        if (grid) grid.scrollTop = targetTop
+      })
+    }
+  })
 </script>
 
 <div class="songlist-list">
   <div class="list-container">
-    <ul bind:this={grid} onclickcapture={() => grid && catalogScroll.save($query, grid.scrollTop)} {@attach verticalScrollbar({ offset: '0.22rem' })}>
+    <ul
+      bind:this={grid}
+      onclickcapture={() => grid && catalogScroll.save($query, grid.scrollTop)}
+      {@attach verticalScrollbar({ offset: '4px' })}
+    >
       {#each list as item (item.id)}
         <ListItem {item} {sId} />
       {/each}
@@ -80,16 +89,15 @@
     display: flex;
     flex: auto;
     min-height: 0;
-    // margin-top: 15px;
 
     ul {
       display: grid;
       flex: 1;
-      grid-template-columns: repeat(auto-fill, minmax(min(145px, 43%), 1fr));
-      gap: 16px;
+      grid-template-columns: repeat(auto-fill, minmax(min(156px, 44%), 1fr));
+      gap: 20px 16px;
       align-content: flex-start;
       min-height: 0;
-      padding: 0 16px 16px;
+      padding: 16px clamp(14px, 2.5vw, 28px) 24px;
       overflow: hidden;
     }
   }
@@ -98,6 +106,8 @@
     display: flex;
     flex: none;
     justify-content: center;
-    padding: 10px 0;
+    padding: 10px 16px 12px;
+    border-top: 1px solid var(--journal-line);
+    background: var(--journal-paper);
   }
 </style>

@@ -1,11 +1,9 @@
 <script lang="ts">
-  import { onMount } from 'svelte'
-  import { query } from '@/plugins/routes'
+  import { location, query } from '@/plugins/routes'
   import { t } from '@/plugins/i18n'
   import type { SourceType } from '../../shared.svelte'
   import { topSongsUrlParamKeyMap } from '../shared.svelte'
   import { getData } from '@/modules/resource/topSongs/date/actions'
-  import { appEvent } from '@/modules/app/store/event'
   import { replaceRoute } from '@/modules/resource/actions'
 
   let { source }: { source?: SourceType } = $props()
@@ -13,9 +11,8 @@
   let list = $state.raw<AnyListen.Resource.TagItem[]>([])
   let value = $state('')
   let popupVisible = $state(false)
-  let domBtn = $state<HTMLElement | null>(null)
+  let domBtn = $state<HTMLButtonElement | null>(null)
   let domPopup = $state<HTMLElement | null>(null)
-  let popupStyle = $state('width: 645px; max-height: 250px;')
   let defaultLabel = $derived($t('online.topSongs.dates.default'))
 
   let dateName = $derived.by(() => {
@@ -24,9 +21,15 @@
     return date?.name ?? value
   })
 
-  const handleToggleTag = (id: string) => {
-    replaceRoute('/online', { ...$query, [topSongsUrlParamKeyMap.date]: id })
+  const closePopup = (restoreFocus = false) => {
+    if (!popupVisible) return
     popupVisible = false
+    if (restoreFocus && domBtn?.isConnected) domBtn.focus()
+  }
+
+  const handleToggleDate = (id: string) => {
+    replaceRoute($location, { ...$query, [topSongsUrlParamKeyMap.date]: id || undefined, p: undefined })
+    closePopup(true)
   }
 
   const handleShow = (evt: MouseEvent) => {
@@ -34,198 +37,228 @@
     popupVisible = !popupVisible
   }
 
-  const handleHide = (evt?: MouseEvent) => {
+  const handleHide = (evt?: Event) => {
     if (
       evt &&
       (evt.target == domBtn ||
-        domBtn?.contains(evt.target as HTMLElement) ||
+        domBtn?.contains(evt.target as Node) ||
         evt.target == domPopup ||
-        domPopup?.contains(evt.target as HTMLElement))
+        domPopup?.contains(evt.target as Node))
     ) {
       return
     }
-    popupVisible = false
+    closePopup(false)
   }
 
-  const setTagPopupStyle = () => {
-    window.setTimeout(() => {
-      const domView = document.getElementById('view')
-      if (!domView) return
-      popupStyle = `width: ${domView.clientWidth - 150}px; max-height: ${domView.clientHeight * 0.65}px;`
-    }, 50)
+  const handleDocumentKeydown = (evt: KeyboardEvent) => {
+    if (popupVisible && evt.key === 'Escape') {
+      evt.preventDefault()
+      evt.stopPropagation()
+      closePopup(true)
+    }
   }
 
   $effect(() => {
     if (!source) return
     const date = $query[topSongsUrlParamKeyMap.date] || ''
     value = date
-    if (!list.length || date == '' || (date && list.some((s) => s.id == date))) return
-    replaceRoute('/online', { ...$query, [topSongsUrlParamKeyMap.date]: list[0].id })
   })
 
   $effect(() => {
-    if (!source) return
-    const sId = source.sId
-    void getData(source.extensionId, source.id, $query.id).then((_dates) => {
-      if (source.sId != sId) return
-      list = _dates
-    })
-  })
-
-  onMount(() => {
-    setTagPopupStyle()
-    const unsub = appEvent.on('fullscreen', setTagPopupStyle)
-    return () => {
-      unsub()
+    if (!source || !$query.id) {
+      list = []
+      return
     }
+    const sId = source.sId
+    const chartId = $query.id
+    void getData(source.extensionId, source.id, chartId)
+      .then((_dates) => {
+        if (source?.sId != sId || $query.id !== chartId) return
+        list = _dates
+      })
+      .catch(() => {
+        if (source?.sId != sId || $query.id !== chartId) return
+        list = []
+      })
   })
 </script>
 
-<div class={['date-list', { active: popupVisible }]}>
-  <button bind:this={domBtn} class="label" onclick={handleShow} aria-label={dateName}>
-    <span>{dateName}</span>
-    <div class="icon">
-      <svg version="1.1" xmlns="http://www.w3.org/2000/svg" height="100%" viewBox="0 0 451.847 451.847">
-        <use xlink:href="#icon-down" />
-      </svg>
-    </div>
-  </button>
+{#if list.length}
+  <div class={['date-list', { active: popupVisible }]}>
+    <button
+      bind:this={domBtn}
+      type="button"
+      class="label"
+      aria-haspopup="dialog"
+      aria-expanded={popupVisible}
+      onclick={handleShow}
+      aria-label={dateName}
+    >
+      <span>{dateName}</span>
+      <span class="icon" aria-hidden="true">
+        <svg version="1.1" xmlns="http://www.w3.org/2000/svg" height="100%" viewBox="0 0 451.847 451.847">
+          <use xlink:href="#icon-down" />
+        </svg>
+      </span>
+    </button>
 
-  <div bind:this={domPopup} class="popup" style={popupStyle} aria-hidden={!popupVisible} onclick={(evt) => evt.stopPropagation()}>
-    <div class="list scroll">
-      <ul>
-        <li>
-          <button class="date" onclick={() => handleToggleTag('')}>{defaultLabel}</button>
-        </li>
-        {#each list as date (date.id)}
-          <li>
-            <button class="date" onclick={() => handleToggleTag(date.id)}>{date.name}</button>
-          </li>
-        {/each}
-      </ul>
-    </div>
+    {#if popupVisible}
+      <div
+        bind:this={domPopup}
+        class="popup"
+        role="dialog"
+        tabindex="-1"
+        onclick={(evt) => evt.stopPropagation()}
+        onkeydown={(evt) => {
+          if (evt.key === 'Escape') {
+            evt.preventDefault()
+            evt.stopPropagation()
+            closePopup(true)
+          }
+        }}
+      >
+        <div class="list scroll">
+          <ul>
+            <li>
+              <button type="button" class="date" class:selected={!value} onclick={() => handleToggleDate('')}>
+                {defaultLabel}
+              </button>
+            </li>
+            {#each list as date (date.id)}
+              <li>
+                <button
+                  type="button"
+                  class="date"
+                  class:selected={value == date.id}
+                  onclick={() => handleToggleDate(date.id)}
+                >
+                  {date.name}
+                </button>
+              </li>
+            {/each}
+          </ul>
+        </div>
+      </div>
+    {/if}
   </div>
-</div>
+{/if}
 
-<svelte:document onclickcapture={(evt) => handleHide(evt)} />
-<svelte:window onresize={setTagPopupStyle} />
+<svelte:document onpointerdowncapture={(evt) => handleHide(evt)} onkeydown={handleDocumentKeydown} />
 
 <style lang="less">
   .date-list {
     position: relative;
-    font-size: 12px;
+    font-size: 12.5px;
 
-    &.active {
-      .label {
-        .icon {
-          svg {
-            transform: rotate(180deg);
-          }
-        }
-      }
-      .popup {
-        pointer-events: initial;
-        opacity: 1;
-        transform: scale(1);
+    &.active .label {
+      border-color: var(--journal-accent);
+      color: var(--journal-accent);
+      .icon svg {
+        transform: rotate(180deg);
       }
     }
   }
 
   .label {
-    box-sizing: border-box;
-    display: flex;
+    display: inline-flex;
     align-items: center;
-    padding: 8px 15px;
-    color: var(--color-font);
+    min-height: 32px;
+    padding: 4px 11px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--journal-ink);
     cursor: pointer;
-    background: transparent;
-    border: none;
-    transition: color @transition-normal;
+    background: var(--journal-surface);
+    border: 1px solid var(--journal-line);
+    border-radius: var(--journal-radius-sm);
+    transition:
+      color 0.16s ease,
+      border-color 0.16s ease,
+      background-color 0.16s ease;
 
     span {
-      flex: auto;
       .mixin-ellipsis-1();
     }
 
     .icon {
+      display: inline-flex;
       flex: none;
-      margin-left: 7px;
-      line-height: 0;
+      margin-left: 6px;
+      color: var(--journal-muted);
 
       svg {
-        width: 0.8em;
-        transform: rotate(0);
-        transition: transform 0.2s ease;
+        width: 10px;
+        height: 10px;
+        transition: transform 0.16s ease;
       }
     }
 
     &:hover {
-      color: var(--color-primary-font-hover);
+      background: var(--journal-wash-soft);
+      border-color: var(--journal-line-strong);
     }
 
-    &:active {
-      color: var(--color-primary-font-active);
+    &:focus-visible {
+      outline: 2px solid var(--journal-focus);
+      outline-offset: 2px;
     }
   }
 
   .popup {
     position: absolute;
-    top: 100%;
-    right: 8px;
-    z-index: 10;
+    top: calc(100% + 6px);
+    left: 0;
+    z-index: 45;
+    width: min(360px, calc(100vw - 32px));
+    max-height: 280px;
     display: flex;
-    max-height: 250px;
-    margin-top: 12px;
-    pointer-events: none;
-    background-color: var(--color-content-background);
-    border-radius: 4px;
-    opacity: 0;
-    filter: drop-shadow(0 0 4px rgb(0 0 0 / 15%));
-    transform: scale(0.95, 0.8);
-    transform-origin: 100% 0 0;
-    transition: 0.25s ease;
-    transition-property: transform, opacity;
-
-    &::before {
-      position: absolute;
-      top: -6px;
-      right: 20px;
-      width: 0;
-      height: 0;
-      content: ' ';
-      border-right: 8px solid transparent;
-      border-bottom: 8px solid var(--color-content-background);
-      border-left: 8px solid transparent;
-    }
+    background-color: var(--journal-surface);
+    border: 1px solid var(--journal-line);
+    border-radius: var(--journal-radius-md);
+    box-shadow: var(--journal-shadow-md);
+    outline: none;
   }
 
   .list {
     box-sizing: border-box;
+    width: 100%;
     padding: 10px;
+
+    ul {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
   }
 
-  // .type {
-  //   padding-top: 10px;
-  //   padding-bottom: 3px;
-  //   color: var(--color-font-label);
-  // }
-
   .date {
-    display: inline-block;
-    padding: 8px 10px;
-    margin: 5px;
+    min-height: 28px;
+    padding: 3px 10px;
+    font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
+    color: var(--journal-ink);
     cursor: pointer;
-    background-color: var(--color-button-background);
-    border: none;
-    border-radius: @radius-progress-border;
-    transition: background-color @transition-normal;
+    background-color: var(--journal-paper);
+    border: 1px solid var(--journal-line);
+    border-radius: var(--journal-radius-sm);
+    transition:
+      background-color 0.14s ease,
+      border-color 0.14s ease,
+      color 0.14s ease;
 
     &:hover {
-      background-color: var(--color-button-background-hover);
+      background-color: var(--journal-wash-soft);
+      border-color: var(--journal-line-strong);
     }
 
-    &:active {
-      background-color: var(--color-button-background-active);
+    &.selected {
+      color: var(--journal-accent);
+      font-weight: 600;
+      background-color: var(--journal-wash);
+      border-color: color-mix(in srgb, var(--journal-accent) 42%, var(--journal-line));
     }
   }
 </style>

@@ -4,6 +4,7 @@
   import SvgIcon from '@/components/base/SvgIcon.svelte'
   import Dropdown from '@/components/material/Dropdown.svelte'
   import { t } from '@/plugins/i18n'
+
   let {
     source,
     disabled,
@@ -38,12 +39,8 @@
 </script>
 
 <div class="header">
-  <!-- <div class="info">
-    <h3 class="title">{listinfo.name}</h3>
-  </div>
-  <div class="control-btns"> -->
   <div class="btns">
-    <Btn min disabled={!musiccount || disabled} icontext onclick={onplay}>
+    <Btn variant="primary" min disabled={!musiccount || disabled} icontext onclick={onplay}>
       <SvgIcon name="play" />
       {$t('play_all')}
     </Btn>
@@ -77,56 +74,55 @@
     {/if}
   </div>
   <div class="btns">
-    <Btn min outline={!multimode} icon onclick={onmulti} aria-label={multimode ? $t('batch_select_exit') : $t('batch_select')}>
+    <Btn
+      min
+      active={multimode}
+      aria-pressed={multimode}
+      icon
+      onclick={onmulti}
+      aria-label={multimode ? $t('batch_select_exit') : $t('batch_select')}
+    >
       <SvgIcon name="multiple" />
     </Btn>
-    <Btn min outline={!finding} icon onclick={onfind} aria-label={finding ? $t('find_music_exit') : $t('find_music')}>
+    <Btn
+      min
+      active={finding}
+      aria-pressed={finding}
+      icon
+      onclick={onfind}
+      aria-label={finding ? $t('find_music_exit') : $t('find_music')}
+    >
       <SvgIcon name="search" />
     </Btn>
     {#if source === 'local'}
-      <Btn min disabled={!musiccount} outline icon onclick={onduplicate} aria-label={$t('duplicate_music')}>
+      <Btn min disabled={!musiccount} icon onclick={onduplicate} aria-label={$t('duplicate_music')}>
         <SvgIcon name="duplicate" />
       </Btn>
-      <Btn min disabled={!musiccount} outline icon onclick={onsort} aria-label={$t('sort_music')}>
+      <Btn min disabled={!musiccount} icon onclick={onsort} aria-label={$t('sort_music')}>
         <SvgIcon name="sort" />
       </Btn>
     {/if}
   </div>
-  <!-- </div> -->
 </div>
 
 <style lang="less">
   .header {
-    // height: 46px;
     display: flex;
     flex: none;
-    flex-flow: row nowrap;
+    flex-flow: row wrap;
+    align-items: center;
     justify-content: space-between;
-    // align-items: center;
-    padding: 0 15px 0 10px;
+    gap: 8px;
+    padding: 8px clamp(14px, 2.5vw, 28px);
+    border-bottom: 1px solid var(--journal-line);
+    background: var(--journal-paper);
   }
 
-  // .title {
-  //   font-size: 24px;
-  // }
-
-  // .control-btns {
-  //   display: flex;
-  //   // gap: 10px;
-  //   flex-flow: row wrap;
-  //   display: flex;
-  //   flex-direction: row;
-  //   justify-content: space-between;
-  //   align-items: center;
-  //   gap: 10px;
-  //   // :global(.btn) {
-  //   //   margin-right: 10px;
-  //   // }
-  // }
   .btns {
     display: flex;
     flex: none;
-    flex-flow: row nowrap;
-    gap: 10px;
+    flex-flow: row wrap;
+    align-items: center;
+    gap: 6px;
   }
 </style>

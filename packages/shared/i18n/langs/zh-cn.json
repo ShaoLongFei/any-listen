@@ -938,5 +938,9 @@
   "journal.nav.discover": "发现",
   "journal.nav.my_music": "我的音乐",
   "journal.nav.my_playlists": "我的歌单",
-  "journal.nav.manage": "管理"
+  "journal.nav.manage": "管理",
+  "journal.featured_charts": "重点榜单",
+  "journal.more_charts": "更多榜单",
+  "journal.preview_unavailable": "预览暂不可用，点击进入完整榜单",
+  "journal.open_chart": "完整榜单"
 }

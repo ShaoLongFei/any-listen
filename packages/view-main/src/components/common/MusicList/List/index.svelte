@@ -130,89 +130,91 @@
   }
 </script>
 
-<Header
-  {multimode}
-  {picwidth}
-  selectall={list.length > 0 && select.list.length == list.length}
-  disabledselect={!list.length}
-  onselectall={(all) => {
-    select.override(all ? [...list] : [])
-  }}
-/>
-{#if list.length}
-  <div class="container">
-    <VirtualizedList
-      {list}
-      keyname="id"
-      itemheight={listItemHeight.val}
-      bind:this={virtualizedList}
-      containerclass="my-list"
-      {onscroll}
-    >
-      {#snippet row(item, index)}
-        <ListItem
-          musicinfo={item}
-          listid={listinfo.id}
-          {source}
-          active={activeIndex == index}
-          selected={select.list.includes(item)}
-          selectedactive={hotkey.isShiftDown && select.selectIndex == index}
-          {index}
-          {picStyle}
-          playing={playingIndex == index}
-          oncontextmenu={(event) => {
-            event.preventDefault()
-            event.stopPropagation()
-            activeIndex = index
-            menu!.show(
-              {
-                listId: listinfo.id,
-                musicInfo: item,
-                selectedList: select.list,
-                onRemoveAllSelected() {
-                  multimode = false
+<div class="list-shell">
+  <Header
+    {multimode}
+    {picwidth}
+    selectall={list.length > 0 && select.list.length == list.length}
+    disabledselect={!list.length}
+    onselectall={(all) => {
+      select.override(all ? [...list] : [])
+    }}
+  />
+  {#if list.length}
+    <div class="container">
+      <VirtualizedList
+        {list}
+        keyname="id"
+        itemheight={listItemHeight.val}
+        bind:this={virtualizedList}
+        containerclass="my-list"
+        {onscroll}
+      >
+        {#snippet row(item, index)}
+          <ListItem
+            musicinfo={item}
+            listid={listinfo.id}
+            {source}
+            active={activeIndex == index}
+            selected={select.list.includes(item)}
+            selectedactive={hotkey.isShiftDown && select.selectIndex == index}
+            {index}
+            {picStyle}
+            playing={playingIndex == index}
+            oncontextmenu={(event) => {
+              event.preventDefault()
+              event.stopPropagation()
+              activeIndex = index
+              menu!.show(
+                {
+                  listId: listinfo.id,
+                  musicInfo: item,
+                  selectedList: select.list,
+                  onRemoveAllSelected() {
+                    multimode = false
+                  },
                 },
-              },
-              { x: event.pageX, y: event.pageY }
-            )
-          }}
-          onclick={(isKey) => {
-            if (multimode || hotkey.isKeyMultiKeyDown()) {
-              multimode ||= true
-              select.handleSelect(index)
-            } else {
-              select.setSelectIndex(index)
-              void musicClick(list, listinfo.id, item, source, getListMetaInfo(listinfo))
-              if (isKey) {
+                { x: event.pageX, y: event.pageY }
+              )
+            }}
+            onclick={(isKey) => {
+              if (multimode || hotkey.isKeyMultiKeyDown()) {
+                multimode ||= true
+                select.handleSelect(index)
+              } else {
+                select.setSelectIndex(index)
                 void musicClick(list, listinfo.id, item, source, getListMetaInfo(listinfo))
+                if (isKey) {
+                  void musicClick(list, listinfo.id, item, source, getListMetaInfo(listinfo))
+                }
               }
-            }
-          }}
-          onplay={() => {
-            void playMusic(listinfo.id, list, item, source, getListMetaInfo(listinfo))
-          }}
-        />
-      {/snippet}
-    </VirtualizedList>
-    <Menu
-      bind:this={menu}
-      {source}
-      type={listinfo.type}
-      deviceid={listinfo.type == 'local' ? listinfo.listMeta.deviceId : null}
-      onplay={async (musicInfo) => {
-        void playMusic(listinfo.id, list, musicInfo, source, getListMetaInfo(listinfo))
-      }}
-      onhide={() => {
-        activeIndex = -1
-      }}
-      oncancelmulti={() => {
-        multimode = false
-      }}
-    />
-  </div>
-{:else if loaded}
-  <Empty />
-{/if}
+            }}
+            onplay={() => {
+              void playMusic(listinfo.id, list, item, source, getListMetaInfo(listinfo))
+            }}
+          />
+        {/snippet}
+      </VirtualizedList>
+      <Menu
+        bind:this={menu}
+        {source}
+        type={listinfo.type}
+        deviceid={listinfo.type == 'local' ? listinfo.listMeta.deviceId : null}
+        onplay={async (musicInfo) => {
+          void playMusic(listinfo.id, list, musicInfo, source, getListMetaInfo(listinfo))
+        }}
+        onhide={() => {
+          activeIndex = -1
+        }}
+        oncancelmulti={() => {
+          multimode = false
+        }}
+      />
+    </div>
+  {:else if loaded}
+    <Empty />
+  {/if}
+</div>
 <SearchList
   bind:visible={finding}
   {list}
@@ -228,11 +230,19 @@
 <ListSortModal bind:visible={listsort} {listinfo} />
 
 <style lang="less">
+  .list-shell {
+    display: flex;
+    flex: auto;
+    flex-flow: column nowrap;
+    min-width: 0;
+    min-height: 0;
+    container: music-list / inline-size;
+  }
+
   .container {
     flex: auto;
     min-height: 0;
-    // padding: 0 5px;
-    margin: 0 6px;
+    padding: 0 clamp(8px, 1.8vw, 22px);
     overflow: hidden;
   }
 </style>

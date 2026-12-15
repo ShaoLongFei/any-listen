@@ -6,6 +6,7 @@
   const enabled = useSettingValue('onlineResource.enable')
   import MusicList from '@/components/common/MusicList/MusicList.svelte'
   import Pagination from '@/components/material/Pagination.svelte'
+  import Dates from './Dates.svelte'
   import { detail } from '@/modules/resource/topSongs/detail/actions'
   import { location, query, getLocation } from '@/plugins/routes'
   import { tick, untrack, type ComponentExports } from 'svelte'
@@ -164,7 +165,11 @@
           date: searchInfo.date,
         })
       }}
-    />
+    >
+      {#snippet extraActions()}
+        <Dates source={activeSource.val} />
+      {/snippet}
+    </MusicList>
     {#if listInfo.total > listInfo.limit}
       <div class="pagination">
         <Pagination

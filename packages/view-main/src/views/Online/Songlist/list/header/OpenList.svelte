@@ -42,8 +42,6 @@
 {#if source}
   <Btn
     min
-    link
-    --btn-font="var(--color-font)"
     onclick={() => {
       visible = true
     }}
@@ -52,7 +50,7 @@
   </Btn>
 {/if}
 
-<Modal bind:visible teleport="#view" width="76%" maxwidth="800px" minheight="0">
+<Modal bind:visible teleport="#root" title={$t('online.songlist.open_list')} width="76%" maxwidth="640px" minheight="0">
   <main class="main scroll">
     <h2>{$t('online.songlist.open_list.title')}</h2>
     <div class="input-content">
@@ -71,13 +69,12 @@
     </div>
     <div class="footer">
       <div class="tips">
-        <!-- <ul>
-          <li>{$t('online.songlist.open_list.tip_1')}</li>
-        </ul> -->
         {$t('online.songlist.open_list.tip_1')}
       </div>
       <div class="confirm">
-        <Btn onclick={handleSubmit}>{$t('online.songlist.open_list.confirm')}</Btn>
+        <Btn variant="primary" disabled={!text.trim()} onclick={handleSubmit}>
+          {$t('online.songlist.open_list.confirm')}
+        </Btn>
       </div>
     </div>
   </main>

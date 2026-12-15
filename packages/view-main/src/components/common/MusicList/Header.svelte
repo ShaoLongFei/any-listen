@@ -6,10 +6,13 @@
   import Image from '@/components/base/Image.svelte'
   import Dropdown from '@/components/material/Dropdown.svelte'
   import BtnMerge from '@/components/base/BtnMerge.svelte'
+  import type { Snippet } from 'svelte'
+
   let {
     source,
     disabled,
     listinfo,
+    extraActions,
     musiccount,
     multimode,
     finding,
@@ -26,6 +29,7 @@
     source: AnyListen.Player.SourceType
     disabled: boolean
     listinfo: ListInfo
+    extraActions?: Snippet
     musiccount: number
     multimode: boolean
     finding: boolean
@@ -43,37 +47,37 @@
 
 <div class="header">
   <div class="left">
-    <Image src={listinfo.pic} icon={listinfo.picIcon} />
+    <Image src={listinfo.pic} icon={listinfo.picIcon} alt={listinfo.name} />
   </div>
   <div class="right">
     <div class="info">
-      <p class="eyebrow">{$t(source === 'topSongs' ? 'online__type_topSongs' : source === 'local' ? 'library__collection' : 'online__type_songlist')}</p>
-      <h3 class="title">{listinfo.name}</h3>
+      <p class="eyebrow">
+        {$t(source === 'topSongs' ? 'online__type_topSongs' : source === 'local' ? 'library__collection' : 'online__type_songlist')}
+      </p>
+      <h3 class="title" title={listinfo.name}>{listinfo.name}</h3>
       <div class="info-item">
         <span><SvgIcon name="music" />{$t('library__tracks_count', { count: musiccount })}</span>
         {#if listinfo.playCount}
           <span><SvgIcon name="headphones" />{listinfo.playCount}</span>
         {/if}
-      </div>
-      {#if listinfo.createTime}
-        <div class="info-item">
+        {#if listinfo.createTime}
           <span><SvgIcon name="clock" />{listinfo.createTime}</span>
-        </div>
-      {/if}
+        {/if}
+      </div>
     </div>
     <div class="control-btns">
       <div class="btns">
-        <Btn disabled={!musiccount || disabled} icontext onclick={onplay}>
+        <Btn variant="primary" middle disabled={!musiccount || disabled} icontext onclick={onplay}>
           <SvgIcon name="play" />
           {$t('play_all')}
         </Btn>
-        <Btn disabled={!musiccount || disabled} icontext onclick={onplayrandom}>
+        <Btn middle disabled={!musiccount || disabled} icontext onclick={onplayrandom}>
           <SvgIcon name="list-random" />
           {$t('play_random')}
         </Btn>
         {#if source !== 'local' && saveable}
           <BtnMerge>
-            <Btn {disabled} icontext onclick={onsave}>
+            <Btn middle {disabled} icontext onclick={onsave}>
               <SvgIcon name="favorite_folder" />
               {$t('save_list')}
             </Btn>
@@ -95,19 +99,34 @@
             </Dropdown>
           </BtnMerge>
         {/if}
+        {#if extraActions}
+          {@render extraActions()}
+        {/if}
       </div>
-      <div class="btns">
-        <Btn outline={!multimode} icon onclick={onmulti} aria-label={multimode ? $t('batch_select_exit') : $t('batch_select')}>
+      <div class="btns utility-btns">
+        <Btn
+          active={multimode}
+          aria-pressed={multimode}
+          icon
+          onclick={onmulti}
+          aria-label={multimode ? $t('batch_select_exit') : $t('batch_select')}
+        >
           <SvgIcon name="multiple" />
         </Btn>
-        <Btn outline={!finding} icon onclick={onfind} aria-label={finding ? $t('find_music_exit') : $t('find_music')}>
+        <Btn
+          active={finding}
+          aria-pressed={finding}
+          icon
+          onclick={onfind}
+          aria-label={finding ? $t('find_music_exit') : $t('find_music')}
+        >
           <SvgIcon name="search" />
         </Btn>
         {#if source === 'local'}
-          <Btn disabled={!musiccount} outline icon onclick={onduplicate} aria-label={$t('duplicate_music')}>
+          <Btn disabled={!musiccount} icon onclick={onduplicate} aria-label={$t('duplicate_music')}>
             <SvgIcon name="duplicate" />
           </Btn>
-          <Btn disabled={!musiccount} outline icon onclick={onsort} aria-label={$t('sort_music')}>
+          <Btn disabled={!musiccount} icon onclick={onsort} aria-label={$t('sort_music')}>
             <SvgIcon name="sort" />
           </Btn>
         {/if}
@@ -122,76 +141,99 @@
     flex: none;
     flex-flow: row nowrap;
     align-items: stretch;
-    padding: var(--ui-space-4) var(--ui-space-5);
-    border-bottom: 1px solid var(--color-border);
-    background: color-mix(in srgb, var(--color-content-background) 86%, transparent);
+    gap: 16px;
+    padding: 16px clamp(14px, 2.5vw, 28px);
+    border-bottom: 1px solid var(--journal-line);
+    background: var(--journal-paper);
   }
 
   .left {
     flex: none;
-    width: clamp(96px, 15vw, 140px);
-    height: clamp(96px, 15vw, 140px);
+    width: clamp(88px, 13vw, 128px);
+    height: clamp(88px, 13vw, 128px);
     overflow: hidden;
-    border-radius: var(--ui-radius-md);
-    box-shadow: 0 4px 14px rgb(0 0 0 / 18%);
+    border: 1px solid var(--journal-line);
+    border-radius: var(--journal-radius-sm);
+    box-shadow: var(--journal-shadow-sm);
+
+    :global(.pic) {
+      border: none;
+      border-radius: 0;
+    }
   }
 
   .right {
     display: flex;
     flex: auto;
+    min-width: 0;
     flex-flow: column nowrap;
     justify-content: space-between;
-    padding-top: 2px;
-    padding-bottom: 5px;
-    padding-left: 15px;
+    gap: 10px;
   }
 
-  .eyebrow { margin: 0 0 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; color: var(--color-primary); }
-  .right { min-width: 0; }
+  .eyebrow {
+    margin: 0 0 3px;
+    font-size: 11px;
+    font-weight: 650;
+    letter-spacing: 0.08em;
+    color: var(--journal-accent);
+  }
+
   .title {
     margin: 0;
-    font-size: clamp(18px, 2.5vw, 24px);
+    font-family: var(--journal-serif);
+    font-size: clamp(18px, 2.3vw, 24px);
+    font-weight: 700;
     line-height: 1.25;
+    color: var(--journal-ink);
     .mixin-ellipsis-1();
   }
-
-  // .info {
-  // }
 
   .info-item {
     display: flex;
     flex-flow: row wrap;
-    gap: 10px;
+    gap: 12px;
     padding-top: 5px;
-    font-size: 13px;
-    color: var(--color-font-label);
+    font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
+    color: var(--journal-muted);
 
-    + .info-item {
-      padding-top: 0;
+    span {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
     }
 
     :global(svg) {
-      margin-right: 5px;
+      width: 13px;
+      height: 13px;
     }
   }
 
   .control-btns {
     display: flex;
-    // gap: 10px;
     flex-flow: row wrap;
-    flex-direction: row;
     align-items: center;
     justify-content: space-between;
-    margin-top: 15px;
+    gap: 8px 12px;
 
     .btns {
       display: flex;
       flex: none;
-      flex-flow: row nowrap;
-      gap: 10px;
+      flex-flow: row wrap;
+      align-items: center;
+      gap: 8px;
     }
-    // :global(.btn) {
-    //   margin-right: 10px;
-    // }
+  }
+
+  @media (max-width: 650px) {
+    .header {
+      gap: 12px;
+      padding: 12px 14px;
+    }
+    .left {
+      width: 72px;
+      height: 72px;
+    }
   }
 </style>

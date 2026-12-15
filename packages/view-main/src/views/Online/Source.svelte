@@ -2,24 +2,92 @@
   import { extT } from '@/modules/extension/i18n'
   import type { SourceType } from './shared.svelte'
 
-  let { list, active, onchange }: {
+  let {
+    list,
+    active,
+    ariaLabel = 'Platform',
+    onchange,
+  }: {
     list: SourceType[]
     active?: string
+    ariaLabel?: string
     onchange: (source: SourceType) => void
   } = $props()
 </script>
 
-<div class="source-list">
+<div class="source-bar" role="group" aria-label={ariaLabel}>
   {#each list as source (source.sId)}
-    <button type="button" aria-pressed={source.sId === active} onclick={() => source.sId !== active && onchange(source)}>
+    {@const isActive = source.sId === active}
+    <button
+      type="button"
+      class="source-chip"
+      class:active={isActive}
+      aria-pressed={isActive}
+      onclick={() => source.sId !== active && onchange(source)}
+    >
       {$extT(source.extensionId, source.name)}
     </button>
   {/each}
 </div>
 
 <style lang="less">
-  .source-list { display: flex; flex: none; gap: 6px; margin: 0 16px 12px; padding: 2px; overflow-x: auto; }
-  button { flex: none; padding: 0 12px; line-height: 28px; color: var(--color-font); cursor: pointer; background: transparent; border: 1px solid var(--color-border); border-radius: 20px; }
-  button:hover { background: var(--color-primary-background-hover); }
-  button[aria-pressed='true'] { font-weight: 650; background: var(--color-primary-light-300-alpha-700); border-color: var(--color-primary); }
+  .source-bar {
+    display: flex;
+    flex: none;
+    flex-flow: row nowrap;
+    align-items: center;
+    gap: 8px;
+    padding: 10px clamp(14px, 2.5vw, 28px);
+    overflow-x: auto;
+    border-bottom: 1px solid var(--journal-line);
+    scrollbar-width: thin;
+  }
+
+  .source-chip {
+    flex: none;
+    min-height: 30px;
+    padding: 4px 13px;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.3;
+    color: var(--journal-muted);
+    cursor: pointer;
+    background: transparent;
+    border: 1px solid var(--journal-line);
+    border-radius: 999px;
+    white-space: nowrap;
+    transition:
+      background-color 0.16s ease,
+      border-color 0.16s ease,
+      color 0.16s ease;
+
+    &:hover:not(.active) {
+      color: var(--journal-ink);
+      background: var(--journal-wash-soft);
+      border-color: var(--journal-line-strong);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--journal-focus);
+      outline-offset: 2px;
+    }
+
+    &.active {
+      font-weight: 650;
+      color: var(--journal-accent);
+      background: var(--journal-wash);
+      border-color: color-mix(in srgb, var(--journal-accent) 45%, var(--journal-line));
+    }
+  }
+
+  @media (forced-colors: active) {
+    .source-chip {
+      border: 1px solid ButtonText;
+    }
+    .source-chip.active {
+      background: Highlight;
+      color: HighlightText;
+      border-color: Highlight;
+    }
+  }
 </style>

@@ -6,6 +6,17 @@ import { musicState } from './state'
 
 const CACHE_TIME = 60 * 60_000 * 6 // 6 hours
 
+interface PreviewCacheEntry {
+  promise: Promise<AnyListen.Music.MusicInfoOnline[]>
+  cacheTime: number
+}
+const previewCache = new Map<string, PreviewCacheEntry>()
+const buildPreviewKey = (extId: string, source: string, id: string) => `${extId}.${source}.${id}`
+
+export const resetPreviewCache = () => {
+  previewCache.clear()
+}
+
 const buildSourceKey = (extId: string, source: string) => `${extId}.${source}`
 const buildSearchKey = (extId: string, source: string, limit: number, id: string, date: string) => {
   return `${extId}.${source}.${limit}.${id}.${date}`
@@ -154,7 +165,12 @@ export const detail = (
     limit,
     page,
   }).then((result) => {
-    console.log(result)
+    if (!date && page === 1 && result.list.length) {
+      previewCache.set(buildPreviewKey(extensionId, source, id), {
+        promise: Promise.resolve(result.list.slice(0, 3)),
+        cacheTime: performance.now(),
+      })
+    }
     return result
   })
   setCachedListInfo(extensionId, source, page, limit, id, date, promise)
@@ -163,6 +179,50 @@ export const detail = (
     total: cacheListInfo?.[1] ?? 0,
     info: cacheListInfo?.[2] ?? null,
   }
+}
+
+export const previewChart = (
+  extensionId: string,
+  source: string,
+  id: string
+): Promise<AnyListen.Music.MusicInfoOnline[]> => {
+  if (!id.trim()) return Promise.resolve([])
+
+  // 1. Reuse already-cached full detail if it matches this exact chart (date='', page=1)
+  const existingDetail = musicState.lists.get(buildSourceKey(extensionId, source))
+  if (
+    existingDetail?.requestPromise &&
+    performance.now() - existingDetail.cacheTime < CACHE_TIME &&
+    existingDetail.requestKey?.startsWith(`${extensionId}.${source}.1.`) &&
+    existingDetail.requestKey?.endsWith(`.${id}.`)
+  ) {
+    return existingDetail.requestPromise.then((res) => res.list.slice(0, 3))
+  }
+
+  // 2. Reuse per-chart preview cache
+  const key = buildPreviewKey(extensionId, source, id)
+  const cached = previewCache.get(key)
+  if (cached && performance.now() - cached.cacheTime < CACHE_TIME) {
+    return cached.promise
+  }
+
+  // 3. Lazy-load up to 3 preview tracks for this visible chart only
+  const promise = topSongsDetail({
+    extensionId,
+    source,
+    id,
+    date: '',
+    page: 1,
+    limit: 3,
+  })
+    .then((res) => res.list.slice(0, 3))
+    .catch((err) => {
+      previewCache.delete(key)
+      throw err
+    })
+
+  previewCache.set(key, { promise, cacheTime: performance.now() })
+  return promise
 }
 
 export const topSongsDetailAll = async (

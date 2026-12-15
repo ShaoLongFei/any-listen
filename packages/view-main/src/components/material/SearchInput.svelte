@@ -137,35 +137,58 @@
 
 <style>
   .search-input { position: relative; flex: 1; min-width: 0; }
-  .field { display: flex; align-items: center; height: 34px; box-sizing: border-box; padding: 2px;
-    color: var(--journal-ink); background: var(--journal-paper); border: 1px solid var(--journal-line); border-radius: 7px; }
-  .field:focus-within { outline: 2px solid var(--journal-accent); outline-offset: 1px; }
-  input { min-width: 0; flex: 1; height: 100%; padding: 0 9px; color: inherit; caret-color: var(--journal-accent);
-    font: inherit; font-size: 14px; outline: none; border: 0; background: transparent; }
+  .field {
+    display: flex; align-items: center; height: 34px; box-sizing: border-box; padding: 2px;
+    color: var(--journal-ink); background: var(--journal-surface);
+    border: 1px solid var(--journal-line); border-radius: var(--journal-radius-md);
+    transition: border-color 0.16s ease, box-shadow 0.16s ease;
+  }
+  .field:hover { border-color: var(--journal-line-strong); }
+  .field:focus-within {
+    border-color: var(--journal-accent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--journal-accent) 16%, transparent);
+  }
+  input {
+    min-width: 0; flex: 1; height: 100%; padding: 0 9px; color: inherit; caret-color: var(--journal-accent);
+    font: inherit; font-size: 13.5px; outline: none; border: 0; background: transparent; user-select: text;
+  }
   input::placeholder, small, .desc { color: var(--journal-muted); }
   button { color: var(--journal-accent); background: transparent; border: 0; font: inherit; cursor: pointer; }
-  button:hover { background: var(--journal-side); }
-  button:focus-visible { outline: 2px solid var(--journal-accent); outline-offset: -2px; }
-  .field button { display: grid; place-items: center; flex: none; height: 100%; width: 30px; border-radius: 4px; }
+  button:hover { background: var(--journal-wash-soft); }
+  button:focus-visible { outline: 2px solid var(--journal-focus); outline-offset: -2px; }
+  .field button { display: grid; place-items: center; flex: none; height: 100%; width: 30px; border-radius: var(--journal-radius-sm); }
+  .clear { color: var(--journal-muted); }
+  .clear:hover { color: var(--journal-ink); }
   svg { width: 15px; height: 15px; }
-  .submit { color: var(--journal-paper); background: var(--journal-accent); }
-  .submit:hover { background: var(--journal-ink); }
-  .submit:focus-visible { outline-color: var(--journal-paper); }
-  .popover { position: absolute; top: calc(100% + 6px); inset-inline: 0; box-sizing: border-box; max-height: min(42vh, 20rem);
-    overflow: auto; overscroll-behavior: contain; padding: 6px; color: var(--journal-ink); background: var(--journal-paper);
-    border: 1px solid var(--journal-line); border-radius: 7px; box-shadow: 0 5px 14px rgb(50 45 41 / 12%); }
+  .submit { color: var(--journal-accent-ink); background: var(--journal-accent); }
+  .submit:hover { background: var(--journal-accent-hover); }
+  .submit:focus-visible { outline-color: var(--journal-accent-ink); }
+  .popover {
+    position: absolute; top: calc(100% + 6px); inset-inline: 0; z-index: 50; box-sizing: border-box;
+    max-height: min(42vh, 20rem); overflow: auto; overscroll-behavior: contain; padding: 6px;
+    color: var(--journal-ink); background: var(--journal-surface);
+    border: 1px solid var(--journal-line); border-radius: var(--journal-radius-md);
+    box-shadow: var(--journal-shadow-md);
+  }
   .history { padding: 8px 10px 10px; }
-  .heading, .chips, .chip { display: flex; align-items: center; gap: 5px; }
-  .heading { margin-bottom: 6px; font-size: 12px; }
-  .heading strong { flex: 1; }
-  .heading button { padding: 4px; }
+  .heading, .chips, .chip { display: flex; align-items: center; gap: 6px; }
+  .heading { margin-bottom: 8px; font-size: 12px; color: var(--journal-muted); }
+  .heading strong { flex: 1; font-weight: 600; color: var(--journal-ink); }
+  .heading button { padding: 2px 6px; border-radius: var(--journal-radius-xs); font-size: 12px; }
   .chips { flex-wrap: wrap; }
-  .chip { max-width: 100%; padding: 3px 8px; color: var(--journal-ink); border: 1px solid var(--journal-line);
-    border-radius: 4px; line-height: 18px; font-size: 12px; }
+  .chip {
+    max-width: 100%; padding: 3px 9px; color: var(--journal-ink); background: var(--journal-paper);
+    border: 1px solid var(--journal-line); border-radius: var(--journal-radius-sm);
+    line-height: 19px; font-size: 12.5px; transition: background-color 0.14s ease, border-color 0.14s ease;
+  }
+  .chip:hover { background: var(--journal-wash-soft); border-color: var(--journal-line-strong); }
   .chip span, .item-title, small, .desc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .suggestions button { display: grid; grid-template-columns: minmax(0, 1fr) auto; width: 100%; align-items: baseline;
-    gap: 2px 6px; padding: 6px 8px; border-radius: 3px; text-align: left; font-size: 13px; color: var(--journal-ink); }
-  .suggestions button[aria-selected='true'] { color: var(--journal-accent); background: var(--journal-side); }
-  .suggestions small { max-width: 16ch; }
+  .suggestions button {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; width: 100%; align-items: baseline;
+    gap: 2px 8px; padding: 7px 9px; border-radius: var(--journal-radius-sm); text-align: left;
+    font-size: 13px; color: var(--journal-ink);
+  }
+  .suggestions button[aria-selected='true'] { color: var(--journal-accent); font-weight: 600; background: var(--journal-wash); }
+  .suggestions small { max-width: 16ch; font-size: 12px; }
   .desc { grid-column: 1 / -1; font-size: 12px; }
 </style>

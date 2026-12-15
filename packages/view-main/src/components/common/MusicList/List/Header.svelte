@@ -14,7 +14,6 @@
     disabledselect?: boolean
     onselectall: (all: boolean) => void
   } = $props()
-  // console.log(params)
 </script>
 
 <div class="header">
@@ -33,10 +32,10 @@
       #
     {/if}
   </div>
-  <span style="flex: auto;">{$t('music_name')}</span>
-  <span style="width: 22%;">{$t('music_singer')}</span>
-  <span style="width: 22%;">{$t('music_album')}</span>
-  <span style="width: 9%;">{$t('music_time')}</span>
+  <span class="col-name">{$t('music_name')}</span>
+  <span class="col-singer">{$t('music_singer')}</span>
+  <span class="col-album">{$t('music_album')}</span>
+  <span class="col-time">{$t('music_time')}</span>
 </div>
 
 <style lang="less">
@@ -46,23 +45,51 @@
     flex-flow: row nowrap;
     gap: 10px;
     align-items: center;
-    height: 36px;
-    padding: 0 12px;
-    // border-bottom: 1px solid var(--color-border);
+    height: 34px;
+    padding: 0 clamp(14px, 2.5vw, 28px);
     font-size: 12px;
-    color: var(--color-font-label);
+    font-weight: 500;
+    color: var(--journal-muted);
+    border-bottom: 1px solid var(--journal-line);
 
     :global(.checkbox) {
       font-size: 14px;
     }
   }
-  .num {
-    .nobreak();
-    .center();
 
+  .num {
+    flex: none;
     display: flex;
     align-items: center;
     justify-content: center;
-    // color: var(--color-font-label);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .col-name {
+    flex: auto;
+    min-width: 0;
+  }
+
+  .col-singer {
+    flex: 0 0 22%;
+  }
+
+  .col-album {
+    flex: 0 0 22%;
+  }
+
+  .col-time {
+    flex: 0 0 9%;
+    text-align: right;
+  }
+
+  @container music-list (max-width: 580px) {
+    .col-singer,
+    .col-album {
+      display: none;
+    }
+    .col-time {
+      flex: none;
+    }
   }
 </style>

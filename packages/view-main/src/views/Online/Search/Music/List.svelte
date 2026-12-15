@@ -146,54 +146,13 @@
     min-width: 0;
     min-height: 0;
     overflow: hidden;
-    container: music-results / inline-size;
-  }
-  /* Keep the shared list's virtual row height, selection and player handlers intact. */
-  .music-list :global(.view-container > .header:first-child) {
-    flex-wrap: wrap;
-    gap: 6px;
-    align-items: center;
-    padding: 8px 0;
-    border-bottom: 1px solid var(--journal-line);
-  }
-  .music-list :global(.btns) { gap: 6px; }
-  .music-list :global(.header > .btns .btn) {
-    --color-button-font: var(--journal-ink);
-    --color-button-background: var(--journal-side);
-    --color-button-background-hover: var(--journal-line);
-    --color-button-background-active: var(--journal-line);
-    --size: 32px;
-    min-height: 32px;
-    border-radius: 3px;
-  }
-  .music-list :global(.header > .btns:first-child .btn:first-child) {
-    --color-button-font: white;
-    --color-button-background: var(--journal-accent);
-    --color-button-background-hover: var(--journal-ink);
-    --color-button-background-active: var(--journal-ink);
-  }
-  .music-list :global(.my-list [role='button'].container) { border-radius: 0; border-bottom: 1px solid var(--journal-line); }
-  .music-list :global(.name-left > .name) { color: var(--journal-ink); font-weight: 650; }
-  .music-list :global(.list-item-cell:last-child) { color: var(--journal-muted); font-variant-numeric: tabular-nums; }
-  @container music-results (max-width: 570px) {
-    .music-list :global(.my-list [role='button'].container) {
-      display: grid;
-      grid-template: 'art title time' 1fr 'art artist time' 1fr / auto minmax(0, 1fr) auto;
-      gap: 0 8px;
-      padding-block: 2px;
-    }
-    .music-list :global(.my-list .container > .pic) { grid-area: art; }
-    .music-list :global(.my-list .container > .name-cell) { grid-area: title; align-self: end; }
-    .music-list :global(.my-list .name-left .label) { display: none; }
-    .music-list :global(.my-list .name-cell + .list-item-cell) { grid-area: artist; align-self: start; color: var(--journal-muted); font-size: 12px; }
-    .music-list :global(.my-list .list-item-cell:nth-last-child(2)) { display: none; }
-    .music-list :global(.my-list .list-item-cell:last-child) { grid-area: time; }
-    .music-list :global(.header:has(.num) > span:nth-last-child(2)),
-    .music-list :global(.header:has(.num) > span:nth-last-child(3)) { display: none; }
   }
   .pagination {
     display: flex;
+    flex: none;
     justify-content: center;
-    padding: 10px 0;
+    padding: 10px 16px 12px;
+    border-top: 1px solid var(--journal-line);
+    background: var(--journal-paper);
   }
 </style>

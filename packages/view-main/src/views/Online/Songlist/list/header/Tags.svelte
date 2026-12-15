@@ -14,9 +14,9 @@
   let list = $state.raw<AnyListen.Resource.TagItem[]>([])
   let value = $state('')
   let popupVisible = $state(false)
-  let domBtn = $state<HTMLElement | null>(null)
+  let domBtn = $state<HTMLButtonElement | null>(null)
   let domPopup = $state<HTMLElement | null>(null)
-  let popupStyle = $state('width: 645px; max-height: 250px; left: 0px; --arrow-left: 20px; --origin-x: 28px;')
+  let popupStyle = $state('width: 560px; max-height: 280px; left: 0px; --arrow-left: 20px; --origin-x: 28px;')
   let defaultLabel = $derived($t('online.songlist.tags.default'))
 
   let groupedList = $derived.by(() => {
@@ -29,9 +29,15 @@
     return tag?.name ?? value
   })
 
+  const closePopup = (restoreFocus = false) => {
+    if (!popupVisible) return
+    popupVisible = false
+    if (restoreFocus && domBtn?.isConnected) domBtn.focus()
+  }
+
   const handleToggleTag = (id: string) => {
     replaceRoute('/online', { ...$query, [songlistUrlParamKeyMap.tag]: id, p: undefined })
-    popupVisible = false
+    closePopup(true)
   }
 
   const handleShow = (evt: MouseEvent) => {
@@ -40,17 +46,25 @@
     if (popupVisible) setTagPopupStyle()
   }
 
-  const handleHide = (evt?: MouseEvent) => {
+  const handleHide = (evt?: Event) => {
     if (
       evt &&
       (evt.target == domBtn ||
-        domBtn?.contains(evt.target as HTMLElement) ||
+        domBtn?.contains(evt.target as Node) ||
         evt.target == domPopup ||
-        domPopup?.contains(evt.target as HTMLElement))
+        domPopup?.contains(evt.target as Node))
     ) {
       return
     }
-    popupVisible = false
+    closePopup(false)
+  }
+
+  const handleDocumentKeydown = (evt: KeyboardEvent) => {
+    if (popupVisible && evt.key === 'Escape') {
+      evt.preventDefault()
+      evt.stopPropagation()
+      closePopup(true)
+    }
   }
 
   const setTagPopupStyle = () => {
@@ -59,12 +73,12 @@
       if (!domView) return
       const sidePadding = 12
       const arrowWidth = 8
-      const minWidth = 180
-      const MAX_WIDTH = 1000
-      const preferWidth = domView.clientWidth - 150
+      const minWidth = 220
+      const MAX_WIDTH = 720
+      const preferWidth = domView.clientWidth - 120
       const maxWidth = Math.min(MAX_WIDTH, Math.max(minWidth, domView.clientWidth - sidePadding * 2))
       const width = Math.min(Math.max(minWidth, preferWidth), maxWidth)
-      const maxHeight = domView.clientHeight * 0.65
+      const maxHeight = Math.min(420, domView.clientHeight * 0.65)
 
       if (!domBtn) {
         popupStyle = `width: ${width}px; max-height: ${maxHeight}px; left: 0px; --arrow-left: 20px; --origin-x: 28px;`
@@ -91,7 +105,7 @@
       const originX = arrowLeft + arrowWidth
 
       popupStyle = `width: ${width}px; max-height: ${maxHeight}px; left: ${left}px; --arrow-left: ${arrowLeft}px; --origin-x: ${originX}px;`
-    }, 50)
+    }, 20)
   }
 
   let listSourceId = ''
@@ -99,14 +113,16 @@
   $effect(() => {
     if (!source) return
     const sId = source.sId
-    void getData(source.extensionId, source.id).then((_tags) => {
-      if (source?.sId != sId) return
-      tags = _tags
-      list = [...tags.hotTags, ...tags.tags.map((t) => t.list).flat()]
-      listSourceId = sId
-    }).catch(() => {
-      // The catalog remains usable with the default filter when optional metadata is unavailable.
-    })
+    void getData(source.extensionId, source.id)
+      .then((_tags) => {
+        if (source?.sId != sId) return
+        tags = _tags
+        list = [...tags.hotTags, ...tags.tags.map((t) => t.list).flat()]
+        listSourceId = sId
+      })
+      .catch(() => {
+        // The catalog remains usable with the default filter when optional metadata is unavailable.
+      })
   })
   $effect(() => {
     if (!source) return
@@ -126,131 +142,174 @@
 </script>
 
 <div class={['tag-list', { active: popupVisible }]}>
-  <button bind:this={domBtn} class="label" onclick={handleShow} aria-label={tagName}>
+  <button
+    bind:this={domBtn}
+    type="button"
+    class="label"
+    aria-haspopup="dialog"
+    aria-expanded={popupVisible}
+    onclick={handleShow}
+    aria-label={tagName}
+  >
     <span>{tagName}</span>
-    <div class="icon">
+    <span class="icon" aria-hidden="true">
       <svg version="1.1" xmlns="http://www.w3.org/2000/svg" height="100%" viewBox="0 0 451.847 451.847">
         <use xlink:href="#icon-down" />
       </svg>
-    </div>
+    </span>
   </button>
 
-  <div bind:this={domPopup} class="popup" style={popupStyle} aria-hidden={!popupVisible} onclick={(evt) => evt.stopPropagation()}>
-    <div class="list scroll">
-      <button class="tag" onclick={() => handleToggleTag('')}>{defaultLabel}</button>
-      {#each groupedList as tagInfo (tagInfo.name)}
-        {#if tagInfo.list.length}
-          <dl>
-            <dt class="type">{tagInfo.name}</dt>
-            {#each tagInfo.list as tag (tag.id)}
-              <dd>
-                <button class="tag" onclick={() => handleToggleTag(tag.id)}>{tag.name}</button>
-              </dd>
-            {/each}
-          </dl>
-        {/if}
-      {/each}
+  {#if popupVisible}
+    <div
+      bind:this={domPopup}
+      class="popup"
+      role="dialog"
+      tabindex="-1"
+      style={popupStyle}
+      onclick={(evt) => evt.stopPropagation()}
+      onkeydown={(evt) => {
+        if (evt.key === 'Escape') {
+          evt.preventDefault()
+          evt.stopPropagation()
+          closePopup(true)
+        }
+      }}
+    >
+      <div class="list scroll">
+        <button type="button" class="tag" class:selected={!value} onclick={() => handleToggleTag('')}>
+          {defaultLabel}
+        </button>
+        {#each groupedList as tagInfo (tagInfo.name)}
+          {#if tagInfo.list.length}
+            <dl>
+              <dt class="type">{tagInfo.name}</dt>
+              {#each tagInfo.list as tag (tag.id)}
+                <dd>
+                  <button
+                    type="button"
+                    class="tag"
+                    class:selected={value == tag.id}
+                    onclick={() => handleToggleTag(tag.id)}
+                  >
+                    {tag.name}
+                  </button>
+                </dd>
+              {/each}
+            </dl>
+          {/if}
+        {/each}
+      </div>
     </div>
-  </div>
+  {/if}
 </div>
 
-<svelte:document onclickcapture={(evt) => handleHide(evt)} />
+<svelte:document onpointerdowncapture={(evt) => handleHide(evt)} onkeydown={handleDocumentKeydown} />
 <svelte:window onresize={setTagPopupStyle} />
 
 <style lang="less">
   .tag-list {
     position: relative;
-    font-size: 12px;
+    font-size: 12.5px;
 
     &.active {
       .label {
-        .icon {
-          svg {
-            transform: rotate(180deg);
-          }
+        border-color: var(--journal-accent);
+        color: var(--journal-accent);
+        .icon svg {
+          transform: rotate(180deg);
         }
-      }
-      .popup {
-        pointer-events: initial;
-        opacity: 1;
-        transform: scale(1);
       }
     }
   }
 
   .label {
     box-sizing: border-box;
-    display: flex;
+    display: inline-flex;
     align-items: center;
-    max-width: 150px;
-    padding: 0 15px;
-    color: var(--color-font);
+    max-width: 160px;
+    min-height: 28px;
+    padding: 3px 10px;
+    color: var(--journal-ink);
     cursor: pointer;
-    background: transparent;
-    border: none;
-    transition: color @transition-normal;
+    background: var(--journal-surface);
+    border: 1px solid var(--journal-line);
+    border-radius: var(--journal-radius-sm);
+    transition:
+      color 0.16s ease,
+      border-color 0.16s ease,
+      background-color 0.16s ease;
 
     span {
-      flex: auto;
-      padding: 8px 0;
+      min-width: 0;
       .mixin-ellipsis-1();
     }
 
     .icon {
+      display: inline-flex;
       flex: none;
-      margin-left: 7px;
-      line-height: 0;
+      margin-left: 6px;
+      color: var(--journal-muted);
 
       svg {
-        width: 0.8em;
+        width: 10px;
+        height: 10px;
         transform: rotate(0);
-        transition: transform 0.2s ease;
+        transition: transform 0.16s ease;
       }
     }
 
     &:hover {
-      color: var(--color-primary-font-hover);
+      background: var(--journal-wash-soft);
+      border-color: var(--journal-line-strong);
     }
 
-    &:active {
-      color: var(--color-primary-font-active);
+    &:focus-visible {
+      outline: 2px solid var(--journal-focus);
+      outline-offset: 2px;
     }
   }
 
   .popup {
     position: absolute;
-    top: 100%;
+    top: calc(100% + 8px);
     left: 0;
-    z-index: 10;
+    z-index: 45;
     display: flex;
-    max-height: 250px;
-    margin-top: 12px;
-    pointer-events: none;
-    background-color: var(--color-content-background);
-    border-radius: 4px;
-    opacity: 0;
-    filter: drop-shadow(0 0 4px rgb(0 0 0 / 15%));
-    transform: scale(0.95, 0.8);
-    transform-origin: var(--origin-x) 0 0;
-    transition: 0.25s ease;
-    transition-property: transform, opacity;
+    background-color: var(--journal-surface);
+    border: 1px solid var(--journal-line);
+    border-radius: var(--journal-radius-md);
+    box-shadow: var(--journal-shadow-md);
+    outline: none;
 
-    &::before {
+    &::before,
+    &::after {
       position: absolute;
-      top: -6px;
       left: var(--arrow-left);
       width: 0;
       height: 0;
       content: ' ';
+      pointer-events: none;
+    }
+
+    &::before {
+      top: -8px;
       border-right: 8px solid transparent;
-      border-bottom: 8px solid var(--color-content-background);
+      border-bottom: 8px solid var(--journal-line);
+      border-left: 8px solid transparent;
+    }
+
+    &::after {
+      top: -7px;
+      border-right: 8px solid transparent;
+      border-bottom: 8px solid var(--journal-surface);
       border-left: 8px solid transparent;
     }
   }
 
   .list {
     box-sizing: border-box;
-    padding: 10px;
+    width: 100%;
+    padding: 12px 14px;
   }
 
   dl {
@@ -264,26 +323,44 @@
 
   .type {
     padding-top: 10px;
-    padding-bottom: 3px;
-    color: var(--color-font-label);
+    padding-bottom: 4px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--journal-muted);
   }
 
   .tag {
-    display: inline-block;
-    padding: 8px 10px;
-    margin: 5px;
+    display: inline-flex;
+    align-items: center;
+    min-height: 28px;
+    padding: 3px 10px;
+    margin: 3px;
+    font-size: 12.5px;
+    color: var(--journal-ink);
     cursor: pointer;
-    background-color: var(--color-button-background);
-    border: none;
-    border-radius: @radius-progress-border;
-    transition: background-color @transition-normal;
+    background-color: var(--journal-paper);
+    border: 1px solid var(--journal-line);
+    border-radius: var(--journal-radius-sm);
+    transition:
+      background-color 0.14s ease,
+      border-color 0.14s ease,
+      color 0.14s ease;
 
     &:hover {
-      background-color: var(--color-button-background-hover);
+      background-color: var(--journal-wash-soft);
+      border-color: var(--journal-line-strong);
     }
 
-    &:active {
-      background-color: var(--color-button-background-active);
+    &.selected {
+      color: var(--journal-accent);
+      font-weight: 600;
+      background-color: var(--journal-wash);
+      border-color: color-mix(in srgb, var(--journal-accent) 42%, var(--journal-line));
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--journal-focus);
+      outline-offset: 1px;
     }
   }
 </style>

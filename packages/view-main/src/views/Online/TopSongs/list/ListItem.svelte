@@ -13,60 +13,63 @@
       <Image src={item.pic} alt={item.name} />
     </div>
     <div class="desc">
-      <h4>{item.name}</h4>
+      <h4 title={item.name}>{item.name}</h4>
     </div>
   </a>
 </li>
 
 <style lang="less">
-  // li {
-  //   // display: flex;
-  // }
+  li {
+    min-width: 0;
+  }
 
   .list-item {
     display: flex;
-    // flex: 1;
     flex-flow: column nowrap;
-    gap: 8px;
-    min-width: 50px;
-    // max-width: 440px;
-    // height: 110px;
+    gap: 7px;
     text-decoration: none;
-    border-radius: @radius-border;
-    transition: opacity @transition-normal;
+    color: var(--journal-ink);
+    border-radius: var(--journal-radius-sm);
+
     &:hover {
-      opacity: 0.7;
+      h4 {
+        color: var(--journal-accent);
+      }
+      .image {
+        border-color: var(--journal-line-strong);
+      }
     }
+
+    &:focus-visible {
+      outline: 2px solid var(--journal-focus);
+      outline-offset: 2px;
+    }
+
     .image {
-      display: flex;
-      flex: none;
       width: 100%;
-      height: auto;
       aspect-ratio: 1 / 1;
       overflow: hidden;
-      background-position: center;
-      background-size: cover;
-      border-radius: 4px;
-      box-shadow: 0 0 2px 0 rgb(0 0 0 / 20%);
-      opacity: 0.9;
+      border: 1px solid var(--journal-line);
+      border-radius: var(--journal-radius-sm);
+      background: var(--journal-surface);
+      transition: border-color 0.16s ease;
 
-      :global(img) {
-        width: 100%;
-        height: 100%;
-        object-fit: cover;
+      :global(.pic) {
+        border: none;
+        border-radius: 0;
       }
     }
 
     .desc {
-      flex: auto;
-      // padding: 2px 15px 2px 0;
-      overflow: hidden;
+      min-width: 0;
       h4 {
-        font-size: 14px;
-        line-height: 1.3;
-        color: var(--color-font);
-        text-align: center;
-        .mixin-ellipsis-1();
+        margin: 0;
+        font-size: 13px;
+        font-weight: 600;
+        line-height: 1.35;
+        color: var(--journal-ink);
+        transition: color 0.16s ease;
+        .mixin-ellipsis-2();
       }
     }
   }
