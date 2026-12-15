@@ -18,8 +18,15 @@
 <style lang="less">
   .online-songlist-header-right {
     display: flex;
-    flex-flow: row nowrap;
-    gap: 10px;
+    flex-flow: row wrap;
+    gap: 8px 12px;
     align-items: center;
+    max-width: 100%;
+    min-width: 0;
+
+    :global(.btn) {
+      flex: none;
+      white-space: nowrap;
+    }
   }
 </style>

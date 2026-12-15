@@ -91,6 +91,8 @@
     display: flex;
     flex-flow: row nowrap;
     gap: 20px;
+    min-width: 0;
+    max-width: 100%;
     font-size: 13.5px;
     overflow-x: auto;
     scrollbar-width: none;
