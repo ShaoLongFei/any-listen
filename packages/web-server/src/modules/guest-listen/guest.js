@@ -1,6 +1,6 @@
 const $ = selector => document.querySelector(selector)
 const results = $('#results'), heading = $('#heading'), player = $('#player'), now = $('#now')
-let source, view = 'charts', activeRequest, sequence = [], current, history = [], queue = []
+let source, view = 'charts', activeRequest, sequence = [], current, history = [], queue = [], lastItems = []
 const labels = { charts: '榜单', playlists: '歌单', history: '播放历史', queue: '播放队列', search: '搜索结果' }
 function element(tag, text, className) {
   const node = document.createElement(tag)
@@ -10,16 +10,23 @@ function element(tag, text, className) {
 }
 function button(text, action, className = 'icon') {
   const node = element('button', text, className)
+  node.type = 'button'
   node.onclick = action
   return node
 }
 function relative(path) { return './' + path.slice(1) }
+function syncViewButtons() {
+  for (const control of document.querySelectorAll('[data-view]')) {
+    control.setAttribute('aria-pressed', String(control.dataset.view === view))
+  }
+}
 function play(track) {
   if (!track || !/^\/guest\/audio\/[a-f0-9]{32}$/.test(track.play)) return
   current = track
   player.src = relative(track.play)
   now.textContent = `${track.name} · ${track.singer}`
   history = [track, ...history.filter(item => item.play !== track.play)].slice(0, 30)
+  render(lastItems)
   void player.play().catch(() => { if (current === track) now.textContent = '无法播放，请重新搜索或选择其他歌曲' })
 }
 function next() {
@@ -30,15 +37,20 @@ function next() {
   if (view === 'queue') render(queue)
 }
 function render(items) {
+  lastItems = items
   results.replaceChildren()
-  if (!items.length) results.textContent = '暂无内容'
+  if (!items.length) {
+    results.append(element('p', '暂无内容', 'empty'))
+    return
+  }
   for (const item of items) {
-    const row = element('div', '', 'song'), label = element('span', '')
+    const isPlaying = Boolean(current && item.play && current.play === item.play)
+    const row = element('div', '', isPlaying ? 'song playing' : 'song'), label = element('span', '')
     label.append(element('b', item.name), element('small', item.singer || ''))
     row.append(label)
     if (item.play) {
       const actions = element('div', '', 'actions')
-      actions.append(button('播放', () => { sequence = items.slice(); play(item) }))
+      actions.append(button('播放', () => { sequence = items.slice(); play(item) }, 'icon primary'))
       if (view !== 'queue') actions.append(button('加入队列', () => { if (queue.length < 100) queue.push(item); $('#queueCount').textContent = queue.length }))
       row.append(actions)
     } else if (/^\/guest\/(charts|playlists)\/[a-f0-9]{32}$/.test(item.detail)) {
@@ -51,18 +63,19 @@ async function load(nextView, entry) {
   activeRequest?.abort()
   const controller = activeRequest = new AbortController()
   view = nextView
+  syncViewButtons()
   heading.textContent = entry?.name || labels[view]
   if (view === 'history' || view === 'queue') return render(view === 'history' ? history : queue)
   if (!source) return
   const query = new URLSearchParams({ source })
   if (view === 'search') query.set('q', $('#q').value.trim())
-  results.textContent = '加载中…'
+  results.replaceChildren(element('p', '加载中…', 'empty'))
   try {
     const response = await fetch(entry ? relative(entry.detail) : `./guest/${view}?${query}`, { signal: controller.signal, credentials: 'omit' })
     if (!response.ok) throw Error()
     const items = await response.json()
     if (!controller.signal.aborted) render(items)
-  } catch { if (!controller.signal.aborted) results.textContent = '暂时无法获取音乐，请稍后重试' }
+  } catch { if (!controller.signal.aborted) results.replaceChildren(element('p', '暂时无法获取音乐，请稍后重试', 'empty')) }
 }
 async function init() {
   // A routing hint only. The full renderer still validates the device token on the server.
@@ -87,7 +100,7 @@ async function init() {
     })
     source = platforms[0].id
     void load('charts')
-  } catch { results.textContent = '音乐平台暂不可用，请稍后刷新' }
+  } catch { results.replaceChildren(element('p', '音乐平台暂不可用，请稍后刷新', 'empty')) }
 }
 const input = $('#q'), recent = $('#recent'), historyKey = 'guest.search.history.v1'
 let terms = [], managing = false, composing = false

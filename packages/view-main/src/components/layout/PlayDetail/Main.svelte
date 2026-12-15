@@ -14,21 +14,23 @@
   .player-detail-main {
     position: relative;
     display: grid;
-    grid-template-columns: minmax(280px, 42%) minmax(0, 1fr);
-    flex: auto;
+    grid-template-columns: minmax(260px, 40%) minmax(0, 1fr);
+    flex: 1 1 auto;
     min-height: 0;
     overflow: hidden;
-    gap: clamp(16px, 4vw, 56px);
-    padding: clamp(12px, 3vw, 36px) clamp(16px, 5vw, 72px);
+    gap: clamp(20px, 4vw, 56px);
+    padding: clamp(16px, 3vw, 32px) clamp(18px, 5vw, 64px);
+    max-width: 1280px;
+    width: 100%;
+    margin: 0 auto;
   }
 
   @media (max-width: 720px) {
     .player-detail-main {
       grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: auto minmax(120px, 1fr);
-      gap: 12px;
-      overflow: auto;
-      padding: 12px 16px;
+      grid-template-rows: auto minmax(180px, 1fr);
+      gap: 14px;
+      padding: 14px 16px;
     }
   }
 </style>

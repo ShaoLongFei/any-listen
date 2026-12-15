@@ -7,8 +7,10 @@
   import { playerState } from '@/modules/player/store/state'
   import { musicClick } from './shared'
 
-  let listItemHeight = useListItemHeight(3.2)
-  let picstyle = $derived(`height:${listItemHeight.val * 0.8}px; width:${listItemHeight.val * 0.8}px;`)
+  let { onlocate }: { onlocate?: () => void } = $props()
+
+  let listItemHeight = useListItemHeight(3.3)
+  let picstyle = $derived(`height:${listItemHeight.val * 0.74}px; width:${listItemHeight.val * 0.74}px;`)
 </script>
 
 <div class="container">
@@ -21,7 +23,7 @@
       containerclass="list"
       itemheight={listItemHeight.val}
       contain="content"
-      scrollbaroffset="0"
+      scrollbaroffset="2px"
     >
       {#snippet row(item, index)}
         <ListItem
@@ -29,6 +31,8 @@
           {picstyle}
           {index}
           playing={$playInfo.index == index}
+          upnext={$playInfo.index >= 0 && $playInfo.index + 1 === index}
+          {onlocate}
           onclick={(isKey) => {
             musicClick(index)
             if (isKey) musicClick(index)
@@ -44,7 +48,7 @@
 <style lang="less">
   .container {
     display: flex;
-    flex: auto;
+    flex: 1 1 auto;
     flex-direction: column;
     min-height: 0;
     max-height: 100%;

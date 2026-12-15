@@ -123,7 +123,6 @@ export const useLyric = (options: {
     }, 3000)
   }
   const handleLyricDown = (y: number) => {
-    // console.log(event)
     clearDelayScrollTimeout()
     isMsDown = true
     options.onSetMsDown(true)
@@ -140,7 +139,7 @@ export const useLyric = (options: {
       handleLyricDown(touch.clientY)
     }
   }
-  const handleMouseMsUp = (event: MouseEvent | TouchEvent) => {
+  const handleMouseMsUp = () => {
     isMsDown = false
     options.onSetMsDown(false)
   }
@@ -170,7 +169,6 @@ export const useLyric = (options: {
   }
 
   const handleWheel = (event: WheelEvent) => {
-    console.log(event.deltaY)
     if (!isStopScroll && oldLines) {
       isStopScroll = true
       options.onSetStopScroll(true)
@@ -185,20 +183,31 @@ export const useLyric = (options: {
   }
 
   const setLyric = (lines: Line[]) => {
+    if (!options.domLyricText || !options.domLyric) return
     const domLineContent = document.createDocumentFragment()
     for (const line of lines) {
       domLineContent.appendChild(line.dom_line)
     }
-    options.domLyricText!.textContent = ''
-    options.domLyricText!.appendChild(domLineContent)
+    options.domLyricText.textContent = ''
+    options.domLyricText.appendChild(domLineContent)
+    if (!lines.length) {
+      domLines = []
+      options.domLyric.scrollTop = 0
+      return
+    }
     void tick().then(() => {
-      domLines = Array.from(options.domLyric!.querySelectorAll('.line-content'))
+      if (!options.domLyric) return
+      domLines = Array.from(options.domLyric.querySelectorAll('.line-content'))
       handleScrollLrc()
     })
   }
 
   let oldLines = 0
   const initLrc = (lines: Line[]) => {
+    if (cancelScrollFn) {
+      cancelScrollFn()
+      cancelScrollFn = null
+    }
     if (isStopScroll) {
       isStopScroll = false
       options.onSetStopScroll(false)
@@ -206,32 +215,12 @@ export const useLyric = (options: {
     }
     clearDelayScrollTimeout()
     isSetedLines = true
-    if (oldLines) {
-      if (lines.length) {
-        setLyric(lines)
-      } else {
-        cancelScrollFn = handleScroll(
-          options.domLyric!,
-          0,
-          300,
-          () => {
-            if (lyricState.lines !== lines) return
-            setLyric(lines)
-          },
-          () => {
-            if (lyricState.lines !== lines) return
-            setLyric(lines)
-          },
-          50
-        )
-      }
-    } else {
-      setLyric(lines)
-    }
+    // Always clear/replace immediately so previous song lyrics never linger on track switch
+    setLyric(lines)
     oldLines = lines.length
   }
 
-  let delayScrollTimeout: number | null
+  let delayScrollTimeout: number | null = null
   let oldLine = -1
   const clearDelayScrollTimeout = () => {
     if (!delayScrollTimeout) return
@@ -239,10 +228,8 @@ export const useLyric = (options: {
     delayScrollTimeout = null
   }
   const scrollLine = (line: number) => {
-    // 切歌或者第一句未开始
     if (line < 0) {
       oldLine = line
-      // 如果是切换歌词，那么跳过滚动
       if (isSetedLines) isSetedLines = false
       else handleScrollLrc()
       return
@@ -268,7 +255,7 @@ export const useLyric = (options: {
   onMount(() => {
     const unsub = lyricEvent.on('linesChanged', initLrc)
     let preLine = -1
-    const unsub2 = lyricEvent.on('lineChanged', (text, line) => {
+    const unsub2 = lyricEvent.on('lineChanged', (_text, line) => {
       if (preLine == line) return
       preLine = line
       scrollLine(line)
@@ -282,6 +269,7 @@ export const useLyric = (options: {
     return () => {
       unsub()
       unsub2()
+      cancelScrollFn?.()
       document.removeEventListener('mousemove', handleMouseMsMove)
       document.removeEventListener('mouseup', handleMouseMsUp)
       document.removeEventListener('touchmove', handleTouchMove)

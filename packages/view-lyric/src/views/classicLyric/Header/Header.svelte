@@ -14,14 +14,16 @@
 <style lang="less" module>
   .header {
     position: absolute;
-    top: 0;
-    right: 0;
+    top: 4px;
+    right: 4px;
     z-index: 2;
     display: flex;
     flex: none;
     flex-flow: row nowrap;
     justify-content: flex-end;
-    background-color: rgb(0 0 0 / 70%);
-    border-bottom-left-radius: @radius-border;
+    background-color: rgba(50, 45, 41, 0.88);
+    border: 1px solid rgba(255, 251, 244, 0.18);
+    border-radius: var(--journal-radius-md);
+    box-shadow: var(--journal-shadow-md);
   }
 </style>

@@ -2,73 +2,98 @@
   import { skipNext, skipPrev, togglePlay } from '@/modules/player/actions'
   import { playing } from '@/modules/player/reactive.svelte'
   import { t } from '@/plugins/i18n'
-  import { onDomSizeChanged } from '@any-listen/web'
-  import { onMount } from 'svelte'
-  let domContainer: HTMLDivElement | null = $state(null)
-  let iconSize = $state('42px')
-  let iconSize2 = $state('46px')
-
-  onMount(() => {
-    if (!domContainer) return
-    return onDomSizeChanged(domContainer, (width, height) => {
-      iconSize = `${Math.trunc(height * 0.72)}px`
-      iconSize2 = `${Math.trunc(height * 0.85)}px`
-    })
-  })
 </script>
 
-<div class="container" bind:this={domContainer}>
-  <button class="btn" aria-label={$t('player__prev')} onclick={async () => skipPrev()}>
-    <svg version="1.1" xmlns="http://www.w3.org/2000/svg" width={iconSize} height={iconSize} viewBox="0 0 24 24">
+<div class="play-btns">
+  <button type="button" class="nav-btn" aria-label={$t('player__prev')} onclick={async () => skipPrev()}>
+    <svg version="1.1" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24">
       <use xlink:href="#icon-skip-prev" />
     </svg>
   </button>
-  <button class="btn" aria-label={$playing ? $t('player__pause') : $t('player__play')} onclick={togglePlay}>
+  <button
+    type="button"
+    class="primary-btn"
+    aria-label={$playing ? $t('player__pause') : $t('player__play')}
+    onclick={togglePlay}
+  >
     {#if $playing}
-      <svg version="1.1" xmlns="http://www.w3.org/2000/svg" width={iconSize2} height={iconSize2} viewBox="0 0 24 24">
+      <svg version="1.1" xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24">
         <use xlink:href="#icon-pause" />
       </svg>
     {:else}
-      <svg version="1.1" xmlns="http://www.w3.org/2000/svg" width={iconSize2} height={iconSize2} viewBox="0 0 24 24">
+      <svg version="1.1" xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24">
         <use xlink:href="#icon-play" />
       </svg>
     {/if}
   </button>
-  <button class="btn" aria-label={$t('player__next')} onclick={async () => skipNext()}>
-    <svg version="1.1" xmlns="http://www.w3.org/2000/svg" width={iconSize} height={iconSize} viewBox="0 0 24 24">
+  <button type="button" class="nav-btn" aria-label={$t('player__next')} onclick={async () => skipNext()}>
+    <svg version="1.1" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24">
       <use xlink:href="#icon-skip-next" />
     </svg>
   </button>
 </div>
 
 <style lang="less">
-  .container {
+  .play-btns {
     display: flex;
     flex: none;
     flex-flow: row nowrap;
-    gap: 18px;
+    gap: 14px;
     align-items: center;
-    height: 100%;
-    padding-right: 30px;
-    padding-left: 30px;
   }
-  .btn {
-    display: flex;
-    flex: none;
-    // padding: 5px;
+
+  .nav-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
     padding: 0;
-    color: var(--color-button-font);
+    color: var(--journal-ink);
     cursor: pointer;
-    background-color: transparent;
+    background: transparent;
     border: none;
-    opacity: 1;
-    transition: @transition-fast;
-    transition-property: color, opacity;
+    border-radius: 50%;
+    transition: background-color 0.16s ease, color 0.16s ease;
+
     &:hover {
-      opacity: 0.8;
+      color: var(--journal-accent);
+      background-color: var(--journal-wash-soft);
     }
+
+    &:focus-visible {
+      outline: 2px solid var(--journal-focus);
+      outline-offset: 2px;
+    }
+  }
+
+  .primary-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    color: var(--journal-accent-ink);
+    cursor: pointer;
+    background-color: var(--journal-accent);
+    border: none;
+    border-radius: 50%;
+    box-shadow: var(--journal-shadow-sm);
+    transition: background-color 0.16s ease, transform 0.14s ease;
+
+    &:hover {
+      background-color: var(--journal-accent-hover);
+    }
+
     &:active {
-      opacity: 0.6;
+      background-color: var(--journal-accent-active);
+      transform: scale(0.96);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--journal-focus);
+      outline-offset: 2px;
     }
   }
 </style>

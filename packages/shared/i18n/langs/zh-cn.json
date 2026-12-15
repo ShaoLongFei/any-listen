@@ -947,5 +947,12 @@
   "settings.clear_confirm": "确定要清理{name}吗？此操作无法撤销。",
   "settings.remove_device_confirm": "确定要移除该登录设备吗？移除后该设备需重新验证。",
   "logs.btn_to_bottom": "定位到最新",
-  "file_explorer.retry": "重试"
+  "file_explorer.retry": "重试",
+  "play_detail.no_lyric": "暂无歌词",
+  "play_detail.lyric_options": "歌词字号与延迟",
+  "playlist__clear": "清空队列",
+  "playlist__clear_confirm": "确定要清空当前播放队列吗？",
+  "playlist__locate": "在列表中定位",
+  "playlist__remove": "从队列移除",
+  "playlist__up_next": "下一首"
 }

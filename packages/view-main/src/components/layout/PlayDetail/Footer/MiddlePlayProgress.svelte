@@ -4,36 +4,37 @@
 </script>
 
 <div class="middle-play-progress">
-  <span>{$progress.nowPlayTimeStr}</span>
+  <span class="time">{$progress.nowPlayTimeStr}</span>
   <div class="progress">
     <PlayerProgressBar />
   </div>
-  <!-- <span style="margin: 0 1px;">/</span> -->
-  <span>{$duration.label}</span>
+  <span class="time">{$duration.label}</span>
 </div>
 
 <style lang="less">
   .middle-play-progress {
-    // padding-left: 10px;
     display: flex;
-    // position: relative;
     flex: none;
     flex-flow: row nowrap;
     align-items: center;
-    width: 30%;
-    font-size: 13px;
-    color: var(--color-550);
+    width: 100%;
+    font-size: 12px;
+    color: var(--journal-muted);
   }
+
+  .time {
+    flex: none;
+    min-width: 40px;
+    font-variant-numeric: tabular-nums;
+    &:last-child {
+      text-align: right;
+    }
+  }
+
   .progress {
-    // width: 160px;
     position: relative;
-    // position: absolute;
-    // top: 0;
-    // left: 0;
-    // width: 100%;
-    flex: auto;
-    padding: 8px 0;
-    // padding-bottom: 6px;
-    margin: 0 8px;
+    flex: 1 1 auto;
+    padding: 6px 0;
+    margin: 0 10px;
   }
 </style>

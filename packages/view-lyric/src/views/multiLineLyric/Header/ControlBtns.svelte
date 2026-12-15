@@ -3,7 +3,6 @@
   import ControlBtnsWeb from './ControlBtnsWeb.svelte'
 </script>
 
-<!-- <div class="container"> -->
 <div class="btns">
   {#if import.meta.env.VITE_IS_DESKTOP}
     <ControlBtnsDesktop />
@@ -13,30 +12,39 @@
   {/if}
 </div>
 
-<!-- </div> -->
-
 <style lang="less">
   .btns {
     display: flex;
     flex-flow: row wrap;
     align-items: center;
+    padding: 2px 4px;
+    gap: 2px;
 
     :global {
       .btn {
-        display: flex;
+        display: inline-flex;
         align-items: center;
         justify-content: center;
-        min-height: 38px;
-        padding: 0 10px;
-        color: #fff;
+        min-width: 34px;
+        min-height: 32px;
+        padding: 0 8px;
+        color: var(--journal-accent-ink);
         cursor: pointer;
         outline: none;
-        background: none;
+        background: transparent;
         border: none;
-        transition: opacity @transition-normal;
+        border-radius: var(--journal-radius-sm);
+        transition:
+          background-color 0.14s ease,
+          color 0.14s ease;
 
         &:hover {
-          opacity: 0.7;
+          background-color: var(--journal-accent);
+        }
+
+        &:focus-visible {
+          outline: 2px solid var(--journal-accent-ink);
+          outline-offset: -2px;
         }
       }
     }

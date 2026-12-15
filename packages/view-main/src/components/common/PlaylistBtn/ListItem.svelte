@@ -1,8 +1,6 @@
 <script lang="ts">
   import Badge from '@/components/base/Badge.svelte'
   import Image from '@/components/base/Image.svelte'
-
-  // import SvgIcon from '@/components/base/SvgIcon.svelte'
   import { fade } from 'svelte/transition'
   import { buildSourceLabel } from '@any-listen/common/tools'
   import type { MouseEventHandler } from 'svelte/elements'
@@ -13,14 +11,14 @@
   import { onMount, tick } from 'svelte'
   import { getMusicPicDelay, playIndex } from '@/modules/player/store/actions'
   import { removeMusic } from './shared'
-  // console.log(querystring)
+
   let {
     info,
     picstyle,
     index,
-    // selected,
-    // selectedactive,
     playing,
+    upnext = false,
+    onlocate,
     oncontextmenu,
     onclick,
   }: {
@@ -28,15 +26,14 @@
     index: number
     picstyle: string
     playing: boolean
-    // selected?: boolean
-    // selectedactive?: boolean
+    upnext?: boolean
+    onlocate?: () => void
     oncontextmenu?: MouseEventHandler<HTMLDivElement>
     onclick: (isKey: boolean) => void
   } = $props()
 
   let sourceLabel = $derived(buildSourceLabel(info.musicInfo))
   let picUrl = $state<null | string>(null)
-  // let isPlaying = $derived(isplaylist && $playInfo.index === index)
   const badgeTypes = ['primary', 'secondary', 'tertiary'] as const
 
   const handleClick = (event: KeyboardEvent | Event) => {
@@ -73,18 +70,18 @@
 </script>
 
 <div
-  class="container"
-  class:played={info.played}
+  class="queue-item"
+  class:playing
+  class:played={info.played && !playing}
   role="button"
   tabindex="0"
   onkeydown={handleClick}
   onclick={handleClick}
-  ontouchend={handleClick}
   {oncontextmenu}
 >
   <div class="pic" style={picstyle}>
     {#if playing}
-      <div class="play-icon" transition:fade={{ delay: 200 }}>
+      <div class="play-icon" transition:fade={{ duration: 150 }}>
         <svg version="1.1" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
           <use xlink:href="#icon-play" />
         </svg>
@@ -101,32 +98,36 @@
     />
   </div>
   <div class="name-info">
-    <div class="name" aria-label={info.musicInfo.name}>
+    <div class="name" title={info.musicInfo.name}>
       <h4>{info.musicInfo.name}</h4>
+      {#if upnext}
+        <span class="up-next-pill">{$t('playlist__up_next')}</span>
+      {/if}
       {#if sourceLabel.length}
-        {#each sourceLabel as label, index (index)}
-          <Badge {label} opacity={0.7} type={badgeTypes[index % badgeTypes.length]} />
+        {#each sourceLabel as label, idx (idx)}
+          <Badge {label} opacity={0.85} type={badgeTypes[idx % badgeTypes.length]} />
         {/each}
       {/if}
     </div>
     <div class="singer">
       {#if info.musicInfo.singer}
-        <span aria-label={info.musicInfo.singer}>{info.musicInfo.singer}</span>
+        <span title={info.musicInfo.singer}>{info.musicInfo.singer}</span>
       {/if}
       {#if info.musicInfo.meta.albumName}
-        <span aria-label={info.musicInfo.meta.albumName}>{info.musicInfo.meta.albumName}</span>
+        <span title={info.musicInfo.meta.albumName}>{info.musicInfo.meta.albumName}</span>
       {/if}
     </div>
   </div>
   {#if info.playLater}
-    <div class="play-later" style="flex: 0 0 8%;" aria-label={$t('user_list_music_menu__play_later')}>
+    <div class="play-later" title={$t('user_list_music_menu__play_later')}>
       <SvgIcon name="step-into" />
     </div>
   {/if}
-  <div class="btns" style="flex: 0 0 9%;">
+  <div class="btns">
     <Btn
-      outline
+      variant="ghost"
       icon
+      aria-label={$t('player__play')}
       onclick={(evt) => {
         evt.stopPropagation()
         playIndex(index)
@@ -135,233 +136,182 @@
       <SvgIcon name="play" />
     </Btn>
     <Btn
-      outline
+      variant="ghost"
       icon
-      onclick={() => {
+      aria-label={$t('playlist__locate')}
+      onclick={(evt) => {
+        evt.stopPropagation()
         scrollListTo(info.listId, info.source, info.musicInfo)
+        onlocate?.()
       }}
     >
       <SvgIcon name="visit" />
     </Btn>
     <Btn
-      outline
+      variant="ghost"
       icon
-      onclick={async () => {
+      aria-label={$t('playlist__remove')}
+      onclick={async (evt) => {
+        evt.stopPropagation()
         await removeMusic(info.itemId)
       }}
     >
       <SvgIcon name="multiply" />
     </Btn>
   </div>
-  <div class="time" style="flex: 0 0 9%;">
-    <span class="no-select">{info.musicInfo.interval || '--/--'}</span>
+  <div class="time">
+    <span class="no-select">{info.musicInfo.interval || '--:--'}</span>
   </div>
 </div>
 
 <style lang="less">
-  .container {
+  .queue-item {
     position: relative;
     display: flex;
     flex-flow: row nowrap;
     gap: 10px;
     align-items: center;
     height: 100%;
-    padding: 5px;
+    padding: 0 14px;
     font-size: 13px;
+    color: var(--journal-ink);
+    cursor: pointer;
     background-color: transparent;
-    border: 1px dashed transparent;
-    border-radius: @radius-border;
-    transition: 0.3s ease;
-    transition-property: background-color, opacity;
-    // &:hover {
-    //   .num {
-    //     opacity: 0.6;
-    //   }
-    // }
+    border-bottom: 1px solid var(--journal-line);
+    transition: background-color 0.14s ease, opacity 0.14s ease;
 
     &.played {
-      opacity: 0.4;
+      opacity: 0.56;
     }
 
-    &:not(.active, .selected) {
-      &:hover {
-        background-color: var(--color-primary-background-hover);
-      }
-    }
     &:hover {
+      background-color: var(--journal-wash-soft);
+
       .btns {
         opacity: 1;
       }
     }
-    // &.selected {
-    //   background-color: var(--color-primary-background-selected);
-    // }
-    // &.active {
-    //   background-color: var(--color-primary-background-active);
-    // }
-    // &.selectedactive {
-    //   border-color: var(--color-primary-alpha-700);
-    // }
+
+    &:focus-within {
+      .btns {
+        opacity: 1;
+      }
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--journal-focus);
+      outline-offset: -2px;
+    }
+
+    &.playing {
+      background-color: var(--journal-accent-soft);
+
+      h4 {
+        color: var(--journal-accent);
+        font-weight: 600;
+      }
+    }
   }
-  // .active {
-  //   background-color: var(--color-primary-background);
-  // }
 
   .pic {
     position: relative;
     flex: none;
-    // background-color: var(--color-primary-light-200-alpha-900);
-    // display: flex;
-    // align-items: center;
-    // justify-content: center;
-    border-radius: @radius-border;
-    // overflow: hidden;
-    // user-select: none;
-    // flex: none;
-    // > span {
-    //   // width: 100%;
-    //   // height: 80%;
-    //   color: var(--color-primary-light-400-alpha-200);
-    //   font-size: 18px;
-    //   font-family: Consolas, 'Courier New', monospace;
-    //   span {
-    //     padding-left: 2px;
-    //   }
-    // }
-    :global(.pic) {
-      transition: opacity @transition-fast;
-    }
+    overflow: hidden;
+    border: 1px solid var(--journal-line);
+    border-radius: var(--journal-radius-sm);
   }
-  // .num {
-  //   position: absolute;
-  //   bottom: 0;
-  //   right: 0;
-  //   .nobreak;
-  //   .center;
-  //   opacity: 0;
-  //   transition: opacity .2s ease;
-  //   padding-left: 2px;
-  //   padding-right: 2px;
-  //   font-size: 11px;
-  //   line-height: 1.2;
-  //   color: var(--color-button-font);
-  //   background-color: var(--color-button-background);
-  //   border-top-left-radius: @radius-border;
-  //   border-bottom-right-radius: @radius-border;
-  // }
+
   .play-icon {
     position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    padding: 6px;
-    color: var(--color-button-font);
-
-    + :global(.pic) {
-      opacity: 0.1;
-    }
+    inset: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 7px;
+    color: var(--journal-accent-ink);
+    background-color: rgba(136, 52, 73, 0.72);
   }
 
-  // .right {
-  //   flex: auto;
-  //   display: flex;
-  //   flex-flow: row nowrap;
-  //   font-size: 14px;
-  //   gap: 2px;
-  //   min-width: 0;
-  //   span {
-  //     .mixin-ellipsis-1();
-  //   }
-  // }
-
   .name-info {
-    flex: auto;
+    display: flex;
+    flex: 1 1 auto;
+    flex-flow: column nowrap;
+    gap: 2px;
     min-width: 0;
+
     .name {
       display: flex;
       flex-flow: row nowrap;
       gap: 5px;
       align-items: center;
-      .auto-hidden();
+      min-width: 0;
     }
+
     h4 {
-      .auto-hidden();
+      margin: 0;
+      font-size: 13.5px;
+      font-weight: 500;
+      color: var(--journal-ink);
+      .mixin-ellipsis-1();
     }
+
     .singer {
       display: flex;
       flex-flow: row nowrap;
       font-size: 12px;
-      color: var(--color-font-label);
+      color: var(--journal-muted);
 
       span {
-        .auto-hidden();
-        + span {
-          &::before {
-            display: inline-block;
-            padding: 0 3px;
-            color: var(--color-primary-font);
-            content: '•';
-            opacity: 0.4;
-          }
+        .mixin-ellipsis-1();
+        + span::before {
+          display: inline-block;
+          padding: 0 4px;
+          color: var(--journal-subtle);
+          content: '·';
         }
       }
     }
   }
 
+  .up-next-pill {
+    flex: none;
+    padding: 1px 6px;
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--journal-accent);
+    background-color: var(--journal-accent-soft);
+    border-radius: 999px;
+  }
+
   .play-later {
     flex: none;
-    font-size: 20px;
-    color: var(--color-primary-font);
-    text-align: center;
+    color: var(--journal-accent);
+    :global(svg) {
+      width: 15px;
+      height: 15px;
+    }
   }
 
   .btns {
     display: flex;
+    flex: none;
     flex-flow: row nowrap;
+    gap: 2px;
     opacity: 0;
-    transition: opacity @transition-fast;
+    transition: opacity 0.14s ease;
+  }
+
+  @media (pointer: coarse), (max-width: 650px) {
+    .btns {
+      opacity: 1;
+    }
   }
 
   .time {
     flex: none;
-    color: var(--color-font-label);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    color: var(--journal-muted);
   }
-
-  // .list-item-cell {
-  //   flex: none;
-  //   // padding: 0 6px;
-  //   position: relative;
-  //   // transition:  0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  //   line-height: 16px;
-  //   vertical-align: middle;
-  //   box-sizing: border-box;
-  //   .mixin-ellipsis-1();
-
-  //   &.auto {
-  //     flex: auto;
-  //   }
-
-  //   &.name {
-  //     display: flex;
-  //     flex-flow: row nowrap;
-  //     overflow: hidden;
-  //     white-space: initial;
-  //     text-overflow: initial;
-  //     align-items: center;
-
-  //     > .name {
-  //       .mixin-ellipsis-1();
-  //     }
-  //   }
-  //   // .badge {
-  //   //   margin-left: 3px;
-  //   //   opacity: 0.85;
-  //   // }
-
-  //   // &.meta {
-  //   //   font-size: 12px;
-  //   //   color: var(--color-font-label);
-  //   // }
-  // }
 </style>

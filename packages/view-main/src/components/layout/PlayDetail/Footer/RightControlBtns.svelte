@@ -17,6 +17,7 @@
     display: flex;
     flex: none;
     flex-flow: row nowrap;
-    gap: 15px;
+    align-items: center;
+    gap: 10px;
   }
 </style>

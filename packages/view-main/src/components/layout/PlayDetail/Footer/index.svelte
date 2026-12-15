@@ -9,11 +9,12 @@
   let { introend }: { introend: boolean } = $props()
 </script>
 
-<div class="footer">
+<footer class="footer">
   {#if introend}
     <div in:fade={{ delay: 5 }} class="footer-content">
+      <MiddlePlayProgress />
       <div class="control">
-        <div class="side">
+        <div class="side left">
           <LeftControlBtns />
         </div>
         <PlayBtns />
@@ -21,48 +22,78 @@
           <RightControlBtns />
         </div>
       </div>
-      <MiddlePlayProgress />
       <PlayStatusText />
     </div>
   {/if}
-</div>
+</footer>
 
 <style lang="less">
   .footer {
     flex: none;
-    height: 100px;
-    contain: strict;
+    border-top: 1px solid var(--journal-line);
+    background-color: var(--journal-side);
   }
+
   .footer-content {
     position: relative;
     display: flex;
     flex-flow: column nowrap;
-    height: 100%;
-    padding: 0 30px 16px;
-    > :global(.middle-play-progress) {
-      flex: none;
-      width: 100%;
-    }
+    gap: 6px;
+    max-width: 1280px;
+    width: 100%;
+    margin: 0 auto;
+    padding: 10px clamp(14px, 3vw, 32px) 16px;
   }
+
   .control {
-    display: flex;
-    flex: auto;
-    flex-flow: row nowrap;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: 12px;
   }
 
   .side {
-    position: relative;
     display: flex;
-    flex: 1;
     flex-flow: row nowrap;
     align-items: center;
-    height: 100%;
-    padding-top: 15px;
+    min-width: 0;
+
+    &.left {
+      justify-content: flex-start;
+    }
+
+    &.right {
+      justify-content: flex-end;
+    }
   }
 
-  .right {
-    justify-content: flex-end;
-    padding-left: 16px;
-    margin-left: -10px;
+  @media (max-width: 650px) {
+    .footer-content {
+      padding: 8px 14px 12px;
+      gap: 8px;
+    }
+
+    .control {
+      display: flex;
+      flex-flow: row wrap;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .side.left {
+      order: 2;
+      flex: 0 1 auto;
+    }
+
+    .side.right {
+      order: 3;
+      flex: 0 1 auto;
+    }
+
+    .control > :global(.play-btns) {
+      order: 1;
+      width: 100%;
+      justify-content: center;
+    }
   }
 </style>

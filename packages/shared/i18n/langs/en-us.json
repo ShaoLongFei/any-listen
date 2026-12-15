@@ -947,5 +947,12 @@
   "settings.clear_confirm": "Clear {name}? This action cannot be undone.",
   "settings.remove_device_confirm": "Remove this paired device? It will need to sign in again.",
   "logs.btn_to_bottom": "Jump to latest",
-  "file_explorer.retry": "Retry"
+  "file_explorer.retry": "Retry",
+  "play_detail.no_lyric": "No lyrics available",
+  "play_detail.lyric_options": "Lyric size & offset",
+  "playlist__clear": "Clear queue",
+  "playlist__clear_confirm": "Clear all tracks from the playback queue?",
+  "playlist__locate": "Locate in list",
+  "playlist__remove": "Remove from queue",
+  "playlist__up_next": "Up next"
 }

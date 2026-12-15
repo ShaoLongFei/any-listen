@@ -9,13 +9,17 @@
 
   let value = $state('')
   let errorMessage = $state('')
+  let submitting = $state(false)
 
   const handleSubmit = () => {
     errorMessage = ''
+    submitting = true
     connectIPC(value)
   }
+
   onMount(() => {
     return appEvent.on('connectFailed', (message) => {
+      submitting = false
       switch (message) {
         case IPC_CODE.abnormalDisconnection:
           errorMessage = i18n.t('login.abnormal_disconnection')
@@ -34,9 +38,10 @@
   })
 </script>
 
-<div class="view-container container">
-  <div class="login-content">
-    <h2 class="login-title">Any Listen</h2>
+<div class="view-container login-page">
+  <section class="login-card" aria-labelledby="login-brand-title">
+    <div class="login-kicker">{$t('journal.title')}</div>
+    <h1 id="login-brand-title" class="login-title">Any Listen</h1>
     <form
       class="login-form"
       onsubmit={(event) => {
@@ -44,64 +49,82 @@
         handleSubmit()
       }}
     >
-      <Input type="password" placeholder={$t('login_label')} bind:value />
-      <Btn rawtype="submit">{$t('submit')}</Btn>
+      <Input type="password" placeholder={$t('login_label')} bind:value autoflex autofocus />
+      <Btn rawtype="submit" variant="primary" disabled={submitting}>{$t('submit')}</Btn>
     </form>
-    <p class="login-tip-message">{errorMessage}</p>
-  </div>
+    {#if errorMessage}
+      <p class="login-error" role="alert">{errorMessage}</p>
+    {/if}
+  </section>
 </div>
 
 <style lang="less">
-  .container {
+  .login-page {
     position: absolute;
-    top: 0;
-    left: 0;
+    inset: 0;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     width: 100%;
     height: 100%;
+    padding: 20px;
     background-color: var(--journal-paper);
+    color: var(--journal-ink);
   }
-  .login-content {
+
+  .login-card {
     display: flex;
     flex-direction: column;
-    max-width: 350px;
-    // align-items: center;
-    // justify-content: center;
+    width: min(400px, 100%);
+    padding: 32px 28px 28px;
+    background-color: var(--journal-surface);
+    border: 1px solid var(--journal-line);
+    border-top: 3px solid var(--journal-accent);
+    border-radius: var(--journal-radius-lg);
+    box-shadow: var(--journal-shadow-md);
   }
-  .login-title {
-    font-size: 20px;
-    color: var(--color-primary-dark-300-alpha-200);
+
+  .login-kicker {
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    color: var(--journal-accent);
     text-align: center;
   }
+
+  .login-title {
+    margin: 6px 0 0;
+    font-family: var(--journal-serif);
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--journal-ink);
+    text-align: center;
+  }
+
   .login-form {
     display: flex;
-    flex-direction: row;
+    flex-flow: row nowrap;
+    gap: 8px;
     width: 100%;
-    margin-top: 26px;
-    // align-items: center;
-    // justify-content: center;
+    margin-top: 24px;
+    align-items: stretch;
 
-    :global {
-      .btn {
-        flex: none;
-        height: 30px;
-        border-top-left-radius: 0;
-        border-bottom-left-radius: 0;
-      }
-      .input {
-        flex: auto;
-        height: 30px;
-        border-top-right-radius: 0;
-        border-bottom-right-radius: 0;
-      }
+    :global(.btn) {
+      flex: none;
+      min-width: 76px;
     }
   }
-  .login-tip-message {
-    margin-top: 10px;
-    font-size: 14px;
-    color: var(--color-font-label);
+
+  .login-error {
+    margin: 14px 0 0;
+    padding: 8px 12px;
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--journal-danger);
+    background-color: var(--journal-error-wash);
+    border: 1px solid color-mix(in srgb, var(--journal-danger) 28%, transparent);
+    border-radius: var(--journal-radius-sm);
   }
 </style>

@@ -9,12 +9,17 @@
   let location = $state.raw({ x: 0, y: 0 })
   let render = $state(false)
   let anim = $state(false)
+  let closeTimer: ReturnType<typeof setTimeout> | null = null
 
   const onHide = () => {
     visible = false
   }
 
   $effect(() => {
+    if (closeTimer) {
+      clearTimeout(closeTimer)
+      closeTimer = null
+    }
     if (visible) {
       render = true
       void tick().then(() => {
@@ -23,6 +28,12 @@
       return
     }
     anim = false
+    if (render) {
+      closeTimer = setTimeout(() => {
+        closeTimer = null
+        if (!visible) render = false
+      }, 200)
+    }
   })
 
   export const show = (x: number, y: number) => {
@@ -62,17 +73,19 @@
 <style lang="less">
   .container {
     position: absolute;
-    z-index: 10;
+    z-index: 90;
     display: flex;
     flex-flow: column nowrap;
     overflow: hidden;
-    font-size: 12px;
+    font-size: 12.5px;
+    color: var(--journal-ink);
     outline: none;
-    background-color: var(--color-content-background);
-    border-radius: @radius-border;
-    box-shadow: @shadow-popup;
+    background-color: var(--journal-surface);
+    border: 1px solid var(--journal-line);
+    border-radius: var(--journal-radius-md);
+    box-shadow: var(--journal-shadow-lg);
     opacity: 0;
-    transform: scale(0);
+    transform: scale(0.94);
     transform-origin: 0 0 0;
     transition: 0.14s ease !important;
     transition-property: transform, opacity;
@@ -81,12 +94,17 @@
       .group {
         display: flex;
         flex-direction: column;
+        + .group {
+          border-top: 1px solid var(--journal-line);
+        }
       }
       .title {
         flex: auto;
         min-width: 130px;
-        padding: 10px 0 10px 10px;
-        color: var(--color-font-label);
+        padding: 9px 12px 6px;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--journal-muted);
         white-space: nowrap;
       }
       .sub-group {
@@ -99,40 +117,46 @@
         flex: auto;
         align-items: center;
         justify-content: center;
-        min-width: 60px;
+        min-width: 56px;
         height: 34px;
         padding: 0 10px;
+        color: var(--journal-ink);
         white-space: nowrap;
         cursor: pointer;
         outline: none;
-        background-color: var(--color-content-background);
+        background-color: var(--journal-surface);
         border: none;
-        transition: @transition-normal;
-        transition-property: background-color, opacity;
+        transition: background-color 0.14s ease, color 0.14s ease;
         .mixin-ellipsis-1();
 
         &:hover {
-          background-color: var(--color-primary-background-hover);
+          color: var(--journal-accent);
+          background-color: var(--journal-wash-soft);
         }
         &:active {
-          background-color: var(--color-primary-background-active);
+          background-color: var(--journal-wash);
+        }
+        &:focus-visible {
+          outline: 2px solid var(--journal-focus);
+          outline-offset: -2px;
         }
         &[disabled] {
           cursor: default;
           opacity: 0.4;
           &:hover {
+            color: var(--journal-ink);
             background: none !important;
           }
         }
       }
       .title-btn {
         flex: none;
-        min-width: 40px;
+        min-width: 44px;
         padding: 0 10px;
-        opacity: 0.7;
+        color: var(--journal-muted);
 
         &[disabled] {
-          opacity: 0.3;
+          opacity: 0.35;
         }
       }
     }
