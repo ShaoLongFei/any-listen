@@ -2,148 +2,131 @@
   import Popup from '@/components/base/Popup.svelte'
   import PlayerProgressBar from '@/components/common/PlayerProgressBar.svelte'
   import { duration, progress } from '@/modules/player/reactive.svelte'
-  import { onActivePlayProgressTransition } from '@/modules/player/shared'
-  import { onMount } from 'svelte'
+  import { t } from '@/plugins/i18n'
 
-  let isActiveTransition = $state(false)
   let visibleProgress = $state(false)
   let visible = $state(false)
   let domBtn = $state<HTMLElement | null>(null)
+  let timeout: number | null = null
+
+  const clearTimer = () => {
+    if (timeout) {
+      clearTimeout(timeout)
+      timeout = null
+    }
+  }
 
   const handleShowPopup = (evt: MouseEvent) => {
-    if (visible) {
-      evt.stopPropagation()
-      // handlMsLeave()
-    } else handlMsEnter()
+    evt.stopPropagation()
+    clearTimer()
+    visible = !visible
+    if (visible) visibleProgress = true
   }
-  let timeout: number | null = null
+
   const handlMsEnter = () => {
-    if (timeout) {
-      clearTimeout(timeout)
-      timeout = null
-    }
+    clearTimer()
     if (visible) return
-    timeout = setTimeout(() => {
+    timeout = window.setTimeout(() => {
+      timeout = null
       visible = true
       visibleProgress = true
-    }, 100)
+    }, 120)
   }
+
   const handlMsLeave = () => {
-    if (timeout) {
-      clearTimeout(timeout)
-      timeout = null
-    }
+    clearTimer()
     if (!visible) return
-    timeout = setTimeout(() => {
+    timeout = window.setTimeout(() => {
       timeout = null
       visible = false
-    }, 100)
+    }, 140)
   }
+
   const handleTranEnd = () => {
     if (visible) return
     visibleProgress = false
   }
-
-  onMount(() => {
-    return onActivePlayProgressTransition(() => {
-      isActiveTransition = true
-    })
-  })
 </script>
 
-<button class="content" onclick={handleShowPopup} onmouseenter={handlMsEnter} onmouseleave={handlMsLeave}>
-  <div bind:this={domBtn} class="time-content">
+<button
+  type="button"
+  class="content"
+  aria-label={$t('player__progress_bar')}
+  aria-haspopup="dialog"
+  aria-expanded={visible}
+  onclick={handleShowPopup}
+  onmouseenter={handlMsEnter}
+  onmouseleave={handlMsLeave}
+>
+  <span bind:this={domBtn} class="time-content">
     <span>{$progress.nowPlayTimeStr}</span>
     <span class="dv">/</span>
     <span>{$duration.label}</span>
-    <div class="progress">
-      <div
-        class="progress-bar"
-        class:bar-transition={isActiveTransition}
-        style={`transform: scaleX(${$progress.progress || 0})`}
-        ontransitionend={() => {
-          isActiveTransition = false
-        }}
-      ></div>
+  </span>
+  <Popup
+    bind:visible
+    btnel={domBtn}
+    onclose={() => {
+      clearTimer()
+      visibleProgress = false
+    }}
+    onmouseenter={handlMsEnter}
+    onmouseleave={handlMsLeave}
+    ontransitionend={handleTranEnd}
+  >
+    <div class="popup-progress">
+      {#if visibleProgress}
+        <PlayerProgressBar />
+      {/if}
     </div>
-    <Popup {visible} btnel={domBtn} onmouseenter={handlMsEnter} onmouseleave={handlMsLeave} ontransitionend={handleTranEnd}>
-      <div class="popup-progress">
-        {#if visibleProgress}
-          <PlayerProgressBar />
-        {/if}
-      </div>
-    </Popup>
-  </div>
+  </Popup>
 </button>
 
 <style lang="less">
   .content {
     position: relative;
     flex: none;
-    padding: 15px 0;
+    padding: 3px 6px;
     background-color: transparent;
-    border: none;
+    border: 1px solid transparent;
+    border-radius: var(--journal-radius-sm);
+    cursor: pointer;
+    transition:
+      background-color 0.16s ease,
+      color 0.16s ease;
+
     &:hover {
-      .progress {
-        opacity: 1;
+      background-color: var(--journal-wash-soft);
+      .time-content {
+        color: var(--journal-ink);
       }
     }
+
+    &:focus-visible {
+      outline: 2px solid var(--journal-focus);
+      outline-offset: 1px;
+    }
   }
+
   .time-content {
-    // width: 30%;
-    position: relative;
-    // padding-left: 10px;
-    // display: flex;
-    // flex-flow: column nowrap;
-    // align-items: center;
-    padding-bottom: 3px;
-    font-size: 13px;
-    // flex: none;
-    color: var(--color-550);
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    font-size: 12px;
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    color: var(--journal-muted);
   }
 
-  .progress {
-    position: absolute;
-    top: 100%;
-    left: 0;
-    width: 100%;
-    // width: 160px;
-    // position: relative;
-    // padding-bottom: 6px;
-    // margin: 0 8px;
-    height: 2px;
-    // flex: auto;
-    margin-top: 2px;
-    contain: strict;
-    overflow: hidden;
-    background-color: var(--color-primary-light-100-alpha-800);
-    opacity: 0.24;
-    transition: @transition-normal;
-    transition-property: background-color, opacity;
-
-    .progress-bar {
-      width: 100%;
-      height: 100%;
-      // position: absolute;
-      background-color: var(--color-primary-light-100-alpha-400);
-      // left: 0;
-      // top: 0;
-      transform-origin: 0;
-      will-change: transform;
-    }
-
-    .bar-transition {
-      transition-timing-function: ease-out;
-      transition-duration: 0.2s;
-      transition-property: transform;
-    }
+  .dv {
+    opacity: 0.65;
   }
 
   .popup-progress {
     position: relative;
-    width: 300px;
-    height: 15px;
-    padding: 5px 0;
-    margin: 0 5px;
+    width: min(300px, calc(100vw - 48px));
+    height: 18px;
+    margin: 2px 4px;
   }
 </style>

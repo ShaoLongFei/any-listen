@@ -77,21 +77,19 @@
 <style lang="less">
   .notify {
     position: absolute;
-    bottom: @height-player + 20px;
+    bottom: 98px;
     left: 50%;
     z-index: 200;
-    width: 100%;
-    max-width: 80%;
+    width: min(520px, calc(100vw - 24px));
     transform: translateX(-50%);
-    // pointer-events: none;
-  }
+    pointer-events: none;
 
-  // :global(.tips-fade-enter-active),
-  // :global(.tips-fade-leave-active) {
-  //   transition: opacity 0.2s;
-  // }
-  // :global(.tips-fade-enter),
-  // :global(.tips-fade-leave-to) {
-  //   opacity: 0;
-  // }
+    :global(.notify-content) {
+      pointer-events: auto;
+    }
+
+    @media (max-width: 650px) {
+      bottom: 144px;
+    }
+  }
 </style>

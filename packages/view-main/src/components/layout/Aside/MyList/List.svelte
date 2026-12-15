@@ -1,105 +1,142 @@
 <script lang="ts">
   import ListItem from './ListItem.svelte'
-  import Menu from './Menu.svelte'
-  import { useListItemHeight } from '@/modules/app/reactive.svelte'
   import type { Position } from '@/components/base/Menu.svelte'
   import { getAllList } from '@/modules/musicLibrary/store/actions'
   import { scrollPointerEvents } from '@/shared/compositions/scrollPointerEvents.svelte'
   import { verticalScrollbar } from '@/shared/compositions/verticalScrollbar.svelte'
-  import { defaultLists, useUserList } from '@/modules/musicLibrary/reactive.svelte'
-  import type { ComponentExports } from 'svelte'
+  import { useUserList } from '@/modules/musicLibrary/reactive.svelte'
   import { sortable } from '@/shared/compositions/sortable.svelte'
+  import { showListEditModal } from '@/components/apis/listEditModal'
+  import { t } from '@/plugins/i18n'
   import { updateUserListPosition } from './action'
-  // console.log(params)
-  const listItemHeight = useListItemHeight(3.2)
-  const picStyle = $derived(`height:${listItemHeight.val * 0.64}px; width:${listItemHeight.val * 0.64}px;`)
-  // const picStyle = $derived(`height:${listItemHeight.val * 0.5}px;`)
 
-  let menu: ComponentExports<typeof Menu>
+  let {
+    activeMenuListId = null,
+    onopenmenu,
+  }: {
+    activeMenuListId?: string | null
+    onopenmenu?: (item: AnyListen.List.MyListInfo | null, position: Position) => void
+  } = $props()
 
   const userLists = useUserList(null)
-  const lists = $derived([...$defaultLists, ...userLists.val])
-  let activeIndex = $state(-1)
-
-  const showMenu = (item: AnyListen.List.MyListInfo | null, position: Position) => {
-    menu.show(item, position)
-  }
+  const lists = $derived(userLists.val)
 </script>
 
-<div class="list">
+<div class="list-wrap">
   {#await getAllList()}
-    <div class="list-container tip">Loading...</div>
+    <div class="list-container tip">{$t('list_loading')}</div>
   {:then _}
     <div
       class="list-container my-list-container"
       role="list"
       tabindex="-1"
       {@attach scrollPointerEvents}
-      {@attach verticalScrollbar({ offset: '0', scrollbarWidth: '0.375rem' })}
+      {@attach verticalScrollbar({ offset: '2px', scrollbarWidth: '5px' })}
       oncontextmenu={(event) => {
         event.preventDefault()
         event.stopPropagation()
-        activeIndex = -1
-        showMenu(null, { x: event.pageX, y: event.pageY })
+        onopenmenu?.(null, { x: event.pageX, y: event.pageY })
       }}
     >
-      <ul
-        class="list"
-        {@attach sortable({
-          onupdate: (parentId, id, toTargetId, position) => {
-            void updateUserListPosition(id, position - $defaultLists.length)
-          },
-          filter: 'default-list',
-          activeElement: 'my-list-container',
-        })}
-      >
-        {#each lists as item, index (item.id)}
-          <li class="list-item draggable-item" class:default-list={item.type == 'default'} data-id={item.id}>
-            <ListItem
-              listInfo={item}
-              active={activeIndex == index}
-              {index}
-              {picStyle}
-              oncontextmenu={(event) => {
-                event.preventDefault()
-                event.stopPropagation()
-                activeIndex = index
-                showMenu(item, { x: event.pageX, y: event.pageY })
-              }}
-            />
-          </li>
-        {/each}
-      </ul>
+      {#if lists.length}
+        <ul
+          class="list"
+          {@attach sortable({
+            onupdate: (parentId, id, toTargetId, position) => {
+              void updateUserListPosition(id, position)
+            },
+            filter: 'default-list',
+            activeElement: 'my-list-container',
+          })}
+        >
+          {#each lists as item, index (item.id)}
+            <li class="list-item draggable-item" data-id={item.id}>
+              <ListItem
+                listInfo={item}
+                active={activeMenuListId === item.id}
+                {index}
+                onopenmenu={(position) => {
+                  onopenmenu?.(item, position)
+                }}
+              />
+            </li>
+          {/each}
+        </ul>
+      {:else}
+        <div class="empty-playlists">
+          <button
+            type="button"
+            class="empty-create"
+            onclick={() => {
+              void showListEditModal()
+            }}
+          >
+            + {$t('user_list_menu__create')}
+          </button>
+        </div>
+      {/if}
     </div>
   {:catch error}
-    <div class="list-container tip">Load failed: {error.message}</div>
+    <div class="list-container tip">{error.message}</div>
   {/await}
 </div>
-<Menu
-  bind:this={menu}
-  onhide={() => {
-    activeIndex = -1
-  }}
-/>
 
 <style lang="less">
-  .list {
+  .list-wrap {
     position: relative;
-    height: 100%;
+    flex: 1 1 auto;
+    min-height: 0;
   }
   .list-container {
     position: relative;
     display: block;
-    // outline: none;
     height: 100%;
+    padding: 2px 0 8px;
     contain: strict;
   }
+  .list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
   .list-item {
-    padding: 0 6px;
+    padding: 0 12px;
     -webkit-user-drag: revert-layer;
   }
+  .empty-playlists {
+    padding: 8px 16px;
+  }
+  .empty-create {
+    width: 100%;
+    padding: 7px 10px;
+    font-size: 12.5px;
+    color: var(--journal-muted);
+    text-align: left;
+    background: transparent;
+    border: 1px dashed var(--journal-line);
+    border-radius: var(--journal-radius-sm);
+    cursor: pointer;
+    transition:
+      color 0.16s ease,
+      border-color 0.16s ease,
+      background-color 0.16s ease;
+
+    &:hover {
+      color: var(--journal-accent);
+      border-color: var(--journal-line-strong);
+      background: var(--journal-wash-soft);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--journal-focus);
+      outline-offset: 2px;
+    }
+  }
   .tip {
+    display: flex;
     align-items: center;
     justify-content: center;
+    font-size: 12.5px;
+    color: var(--journal-muted);
   }
 </style>

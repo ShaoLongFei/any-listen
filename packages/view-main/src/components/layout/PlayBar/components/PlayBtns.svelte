@@ -2,40 +2,32 @@
   import { skipNext, skipPrev, togglePlay } from '@/modules/player/actions'
   import { playing } from '@/modules/player/reactive.svelte'
   import { t } from '@/plugins/i18n'
-  import { onDomSizeChanged } from '@any-listen/web'
-  import { onMount } from 'svelte'
-  let domContainer: HTMLDivElement | null = $state(null)
-  let iconSize = $state('42px')
-  let iconSize2 = $state('46px')
-
-  onMount(() => {
-    if (!domContainer) return
-    return onDomSizeChanged(domContainer, (width, height) => {
-      iconSize = `${Math.trunc(height * 0.52)}px`
-      iconSize2 = `${Math.trunc(height * 0.65)}px`
-    })
-  })
 </script>
 
-<div class="container" bind:this={domContainer}>
-  <button class="btn" aria-label={$t('player__prev')} onclick={async () => skipPrev()}>
-    <svg version="1.1" xmlns="http://www.w3.org/2000/svg" width={iconSize} height={iconSize} viewBox="0 0 24 24">
+<div class="container">
+  <button type="button" class="btn step" aria-label={$t('player__prev')} onclick={async () => skipPrev()}>
+    <svg version="1.1" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24">
       <use xlink:href="#icon-skip-prev" />
     </svg>
   </button>
-  <button class="btn" aria-label={$playing ? $t('player__pause') : $t('player__play')} onclick={togglePlay}>
+  <button
+    type="button"
+    class="btn toggle"
+    aria-label={$playing ? $t('player__pause') : $t('player__play')}
+    onclick={togglePlay}
+  >
     {#if $playing}
-      <svg version="1.1" xmlns="http://www.w3.org/2000/svg" width={iconSize2} height={iconSize2} viewBox="0 0 24 24">
+      <svg version="1.1" xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24">
         <use xlink:href="#icon-pause" />
       </svg>
     {:else}
-      <svg version="1.1" xmlns="http://www.w3.org/2000/svg" width={iconSize2} height={iconSize2} viewBox="0 0 24 24">
+      <svg version="1.1" xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24">
         <use xlink:href="#icon-play" />
       </svg>
     {/if}
   </button>
-  <button class="btn" aria-label={$t('player__next')} onclick={async () => skipNext()}>
-    <svg version="1.1" xmlns="http://www.w3.org/2000/svg" width={iconSize} height={iconSize} viewBox="0 0 24 24">
+  <button type="button" class="btn step" aria-label={$t('player__next')} onclick={async () => skipNext()}>
+    <svg version="1.1" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24">
       <use xlink:href="#icon-skip-next" />
     </svg>
   </button>
@@ -46,36 +38,78 @@
     display: flex;
     flex: none;
     flex-flow: row nowrap;
-    gap: 14px;
+    gap: 8px;
     align-items: center;
-    height: 100%;
-    padding-right: 10px;
-    padding-left: 10px;
   }
-  .btn {
-    display: flex;
-    flex: none;
-    // padding: 5px;
-    padding: 0;
-    color: var(--journal-ink);
-    cursor: pointer;
-    background-color: transparent;
-    border: none;
-    opacity: 1;
-    // height: 52%;
-    // margin-top: -2px;
-    transition: @transition-fast;
-    transition-property: color, opacity;
 
-    // svg {
-    //   filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.2));
-    // }
-    &:hover {
-      opacity: 0.8;
-    }
-    &:active {
-      opacity: 0.6;
+  .btn {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition:
+      background-color 0.16s ease,
+      color 0.16s ease,
+      transform 0.12s ease;
+
+    &:focus-visible {
+      outline: 2px solid var(--journal-focus);
+      outline-offset: 2px;
     }
   }
-  .btn {align-items:center;justify-content:center;width:32px;height:32px;}.btn svg {max-height:25px;max-width:25px;}.btn:nth-child(2){background:var(--journal-accent);color:white;border-radius:50%;width:42px;height:42px;}.container {gap:5px;}
+
+  .step {
+    width: 34px;
+    height: 34px;
+    color: var(--journal-ink);
+    background: transparent;
+    border-radius: 50%;
+
+    &:hover {
+      color: var(--journal-accent);
+      background: var(--journal-wash-soft);
+    }
+
+    &:active {
+      background: var(--journal-wash);
+    }
+  }
+
+  .toggle {
+    width: 40px;
+    height: 40px;
+    color: var(--journal-accent-ink);
+    background: var(--journal-accent);
+    border-radius: 50%;
+
+    &:hover {
+      background: var(--journal-accent-hover);
+    }
+
+    &:active {
+      background: var(--journal-accent-active);
+      transform: scale(0.96);
+    }
+  }
+
+  @media (max-width: 650px) {
+    .container {
+      gap: 4px;
+    }
+    .toggle {
+      width: 36px;
+      height: 36px;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .toggle {
+      background: Highlight;
+      color: HighlightText;
+      border-color: Highlight;
+    }
+  }
 </style>

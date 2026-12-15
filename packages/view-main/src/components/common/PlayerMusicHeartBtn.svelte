@@ -15,24 +15,13 @@
 
   .icon :global {
     .btn {
-      display: flex;
+      display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 24px;
-      height: 24px;
-      padding: 0;
-      // color: inherit !important;
-      // opacity: 0.5;
-      // transition-property: opacity @transition-normal;
-
-      svg {
-        &:hover {
-          opacity: 0.9;
-        }
-        &:active {
-          opacity: 1;
-        }
-      }
+      width: 30px;
+      height: 30px;
+      padding: 5px;
+      border-radius: var(--journal-radius-sm);
     }
   }
 </style>

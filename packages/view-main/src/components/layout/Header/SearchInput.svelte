@@ -196,10 +196,28 @@
 
 <style>
   .back {
-    display: grid; flex: none; place-items: center; width: 34px; height: 34px;
-    border: 1px solid var(--journal-line); border-radius: 50%; color: var(--journal-accent); cursor: pointer;
-    background: transparent;
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border: 1px solid var(--journal-line);
+    border-radius: 50%;
+    color: var(--journal-ink);
+    cursor: pointer;
+    background: var(--journal-surface);
+    transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
   }
-  .back:hover { background: var(--journal-side); }
-  .back:focus-visible { outline: 2px solid var(--journal-accent); outline-offset: 2px; }
+  .back:hover {
+    color: var(--journal-accent);
+    background: var(--journal-wash-soft);
+    border-color: var(--journal-line-strong);
+  }
+  .back:active {
+    background: var(--journal-wash);
+  }
+  .back:focus-visible {
+    outline: 2px solid var(--journal-focus);
+    outline-offset: 2px;
+  }
 </style>

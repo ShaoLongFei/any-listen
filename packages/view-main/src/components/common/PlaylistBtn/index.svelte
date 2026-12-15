@@ -48,31 +48,22 @@
 
   .icon {
     position: relative;
-    display: flex;
-    flex-flow: column nowrap;
+    display: inline-flex;
     align-items: center;
-    // color: var(--color-button-font);
     justify-content: center;
-    width: 24px;
-    padding: 0;
+    width: 30px;
+    height: 30px;
+    padding: 5px;
+    color: var(--journal-muted);
+    border-radius: var(--journal-radius-sm);
     cursor: pointer;
-    transition: color @transition-normal;
+    transition:
+      color 0.16s ease,
+      background-color 0.16s ease;
 
-    svg {
-      opacity: 0.5;
-      transition: @transition-fast;
-      transition-property: opacity, color;
-      // filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.2));
-    }
     &:hover {
-      svg {
-        opacity: 0.9;
-      }
-    }
-    &:active {
-      svg {
-        opacity: 1;
-      }
+      color: var(--journal-ink);
+      background: var(--journal-wash-soft);
     }
   }
 

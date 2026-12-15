@@ -2,23 +2,289 @@
   import { link, location, query } from '@/plugins/routes'
   import { t } from '@/plugins/i18n'
   import { LIST_IDS } from '@any-listen/common/constants'
-  import { useExtensionError, useExtensionNewVersionNum } from '@/modules/extension/reactive.svelte'
+  import { defaultLists } from '@/modules/musicLibrary/reactive.svelte'
+  import { playMusicInfo } from '@/modules/player/reactive.svelte'
+  import type { Position } from '@/components/base/Menu.svelte'
   import SvgIcon from '@/components/base/SvgIcon.svelte'
-  const recent = `/library?id=${LIST_IDS.LAST_PLAYED}`
-  const updates = useExtensionNewVersionNum(), error = useExtensionError()
-  const groups = $derived([
-    { label: $t('journal.discover'), items: [['/', $t('journal.discover'), 'home'], ['/online?t=topSongs', $t('online__type_topSongs'), 'increase'], ['/online?t=songlist', $t('online__type_songlist'), 'music_library']] },
-    { label: $t('library__collection'), items: [[recent,$t('list_name__last_play'),'memories'], ['/settings',$t('setting'),'settings'], ['/extenstion',$t('extenstion'),'puzzle']] },
+
+  let {
+    activeMenuListId = null,
+    onopenmenu,
+  }: {
+    activeMenuListId?: string | null
+    onopenmenu?: (item: AnyListen.List.MyListInfo, position: Position) => void
+  } = $props()
+
+  const discoverItems = $derived([
+    { url: '/', name: $t('journal.discover'), icon: 'home' },
+    { url: '/online?t=topSongs', name: $t('online__type_topSongs'), icon: 'increase' },
+    { url: '/online?t=songlist', name: $t('online__type_songlist'), icon: 'music_library' },
   ])
-  const selected = $derived($location === '/online' ? '/online?t='+$query.t : $location.startsWith('/online/') ? '/online?t='+$location.split('/')[2] : $location === '/library' && $query.id === LIST_IDS.LAST_PLAYED ? recent : $location)
+
+  const loveInfo = $derived($defaultLists.find((l) => l.id === LIST_IDS.LOVE))
+  const defaultInfo = $derived($defaultLists.find((l) => l.id === LIST_IDS.DEFAULT))
+
+  const myMusicItems = $derived([
+    {
+      id: LIST_IDS.LOVE,
+      url: `/library?id=${LIST_IDS.LOVE}`,
+      name: loveInfo?.name || $t('list_name__love'),
+      icon: 'love',
+      count: loveInfo?.meta.songCount,
+      listInfo: loveInfo,
+    },
+    {
+      id: LIST_IDS.LAST_PLAYED,
+      url: `/library?id=${LIST_IDS.LAST_PLAYED}`,
+      name: $t('list_name__last_play'),
+      icon: 'memories',
+      count: undefined as number | undefined,
+      listInfo: undefined as AnyListen.List.MyListInfo | undefined,
+    },
+    {
+      id: LIST_IDS.DEFAULT,
+      url: `/library?id=${LIST_IDS.DEFAULT}`,
+      name: defaultInfo?.name || $t('list_name__default'),
+      icon: 'playlist',
+      count: defaultInfo?.meta.songCount,
+      listInfo: defaultInfo,
+    },
+  ])
+
+  const selected = $derived.by(() => {
+    if ($location === '/online') return '/online?t=' + $query.t
+    if ($location.startsWith('/online/')) return '/online?t=' + $location.split('/')[2]
+    if ($location === '/library' && $query.id) return `/library?id=${$query.id}`
+    return $location
+  })
+
+  const openListMenuAtButton = (event: MouseEvent, listInfo: AnyListen.List.MyListInfo) => {
+    event.preventDefault()
+    event.stopPropagation()
+    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
+    onopenmenu?.(listInfo, { x: rect.right + 4, y: rect.top })
+  }
 </script>
-<nav aria-label={$t('journal.discover')}>{#each groups as group}
-  <section><h2>{group.label}</h2>{#each group.items as [url,name,icon]}
-    <a href={url} {@attach link()} class:active={selected === url} aria-current={selected === url ? 'page' : undefined}><SvgIcon name={icon} /><span>{name}</span>{#if url === '/extenstion' && (updates.val || error.val)}<small>{error.val ? '!' : updates.val}</small>{/if}</a>
-  {/each}</section>{/each}</nav>
+
+<nav class="aside-nav" aria-label={$t('journal.nav.discover')}>
+  <section class="nav-group">
+    <h2>{$t('journal.nav.discover')}</h2>
+    {#each discoverItems as item (item.url)}
+      <a
+        href={item.url}
+        {@attach link()}
+        class="nav-row"
+        class:active={selected === item.url}
+        aria-current={selected === item.url ? 'page' : undefined}
+      >
+        <SvgIcon name={item.icon} />
+        <span class="label">{item.name}</span>
+      </a>
+    {/each}
+  </section>
+
+  <section class="nav-group my-music-group">
+    <h2>{$t('journal.nav.my_music')}</h2>
+    {#each myMusicItems as item (item.id)}
+      {@const isCurrent = selected === item.url}
+      {@const isPlaying = $playMusicInfo?.listId === item.id}
+      <div
+        class="nav-row-wrap"
+        role="group"
+        class:active={isCurrent || activeMenuListId === item.id}
+        data-list-id={item.id}
+        oncontextmenu={(event) => {
+          if (!item.listInfo) return
+          event.preventDefault()
+          event.stopPropagation()
+          onopenmenu?.(item.listInfo, { x: event.pageX, y: event.pageY })
+        }}
+      >
+        <a
+          href={item.url}
+          {@attach link()}
+          class="nav-row"
+          class:active={isCurrent || activeMenuListId === item.id}
+          aria-current={isCurrent ? 'page' : undefined}
+        >
+          <SvgIcon name={item.icon} />
+          <span class="label">{item.name}</span>
+          {#if isPlaying}
+            <span class="playing-dot" aria-hidden="true"></span>
+          {/if}
+          {#if item.count != null}
+            <span class="count">{item.count}</span>
+          {/if}
+        </a>
+        {#if item.listInfo}
+          <button
+            type="button"
+            class="more-btn"
+            aria-label={`${item.name} ${$t('extension__actions')}`}
+            onclick={(event) => openListMenuAtButton(event, item.listInfo!)}
+          >
+            <SvgIcon name="more" />
+          </button>
+        {/if}
+      </div>
+    {/each}
+  </section>
+</nav>
+
 <style lang="less">
-  nav {padding:4px 14px;flex:none;}section {margin-bottom:16px;}h2 {font-size:11px;font-weight:650;letter-spacing:.1em;color:var(--color-font-label);padding:0 10px;margin-bottom:6px;}
-  a {display:flex;gap:12px;align-items:center;min-height:36px;padding:4px 12px;color:var(--color-font);text-decoration:none;border-radius:4px;font-size:14px;}
-  a:hover {background:var(--color-primary-light-400-alpha-700);}a.active {font-weight:750;color:var(--journal-accent);background:#e5d6cb;}
-  a :global(svg) {width:18px;height:18px;}small {margin-left:auto;}
+  .aside-nav {
+    padding: 4px 12px 2px;
+    flex: none;
+  }
+
+  .nav-group {
+    margin-bottom: 12px;
+
+    &:last-child {
+      margin-bottom: 6px;
+    }
+  }
+
+  h2 {
+    padding: 0 10px;
+    margin-bottom: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    color: var(--journal-muted);
+  }
+
+  .nav-row-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+    border-radius: var(--journal-radius-sm);
+
+    &:hover .more-btn,
+    &:focus-within .more-btn {
+      opacity: 1;
+    }
+  }
+
+  .nav-row {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    align-items: center;
+    gap: 10px;
+    min-height: 34px;
+    padding: 4px 10px;
+    color: var(--journal-ink);
+    text-decoration: none;
+    border-radius: var(--journal-radius-sm);
+    font-size: 13.5px;
+    transition:
+      background-color 0.16s ease,
+      color 0.16s ease;
+
+    &:hover {
+      background: var(--journal-wash-soft);
+      color: var(--journal-ink);
+    }
+
+    &.active {
+      font-weight: 650;
+      color: var(--journal-accent);
+      background: var(--journal-wash);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--journal-focus);
+      outline-offset: -2px;
+    }
+
+    :global(svg) {
+      flex: none;
+      width: 17px;
+      height: 17px;
+      color: inherit;
+    }
+  }
+
+  .label {
+    flex: 1;
+    min-width: 0;
+    .mixin-ellipsis-1();
+  }
+
+  .playing-dot {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--journal-accent);
+  }
+
+  .count {
+    flex: none;
+    font-size: 12px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    color: var(--journal-muted);
+  }
+
+  .nav-row.active .count {
+    color: var(--journal-accent);
+  }
+
+  .more-btn {
+    position: absolute;
+    right: 4px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    color: var(--journal-muted);
+    background: var(--journal-surface);
+    border: 1px solid var(--journal-line);
+    border-radius: var(--journal-radius-xs);
+    cursor: pointer;
+    opacity: 0;
+    transition:
+      opacity 0.14s ease,
+      color 0.14s ease,
+      background-color 0.14s ease;
+
+    :global(svg) {
+      width: 13px;
+      height: 13px;
+    }
+
+    &:hover {
+      color: var(--journal-accent);
+      background: var(--journal-wash-soft);
+    }
+
+    &:focus-visible {
+      opacity: 1;
+      outline: 2px solid var(--journal-focus);
+      outline-offset: 1px;
+    }
+  }
+
+  @media (pointer: coarse) {
+    .nav-row {
+      padding-right: 32px;
+    }
+    .more-btn {
+      opacity: 0.72;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .nav-row.active {
+      background: Highlight;
+      color: HighlightText;
+      .count {
+        color: HighlightText;
+      }
+    }
+  }
 </style>

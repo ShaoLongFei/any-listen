@@ -1,20 +1,30 @@
-<script>
+<script lang="ts">
+  import type { Position } from '@/components/base/Menu.svelte'
   import Header from './Header.svelte'
   import List from './List.svelte'
-  // console.log(params)
+
+  let {
+    activeMenuListId = null,
+    onopenmenu,
+  }: {
+    activeMenuListId?: string | null
+    onopenmenu?: (item: AnyListen.List.MyListInfo | null, position: Position) => void
+  } = $props()
 </script>
 
-<div class="container">
+<section class="my-playlists" aria-label="My Playlists">
   <Header />
-  <List />
-</div>
+  <List {activeMenuListId} {onopenmenu} />
+</section>
 
 <style lang="less">
-  .container {
+  .my-playlists {
     display: flex;
-    flex: auto;
+    flex: 1 1 auto;
+    min-height: 0;
     flex-flow: column nowrap;
-    margin-top: 10px;
+    padding-top: 6px;
+    border-top: 1px solid color-mix(in srgb, var(--journal-line) 70%, transparent);
     overflow: hidden;
   }
 </style>

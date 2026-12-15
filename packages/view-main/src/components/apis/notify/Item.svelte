@@ -117,8 +117,9 @@
     gap: 8px;
     align-items: center;
     justify-content: space-between;
-    min-width: 140px;
-    max-width: min(520px, 100%);
+    min-width: 180px;
+    width: max-content;
+    max-width: 100%;
     padding: 9px 10px 9px 14px;
     overflow: hidden;
     font-size: 13.5px;

@@ -3,7 +3,7 @@
 </script>
 
 {#snippet logo()}
-  <span>Any Listen</span>
+  <span class="brand-name">Any Listen</span>
 {/snippet}
 
 {#if import.meta.env.VITE_IS_DESKTOP}
@@ -20,11 +20,19 @@
 <style lang="less">
   .aside-logo {
     display: flex;
+    flex: none;
     flex-flow: row nowrap;
-    gap: 8px;
-    align-items: flex-end;
-    padding: 16px 20px;
-    font: bold 28px var(--journal-serif);
+    align-items: center;
+    padding: 16px 18px 10px;
     color: var(--journal-ink);
+  }
+
+  .brand-name {
+    font-family: var(--journal-serif);
+    font-size: 24px;
+    font-weight: 700;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
   }
 </style>

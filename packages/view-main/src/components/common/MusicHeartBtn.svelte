@@ -35,7 +35,7 @@
   })
 </script>
 
-<div class="music-heart-btn" class:unloved={!loved}>
+<div class="music-heart-btn" class:loved class:unloved={!loved}>
   <Btn
     onclick={async (evt) => {
       evt.stopPropagation()
@@ -49,7 +49,7 @@
     {min}
     {link}
     icon
-    outline
+    aria-pressed={loved}
     aria-label={loved ? $t('music_unlove') : $t('music_love')}
   >
     <SvgIcon name="love" />
@@ -58,24 +58,16 @@
 
 <style lang="less">
   .music-heart-btn {
-    :global {
-      .btn {
-        svg {
-          transition: 0.3s ease;
-          transition-property: opacity, filter;
-        }
-      }
+    display: inline-flex;
+
+    &.loved :global(.btn) {
+      color: var(--journal-accent);
     }
 
-    &.unloved {
-      :global {
-        .btn {
-          color: var(--color-primary-dark-100-alpha-600);
-          svg {
-            opacity: 0.5;
-            filter: grayscale(1);
-          }
-        }
+    &.unloved :global(.btn) {
+      color: var(--journal-muted);
+      &:hover {
+        color: var(--journal-accent);
       }
     }
   }

@@ -5,7 +5,11 @@
   import { windowDarg } from '@/shared/browser/widnow.svelte'
 </script>
 
-<header class="toolbar" class:drag-no-any-modal={import.meta.env.VITE_IS_DESKTOP} {@attach import.meta.env.VITE_IS_WEB ? windowDarg : undefined}>
+<header
+  class="toolbar"
+  class:drag-no-any-modal={import.meta.env.VITE_IS_DESKTOP}
+  {@attach import.meta.env.VITE_IS_WEB ? windowDarg : undefined}
+>
   <div class="search-tools">
     <SearchInput />
   </div>
@@ -24,15 +28,29 @@
     flex: none;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
+    gap: 14px;
     height: @height-toolbar;
-    padding-left: clamp(12px, 2vw, 28px);
+    padding: 0 8px 0 clamp(14px, 2vw, 28px);
     color: var(--journal-ink);
     background: var(--journal-paper);
     border-bottom: 1px solid var(--journal-line);
   }
-  .search-tools { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; max-width: 38rem; }
+  .search-tools {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    max-width: 38rem;
+  }
   @media (max-width: 650px) {
-    .toolbar, .search-tools { gap: 5px; }
+    .toolbar {
+      gap: 6px;
+      padding-left: 52px;
+      padding-right: 4px;
+    }
+    .search-tools {
+      gap: 6px;
+    }
   }
 </style>
