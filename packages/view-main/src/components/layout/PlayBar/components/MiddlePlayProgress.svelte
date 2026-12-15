@@ -17,7 +17,7 @@
     flex: none;
     flex-flow: row nowrap;
     align-items: center;
-    gap: 8px;
+    gap: 10px;
     width: 100%;
     font-size: 12px;
     font-variant-numeric: tabular-nums;
@@ -26,7 +26,16 @@
 
   .time {
     flex: none;
+    min-width: 34px;
     white-space: nowrap;
+
+    &:first-child {
+      text-align: right;
+    }
+
+    &:last-child {
+      text-align: left;
+    }
   }
 
   .progress {

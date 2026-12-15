@@ -2,8 +2,6 @@
   import PlayInfo from './components/PlayInfo.svelte'
   import Pic from './components/Pic.svelte'
   import ControlBtns from './components/ControlBtns.svelte'
-  import MiniPlayProgress from './components/MiniPlayProgress.svelte'
-  import PlayerProgressBar from '@/components/common/PlayerProgressBar.svelte'
   import MiddlePlayProgress from './components/MiddlePlayProgress.svelte'
   import PlayBtns from './components/PlayBtns.svelte'
   import Container from './components/Container.svelte'
@@ -21,12 +19,7 @@
       <PlayBtns />
     </div>
     <div class="seek">
-      {#if compact}
-        <MiddlePlayProgress />
-      {:else}
-        <MiniPlayProgress />
-        <div class="direct-seek"><PlayerProgressBar /></div>
-      {/if}
+      <MiddlePlayProgress />
     </div>
     <div class="tools">
       <ControlBtns />
@@ -37,7 +30,7 @@
 <style lang="less">
   .journal-bar {
     display: grid;
-    grid-template-columns: minmax(180px, 1fr) minmax(240px, 1.15fr) minmax(170px, 1fr);
+    grid-template-columns: minmax(180px, 1fr) minmax(260px, 1.35fr) minmax(180px, 1fr);
     grid-template-rows: 1fr auto;
     align-items: center;
     column-gap: 16px;
@@ -65,15 +58,7 @@
     grid-row: 2;
     display: flex;
     align-items: center;
-    gap: 10px;
     min-width: 0;
-  }
-
-  .direct-seek {
-    position: relative;
-    flex: 1;
-    min-width: 0;
-    height: 18px;
   }
 
   .seek :global(.middle-play-progress) {
