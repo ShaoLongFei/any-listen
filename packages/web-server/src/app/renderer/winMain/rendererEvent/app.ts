@@ -1,17 +1,15 @@
 import { clearCache, deleteResourceCacheItem, getCacheSize, getResourceCacheDetail } from '@any-listen/app/cache'
-import { exportData, importData } from '@any-listen/app/modules/backup'
 import { logs } from '@any-listen/app/modules/logs'
 import { proxyServerState } from '@any-listen/app/modules/proxyServer/state'
 
 import { appState, getAppSetting, setSystemMode, updateSetting } from '@/app/app'
 import { executeCommand } from '@/app/modules/command'
-import { checkAllowPathError, fileSystemAction } from '@/app/modules/fileSystem'
+import { fileSystemAction } from '@/app/modules/fileSystem'
 import { socketEvent } from '@/modules/ipc/event'
 import { broadcast, broadcastAll } from '@/modules/ipc/websocket'
 import { getClientInfos } from '@/shared/data'
 
 import type { ExposeClientFunctions, ExposeServerFunctions } from '.'
-import { checkUpdate, downloadUpdate, restartUpdate } from '../autoUpdate'
 
 const IGINORE_KEYS: Array<keyof AnyListen.AppSetting> = [
   'network.proxy.enable',
@@ -64,15 +62,6 @@ export const createExposeApp = () => {
     async getCurrentVersionInfo() {
       return appState.version
     },
-    async checkUpdate(event) {
-      return checkUpdate()
-    },
-    async downloadUpdate(event) {
-      void downloadUpdate()
-    },
-    async restartUpdate(event) {
-      await restartUpdate()
-    },
     async getCacheSize(event) {
       return getCacheSize()
     },
@@ -95,14 +84,6 @@ export const createExposeApp = () => {
         if (socket.winType != 'main' || !socket.isInited) return
         void socket.remote.executeCommand('cacheUpdated', ['resource']).catch(() => {})
       })
-    },
-    async exportData(event, path, types) {
-      checkAllowPathError(path)
-      await exportData(path, types)
-    },
-    async importData(event, path, selectData, getListMergeMode) {
-      checkAllowPathError(path)
-      await importData(path, selectData, getListMergeMode)
     },
     async getAppLogs(event, type) {
       return logs[type].getLogs()
@@ -142,12 +123,6 @@ export const createServerApp = () => {
       broadcast((socket) => {
         if (socket.winType != 'main' || !socket.isInited) return
         void socket.remote.closeMessageBox(key)
-      })
-    },
-    async updateInfo(info) {
-      broadcast((socket) => {
-        if (socket.winType != 'main' || !socket.isInited) return
-        void socket.remote.updateInfo(info)
       })
     },
     async appLog(type, log) {

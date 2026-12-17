@@ -1,5 +1,3 @@
-import { createProxyCallback } from 'message2call'
-
 import type { IPCSocket } from '@/preload/ws'
 
 import type { ClientCall, ExposeFunctions } from '.'
@@ -37,9 +35,6 @@ export const createExposeApp = (client: ClientCall) => {
     },
     async closeMessageBox(event, key) {
       return client.closeMessageBox(key)
-    },
-    async updateInfo(event, info) {
-      return client.updateInfo(info)
     },
     async appLog(event, type, log) {
       return client.appLog(type, log)
@@ -109,15 +104,6 @@ export const createClientApp = (ipcSocket: IPCSocket) => {
     async getCurrentVersionInfo() {
       return ipcSocket.remote.getCurrentVersionInfo()
     },
-    async checkUpdate() {
-      return ipcSocket.remote.checkUpdate()
-    },
-    async downloadUpdate() {
-      return ipcSocket.remote.downloadUpdate()
-    },
-    async restartUpdate() {
-      return ipcSocket.remote.restartUpdate()
-    },
     async getCacheSize() {
       return ipcSocket.remote.getCacheSize()
     },
@@ -129,21 +115,6 @@ export const createClientApp = (ipcSocket: IPCSocket) => {
     },
     async clearCache() {
       return ipcSocket.remote.clearCache()
-    },
-    async exportData(path, types) {
-      return ipcSocket.remote.exportData(path, types)
-    },
-    async importData(path, selectData, getListMergeMode) {
-      const proxySelectData = createProxyCallback(selectData)
-      const proxyGetListMergeMode = createProxyCallback(getListMergeMode)
-
-      return ipcSocket.remote.importData(path, proxySelectData, proxyGetListMergeMode).finally(() => {
-        proxySelectData.releaseProxy()
-        proxyGetListMergeMode.releaseProxy()
-      })
-    },
-    async setBackupPath(path) {
-      return ipcSocket.remote.setBackupPath(path)
     },
     async getAppLogs(type) {
       return ipcSocket.remote.getAppLogs(type)

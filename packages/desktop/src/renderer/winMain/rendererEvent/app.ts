@@ -1,5 +1,4 @@
 import { clearCache, deleteResourceCacheItem, getCacheSize, getResourceCacheDetail } from '@any-listen/app/cache'
-import { exportData, importData } from '@any-listen/app/modules/backup'
 import { logs } from '@any-listen/app/modules/logs'
 import { proxyServerState } from '@any-listen/app/modules/proxyServer/state'
 
@@ -8,10 +7,8 @@ import { quit } from '@/app/actions'
 import { executeCommand } from '@/modules/command'
 import { clipboardReadText, clipboardWriteText, exitApp, openDirInExplorer, openUrl } from '@/shared/electron'
 import { getFonts } from '@/shared/fontManage'
-import { workers } from '@/worker'
 
 import type { ExposeFunctions } from '.'
-import { checkUpdate, downloadUpdate, restartUpdate } from '../autoUpdate'
 import { winMainEvent } from '../event'
 import {
   clearCache as clearAppCache,
@@ -83,15 +80,6 @@ export const createExposeApp = () => {
     async getCurrentVersionInfo() {
       return appState.version
     },
-    async checkUpdate(event) {
-      return checkUpdate()
-    },
-    async downloadUpdate(event) {
-      void downloadUpdate()
-    },
-    async restartUpdate(event) {
-      await restartUpdate()
-    },
     async getSystemFonts(event) {
       return getFonts()
     },
@@ -112,16 +100,6 @@ export const createExposeApp = () => {
     },
     async clearCache() {
       await Promise.all([clearAppCache(), clearCache()])
-    },
-    async exportData(event, path, types) {
-      await exportData(path, types)
-    },
-    async importData(event, path, selectData, getListMergeMode) {
-      await importData(path, selectData, getListMergeMode)
-    },
-    async setBackupPath(event, path) {
-      await workers.dbService.setBackupPath(path)
-      updateSetting({ 'backup.backupPath': path })
     },
     async getAppLogs(event, type) {
       return logs[type].getLogs()

@@ -24,7 +24,6 @@ export declare type ClientCommonActions = WarpPromiseRecord<{
   showOpenBox: (key: string, extensionId: string, options: AnyListen.IPCCommon.OpenDialogOptions) => Promise<string[]>
   showSaveBox: (key: string, extensionId: string, options: AnyListen.IPCCommon.SaveDialogOptions) => Promise<string>
   closeMessageBox: (key: string) => void
-  updateInfo: (event: AnyListen.IPCCommon.UpdateInfo) => void
   appLog: (type: AnyListen.LogType, log: string) => void
   executeCommand: (commandName: string, args: unknown[]) => Promise<unknown>
 }>
@@ -120,36 +119,6 @@ declare global {
         /** Allow to select folder, defaults to `false`. */
         canSelectFolder?: boolean
       }
-
-      // 更新信息
-      type UpdateInfo =
-        | {
-            type: 'checking'
-          }
-        | {
-            type: 'available'
-            // eslint-disable-next-line @typescript-eslint/no-unnecessary-qualifier
-            info: AnyListen.UpdateInfo & {
-              isAutoUpdate: boolean
-              ignoreVersion: string | null
-            }
-          }
-        | {
-            type: 'not_available'
-            // eslint-disable-next-line @typescript-eslint/no-unnecessary-qualifier
-            info: AnyListen.UpdateInfo
-          }
-        | {
-            type: 'error'
-            message: string
-          }
-        | {
-            type: 'download_progress'
-            info: DownloadProgressInfo
-          }
-        | {
-            type: 'downloaded'
-          }
     }
   }
 }

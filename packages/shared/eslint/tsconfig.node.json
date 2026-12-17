@@ -6,7 +6,7 @@
     "allowJs": true,
     "resolveJsonModule": true,
     "esModuleInterop": true,
-    "skipLibCheck": false,
+    "skipLibCheck": true,
     "module": "ESNext",
     "moduleResolution": "bundler",
     "rootDir": "./",

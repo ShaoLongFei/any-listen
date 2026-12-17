@@ -5,8 +5,6 @@ import extension from './extension/remote'
 import hotkey from './hotkey/remote'
 import list from './list/remote'
 import player from './player/remote'
-import sync from './sync/remote'
-import theme from './theme/remote'
 
 let connectIPCService: AnyListen.IPC.ConnectIPCSrivice | null
 let ipc: AnyListen.IPC.ServerIPC
@@ -30,8 +28,6 @@ export const connectIPC = (
     ...hotkey,
     ...list,
     ...player,
-    ...theme,
-    ...sync,
     ...command,
   }
   connectIPCService({

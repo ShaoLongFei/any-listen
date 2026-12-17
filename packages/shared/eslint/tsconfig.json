@@ -6,7 +6,7 @@
     "target": "ESNext",
     "allowJs": true,
     "resolveJsonModule": true,
-    "skipLibCheck": false,
+    "skipLibCheck": true,
     "rootDir": "./",
     "outDir": "./dist"
   }

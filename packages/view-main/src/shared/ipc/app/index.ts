@@ -75,15 +75,6 @@ export const openUrl: AnyListen.IPC.ServerIPC['openUrl'] = async (url) => {
 export const getCurrentVersionInfo: AnyListen.IPC.ServerIPC['getCurrentVersionInfo'] = async () => {
   return ipc.getCurrentVersionInfo()
 }
-export const checkUpdate: AnyListen.IPC.ServerIPC['checkUpdate'] = async () => {
-  return ipc.checkUpdate()
-}
-export const downloadUpdate: AnyListen.IPC.ServerIPC['downloadUpdate'] = async () => {
-  return ipc.downloadUpdate()
-}
-export const restartUpdate: AnyListen.IPC.ServerIPC['restartUpdate'] = async () => {
-  return ipc.restartUpdate()
-}
 
 const INTERNAL_FONT = '"Inter Variable"'
 export const getSystemFonts: AnyListen.IPC.ServerIPC['getSystemFonts'] = async () => {
@@ -104,16 +95,6 @@ export const deleteResourceCacheItem: AnyListen.IPC.ServerIPC['deleteResourceCac
 }
 export const clearCache: AnyListen.IPC.ServerIPC['clearCache'] = async () => {
   return ipc.clearCache()
-}
-
-export const exportData: AnyListen.IPC.ServerIPC['exportData'] = async (path, types) => {
-  return ipc.exportData(path, types)
-}
-export const importData: AnyListen.IPC.ServerIPC['importData'] = async (path, selectData, getListMergeMode) => {
-  return ipc.importData(path, selectData, getListMergeMode)
-}
-export const setBackupPath: AnyListen.IPC.ServerIPC['setBackupPath'] = async (path) => {
-  return ipc.setBackupPath(path)
 }
 
 export const getAppLogs: AnyListen.IPC.ServerIPC['getAppLogs'] = async (type) => {

@@ -3,7 +3,7 @@ import path from 'node:path'
 
 import Store from '@any-listen/nodejs/Store'
 // import { writeFileSync } from 'atomically'
-import { dialog, shell } from 'electron'
+import { app, dialog, shell } from 'electron'
 
 import { appState } from '@/app'
 import { log } from '@/shared/log'

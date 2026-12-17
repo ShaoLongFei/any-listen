@@ -6,10 +6,12 @@
   ],
   "scripts": {
     "build": "pnpm build:desktop",
+    "build:all": "pnpm -F @shared/scripts build:desktop && pnpm build:web",
     "build:desktop": "pnpm -F @shared/scripts build:desktop:win",
     "build:dir": "pnpm -F @shared/scripts build:desktop:dir",
     "build:theme": "pnpm -F @shared/theme build:theme",
     "build:web": "pnpm -F @shared/scripts build:web",
+    "check:types": "pnpm -F view-main check --threshold error && pnpm -F view-lyric check --threshold error",
     "ckdep": "pnpm -F @shared/deps-update check",
     "cldep": "rm -rf node_modules && pnpm -r exec rm -rf node_modules",
     "dev": "pnpm dev:desktop",
@@ -19,6 +21,8 @@
     "pub": "pnpm -F @shared/publish pub --commit",
     "pub:desktop": "pnpm -F @shared/publish pub --type=desktop --commit",
     "pub:web": "pnpm -F @shared/publish pub --type=web-server --commit",
+    "test": "node packages/shared/scripts/test/run-all.mjs",
+    "test:canary": "pnpm build:web && node --test packages/shared/scripts/test/web-output.test.mjs packages/shared/theme/journal.test.mjs && bash packages/shared/scripts/test/run-web-canary.sh build",
     "fmt": "oxfmt"
   },
   "devDependencies": {

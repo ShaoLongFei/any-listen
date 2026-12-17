@@ -12,9 +12,7 @@ import { initMusicLibrary } from './musicLibrary/init'
 import { initPlayer } from './player/init'
 import { initResource } from './resource/init'
 import { initSetting } from './setting/init'
-import { initSync } from './sync/init'
 import { initTheme } from './theme/init'
-import { initVersion } from './version/init'
 
 export const registerModules = () => {
   initApp()
@@ -27,9 +25,7 @@ export const registerModules = () => {
   initDislikeList()
   initExtension()
   initHotkey()
-  initVersion()
   initResource()
-  initSync()
   initCommand()
 }
 

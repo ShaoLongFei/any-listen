@@ -52,7 +52,6 @@ export declare type ServerCommonActions = WarpPromiseRecord<{
   getSearchHistoryList: () => AnyListen.List.SearchHistoryList | null
   /** 保存搜索历史列表 */
   saveSearchHistoryList: (list: AnyListen.List.SearchHistoryList) => void
-  saveIgnoreVersion: (ver: string | null) => void
 
   /** 文件系统操作 */
   fileSystemAction: <T extends keyof AnyListen.FileSystem.Actions>(
@@ -61,12 +60,6 @@ export declare type ServerCommonActions = WarpPromiseRecord<{
 
   /** 获取当前版本信息 */
   getCurrentVersionInfo: () => AnyListen.CurrentVersionInfo
-  /** 检查软件更新 */
-  checkUpdate: () => boolean
-  /** 下载更新 */
-  downloadUpdate: () => void
-  /** 重启更新 */
-  restartUpdate: () => void
   /** 获取系统字体列表 */
   getSystemFonts: () => string[]
   /** 获取缓存大小 */
@@ -77,13 +70,6 @@ export declare type ServerCommonActions = WarpPromiseRecord<{
   deleteResourceCacheItem: (key: string) => boolean
   /** 清理缓存 */
   clearCache: () => void
-  exportData: (path: string, types: AnyListen.BackupType[]) => void
-  importData: (
-    path: string,
-    selectData: (types: AnyListen.BackupType[]) => Promise<AnyListen.BackupType[]>,
-    getListMergeMode: () => Promise<AnyListen.List.MergeMode>
-  ) => void
-  setBackupPath: (path: string) => Promise<void>
   getAppLogs: (type: AnyListen.LogType) => Promise<string>
   clearAppLog: (type: AnyListen.LogType) => Promise<void>
   executeCommand: (commandName: string, args: unknown[]) => Promise<unknown>

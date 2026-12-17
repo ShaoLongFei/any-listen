@@ -13,8 +13,7 @@ import { createClientMusic } from './music'
 import { createClientPlayer, createExposePlayer } from './player'
 import { createClientResource } from './resource'
 import { createClientSoundEffect } from './soundEffect'
-import { createClientSync, createExposeSync } from './sync'
-import { createClientTheme, createExposeTheme } from './theme'
+import { createClientTheme } from './theme'
 
 console.log('preload win main')
 
@@ -49,9 +48,7 @@ const connectIPCService: AnyListen.IPC.ConnectIPCSrivice = ({
     ...createExposeHotkey(clientCall),
     ...createExposeList(clientCall),
     ...createExposeDislike(clientCall),
-    ...createExposeTheme(clientCall),
     ...createExposeExtension(clientCall),
-    ...createExposeSync(clientCall),
   }
   createIPC({
     exposeObj,
@@ -76,7 +73,6 @@ const connectIPCService: AnyListen.IPC.ConnectIPCSrivice = ({
         ...createClientExtension(ipcSocket),
         ...createClientSoundEffect(ipcSocket),
         ...createClientDesktopLyric(ipcSocket),
-        ...createClientSync(ipcSocket),
       }
       onConnected(ipc as AnyListen.IPC.ServerIPC)
     },

@@ -39,11 +39,9 @@ export interface IPCSocket extends WebSocket {
   logout: () => Promise<void>
 
   remote: AnyListen.IPC.ServerCommonActions
-  remoteQueueTheme: AnyListen.IPCTheme.ServerIPCActions
   remoteQueuePlayer: AnyListen.IPCPlayer.ServerIPCActions
   remoteQueueList: AnyListen.IPCList.ServerIPCActions
   remoteQueueDislike: AnyListen.IPCDislikeList.ServerIPCActions
-  remoteQueueSync: AnyListen.IPCSync.ServerIPCActions
   remoteQueueExtension: AnyListen.IPCExtension.ServerIPCActions
   remoteExtension: AnyListen.IPCExtension.ServerIPCActions
 }
@@ -276,11 +274,9 @@ export const connect = async (
     })
 
     client.remote = message2read.remote
-    client.remoteQueueTheme = message2read.createRemoteGroup('theme', { queue: true, timeout: 0 })
     client.remoteQueuePlayer = message2read.createRemoteGroup('player', { queue: true, timeout: 0 })
     client.remoteQueueList = message2read.createRemoteGroup('list', { queue: true, timeout: 0 })
     client.remoteQueueDislike = message2read.createRemoteGroup('dislike', { queue: true, timeout: 0 })
-    client.remoteQueueSync = message2read.createRemoteGroup('sync', { queue: true, timeout: 0 })
     client.remoteQueueExtension = message2read.createRemoteGroup('extension_q', { queue: true, timeout: 0 })
     client.remoteExtension = message2read.createRemoteGroup('extension', { timeout: 60_000 })
 

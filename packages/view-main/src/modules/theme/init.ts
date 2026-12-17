@@ -1,7 +1,6 @@
-import { onConnected, onRelease } from '@/modules/app/shared'
-import { createUnsubscriptionSet } from '@/shared'
+import { onConnected } from '@/modules/app/shared'
 
-import { getThemeSetting, registerRemoteThemeAction } from './store/action'
+import { getThemeSetting } from './store/action'
 import { updateTheme } from './store/commit'
 
 const init = async () => {
@@ -9,14 +8,8 @@ const init = async () => {
   updateTheme(theme)
 }
 
-const unregistered = createUnsubscriptionSet()
 export const initTheme = () => {
-  onRelease(unregistered.clear.bind(unregistered))
   onConnected(() => {
-    unregistered.register((subscriptions) => {
-      subscriptions.add(registerRemoteThemeAction())
-    })
-
     void init()
   })
 }

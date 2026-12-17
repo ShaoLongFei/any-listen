@@ -1,0 +1,56 @@
+#!/usr/bin/env node
+import { spawnSync } from 'node:child_process'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..')
+const tsxBin = path.join(rootDir, 'packages/shared/scripts/node_modules/.bin/tsx')
+
+const tsxTests = [
+  'packages/web-server/src/middleware/shared/stream-file.test.ts',
+  'packages/web-server/src/modules/ipc/auth.test.ts',
+  'packages/shared/app/modules/proxyServer/cache.test.ts',
+  'packages/shared/app/modules/proxyServer/cacheRange.test.ts',
+  'packages/shared/app/modules/resources/prepare.test.ts',
+  'packages/shared/app/modules/resources/race.test.mjs',
+  'packages/shared/app/modules/resources/sourceDiagnostics.test.ts',
+  'packages/shared/app/modules/resources/sourceScore.test.ts',
+  'packages/shared/app/modules/resources/winnerCache.test.mjs',
+  'packages/shared/app/modules/worker/extensionService/install.test.cjs',
+  'packages/shared/app/modules/worker/extensionService/loaderPool.test.cjs',
+]
+
+const nodeTests = [
+  'packages/shared/app/modules/worker/extensionService/bundled.test.mjs',
+  'packages/shared/app/modules/worker/extensionService/readiness.test.mjs',
+  'packages/shared/app/modules/worker/extensionService/vm/hostContext/apis/isolateContext.test.mjs',
+  'packages/shared/app/modules/worker/extensionService/vm/hostContext/apis/isolateLimits.test.mjs',
+  'packages/shared/scripts/test/db-cache-expiry.test.mjs',
+  'packages/shared/scripts/test/device-account-isolation.test.mjs',
+  'packages/shared/scripts/test/diagnostics-access.test.mjs',
+  'packages/shared/scripts/test/playback-fixture.test.mjs',
+  'packages/shared/scripts/test/prefetch-integration.test.mjs',
+  'packages/shared/scripts/test/resource-cache-paths.test.mjs',
+  'packages/view-main/src/components/common/PreparationBadge.test.mjs',
+  'packages/view-main/src/modules/player/init/chartPreparation.test.mjs',
+  'packages/view-main/src/modules/player/init/errorPolicy.test.mjs',
+  'packages/view-main/src/modules/player/store/successors.test.mjs',
+  'packages/view-main/src/modules/player/trace.test.mjs',
+  'packages/view-main/src/modules/resource/search/history.test.mjs',
+  'packages/view-main/src/views/Online/catalog-route.test.mjs',
+  'packages/view-main/src/views/Online/catalog.test.mjs',
+]
+
+const run = (cmd, args, label) => {
+  console.log(`\n==> Running ${label} (${args.length - 1} files)`)
+  const result = spawnSync(cmd, args, {
+    cwd: rootDir,
+    stdio: 'inherit',
+  })
+  if (result.status !== 0) {
+    process.exit(result.status ?? 1)
+  }
+}
+
+run(tsxBin, ['--test', ...tsxTests], 'tsx unit/integration suite')
+run(process.execPath, ['--test', ...nodeTests], 'node unit/integration suite')

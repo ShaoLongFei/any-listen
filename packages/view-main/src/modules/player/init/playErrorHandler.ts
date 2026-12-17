@@ -53,6 +53,7 @@ const clearDelayNextTimeout = () => {
 const addDelayNextTimeout = () => {
   clearDelayNextTimeout()
   const trackId = playerState.musicInfo.id
+  if (!trackId) return
   delayNextTimeout = setTimeout(() => {
     if (!playerState.playing || !errorPolicy.acceptDelayedSkip(trackId)) {
       // setStatusText('')
@@ -108,7 +109,7 @@ const handleError = (errCode?: number) => {
 
 const handleSetPlayInfo = () => {
   retryNum = 0
-  errorPolicy.trackChanged(playerState.musicInfo.id)
+  errorPolicy.trackChanged(playerState.musicInfo.id ?? '')
   prevTimeoutId = null
   clearDelayNextTimeout()
   clearLoadingTimeout()

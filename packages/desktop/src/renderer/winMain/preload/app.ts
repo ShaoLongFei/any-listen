@@ -1,5 +1,3 @@
-import { createProxyCallback } from 'message2call'
-
 import type { ClientCall, ExposeFunctions, MainCall } from '.'
 
 // 暴露给后端的方法
@@ -32,9 +30,6 @@ export const createExposeApp = (client: ClientCall) => {
     },
     async closeMessageBox(event, key) {
       return client.closeMessageBox(key)
-    },
-    async updateInfo(event, info) {
-      return client.updateInfo(info)
     },
     async appLog(event, type, log) {
       return client.appLog(type, log)
@@ -96,15 +91,6 @@ export const createClientApp = (main: MainCall) => {
     async getCurrentVersionInfo() {
       return main.getCurrentVersionInfo()
     },
-    async checkUpdate() {
-      return main.checkUpdate()
-    },
-    async downloadUpdate() {
-      return main.downloadUpdate()
-    },
-    async restartUpdate() {
-      return main.restartUpdate()
-    },
     async getSystemFonts() {
       return main.getSystemFonts()
     },
@@ -119,21 +105,6 @@ export const createClientApp = (main: MainCall) => {
     },
     async clearCache() {
       return main.clearCache()
-    },
-    async exportData(path, types) {
-      return main.exportData(path, types)
-    },
-    async importData(path, selectData, getListMergeMode) {
-      const proxySelectData = createProxyCallback(selectData)
-      const proxyGetListMergeMode = createProxyCallback(getListMergeMode)
-
-      return main.importData(path, proxySelectData, proxyGetListMergeMode).finally(() => {
-        proxySelectData.releaseProxy()
-        proxyGetListMergeMode.releaseProxy()
-      })
-    },
-    async setBackupPath(path) {
-      return main.setBackupPath(path)
     },
     async getAppLogs(type) {
       return main.getAppLogs(type)

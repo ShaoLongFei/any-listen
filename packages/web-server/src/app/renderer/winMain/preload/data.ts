@@ -26,9 +26,5 @@ export const createClientData = (ipcSocket: IPCSocket) => {
     async saveSearchHistoryList(list) {
       return ipcSocket.remote.saveSearchHistoryList(list)
     },
-
-    async saveIgnoreVersion(ver) {
-      return ipcSocket.remote.saveIgnoreVersion(ver)
-    },
   } satisfies Partial<AnyListen.IPC.ServerIPC>
 }

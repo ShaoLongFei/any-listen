@@ -8,7 +8,6 @@ import './sound_effect_ipc'
 import './theme_ipc'
 import './resource_ipc'
 import './desktop_lyric_ipc'
-import './sync_ipc'
 import './diagnostics_ipc'
 
 // type ExcludeSendActions<Actions extends Record<string, any>> = Pick<Actions, {
@@ -28,12 +27,10 @@ import './diagnostics_ipc'
 // type WarpSendActions<Actions extends Record<string, (...args: any[]) => any>> = WarpOnActions<PickSendActions<Actions>>
 
 type ClientAllActions = AnyListen.IPC.ClientCommonActions &
-  AnyListen.IPCTheme.ClientActions &
   AnyListen.IPCPlayer.ClientActions &
   AnyListen.IPCList.ClientActions &
   AnyListen.IPCDislikeList.ClientActions &
-  AnyListen.IPCExtension.ClientActions &
-  AnyListen.IPCSync.ClientActions
+  AnyListen.IPCExtension.ClientActions
 type ServerAllActions = AnyListen.IPC.ServerCommonActions &
   AnyListen.IPCMusic.ServerActions &
   AnyListen.IPCResource.ServerActions &
@@ -43,8 +40,7 @@ type ServerAllActions = AnyListen.IPC.ServerCommonActions &
   AnyListen.IPCDislikeList.ServerActions &
   AnyListen.IPCExtension.ServerActions &
   AnyListen.IPCDesktopLyric.ServerActions &
-  AnyListen.IPCSoundEffect.ServerActions &
-  AnyListen.IPCSync.ServerActions
+  AnyListen.IPCSoundEffect.ServerActions
 
 declare global {
   namespace AnyListen {
@@ -69,7 +65,8 @@ declare global {
         IPCDiagnostics.ServerActions &
         IPCMusic.ServerActions &
         IPCResource.ServerActions &
-        IPCSoundEffect.ServerActions
+        IPCSoundEffect.ServerActions &
+        IPCTheme.ServerActions
       type ClientCommonActions = _ClientCommonActions
 
       type ClientICPCommonActions<Socket = undefined> = WarpIPCHandlerActions<Socket, ClientCommonActions>

@@ -46,11 +46,9 @@ interface ServerSocketBase extends WS.WebSocket {
 export interface ServerSocketWinMain extends ServerSocketBase {
   winType: 'main' | 'desktopLyric'
   remote: AnyListen.IPC.ClientICPCommonActions
-  remoteQueueTheme: AnyListen.IPCTheme.ClientIPCActions
   remoteQueuePlayer: AnyListen.IPCPlayer.ClientIPCActions
   remoteQueueList: AnyListen.IPCList.ClientIPCActions
   remoteQueueDislike: AnyListen.IPCDislikeList.ClientIPCActions
-  remoteQueueSync: AnyListen.IPCSync.ClientIPCActions
   remoteQueueExtension: AnyListen.IPCExtension.ClientIPCActions
   remoteExtension: AnyListen.IPCExtension.ClientIPCActions
 }

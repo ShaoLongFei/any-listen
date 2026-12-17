@@ -11,8 +11,6 @@ import { quit } from '@/app/actions'
 import { extensionEvent } from '@/modules/extension'
 import { hotKeyEvent } from '@/modules/hotKey'
 import { playerEvent } from '@/modules/player'
-import { onWebDAVSyncStatusChanged } from '@/modules/sync'
-import { themeEvent } from '@/modules/theme'
 import { initMainWindowHandler as initMainWindowHandlerTray } from '@/modules/tray'
 import { exitApp } from '@/shared/electron'
 
@@ -80,12 +78,6 @@ export const initWinMain = () => {
   winMainEvent.on('fullscreen', (isFullscreen) => {
     void rendererIPC.fullscreen(isFullscreen)
   })
-  themeEvent.on('theme_change', (theme) => {
-    void rendererIPC.themeChanged(theme)
-  })
-  themeEvent.on('theme_list_change', (list) => {
-    void rendererIPC.themeListChanged(list)
-  })
 
   commandEvent.register('viewMainCommand', async (command, ...args) => {
     return rendererIPC.executeCommand(command, args)
@@ -131,11 +123,7 @@ export const initWinMain = () => {
   appLogEvent.on('logOutput', (type, log) => {
     void rendererIPC.appLog(type, log)
   })
-  onWebDAVSyncStatusChanged((state) => {
-    void rendererIPC.webdavSyncStatus(state)
-  })
 
-  // initUpdate()
   initTaskProgress()
   initThumbarButtons()
   // playerEvent.on('progress', (progress) => {

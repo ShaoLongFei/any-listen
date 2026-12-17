@@ -1,4 +1,4 @@
-import { getThemeList, getThemeSetting, removeTheme, saveTheme } from '@/modules/theme'
+import { getThemeSetting } from '@/modules/theme'
 
 import type { ExposeFunctions } from '.'
 
@@ -7,15 +7,6 @@ export const createExposeTheme = () => {
   return {
     async getThemeSetting(event) {
       return getThemeSetting()
-    },
-    async getThemeList(event) {
-      return getThemeList()
-    },
-    async saveTheme(event, theme) {
-      saveTheme(theme)
-    },
-    async removeTheme(event, id) {
-      removeTheme(id)
     },
   } satisfies Partial<ExposeFunctions>
 }

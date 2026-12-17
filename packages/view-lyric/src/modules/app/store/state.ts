@@ -13,6 +13,8 @@ export interface InitState {
   }
   workerInitPromiseMain: Promise<void>
   os: 'windows' | 'linux' | 'mac'
+  rootOffsetX: number
+  rootOffsetY: number
 }
 
 export const appState: InitState = {
@@ -25,4 +27,6 @@ export const appState: InitState = {
   },
   workerInitPromiseMain: Promise.resolve(),
   os: window.os,
+  rootOffsetX: 0,
+  rootOffsetY: 0,
 }

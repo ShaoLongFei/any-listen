@@ -5,7 +5,6 @@ import { playerEvent } from '@any-listen/app/modules/player'
 import { appEvent } from '@/app/app'
 import { extensionEvent } from '@/app/modules/extension'
 import { hotKeyEvent } from '@/app/modules/hotKey'
-import { themeEvent } from '@/app/modules/theme'
 
 import { init as initRendererEvent, rendererIPC } from './rendererEvent'
 
@@ -18,12 +17,6 @@ export const initWinMain = () => {
   })
   appEvent.on('updated_config', (keys, setting) => {
     void rendererIPC.settingChanged(keys, setting)
-  })
-  themeEvent.on('theme_change', (theme) => {
-    void rendererIPC.themeChanged(theme)
-  })
-  themeEvent.on('theme_list_change', (list) => {
-    void rendererIPC.themeListChanged(list)
   })
   hotKeyEvent.on('config_updated', (config) => {
     void rendererIPC.hotKeyConfigUpdated(config)

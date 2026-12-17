@@ -332,7 +332,8 @@ export class SharedDownloadCache {
       // Open under the same lock as rename/eviction; the descriptor follows the inode.
       const fd = await fs.open(e.status === 'complete' ? e.filePath : e.tempPath, 'r')
       e.refs++; e.lastAccess = Date.now()
-      const out: Readable = Readable.from((async function* () {
+      let out!: Readable
+      out = Readable.from((async function* () {
         let pos = start
         while (!out.destroyed) {
           if (e.status === 'failed') throw new Error('Cache download failed')

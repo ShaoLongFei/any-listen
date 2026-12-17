@@ -16,8 +16,7 @@ import { createExposeMusic } from './music'
 import { createExposePlayer, createServerPlayer } from './player'
 import { createExposeResource } from './resource'
 import { createExposeSoundEffect } from './soundEffect'
-import { createExposeSync, createServerSync } from './sync'
-import { createExposeTheme, createServerTheme } from './theme'
+import { createExposeTheme } from './theme'
 
 export type ExposeServerFunctions = Omit<
   AnyListen.IPC.ClientIPCActions,
@@ -43,7 +42,6 @@ export type ExposeClientFunctions = Omit<
   | 'getSystemFonts'
   | 'showDesktopLyric'
   | 'hideDesktopLyric'
-  | 'setBackupPath'
 >
 
 let isInitialized = false
@@ -64,7 +62,6 @@ export const init = () => {
     ...createExposeTheme(),
     ...createExposeExtension(),
     ...createExposeSoundEffect(),
-    ...createExposeSync(),
   }
 
   socketEvent.on('new_socket', (socket) => {
@@ -91,11 +88,9 @@ export const init = () => {
       },
     })
     socket.remote = msg2call.remote
-    socket.remoteQueueTheme = msg2call.createRemoteGroup('theme', { queue: true, timeout: 0 })
     socket.remoteQueuePlayer = msg2call.createRemoteGroup('player', { queue: true, timeout: 0 })
     socket.remoteQueueList = msg2call.createRemoteGroup('list', { queue: true, timeout: 0 })
     socket.remoteQueueDislike = msg2call.createRemoteGroup('dislike', { queue: true, timeout: 0 })
-    socket.remoteQueueSync = msg2call.createRemoteGroup('sync', { queue: true, timeout: 0 })
     socket.remoteQueueExtension = msg2call.createRemoteGroup('extension_q', { queue: true, timeout: 0 })
     socket.remoteExtension = msg2call.createRemoteGroup('extension', { timeout: 60_000 })
     socket.onMessage = (message) => {
@@ -115,7 +110,5 @@ export const rendererIPC: ExposeServerFunctions = {
   ...createServerHotkey(),
   ...createServerList(),
   ...createServerDislike(),
-  ...createServerTheme(),
   ...createServerExtension(),
-  ...createServerSync(),
 }
