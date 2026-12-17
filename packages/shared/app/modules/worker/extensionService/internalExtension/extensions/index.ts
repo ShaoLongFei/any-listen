@@ -2,6 +2,8 @@ import { DEFAULT_LANG } from '@any-listen/common/constants'
 import { messages } from '@any-listen/i18n'
 import { joinPath } from '@any-listen/nodejs'
 
+import * as catalog from '../../../../catalog'
+import * as sources from '../../../../sources'
 import { formatManifest } from '../../shared'
 import { extensionState } from '../../state'
 import type { ExtensionContext, ExtensionHostContext } from './type'
@@ -10,7 +12,8 @@ import * as webdav from './webdav'
 export const extensions: Array<{
   setup: (extension: AnyListen.Extension.Extension, content: ExtensionHostContext) => Promise<ExtensionContext>
   pkg: AnyListen.Extension.Manifest
-}> = [webdav]
+  getI18nMessages?: (locale?: string) => Record<string, string>
+}> = [catalog, sources, webdav]
 
 type Extension = (typeof extensions)[number]
 
@@ -19,9 +22,13 @@ const filterExtI18nMessages = (extId: string, messages: Record<string, string>) 
 }
 
 export const buildExtensionI18nMessage = (extId: string) => {
+  const builtin = extensions.find((item) => item.pkg.id === extId)
+  if (builtin?.getI18nMessages) {
+    return builtin.getI18nMessages(extensionState.locale)
+  }
   const fallbackMessages = messages[DEFAULT_LANG]
   // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-  let targetPath = messages[extensionState.locale as keyof typeof messages] ?? {}
+  const targetPath = messages[extensionState.locale as keyof typeof messages] ?? {}
   return filterExtI18nMessages(extId, { ...fallbackMessages, ...targetPath })
 }
 

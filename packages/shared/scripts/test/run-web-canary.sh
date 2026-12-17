@@ -61,4 +61,9 @@ if grep -Fq -- "$password" "$run_dir/server.log"; then
   echo 'Startup log contains the login credential' >&2
   exit 1
 fi
+if grep -Eq 'load extension error:|An uncaught error occurred!' "$run_dir/server.log"; then
+  echo 'Startup log contains extension load or uncaught error:' >&2
+  cat "$run_dir/server.log" >&2
+  exit 1
+fi
 printf 'Isolated data and diagnostic files retained at %s\n' "$run_dir"

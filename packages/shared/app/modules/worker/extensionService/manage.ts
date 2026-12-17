@@ -4,12 +4,6 @@ import path from 'node:path'
 import { arrUnshift } from '@any-listen/common/utils'
 import { checkAndCreateDir, removePath } from '@any-listen/nodejs'
 
-import catalog from '../../../../scripts/sourceCatalog/manifest.json'
-import { seedBundled, verifiedSources } from './bundled'
-import { isBundledLoader, deriveLoader, forkVersion, loaderId, recognizeBundledLoader } from './bundledLoader'
-import { executeCommand } from './vm/hostContext/preloadFuncs'
-import { createStore } from './extensionApis/storage'
-import { getConfig, saveConfig } from './shared/configStore'
 import { extensionEvent } from './event'
 import {
   buildExtensionI18nMessage as buildExtensionI18nMessageByInternal,
@@ -41,17 +35,14 @@ const findExtension = (id: string) => {
   if (!extension) throw new Error(`extension not found: ${id}`)
   return extension
 }
-/**
- * 加载已安装扩展
- */
-const packagedRoots = () => [path.join(__dirname, 'bundled-extensions'), path.join(__dirname, '../public/bundled-extensions'), path.join(__dirname, '../view-main/bundled-extensions')]
-export const loadLocalExtensions = () => loadLocalExtensionsFromAssets(packagedRoots())
-
-export const loadLocalExtensionsFromAssets = async (roots: string[], scriptsRoot?: string) => {
+export const loadLocalExtensions = async () => {
   extensionEvent.loadListStart()
   try {
     await checkAndCreateDir(extensionState.extensionDir)
-    const [settings, extensions] = await Promise.all([
+    const internalExtensions = await getExtensionListByInternal()
+    const internalIds = new Set(internalExtensions.map((ext) => ext.id))
+
+    const [settings, diskExtensions] = await Promise.all([
       fs.promises
         .readFile(extensionState.configFilePath)
         .then((str) => JSON.parse(str.toString('utf-8')) as AnyListen.Extension.Setting[])
@@ -68,65 +59,15 @@ export const loadLocalExtensionsFromAssets = async (roots: string[], scriptsRoot
         return Promise.all(tasks).then((exts) => exts.filter(Boolean) as AnyListen.Extension.Extension[])
       }),
     ])
-    // Seed only fresh profiles. Existing settings (including an empty list after
-    // uninstall) are authoritative and must never be repaired by re-enabling an extension.
-    const marker = path.join(extensionState.extensionDir, '.bundled-v1')
-    const exists = async (file: string) => fs.promises.access(file).then(() => true, (error: NodeJS.ErrnoException) => {
-      if (error.code !== 'ENOENT') throw error
-      return false
-    })
-    if (!(await exists(marker)) && !(await exists(extensionState.configFilePath))) {
-      const root = roots.find(p => fs.existsSync(p))
-      if (root) {
-        await checkAndCreateDir(extensionState.tempDir)
-        // Repair only the profile-owned bundled fork after a process restart; user-installed same-ID archives stay untouched.
-        for (let i = 0; i < extensions.length; i++) {
-          const existing = extensions[i]
-          if (existing.id !== loaderId) continue
-          const receipt = path.join(existing.directory, '.bundled-loader-origin')
-          if (!(await exists(receipt))) continue
-          await deriveLoader(existing.directory, root)
-          extensions[i] = (await parseExtension(existing.directory)) ?? existing
-        }
-        await seedBundled(root, new Set(extensions.map(ext => ext.id)), async (pin, bytes) => {
-          const temp = await fs.promises.mkdtemp(path.join(extensionState.tempDir, 'bundled-'))
-          try {
-            const archive = path.join(temp, 'release.alix')
-            await fs.promises.writeFile(archive, bytes)
-            let ext = await parseExtension(await unpackExtension(archive))
-            if (!ext?.publicKey || ext.id !== pin.id || ext.version !== pin.version) throw new Error(`Invalid bundled extension: ${pin.id}`)
-            const incompatible = ext.target_engine && getCompareVersionMessage(ext.target_engine)
-            if (incompatible) throw new Error(incompatible)
-            if (pin.id === loaderId) {
-              await deriveLoader(ext.directory, root)
-              ext = await parseExtension(ext.directory)
-              if (!ext || ext.version !== forkVersion || ext.publicKey) throw new Error('Invalid bundled Loader fork')
-            }
-            if (pin.id === 'lx-api-source-loader' && !(await exists(ext.dataDirectory))) {
-              const sources = await verifiedSources(scriptsRoot ?? path.join(root, '../extensions/lxSource/scripts'), catalog.sources)
-              const storage = createStore(ext.dataDirectory)
-              for (const { id, text } of sources) await storage.writeFile(`scripts/${id}`, text)
-              const infos = sources.map(({ id }) => ({ id, name: id, fileName: `${id}.js`, fileDesc: id, version: catalog.commit,
-                author: '', description: '', homepage: '', allowShowUpdateAlert: false }))
-              await saveConfig(ext, { ...await getConfig(ext), importedScriptSources: infos, enabledScripts: infos.map(info => info.id) })
-            }
-            const installed = await parseExtension(await mvExtension(ext))
-            if (!installed) throw new Error(`Invalid installed extension: ${pin.id}`)
-            installed.official = getOfficialStatus(installed)
-            if (pin.id === loaderId) await fs.promises.writeFile(path.join(extensionState.extensionDir, '.bundled-loader-origin'), forkVersion)
-            extensions.push(installed)
-          } finally {
-            await fs.promises.rm(temp, { recursive: true, force: true })
-          }
-        })
-        await fs.promises.writeFile(marker, '1')
-      }
-    }
+
     const settingMap = new Map(settings.map((ext) => [ext.id, ext]))
-    extensionState.extensions = [...(await getExtensionListByInternal())]
+    extensionState.extensions = [...internalExtensions]
     const tempList: AnyListen.Extension.Extension[] = []
     const removedExtension: AnyListen.Extension.Extension[] = []
-    for (const ext of extensions) {
+    for (const ext of diskExtensions) {
+      // Built-in native modules (online-metadata, lx-api-source-loader, internal.webdav)
+      // supersede any legacy unpacked .alix directories on disk.
+      if (internalIds.has(ext.id)) continue
       const setting = settingMap.get(ext.id)
       const extension = setting
         ? ({
@@ -139,7 +80,6 @@ export const loadLocalExtensionsFromAssets = async (roots: string[], scriptsRoot
           } satisfies AnyListen.Extension.Extension)
         : ext
 
-      await recognizeBundledLoader(extension, extensionState.extensionDir)
       if (extension.removed) removedExtension.push(extension)
       else tempList.push(extension)
     }
@@ -170,10 +110,7 @@ export const startExtensions = async () => {
       console.error('Extension startup failed:', ext.id, error)
     }
   }
-  // Loader initialization must complete before its resources are published.
   try {
-    const loader = extensionState.extensions.find(ext => ext.id === loaderId && ext.loaded)
-    if (loader && isBundledLoader(loader)) await executeCommand(loader.id, 'ready', [])
     updateResourceList()
   } finally {
     markExtensionReady()

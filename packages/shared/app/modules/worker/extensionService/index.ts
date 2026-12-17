@@ -22,14 +22,6 @@ import {
   updateExtensionI18nMessages,
   updateExtensionList,
 } from './manage'
-import {
-  getOnlineCategories,
-  getOnlineExtensionDetail,
-  getOnlineExtensionList,
-  getOnlineTags,
-  initOnlineList,
-} from './onlineExtension'
-import { resetI18n } from './onlineExtension/i18n'
 import { getEnabledMusicUrlCandidates, resolveMusicUrlByScriptId } from './sourceResolver'
 import {
   buildExtensionSettings,
@@ -92,7 +84,6 @@ const extension = {
     await updateExtensionI18nMessages()
     updateI18nMessage()
     updateLocale(locale)
-    resetI18n()
     extensionEvent.localeChanged(locale)
   },
   updateProxy(host: string, port: string) {
@@ -109,17 +100,17 @@ const extension = {
   updateEnableDebug(enable: boolean) {
     extensionState.enableDebug = enable
   },
-  async getOnlineExtensionList(filter: AnyListen.IPCExtension.OnlineListFilterOptions) {
-    return getOnlineExtensionList(filter)
+  async getOnlineExtensionList(_filter: AnyListen.IPCExtension.OnlineListFilterOptions) {
+    return { list: [], total: 0, page: 1, limit: 0 }
   },
   async getOnlineCategories() {
-    return getOnlineCategories()
+    return []
   },
   async getOnlineTags() {
-    return getOnlineTags()
+    return []
   },
-  async getOnlineExtensionDetail(id: string) {
-    return getOnlineExtensionDetail(id)
+  async getOnlineExtensionDetail(_id: string) {
+    return null
   },
   getLocalExtensionList() {
     return extensionState.extensions
@@ -236,7 +227,6 @@ void exposeWorker<
   })
 
   remote.inited()
-  void initOnlineList()
 })
 
 // console.log('extension host running')

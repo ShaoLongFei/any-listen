@@ -27,7 +27,6 @@ import { verifySignature } from '@any-listen/nodejs/sign'
 import { extensionEvent } from '../event'
 import { i18n } from '../i18n'
 import { loadExtension as loadExtensionByInternalExtension } from '../internalExtension'
-import { getOnlineTrustList } from '../onlineExtension/onlineList'
 import { extensionState } from '../state'
 import { createVmConetxt, destroyContext, runExtension, setupVmContext } from '../vm'
 import { sendConfigUpdatedEvent } from '../vm/hostContext/preloadFuncs'
@@ -578,19 +577,13 @@ export const clearExtensionLogs = async (extId?: string) => {
 }
 
 export const updateTrustInfo = () => {
-  const trustList = getOnlineTrustList()
-  if (!trustList) return false
   for (const ext of extensionState.extensions) {
-    if (ext.internal) ext.official = true
-    else ext.official = !!ext.publicKey && trustList.official.includes(ext.publicKey)
+    ext.official = Boolean(ext.internal)
   }
   return true
 }
 export const getOfficialStatus = (ext: AnyListen.Extension.Extension) => {
-  if (ext.internal) return true
-  const trustList = getOnlineTrustList()
-  if (!trustList) return false
-  return !!ext.publicKey && trustList.official.includes(ext.publicKey)
+  return Boolean(ext.internal)
 }
 
 export { formatManifest } from './manifest'

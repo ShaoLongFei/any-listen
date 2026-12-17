@@ -1,0 +1,86 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+
+import { CATALOG_EXTENSION_ID, createBuiltInCatalog, getI18nMessages, pkg } from './index'
+
+test('BuiltInCatalog manifest exposes all 5 platforms with search, charts, playlists, lyrics, and comments', () => {
+  assert.equal(pkg.id, CATALOG_EXTENSION_ID)
+  assert.equal(pkg.id, 'online-metadata')
+  const platforms = pkg.contributes?.resource?.map((r) => r.id) ?? []
+  assert.deepEqual(platforms, ['kg', 'kw', 'wy', 'tx', 'mg'])
+  for (const res of pkg.contributes?.resource ?? []) {
+    for (const cap of ['musicSearch', 'musicPic', 'musicLyric', 'songlist', 'topSongs', 'musicComment']) {
+      assert.ok(res.resource.includes(cap as any), `Platform ${res.id} missing ${cap}`)
+    }
+  }
+  const zh = getI18nMessages('zh-cn')
+  assert.equal(zh.kgName, '酷狗音乐')
+  assert.equal(zh.wyName, '网易音乐')
+})
+
+test('BuiltInCatalog normalizes kw hotSearch and musicComment results using native host adapter', async () => {
+  const catalog = createBuiltInCatalog({
+    getLocale: () => 'zh-cn',
+    logcat: { info: () => {}, warn: () => {}, error: () => {} },
+    requestFn: (async (url: string) => {
+      if (url.includes('hotword.kuwo.cn')) {
+        return {
+          statusCode: 200,
+          headers: {},
+          body: { status: 'ok', tagvalue: [{ key: '稻香' }, { key: '晴天' }] },
+        }
+      }
+      if (url.includes('ncomment.kuwo.cn')) {
+        return {
+          statusCode: 200,
+          headers: {},
+          body: {
+            code: '200',
+            hot_comments_counts: 1,
+            hot_comments: [
+              {
+                id: 'c1',
+                u_id: 'u1',
+                u_name: '乐迷甲',
+                u_pic: 'https://example.com/avatar.jpg',
+                msg: '纸刊质感配老歌太绝了',
+                time: '1767268800',
+                like_num: '99',
+              },
+            ],
+          },
+        }
+      }
+      throw new Error(`Unexpected URL: ${url}`)
+    }) as any,
+  })
+
+  const hot = await catalog.resourceAction('hotSearch', { extensionId: CATALOG_EXTENSION_ID, source: 'kw' })
+  assert.deepEqual(hot, ['稻香', '晴天'])
+
+  const comments = await catalog.resourceAction('musicComment', {
+    extensionId: CATALOG_EXTENSION_ID,
+    source: 'kw',
+    type: 'hot',
+    page: 1,
+    limit: 20,
+    musicInfo: {
+      id: 'kw_123',
+      name: '晴天',
+      singer: '周杰伦',
+      interval: '04:29',
+      isLocal: false,
+      meta: {
+        source: 'kw',
+        musicId: '123',
+        albumName: '叶惠美',
+        qualitys: {},
+      },
+    } as any,
+  })
+  assert.equal(comments.total, 1)
+  assert.equal(comments.list.length, 1)
+  assert.equal(comments.list[0].userName, '乐迷甲')
+  assert.equal(comments.list[0].likedCount, 99)
+  assert.equal(comments.list[0].avatar, 'https://example.com/avatar.jpg')
+})

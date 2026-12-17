@@ -1,17 +1,17 @@
 import { extensionEvent } from './event'
 
 export const registerErrorHandler = () => {
-  let prevError: Error
+  let prevError: Error | null = null
   process.on('uncaughtException', (err) => {
     if (err === prevError) return
     prevError = err
-    console.error('An uncaught error occurred!')
-    console.error(err)
+    console.error('[extension-service] uncaughtException:', err)
     extensionEvent.error(err.stack ?? err.message)
-    // log.error(err)
   })
-  process.on('unhandledRejection', (reason, p) => {
-    if (import.meta.env.DEV) console.error('Unhandled Rejection at: Promise ', p)
-    throw reason instanceof Error ? reason : new Error(String(reason))
+  process.on('unhandledRejection', (reason) => {
+    const message = reason instanceof Error ? reason.message : String(reason)
+    if (import.meta.env.DEV) {
+      console.warn('[extension-service] unhandledRejection:', message)
+    }
   })
 }

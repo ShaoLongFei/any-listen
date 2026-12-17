@@ -11,10 +11,6 @@ const assetsAll = {
   desktop: {
     dev: [
       [
-        path.join(rootPath, 'packages/shared/bundled-extensions'),
-        path.join(rootPath, 'packages/desktop/dist/electron/bundled-extensions'),
-      ],
-      [
         path.join(rootPath, 'packages/shared/app/modules/worker/extensionService/internalExtension/extensions/lxSource'),
         path.join(rootPath, 'packages/desktop/dist/electron/extensions/lxSource'),
       ],
@@ -24,10 +20,6 @@ const assetsAll = {
       ],
     ],
     prod: [
-      [
-        path.join(rootPath, 'packages/shared/bundled-extensions'),
-        path.join(rootPath, 'packages/desktop/dist/view-main/bundled-extensions'),
-      ],
       [
         path.join(rootPath, 'packages/shared/app/modules/worker/extensionService/internalExtension/extensions/lxSource'),
         path.join(rootPath, 'packages/desktop/dist/view-main/extensions/lxSource'),
@@ -46,10 +38,6 @@ const assetsAll = {
   web: {
     dev: [
       [
-        path.join(rootPath, 'packages/shared/bundled-extensions'),
-        path.join(rootPath, 'packages/web-server/server/public/bundled-extensions'),
-      ],
-      [
         path.join(rootPath, 'packages/shared/app/modules/worker/extensionService/internalExtension/extensions/lxSource'),
         path.join(rootPath, 'packages/web-server/server/public/extensions/lxSource'),
       ],
@@ -59,10 +47,6 @@ const assetsAll = {
       ],
     ],
     prod: [
-      [
-        path.join(rootPath, 'packages/shared/bundled-extensions'),
-        path.join(rootPath, 'build/public/bundled-extensions'),
-      ],
       [
         path.join(rootPath, 'packages/shared/app/modules/worker/extensionService/internalExtension/extensions/lxSource'),
         path.join(rootPath, 'build/public/extensions/lxSource'),

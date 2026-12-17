@@ -9,6 +9,8 @@ const tsxBin = path.join(rootDir, 'packages/shared/scripts/node_modules/.bin/tsx
 const tsxTests = [
   'packages/web-server/src/middleware/shared/stream-file.test.ts',
   'packages/web-server/src/modules/ipc/auth.test.ts',
+  'packages/shared/app/modules/catalog/catalog.test.ts',
+  'packages/shared/app/modules/sources/sources.test.ts',
   'packages/shared/app/modules/proxyServer/cache.test.ts',
   'packages/shared/app/modules/proxyServer/cacheRange.test.ts',
   'packages/shared/app/modules/resources/prepare.test.ts',
@@ -16,7 +18,6 @@ const tsxTests = [
   'packages/shared/app/modules/resources/sourceDiagnostics.test.ts',
   'packages/shared/app/modules/resources/sourceScore.test.ts',
   'packages/shared/app/modules/resources/winnerCache.test.mjs',
-  'packages/shared/app/modules/worker/extensionService/install.test.cjs',
   'packages/shared/app/modules/worker/extensionService/loaderPool.test.cjs',
 ]
 
