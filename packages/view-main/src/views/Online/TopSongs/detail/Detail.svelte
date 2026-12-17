@@ -1,6 +1,5 @@
 <script lang="ts">
-  import { topSongsDetail } from '@/shared/ipc/resource'
-  import { claimFirstTrack } from '@/modules/player/preparation'
+  import { claimTopTracks } from '@/modules/player/preparation'
   import { useSettingValue } from '@/modules/setting/reactive.svelte'
   import { t } from '@/plugins/i18n'
   import MusicList from '@/components/common/MusicList/MusicList.svelte'
@@ -102,11 +101,11 @@
   $effect(() => {
     const source = activeSource.val
     if (!prefetch.val || !source || !$query.id || listInfo.loading || listInfo.error) return
-    if (listInfo.page === 1) return claimFirstTrack('chart', list[0])
+    if (listInfo.page === 1) return claimTopTracks('chart', list, 10)
     let active = true
     let release: (() => void) | undefined
-    void topSongsDetail({ extensionId: source.extensionId, source: source.id, id: $query.id, page: 1, limit: 1, date: $query[topSongsUrlParamKeyMap.date] ?? '' })
-      .then(result => { if (active) release = claimFirstTrack('chart', result.list[0]) })
+    void detail(source.extensionId, source.id, $query.id, $query[topSongsUrlParamKeyMap.date] ?? '', 1, listInfo.limit).promise
+      .then(result => { if (active) release = claimTopTracks('chart', result.list, 10) })
       .catch(() => {})
     return () => { active = false; release?.() }
   })

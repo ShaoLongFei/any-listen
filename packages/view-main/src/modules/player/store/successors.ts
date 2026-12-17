@@ -11,16 +11,17 @@ export interface Successor {
 export function planSuccessors(
   state: Pick<InitState, 'playList' | 'playMusicInfo' | 'playHistoryList' | 'playInfo' | 'dislikeIds' | 'isPlayedStop'>,
   mode: AnyListen.AppSetting['player.togglePlayMethod'],
-  reserved: Successor[] = []
+  reserved: Successor[] = [],
+  limit = 3
 ): Successor[] {
   const result: Successor[] = []
-  if (!state.playMusicInfo || state.isPlayedStop) return result
+  if (!state.playMusicInfo || state.isPlayedStop || limit <= 0) return result
   const current = state.playMusicInfo
   const later = state.playList.filter((m) => m.playLater)
   const laterIdx = later.findIndex((m) => m.itemId === current.itemId)
   const pending = laterIdx < 0 ? later : [...later.slice(laterIdx + 1), ...later.slice(0, laterIdx)]
-  for (const info of pending.slice(0, 3)) result.push({ info, historyIndex: -1, resetPlayed: false })
-  if (result.length === 3) return result
+  for (const info of pending.slice(0, limit)) result.push({ info, historyIndex: -1, resetPlayed: false })
+  if (result.length === limit) return result
   const list = state.playList.filter((m) => !m.playLater && (!state.dislikeIds.has(m.itemId) || m.itemId === current.itemId))
   if (!list.length) return result
   let idx = list.findIndex((m) => m.musicInfo.id === state.playInfo.lastTrackId)
@@ -31,7 +32,7 @@ export function planSuccessors(
   let history = pending.length ? -1 : state.playInfo.historyIndex
   let last = pending.at(-1) ?? current
   const used = new Set(list.filter((m) => m.played).map((m) => m.itemId))
-  while (result.length < 3) {
+  while (result.length < limit) {
     let info: Info | undefined
     let historyIndex = -1
     let resetPlayed = false

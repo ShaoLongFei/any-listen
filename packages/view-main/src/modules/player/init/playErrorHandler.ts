@@ -59,7 +59,7 @@ const addDelayNextTimeout = () => {
       return
     }
     void skipNext(true)
-  }, 5000)
+  }, 1000)
 }
 
 const handleLoadeddata = () => {

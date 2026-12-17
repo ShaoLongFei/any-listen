@@ -3,6 +3,13 @@ import { dbPrepare } from '../../db'
 export interface MusicUrlInfo {
   id: string
   url: string
+  time?: number
+}
+
+export interface MusicUrlRecord {
+  id: string
+  url: string
+  time: number
 }
 
 /**
@@ -10,8 +17,8 @@ export interface MusicUrlInfo {
  * @returns 查询语句
  */
 export const createQueryStatement = () => {
-  return dbPrepare<string, MusicUrlInfo>(`
-    SELECT "url"
+  return dbPrepare<string, Pick<MusicUrlRecord, 'url' | 'time'>>(`
+    SELECT "url", "time"
     FROM "main"."music_url"
     WHERE "id"=?
     `)
@@ -22,9 +29,9 @@ export const createQueryStatement = () => {
  * @returns 插入语句
  */
 export const createInsertStatement = () => {
-  return dbPrepare<MusicUrlInfo>(`
-    INSERT INTO "main"."music_url" ("id", "url")
-    VALUES (@id, @url)`)
+  return dbPrepare<MusicUrlRecord>(`
+    INSERT INTO "main"."music_url" ("id", "url", "time")
+    VALUES (@id, @url, @time)`)
 }
 
 /**
@@ -53,10 +60,21 @@ export const createDeleteStatement = () => {
  * @returns 更新语句
  */
 export const createUpdateStatement = () => {
-  return dbPrepare<MusicUrlInfo>(`
+  return dbPrepare<MusicUrlRecord>(`
     UPDATE "main"."music_url"
-    SET "url"=@url
+    SET "url"=@url, "time"=@time
     WHERE "id"=@id`)
+}
+
+/**
+ * 创建过期歌曲url清理语句
+ * @returns 删除语句
+ */
+export const createDeleteExpiredStatement = () => {
+  return dbPrepare<number>(`
+    DELETE FROM "main"."music_url"
+    WHERE "time" < ?
+  `)
 }
 
 /**

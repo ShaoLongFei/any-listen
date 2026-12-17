@@ -1,10 +1,13 @@
 import { LRUCache } from 'lru-cache'
 
+const DEFAULT_CACHE_TTL_MS = 1000 * 60 * 60 * 24 * 7
+
 // eslint-disable-next-line @typescript-eslint/no-empty-object-type
 export const createCache = <T extends {}>(options: { max?: number; ttl?: number; updateAgeOnGet?: boolean } = {}) => {
+  const ttl = options.ttl ?? DEFAULT_CACHE_TTL_MS
   const cache = new LRUCache<string, T>({
-    max: options.max || 1000,
-    ttl: options.ttl || 1000 * 60 * 60 * 24 * 2,
+    ...(options.max ? { max: options.max } : { ttlAutopurge: true }),
+    ttl,
     updateAgeOnGet: options.updateAgeOnGet,
   })
 

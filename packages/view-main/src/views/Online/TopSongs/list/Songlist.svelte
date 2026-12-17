@@ -9,6 +9,9 @@
   import { catalogScroll } from '../../catalog'
   import type { SourceType } from '../../shared.svelte'
   import { tick } from 'svelte'
+  import { useSettingValue } from '@/modules/setting/reactive.svelte'
+  import { previewChart } from '@/modules/resource/topSongs/detail/actions'
+  import { claimListPreviews } from '@/modules/player/preparation'
 
   let scroller = $state<HTMLDivElement>()
 
@@ -31,6 +34,14 @@
 
   const featured = $derived(list.slice(0, 4))
   const remaining = $derived(list.slice(4))
+  const prefetch = useSettingValue('player.audioPrefetch')
+
+  $effect(() => {
+    if (!prefetch.val || listInfo.loading || listInfo.error || !remaining.length) return
+    const extId = source.extensionId
+    const sourceId = source.id
+    return claimListPreviews('playlist:chart-list', remaining, (item) => previewChart(extId, sourceId, item.id))
+  })
 
   $effect(() => {
     if (scroller && list.length && !listInfo.loading) {
@@ -66,7 +77,7 @@
           <h2 class="section-heading">{$t('journal.more_charts')}</h2>
           <ul class="compact-grid">
             {#each remaining as item (item.id)}
-              <ListItem {item} {sId} />
+              <ListItem {item} {sId} {source} />
             {/each}
           </ul>
         </section>

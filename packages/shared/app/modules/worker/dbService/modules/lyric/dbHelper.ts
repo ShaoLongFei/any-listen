@@ -10,6 +10,7 @@ import {
   createLyricQueryStatement,
   createRawLyricClearStatement,
   createRawLyricCountStatement,
+  createRawLyricDeleteExpiredStatement,
   createRawLyricDeleteStatement,
   createRawLyricInsertStatement,
   createRawLyricQueryStatement,
@@ -44,10 +45,11 @@ export const inertRawLyric = (lyric: Lyricnfo) => {
   const db = getDB()
   const rawLyricInsertStatement = createRawLyricInsertStatement()
   const rawLyricDeleteStatement = createRawLyricDeleteStatement()
-  db.transaction((lyric: Lyricnfo) => {
-    rawLyricDeleteStatement.run(lyric.id)
-    rawLyricInsertStatement.run(lyric)
-  })(lyric)
+  const record: Lyricnfo = { ...lyric, time: lyric.time ?? Date.now() }
+  db.transaction((item: Lyricnfo) => {
+    rawLyricDeleteStatement.run(item.id)
+    rawLyricInsertStatement.run(item)
+  })(record)
 }
 
 /**
@@ -83,6 +85,14 @@ export const clearRawLyric = () => {
 }
 
 /**
+ * 清理过期原始歌词
+ */
+export const deleteExpiredRawLyric = (cutoff: number) => {
+  const deleteExpiredStatement = createRawLyricDeleteExpiredStatement()
+  deleteExpiredStatement.run(cutoff)
+}
+
+/**
  * 统计已编辑歌词数量
  */
 export const countRawLyric = () => {
@@ -108,10 +118,11 @@ export const inertEditedLyric = (lyric: Lyricnfo) => {
   const db = getDB()
   const rawLyricInsertStatement = createEditedLyricInsertStatement()
   const rawLyricDeleteStatement = createEditedLyricDeleteStatement()
-  db.transaction((lyric: Lyricnfo) => {
-    rawLyricDeleteStatement.run(lyric.id)
-    rawLyricInsertStatement.run(lyric)
-  })(lyric)
+  const record: Lyricnfo = { ...lyric, time: lyric.time ?? Date.now() }
+  db.transaction((item: Lyricnfo) => {
+    rawLyricDeleteStatement.run(item.id)
+    rawLyricInsertStatement.run(item)
+  })(record)
 }
 
 /**

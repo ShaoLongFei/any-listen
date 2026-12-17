@@ -1,7 +1,7 @@
 import { logs } from '@any-listen/app/modules/logs'
 import { appState } from '@/app'
 import { getLyricInfo, getMusicPic, getMusicUrl } from '@/modules/music'
-import { preparationSession, sessionMusicUrl, sessionPreparation, setSessionPrefetch } from '@any-listen/app/modules/resources/prepareHost'
+import { preparationSession, sessionMusicUrl, sessionPreparation, sessionPreparedUrl, setSessionPrefetch } from '@any-listen/app/modules/resources/prepareHost'
 import { workers } from '@/worker'
 
 import type { ExposeFunctions } from '.'
@@ -37,6 +37,9 @@ export const createExposeMusic = () => {
         logs.App.logcat.info('[player.next]', `${musicInfo.name}:`, status)
       }
       return status
+    },
+    async getAudioPreparedUrl(event, musicInfo) {
+      return sessionPreparedUrl(session(event), musicInfo)
     },
 
     async getMusicPic(event, info) {

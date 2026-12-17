@@ -18,6 +18,9 @@ export const createClientMusic = (ipcSocket: IPCSocket) => {
     async getAudioPreparation(musicInfo) {
       return ipcSocket.remote.getAudioPreparation(musicInfo)
     },
+    async getAudioPreparedUrl(musicInfo) {
+      return ipcSocket.remote.getAudioPreparedUrl(musicInfo)
+    },
 
     async getMusicPic(info) {
       return ipcSocket.remote.getMusicPic(info)

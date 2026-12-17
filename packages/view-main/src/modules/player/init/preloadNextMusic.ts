@@ -4,14 +4,55 @@ import { onRelease } from '@/modules/app/shared'
 import { appState } from '@/modules/app/store/state'
 import { settingEvent } from '@/modules/setting/store/event'
 import { settingState } from '@/modules/setting/store/state'
-import { onTimeupdate } from '@/plugins/player'
+import { onTimeupdate, prewarmResource, isPrewarmedReady, clearPrewarm } from '@/plugins/player'
 import { createUnsubscriptionSet } from '@/shared'
+import { getAudioPreparedUrl } from '@/shared/ipc/music'
 
+import { nextPreparation } from '../preparation'
 import { onPlayerCreated } from '../shared'
 import { playerEvent } from '../store/event'
 import { getNextPlayMusicInfo, resetRandomNextMusicInfo } from '../store/playerActions'
-import { getMusicUrl } from '../store/playerRemoteAction'
+import { getMusicLyric, getMusicPic, getMusicUrl } from '../store/playerRemoteAction'
 import { playerState } from '../store/state'
+
+const prewarmedUrls = new Map<string, string>()
+const metadataWarmed = new Set<string>()
+let prewarmRequestingId = ''
+
+export const peekPrewarmedUrl = (musicId: string): string | null => {
+  const url = prewarmedUrls.get(musicId)
+  if (!url) return null
+  if (!isPrewarmedReady(url)) return null
+  return url
+}
+
+const warmTrackMetadata = (track: AnyListen.Music.MusicInfo) => {
+  if (metadataWarmed.has(track.id)) return
+  if (metadataWarmed.size > 200) metadataWarmed.clear()
+  metadataWarmed.add(track.id)
+  void getMusicPic({ musicInfo: track }).catch(() => {})
+  void getMusicLyric({ musicInfo: track }).catch(() => {})
+}
+
+const prewarmPreparedNext = async (track: AnyListen.Music.MusicInfo) => {
+  warmTrackMetadata(track)
+  if (prewarmRequestingId === track.id) return
+  const existing = prewarmedUrls.get(track.id)
+  if (existing) {
+    prewarmResource(existing)
+    return
+  }
+  prewarmRequestingId = track.id
+  try {
+    const url = await getAudioPreparedUrl(track).catch(() => null)
+    if (!url || !playerState.playing) return
+    if (prewarmedUrls.size > 20) prewarmedUrls.clear()
+    prewarmedUrls.set(track.id, url)
+    prewarmResource(url)
+  } finally {
+    if (prewarmRequestingId === track.id) prewarmRequestingId = ''
+  }
+}
 
 let audio: HTMLAudioElement
 const PRELOAD_TIME = 15
@@ -113,10 +154,34 @@ export const initPreloadNextMusic = () => {
         })
       )
       unregistered.add(
+        nextPreparation.subscribe(({ track, status }) => {
+          if (!settingState.setting['player.audioPrefetch']) return
+          if (!track || !playerState.playing) {
+            if (!track) clearPrewarm()
+            return
+          }
+          if (status === 'ready') {
+            void prewarmPreparedNext(track)
+          } else if (status === 'buffering') {
+            warmTrackMetadata(track)
+          }
+        })
+      )
+      unregistered.add(
         onTimeupdate(() => {
-          if (settingState.setting['player.audioPrefetch']) return
           const time = playerState.progress.nowPlayTime
           const duration = playerState.progress.maxPlayTime
+          if (settingState.setting['player.audioPrefetch']) {
+            if (duration > 0 && duration - time < 25) {
+              let currentNext: { track: AnyListen.Music.MusicInfo | null; status: string } | undefined
+              const unsub = nextPreparation.subscribe((val) => { currentNext = val })
+              unsub()
+              if (currentNext?.track && (currentNext.status === 'ready' || currentNext.status === 'buffering')) {
+                void prewarmPreparedNext(currentNext.track)
+              }
+            }
+            return
+          }
           if (duration > PRELOAD_TIME && duration - time < PRELOAD_TIME && !preloadMusicInfo.info) {
             void preloadNextMusicUrl(time)
           }

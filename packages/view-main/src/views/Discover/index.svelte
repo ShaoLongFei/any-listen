@@ -12,7 +12,10 @@
   import { getData as getSorts } from '@/modules/resource/songlist/sorts/actions'
   import { buildSonglistDetailUrl } from '../Online/Songlist/shared.svelte'
   import { buildTopSongsDetailUrl } from '../Online/TopSongs/shared.svelte'
-  import { songlistDetail } from '@/shared/ipc/resource'
+  import { previewSonglist } from '@/modules/resource/songlist/detail/actions'
+  import { previewChart } from '@/modules/resource/topSongs/detail/actions'
+  import { claimListPreviews, claimTopTracks } from '@/modules/player/preparation'
+  import { useSettingValue } from '@/modules/setting/reactive.svelte'
   import { playOnlineList } from '@/modules/player/store/actions'
   import { showNotify } from '@/components/apis/notify'
 
@@ -29,6 +32,7 @@
 
   let revision = $state(0)
   let playing = $state(false)
+  const prefetch = useSettingValue('player.audioPrefetch')
 
   const loadLists = async (source: AnyListen.Extension.ResourceItem, refresh: number) => {
     if (refresh) resetListInfo(source.extensionId, source.id)
@@ -43,6 +47,58 @@
     return getCharts(chartProvider.extensionId, chartProvider.id)
   })
 
+  $effect(() => {
+    if (!prefetch.val || (!lists && !charts)) return
+    let active = true
+    const cleanups: Array<() => void> = []
+
+    if (lists && provider) {
+      const extId = provider.extensionId
+      const sourceId = provider.id
+      void lists
+        .then(async (items) => {
+          if (!active) return
+          const hero = items[0]
+          if (hero) {
+            const heroTracks = await previewSonglist(extId, sourceId, hero.id, 30).catch(() => [])
+            if (!active) return
+            const relHero = claimTopTracks('playlist:discover-hero', heroTracks, 3)
+            if (relHero) cleanups.push(relHero)
+          }
+          const relShelf = claimListPreviews(
+            'playlist:discover-shelf',
+            items.slice(1, 7),
+            (item) => previewSonglist(extId, sourceId, item.id, 1),
+            { concurrency: 3 }
+          )
+          if (relShelf) cleanups.push(relShelf)
+        })
+        .catch(() => {})
+    }
+
+    if (charts && chartProvider) {
+      const extId = chartProvider.extensionId
+      const sourceId = chartProvider.id
+      void charts
+        .then((rows) => {
+          if (!active) return
+          const relCharts = claimListPreviews(
+            'playlist:discover-charts',
+            rows.slice(0, 5),
+            (row) => previewChart(extId, sourceId, row.id),
+            { concurrency: 3 }
+          )
+          if (relCharts) cleanups.push(relCharts)
+        })
+        .catch(() => {})
+    }
+
+    return () => {
+      active = false
+      for (const fn of cleanups) fn()
+    }
+  })
+
   const listUrl = (id: string) => buildSonglistDetailUrl({ id, sid: getSourceId(provider!) }).url
 
   const play = async (id: string) => {
@@ -50,7 +106,7 @@
     const meta = { extensionId: provider.extensionId, source: provider.id }
     playing = true
     try {
-      const { list } = await songlistDetail({ ...meta, id, page: 1, limit: 30 })
+      const list = await previewSonglist(meta.extensionId, meta.source, id, 10000)
       if (!list.length) throw Error()
       await playOnlineList(id, list, 0, 'songlist', meta, true)
     } catch {
@@ -148,20 +204,32 @@
             {:then items}
               <div class="shelf">
                 {#each items.slice(1, 7) as item (item.id)}
-                  <a class="shelf-card" href={listUrl(item.id)} {@attach link()}>
-                    <span class="cover"><Image src={item.img} alt={item.name} /></span>
-                    <strong>{item.name}</strong>
-                    <div class="card-meta">
-                      {#if item.author}
-                        <span class="card-author">{item.author}</span>
-                      {/if}
-                      {#if item.total != null}
-                        <span class="meta-num">{item.total}</span>
-                      {:else if item.play_count != null}
-                        <span class="meta-num">{item.play_count}</span>
-                      {/if}
-                    </div>
-                  </a>
+                  <div class="shelf-card-wrap">
+                    <a class="shelf-card" href={listUrl(item.id)} {@attach link()}>
+                      <span class="cover"><Image src={item.img} alt={item.name} /></span>
+                      <strong>{item.name}</strong>
+                      <div class="card-meta">
+                        {#if item.author}
+                          <span class="card-author">{item.author}</span>
+                        {/if}
+                        {#if item.total != null}
+                          <span class="meta-num">{item.total}</span>
+                        {:else if item.play_count != null}
+                          <span class="meta-num">{item.play_count}</span>
+                        {/if}
+                      </div>
+                    </a>
+                    <button
+                      type="button"
+                      class="shelf-play-btn"
+                      disabled={playing}
+                      aria-label={`${$t('play_all')} ${item.name}`}
+                      title={$t('play_all')}
+                      onclick={() => void play(item.id)}
+                    >
+                      <SvgIcon name="play" />
+                    </button>
+                  </div>
                 {:else}
                   {@render notice($t('no_item'))}
                 {/each}
@@ -437,6 +505,56 @@
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 16px;
+  }
+
+  .shelf-card-wrap {
+    position: relative;
+    min-width: 0;
+
+    &:hover .shelf-play-btn,
+    &:focus-within .shelf-play-btn {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  .shelf-play-btn {
+    position: absolute;
+    right: 8px;
+    top: 8px;
+    z-index: 2;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: 1px solid var(--journal-line-strong);
+    border-radius: 50%;
+    background: var(--journal-paper);
+    color: var(--journal-ink);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+    cursor: pointer;
+    opacity: 0;
+    transform: translateY(2px);
+    transition: opacity 0.16s ease, transform 0.16s ease, background-color 0.16s ease, color 0.16s ease;
+
+    &:hover:not(:disabled) {
+      background: var(--journal-accent);
+      border-color: var(--journal-accent);
+      color: #fff;
+    }
+
+    &:disabled {
+      opacity: 0.6;
+      cursor: wait;
+    }
+
+    :global(svg) {
+      width: 13px;
+      height: 13px;
+      margin-left: 1px;
+    }
   }
 
   .shelf-card {

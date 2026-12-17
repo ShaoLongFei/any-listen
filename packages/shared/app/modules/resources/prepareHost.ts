@@ -12,7 +12,8 @@ import { preparationKey } from './winnerCache'
 const cacheable = (track: AnyListen.Music.MusicInfo): track is AnyListen.Music.MusicInfoOnline => !track.isLocal && track.meta.source !== 'webdav'
 const scheduler = createAudioScheduler(request => prepareMusicUrl({ ...request, type: getFileType(request.quality) }),
   undefined, (_scope, track, quality) => track.isLocal ? track.id : preparationKey(track, quality),
-  (cache, predicted, traceId) => sourceDiagnostics.record({ traceId: traceId ?? createTraceId(), at: Date.now(), stage: 'cache', cache, predicted, ok: cache !== 'cold' }))
+  (cache, predicted, traceId) => sourceDiagnostics.record({ traceId: traceId ?? createTraceId(), at: Date.now(), stage: 'cache', cache, predicted, ok: cache !== 'cold' }),
+  15_000)
 const sessions = new WeakMap<object, string>()
 
 /** Bind all owners to the authenticated connection object, including separate tabs of the same client. */
@@ -36,6 +37,8 @@ export const setSessionPrefetch = (scope: string, owner: string, tracks: AnyList
 }
 
 export const sessionPreparation = (scope: string, track: AnyListen.Music.MusicInfo) => scheduler.status(scope, track, getSettings()['player.playQuality'])
+
+export const sessionPreparedUrl = (scope: string, track: AnyListen.Music.MusicInfo) => scheduler.peek(scope, track, getSettings()['player.playQuality'])
 
 export const sessionMusicUrl = async (scope: string, info: AnyListen.IPCMusic.GetMusicUrlInfo, fallback: (info: AnyListen.IPCMusic.GetMusicUrlInfo) => Promise<AnyListen.IPCMusic.MusicUrlInfo>) => {
   const settings = getSettings()

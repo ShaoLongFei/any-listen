@@ -1,14 +1,24 @@
-import { clearMusicUrl, countMusicUrl, deleteMusicUrl, inertMusicUrl, queryMusicUrl } from './dbHelper'
+import { DB_CACHE_TTL_MS } from '../../tables'
+import { clearMusicUrl, countMusicUrl, deleteExpiredMusicUrl, deleteMusicUrl, inertMusicUrl, queryMusicUrl } from './dbHelper'
 import type { MusicUrlInfo } from './statements'
 
+export const pruneExpiredMusicUrls = () => {
+  deleteExpiredMusicUrl(Date.now() - DB_CACHE_TTL_MS)
+}
+
 /**
- * 获取歌曲url
+ * 获取歌曲url（超过30天自动视为过期并移除）
  * @param id 歌曲id
  * @returns 歌曲url
  */
 export const getMusicUrl = (id: string): string | null => {
-  const url = queryMusicUrl(id)
-  return url
+  const record = queryMusicUrl(id)
+  if (!record) return null
+  if (record.time < Date.now() - DB_CACHE_TTL_MS) {
+    deleteMusicUrl([id])
+    return null
+  }
+  return record.url
 }
 
 /**
@@ -35,8 +45,9 @@ export const musicUrlClear = () => {
 }
 
 /**
- * 统计歌曲url数量
+ * 统计有效歌曲url数量
  */
 export const musicUrlCount = () => {
+  pruneExpiredMusicUrls()
   return countMusicUrl()
 }

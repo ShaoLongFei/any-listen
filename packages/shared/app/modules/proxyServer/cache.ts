@@ -22,7 +22,7 @@ export class SharedDownloadCache {
   private mutation = Promise.resolve()
   private quotaBytes: number
   constructor(private readonly options: CacheOptions) {
-    this.quotaBytes = options.quotaBytes ?? 512 * 1024 * 1024
+    this.quotaBytes = options.quotaBytes ?? 5 * 1024 * 1024 * 1024
   }
   private run<T>(fn: () => Promise<T>) {
     const result = this.mutation.then(fn)

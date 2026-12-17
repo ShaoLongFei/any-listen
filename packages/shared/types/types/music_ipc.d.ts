@@ -69,6 +69,8 @@ declare namespace AnyListen {
       setAudioPrefetch: (owner: string, tracks: Music.MusicInfo[]) => Promise<void>
       /** 查询音频准备状态 */
       getAudioPreparation: (musicInfo: Music.MusicInfo) => Promise<'idle' | 'resolving' | 'buffering' | 'ready' | 'failed'>
+      /** 获取已准备好的代理音频地址（不干扰当前播放统计） */
+      getAudioPreparedUrl: (musicInfo: Music.MusicInfo) => Promise<string | null>
 
       /** 获取歌曲链接 */
       getMusicPic: (info: GetMusicPicInfo) => MusicPicInfo

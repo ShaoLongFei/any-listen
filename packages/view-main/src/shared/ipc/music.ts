@@ -6,6 +6,7 @@ export const getMusicUrl: AnyListen.IPC.ServerIPC['getMusicUrl'] = async (id) =>
 export const setAudioPrefetch: AnyListen.IPC.ServerIPC['setAudioPrefetch'] = async (owner, tracks) =>
   ipc.setAudioPrefetch(owner, tracks)
 export const getAudioPreparation: AnyListen.IPC.ServerIPC['getAudioPreparation'] = async (track) => ipc.getAudioPreparation(track)
+export const getAudioPreparedUrl: AnyListen.IPC.ServerIPC['getAudioPreparedUrl'] = async (track) => ipc.getAudioPreparedUrl(track)
 
 export const getMusicUrlCount: AnyListen.IPC.ServerIPC['getMusicUrlCount'] = async () => {
   return ipc.getMusicUrlCount()

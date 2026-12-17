@@ -1,21 +1,23 @@
 import { getDB } from '../../db'
 import {
   type MusicUrlInfo,
+  type MusicUrlRecord,
   createClearStatement,
   createCountStatement,
+  createDeleteExpiredStatement,
   createDeleteStatement,
   createInsertStatement,
   createQueryStatement,
 } from './statements'
 
 /**
- * 查询歌曲url
+ * 查询歌曲url记录
  * @param id 歌曲id
- * @returns url
+ * @returns url与写入时间
  */
 export const queryMusicUrl = (id: string) => {
   const queryStatement = createQueryStatement()
-  return queryStatement.get(id)?.url ?? null
+  return queryStatement.get(id) ?? null
 }
 
 /**
@@ -24,10 +26,11 @@ export const queryMusicUrl = (id: string) => {
  */
 export const inertMusicUrl = (urlInfo: MusicUrlInfo[]) => {
   const db = getDB()
+  const now = Date.now()
   const insertStatement = createInsertStatement()
-  db.transaction((urlInfo: MusicUrlInfo[]) => {
-    for (const info of urlInfo) insertStatement.run(info)
-  })(urlInfo)
+  db.transaction((items: MusicUrlRecord[]) => {
+    for (const info of items) insertStatement.run(info)
+  })(urlInfo.map((info) => ({ ...info, time: info.time ?? now })))
 }
 
 /**
@@ -60,6 +63,14 @@ export const deleteMusicUrl = (ids: string[]) => {
 export const clearMusicUrl = () => {
   const clearStatement = createClearStatement()
   clearStatement.run()
+}
+
+/**
+ * 清理过期歌曲url
+ */
+export const deleteExpiredMusicUrl = (cutoff: number) => {
+  const deleteExpiredStatement = createDeleteExpiredStatement()
+  deleteExpiredStatement.run(cutoff)
 }
 
 /**

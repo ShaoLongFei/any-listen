@@ -25,10 +25,27 @@ export function initChartPreparation() {
     running = true
     const seen = new Set<string>()
     try {
-      for (const { extensionId, id: source } of extensionState.resourceList.resources.topSongs ?? []) {
-        const charts = await getData(extensionId, source).catch(() => [])
-        for (const { id } of charts) {
-          if (rev !== revision) return
+      const sources = extensionState.resourceList.resources.topSongs ?? []
+      const lists = await Promise.all(
+        sources.map(async ({ extensionId, id: source }) => ({
+          extensionId,
+          source,
+          charts: await getData(extensionId, source).catch(() => []),
+        }))
+      )
+      if (rev !== revision) return
+      const queue: Array<{ extensionId: string; source: string; id: string }> = []
+      const maxCharts = Math.max(0, ...lists.map((l) => l.charts.length))
+      for (let i = 0; i < maxCharts; i++) {
+        for (const entry of lists) {
+          const chart = entry.charts[i]
+          if (chart) queue.push({ extensionId: entry.extensionId, source: entry.source, id: chart.id })
+        }
+      }
+      let idx = 0
+      const worker = async () => {
+        while (rev === revision && idx < queue.length) {
+          const { extensionId, source, id } = queue[idx++]
           const key = 'chart:' + [extensionId, source, id].map(encodeURIComponent).join(':')
           const first = await topSongsDetail({ extensionId, source, id, date: '', page: 1, limit: 1 })
             .then((r) => r.list[0])
@@ -42,8 +59,9 @@ export function initChartPreparation() {
             if (release) claims.set(key, { id: first.id, release })
           }
         }
-        if (rev !== revision) return
       }
+      await Promise.all(Array.from({ length: Math.min(6, queue.length) }, worker))
+      if (rev !== revision) return
       if (rev === revision)
         for (const [key, claim] of claims) {
           if (!seen.has(key)) {

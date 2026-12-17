@@ -8,10 +8,19 @@ import { settingState } from '@/modules/setting/store/state'
 interface ChromeAudioContext extends AudioContext {
   setSinkId?: (sinkId: string) => Promise<void>
 }
-let audio: HTMLAudioElement | null = null
+let decks: [HTMLAudioElement, HTMLAudioElement] | null = null
+let activeIdx: 0 | 1 = 0
 let audioContext: ChromeAudioContext | null = null
-let mediaSource: MediaElementAudioSourceNode | null = null
+let mediaSources: [MediaElementAudioSourceNode, MediaElementAudioSourceNode] | null = null
 let analyser: AnalyserNode | null = null
+let desiredVolume = 1
+let desiredMuted = false
+let desiredRate = 1
+let desiredPreservesPitch = true
+let desiredLoop = false
+let desiredSinkId = ''
+const activeAudio = (): HTMLAudioElement | null => decks?.[activeIdx] ?? null
+const standbyAudio = (): HTMLAudioElement | null => decks?.[activeIdx === 0 ? 1 : 0] ?? null
 // https://developer.mozilla.org/en-US/docs/Web/API/BaseAudioContext
 // https://benzleung.gitbooks.io/web-audio-api-mini-guide/content/chapter5-1.html
 export const freqs = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000] as const
@@ -90,16 +99,13 @@ export const soundR = 0.5
 
 let audioOutput: HTMLAudioElement | null = null
 
-export const createAudio = () => {
-  if (audio) return
-  audio = new window.Audio()
-  audio.controls = false
-  audio.autoplay = true
-  audio.preload = 'auto'
-  audio.crossOrigin = 'anonymous'
-
-  // https://developer.chrome.com/blog/autoplay
-  audio.addEventListener('playing', () => {
+const setupDeck = (el: HTMLAudioElement) => {
+  el.controls = false
+  el.autoplay = false
+  el.preload = 'auto'
+  el.crossOrigin = 'anonymous'
+  el.addEventListener('playing', () => {
+    if (el !== activeAudio()) return
     if (audioContext?.state == 'suspended') {
       void audioContext.resume().catch((err) => {
         console.error('Resume audio context failed:', err)
@@ -107,13 +113,34 @@ export const createAudio = () => {
       })
     }
   })
+  return el
+}
 
+const syncAudioProps = (el: HTMLAudioElement) => {
+  el.volume = desiredVolume
+  el.muted = desiredMuted
+  el.defaultPlaybackRate = desiredRate
+  el.playbackRate = desiredRate
+  el.preservesPitch = desiredPreservesPitch
+  el.loop = desiredLoop
+  if (desiredSinkId && !gainNode && 'setSinkId' in el) {
+    void (el as HTMLAudioElement & { setSinkId?: (id: string) => Promise<void> }).setSinkId?.(desiredSinkId).catch(() => {})
+  }
+}
+
+export const createAudio = () => {
+  if (decks) return
+  decks = [setupDeck(new window.Audio()), setupDeck(new window.Audio())]
+  activeIdx = 0
+  decks[0].autoplay = true
   audioContext = new window.AudioContext({ latencyHint: 'playback' })
 }
 export const releasePlayer = async () => {
-  if (!audio) return
+  if (!decks) return
+  clearPrewarm()
   setStop()
-  audio = null
+  decks = null
+  mediaSources = null
 
   await audioContext!.close().catch(() => {})
   // eslint-disable-next-line require-atomic-updates
@@ -199,7 +226,7 @@ const connectAudioOutput = () => {
 }
 const initAdvancedAudioFeatures = () => {
   if (gainNode) return
-  if (!audio) throw new Error('audio not defined')
+  if (!decks) throw new Error('audio not defined')
   console.log('init advanced audio features')
 
   initAnalyser()
@@ -208,8 +235,12 @@ const initAdvancedAudioFeatures = () => {
   initPanner()
   initGain()
   // source -> analyser -> biquadFilter -> pitchShifter -> [(convolver & convolverSource)->convolverDynamicsCompressor] -> panner -> gain
-  mediaSource = audioContext!.createMediaElementSource(audio)
-  mediaSource.connect(analyser!)
+  mediaSources = [
+    audioContext!.createMediaElementSource(decks[0]),
+    audioContext!.createMediaElementSource(decks[1]),
+  ]
+  mediaSources[0].connect(analyser!)
+  mediaSources[1].connect(analyser!)
   analyser!.connect(biquads!.get(`hz${freqs[0]}`)!)
   const lastBiquadFilter = biquads!.get(`hz${freqs.at(-1)!}`)!
   lastBiquadFilter.connect(convolverSourceGainNode!)
@@ -370,13 +401,20 @@ const disconnectNode = () => {
     disconnectPitchShifterNode()
   }
 }
+let removePitchDeckListeners: (() => void) | null = null
 const connectPitchShifterNode = () => {
   console.log('connect Pitch Shifter Node')
-  audio!.addEventListener('playing', connectNode)
-  audio!.addEventListener('pause', disconnectNode)
-  audio!.addEventListener('waiting', disconnectNode)
-  audio!.addEventListener('emptied', disconnectNode)
-  if (audio!.paused) disconnectNode()
+  const offPlaying = onPlaying(connectNode)
+  const offPause = onPause(disconnectNode)
+  const offWaiting = onWaiting(disconnectNode)
+  const offEmptied = onEmptied(disconnectNode)
+  removePitchDeckListeners = () => {
+    offPlaying()
+    offPause()
+    offWaiting()
+    offEmptied()
+  }
+  if (activeAudio()?.paused) disconnectNode()
 
   const lastBiquadFilter = biquads!.get(`hz${freqs.at(-1)!}`)!
   lastBiquadFilter.disconnect()
@@ -398,10 +436,8 @@ const disconnectPitchShifterNode = () => {
   lastBiquadFilter.connect(convolverSourceGainNode!)
   pitchShifterNodeLoadStatus = 'unconnect'
 
-  audio!.removeEventListener('playing', connectNode)
-  audio!.removeEventListener('pause', disconnectNode)
-  audio!.removeEventListener('waiting', disconnectNode)
-  audio!.removeEventListener('emptied', disconnectNode)
+  removePitchDeckListeners?.()
+  removePitchDeckListeners = null
   connectNode()
 }
 const loadPitchShifterNode = () => {
@@ -451,67 +487,135 @@ export const setPitchShifter = (val: number) => {
 
 // export const hasInitedAdvancedAudioFeatures = (): boolean => gainNode != null
 
+const resolveMediaUrl = (src: string) =>
+  buildUrl(src, settingState.setting['network.proxyAllResources'], appState.proxyServerHost)
+
+const clearDeck = (el: HTMLAudioElement | null) => {
+  if (!el) return
+  el.pause()
+  el.autoplay = false
+  el.muted = true
+  el.src = ''
+  el.removeAttribute('src')
+}
+
+export const clearPrewarm = () => {
+  clearDeck(standbyAudio())
+}
+
+export const prewarmResource = (src: string) => {
+  const standby = standbyAudio()
+  if (!standby || !src) return
+  const resolved = resolveMediaUrl(src)
+  if (activeAudio()?.src === resolved || standby.src === resolved) return
+  standby.autoplay = false
+  standby.muted = true
+  standby.preload = 'auto'
+  standby.src = resolved
+  standby.load()
+}
+
+export const isPrewarmedReady = (src: string): boolean => {
+  const standby = standbyAudio()
+  if (!standby || !src) return false
+  return standby.src === resolveMediaUrl(src) && standby.readyState >= 2
+}
+
 export const setResource = (src: string) => {
-  if (!audio) return
-  src = buildUrl(src, settingState.setting['network.proxyAllResources'], appState.proxyServerHost)
-  audio.src = src
+  const active = activeAudio()
+  const standby = standbyAudio()
+  if (!active || !standby) return
+  const resolved = resolveMediaUrl(src)
+
+  if (standby.src === resolved && standby.readyState >= 2) {
+    activeIdx = activeIdx === 0 ? 1 : 0
+    clearDeck(active)
+    standby.autoplay = true
+    syncAudioProps(standby)
+    try {
+      standby.currentTime = 0
+    } catch {
+      // ignore if seekable range is not established yet
+    }
+    standby.dispatchEvent(new Event('loadstart'))
+    standby.dispatchEvent(new Event('loadeddata'))
+    standby.dispatchEvent(new Event('canplay'))
+    void standby.play().catch(() => {})
+    return
+  }
+
+  active.autoplay = true
+  syncAudioProps(active)
+  active.src = resolved
 }
 
 export const setPlay = () => {
-  void audio?.play()
+  void activeAudio()?.play()
 }
 
 export const setPause = () => {
-  audio?.pause()
+  activeAudio()?.pause()
 }
 
 export const setStop = () => {
-  if (audio) {
-    audio.src = ''
-    audio.removeAttribute('src')
+  const active = activeAudio()
+  if (active) {
+    active.src = ''
+    active.removeAttribute('src')
   }
 }
 
-export const isEmpty = (): boolean => !audio?.src
-export const getSrc = (): string | undefined => audio?.src
+export const isEmpty = (): boolean => !activeAudio()?.src
+export const getSrc = (): string | undefined => activeAudio()?.src
 
 export const setLoopPlay = (isLoop: boolean) => {
-  if (audio) audio.loop = isLoop
+  desiredLoop = isLoop
+  const active = activeAudio()
+  if (active) active.loop = isLoop
 }
 
 export const getPlaybackRate = (): number => {
-  return audio?.defaultPlaybackRate ?? 1
+  return activeAudio()?.defaultPlaybackRate ?? desiredRate
 }
 
 export const setPlaybackRate = (rate: number) => {
-  if (!audio) return
-  audio.defaultPlaybackRate = rate
-  audio.playbackRate = rate
+  desiredRate = rate
+  const active = activeAudio()
+  if (!active) return
+  active.defaultPlaybackRate = rate
+  active.playbackRate = rate
 }
 
 export const setPreservesPitch = (preservesPitch: boolean) => {
-  if (!audio) return
-  audio.preservesPitch = preservesPitch
+  desiredPreservesPitch = preservesPitch
+  const active = activeAudio()
+  if (!active) return
+  active.preservesPitch = preservesPitch
 }
 
 export const getMute = (): boolean => {
-  return audio?.muted ?? false
+  return activeAudio()?.muted ?? desiredMuted
 }
 
 export const setMute = (isMute: boolean) => {
-  if (audio) audio.muted = isMute
+  desiredMuted = isMute
+  const active = activeAudio()
+  if (active) active.muted = isMute
 }
 
 export const getCurrentTime = () => {
-  return audio?.currentTime ?? 0
+  return activeAudio()?.currentTime ?? 0
 }
 
 export const setCurrentTime = (time: number) => {
-  if (audio) audio.currentTime = time
+  const active = activeAudio()
+  if (active) active.currentTime = time
 }
 
 export const setMediaDeviceId = async (mediaDeviceId: string) => {
-  if (audio && !gainNode) await audio.setSinkId(mediaDeviceId)
+  desiredSinkId = mediaDeviceId
+  const active = activeAudio()
+  if (active && !gainNode) await active.setSinkId(mediaDeviceId)
   if (audioContext) {
     if (audioContext.setSinkId) await audioContext.setSinkId(mediaDeviceId === 'default' ? '' : mediaDeviceId)
     else {
@@ -522,111 +626,47 @@ export const setMediaDeviceId = async (mediaDeviceId: string) => {
 }
 
 export const setVolume = (volume: number) => {
-  if (audio) audio.volume = volume
+  desiredVolume = volume
+  const active = activeAudio()
+  if (active) active.volume = volume
 }
 
 export const getDuration = () => {
-  return audio?.duration ?? 0
+  return activeAudio()?.duration ?? 0
 }
-
-// export const getPlaybackRate = () => {
-//   return audio?.playbackRate ?? 1
-// }
 
 type Noop = () => void
 
-export const onPlaying = (callback: Noop) => {
-  if (!audio) throw new Error('audio not defined')
-
-  audio.addEventListener('playing', callback)
+const addDeckEvent = (eventName: keyof HTMLMediaElementEventMap, callback: Noop) => {
+  if (!decks) throw new Error('audio not defined')
+  const [deck0, deck1] = decks
+  const on0 = () => {
+    if (activeAudio() === deck0) callback()
+  }
+  const on1 = () => {
+    if (activeAudio() === deck1) callback()
+  }
+  deck0.addEventListener(eventName, on0)
+  deck1.addEventListener(eventName, on1)
   return () => {
-    audio?.removeEventListener('playing', callback)
+    deck0.removeEventListener(eventName, on0)
+    deck1.removeEventListener(eventName, on1)
   }
 }
 
-export const onPause = (callback: Noop) => {
-  if (!audio) throw new Error('audio not defined')
-
-  audio?.addEventListener('pause', callback)
-  return () => {
-    audio?.removeEventListener('pause', callback)
-  }
-}
-
-export const onEnded = (callback: Noop) => {
-  if (!audio) throw new Error('audio not defined')
-
-  audio.addEventListener('ended', callback)
-  return () => {
-    audio?.removeEventListener('ended', callback)
-  }
-}
-
-export const onError = (callback: Noop) => {
-  if (!audio) throw new Error('audio not defined')
-
-  audio.addEventListener('error', callback)
-  return () => {
-    audio?.removeEventListener('error', callback)
-  }
-}
-
-export const onLoadeddata = (callback: Noop) => {
-  if (!audio) throw new Error('audio not defined')
-
-  audio.addEventListener('loadeddata', callback)
-  return () => {
-    audio?.removeEventListener('loadeddata', callback)
-  }
-}
-
-export const onLoadstart = (callback: Noop) => {
-  if (!audio) throw new Error('audio not defined')
-
-  audio.addEventListener('loadstart', callback)
-  return () => {
-    audio?.removeEventListener('loadstart', callback)
-  }
-}
-
-export const onCanplay = (callback: Noop) => {
-  if (!audio) throw new Error('audio not defined')
-
-  audio.addEventListener('canplay', callback)
-  return () => {
-    audio?.removeEventListener('canplay', callback)
-  }
-}
-
-export const onEmptied = (callback: Noop) => {
-  if (!audio) throw new Error('audio not defined')
-
-  audio.addEventListener('emptied', callback)
-  return () => {
-    audio?.removeEventListener('emptied', callback)
-  }
-}
-
-export const onTimeupdate = (callback: Noop) => {
-  if (!audio) throw new Error('audio not defined')
-
-  audio.addEventListener('timeupdate', callback)
-  return () => {
-    audio?.removeEventListener('timeupdate', callback)
-  }
-}
-
-// 缓冲中
-export const onWaiting = (callback: Noop) => {
-  if (!audio) throw new Error('audio not defined')
-
-  audio.addEventListener('waiting', callback)
-  return () => {
-    audio?.removeEventListener('waiting', callback)
-  }
-}
+export const onPlaying = (callback: Noop) => addDeckEvent('playing', callback)
+export const onPause = (callback: Noop) => addDeckEvent('pause', callback)
+export const onEnded = (callback: Noop) => addDeckEvent('ended', callback)
+export const onError = (callback: Noop) => addDeckEvent('error', callback)
+export const onLoadeddata = (callback: Noop) => addDeckEvent('loadeddata', callback)
+export const onLoadstart = (callback: Noop) => addDeckEvent('loadstart', callback)
+export const onCanplay = (callback: Noop) => addDeckEvent('canplay', callback)
+export const onEmptied = (callback: Noop) => addDeckEvent('emptied', callback)
+export const onTimeupdate = (callback: Noop) => addDeckEvent('timeupdate', callback)
+export const onWaiting = (callback: Noop) => addDeckEvent('waiting', callback)
 
 export const getErrorCode = () => {
-  if (audio?.error) console.error(audio?.error)
-  return audio?.error?.code
+  const active = activeAudio()
+  if (active?.error) console.error(active.error)
+  return active?.error?.code
 }

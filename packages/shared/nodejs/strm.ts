@@ -7,7 +7,7 @@ import { type FileMetadata, parseBufferMetadata } from './music-metadata'
 import { request } from './request'
 
 type MetaData = FileMetadata & Awaited<ReturnType<typeof parseBufferMetadata>>
-const cache = createCache<MetaData>({ max: 80, ttl: 60 * 1000, updateAgeOnGet: true })
+const cache = createCache<MetaData>({ ttl: 5 * 60 * 1000, updateAgeOnGet: true })
 const nextLenMap = {
   0: 8 * 1024,
   [8 * 1024]: 16 * 1024,

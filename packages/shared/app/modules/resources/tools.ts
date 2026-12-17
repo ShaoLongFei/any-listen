@@ -160,6 +160,16 @@ const findMusicByOnline = async <T>(
   )
 }
 
+export const findMusicAlternatives = async <T>(
+  musicInfo: AnyListen.Music.MusicInfo,
+  handler: (info: AnyListen.Music.MusicInfoOnline) => Promise<T>
+) => {
+  if (musicInfo.isLocal) {
+    return findMusicByLocal(musicInfo, handler)
+  }
+  return findMusicByOnline(musicInfo, handler)
+}
+
 export const findMusic = async <T>(
   musicInfo: AnyListen.Music.MusicInfo,
   handler: (info: AnyListen.Music.MusicInfoOnline) => Promise<T>

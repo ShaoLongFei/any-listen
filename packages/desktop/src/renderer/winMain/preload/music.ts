@@ -12,6 +12,9 @@ export const createClientMusic = (main: MainCall) => {
     async getAudioPreparation(musicInfo) {
       return main.getAudioPreparation(musicInfo)
     },
+    async getAudioPreparedUrl(musicInfo) {
+      return main.getAudioPreparedUrl(musicInfo)
+    },
     async getMusicUrlCount() {
       return main.getMusicUrlCount()
     },

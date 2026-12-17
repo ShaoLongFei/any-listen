@@ -9,6 +9,7 @@ export interface Lyricnfo {
   interval: string | null
   lyric: string
   type: 'raw' | 'edited'
+  time?: number
 }
 
 const RAW_LYRIC: Lyricnfo['type'] = 'raw'
@@ -20,7 +21,7 @@ const EDITED_LYRIC: Lyricnfo['type'] = 'edited'
  */
 export const createLyricQueryStatement = () => {
   return dbPrepare<string, Lyricnfo>(`
-    SELECT "name", "singer", "interval", "lyric", "type"
+    SELECT "name", "singer", "interval", "lyric", "type", "time"
     FROM "main"."lyric"
     WHERE "id"=?
     `)
@@ -32,7 +33,7 @@ export const createLyricQueryStatement = () => {
  */
 export const createRawLyricQueryStatement = () => {
   return dbPrepare<string, Lyricnfo>(`
-    SELECT "name", "singer", "interval", "lyric"
+    SELECT "name", "singer", "interval", "lyric", "time"
     FROM "main"."lyric"
     WHERE "id"=? AND "type"='${RAW_LYRIC}'
     `)
@@ -44,8 +45,8 @@ export const createRawLyricQueryStatement = () => {
  */
 export const createRawLyricInsertStatement = () => {
   return dbPrepare<Lyricnfo>(`
-    INSERT INTO "main"."lyric" ("id", "name", "singer", "interval", "lyric", "type")
-    VALUES (@id, @name, @singer, @interval, @lyric, '${RAW_LYRIC}')`)
+    INSERT INTO "main"."lyric" ("id", "name", "singer", "interval", "lyric", "type", "time")
+    VALUES (@id, @name, @singer, @interval, @lyric, '${RAW_LYRIC}', @time)`)
 }
 
 /**
@@ -82,6 +83,17 @@ export const createRawLyricUpdateStatement = () => {
 }
 
 /**
+ * 创建过期原始歌词清理语句
+ * @returns 删除语句
+ */
+export const createRawLyricDeleteExpiredStatement = () => {
+  return dbPrepare<number>(`
+    DELETE FROM "main"."lyric"
+    WHERE "type"='${RAW_LYRIC}' AND "time" < ?
+  `)
+}
+
+/**
  * 创建原始歌词数量统计语句
  * @returns 统计语句
  */
@@ -107,8 +119,8 @@ export const createEditedLyricQueryStatement = () => {
  */
 export const createEditedLyricInsertStatement = () => {
   return dbPrepare<Lyricnfo>(`
-    INSERT INTO "main"."lyric" ("id", "name", "singer", "interval", "lyric", "type")
-    VALUES (@id, @name, @singer, @interval, @lyric, '${EDITED_LYRIC}')`)
+    INSERT INTO "main"."lyric" ("id", "name", "singer", "interval", "lyric", "type", "time")
+    VALUES (@id, @name, @singer, @interval, @lyric, '${EDITED_LYRIC}', @time)`)
 }
 
 /**

@@ -9,12 +9,17 @@
   import { pushRoute } from '@/modules/resource/actions'
   import { catalogScroll } from '../../catalog'
   import { tick } from 'svelte'
+  import { useSettingValue } from '@/modules/setting/reactive.svelte'
+  import { previewSonglist } from '@/modules/resource/songlist/detail/actions'
+  import { claimListPreviews } from '@/modules/player/preparation'
+  import type { SourceType } from '../../shared.svelte'
 
   let grid = $state<HTMLUListElement>()
 
   let {
     list,
     listInfo,
+    source,
     sId,
     onreload,
   }: {
@@ -26,9 +31,19 @@
       loading: boolean
       error: boolean
     }
+    source?: SourceType
     sId: string
     onreload?: () => void
   } = $props()
+
+  const prefetch = useSettingValue('player.audioPrefetch')
+
+  $effect(() => {
+    if (!prefetch.val || !source || listInfo.loading || listInfo.error || !list.length) return
+    const extId = source.extensionId
+    const sourceId = source.id
+    return claimListPreviews('playlist:square', list, (item) => previewSonglist(extId, sourceId, item.id, 1))
+  })
 
   $effect(() => {
     if (grid && list.length && !listInfo.loading) {
@@ -48,7 +63,7 @@
       {@attach verticalScrollbar({ offset: '4px' })}
     >
       {#each list as item (item.id)}
-        <ListItem {item} {sId} />
+        <ListItem {item} {sId} {source} />
       {/each}
     </ul>
   </div>

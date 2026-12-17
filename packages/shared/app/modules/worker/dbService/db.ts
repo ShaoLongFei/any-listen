@@ -6,8 +6,16 @@ import Database from 'better-sqlite3'
 
 import { initBackupTask, initBackupPath } from './backupTask'
 import migrateData from './migrate'
-import tables, { DB_VERSION } from './tables'
+import tables, { DB_CACHE_TTL_MS, DB_VERSION } from './tables'
 import verifyDB from './verifyDB'
+
+const PRUNE_INTERVAL_MS = 24 * 60 * 60 * 1000
+
+const pruneExpiredCache = (database: Database.Database) => {
+  const cutoff = Date.now() - DB_CACHE_TTL_MS
+  database.prepare<[number]>('DELETE FROM "main"."music_url" WHERE "time" < ?').run(cutoff)
+  database.prepare<[number]>('DELETE FROM "main"."lyric" WHERE "type"=\'raw\' AND "time" < ?').run(cutoff)
+}
 
 let db: Database.Database
 
@@ -75,11 +83,23 @@ export const init = async (
   }
   initBackupPath(getDefaultAutoBackupPath(dataPath), backupPath || '')
   await initBackupTask(db)
+  pruneExpiredCache(db)
+  const pruneTimer = setInterval(() => {
+    try {
+      pruneExpiredCache(db)
+    } catch {
+      // Best-effort periodic cache prune
+    }
+  }, PRUNE_INTERVAL_MS)
+  pruneTimer.unref()
 
   // https://www.sqlite.org/lang_vacuum.html
   // db.exec('VACUUM "main"')
 
-  process.on('exit', () => db.close())
+  process.on('exit', () => {
+    clearInterval(pruneTimer)
+    db.close()
+  })
   // console.log('db inited')
   // require('./test')
   return dbFileExists

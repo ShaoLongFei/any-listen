@@ -9,6 +9,8 @@
   import { previewChart } from '@/modules/resource/topSongs/detail/actions'
   import { playOnlineList } from '@/modules/player/store/actions'
   import { showNotify } from '@/components/apis/notify'
+  import { useSettingValue } from '@/modules/setting/reactive.svelte'
+  import { claimTopTracks } from '@/modules/player/preparation'
 
   let {
     item,
@@ -23,7 +25,13 @@
   let status = $state<'idle' | 'loading' | 'ready' | 'error'>('idle')
   let triggered = false
 
+  const prefetch = useSettingValue('player.audioPrefetch')
   const detailUrl = $derived(buildTopSongsDetailUrl({ id: item.id, sid: source.sId }).url)
+
+  $effect(() => {
+    if (!prefetch.val || !tracks.length) return
+    return claimTopTracks(`playlist:chart-featured:${encodeURIComponent(item.id)}`, tracks, 3)
+  })
 
   const loadPreview = () => {
     if (triggered) return

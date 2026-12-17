@@ -6,6 +6,18 @@ import { musicState } from './state'
 
 const CACHE_TIME = 60 * 60_000 * 6 // 6 hours
 
+interface CachedDetailPage {
+  promise: Promise<AnyListen.IPCResource.SonglistDetailResult>
+  total: number
+  info: AnyListen.Resource.SongListDetailInfo | null
+  cacheTime: number
+}
+const pageCache = new Map<string, CachedDetailPage>()
+
+export const resetPreviewCache = () => {
+  pageCache.clear()
+}
+
 const buildSourceKey = (extId: string, source: string) => `${extId}.${source}`
 const buildSearchKey = (extId: string, source: string, limit: number, id: string) => {
   return `${extId}.${source}.${limit}.${id}`
@@ -15,6 +27,10 @@ const buildRequestKey = (extId: string, source: string, page: number, limit: num
 }
 
 export const resetListInfo = (extId: string, source: string) => {
+  const prefix = `${extId}.${source}.`
+  for (const key of pageCache.keys()) {
+    if (key.startsWith(prefix)) pageCache.delete(key)
+  }
   let listInfo = musicState.lists.get(buildSourceKey(extId, source))
   if (!listInfo) return
   listInfo.requestPromise = undefined
@@ -26,6 +42,7 @@ export const resetListInfo = (extId: string, source: string) => {
   listInfo.cacheTime = 0
 }
 export const resetAllListInfo = () => {
+  pageCache.clear()
   musicState.lists.forEach((listInfo) => {
     listInfo.requestPromise = undefined
     listInfo.page = 0
@@ -134,6 +151,15 @@ export const detail = (
       info: null,
     }
   }
+  const requestKey = buildRequestKey(extensionId, source, page, limit, id)
+  const cachedPage = pageCache.get(requestKey)
+  if (cachedPage && performance.now() - cachedPage.cacheTime < CACHE_TIME) {
+    return {
+      promise: cachedPage.promise,
+      total: cachedPage.total,
+      info: cachedPage.info,
+    }
+  }
   const cacheListInfo = getCachedListInfo(extensionId, source, page, limit, id)
   if (cacheListInfo?.[0]) {
     return {
@@ -148,16 +174,38 @@ export const detail = (
     id,
     limit,
     page,
-  }).then((result) => {
-    console.log(result)
-    return result
   })
+    .then((result) => {
+      const cached = pageCache.get(requestKey)
+      if (cached) {
+        cached.total = result.total
+        cached.info = result.info
+        cached.cacheTime = performance.now()
+      }
+      console.log(result)
+      return result
+    })
+    .catch((err) => {
+      pageCache.delete(requestKey)
+      throw err
+    })
+  pageCache.set(requestKey, { promise, total: cacheListInfo?.[1] ?? 0, info: cacheListInfo?.[2] ?? null, cacheTime: performance.now() })
   setCachedListInfo(extensionId, source, page, limit, id, promise)
   return {
     promise,
     total: cacheListInfo?.[1] ?? 0,
     info: cacheListInfo?.[2] ?? null,
   }
+}
+
+export const previewSonglist = (
+  extensionId: string,
+  source: string,
+  id: string,
+  limit = 10000
+): Promise<AnyListen.Music.MusicInfoOnline[]> => {
+  if (!id.trim()) return Promise.resolve([])
+  return detail(extensionId, source, id, 1, 10000).promise.then((res) => res.list.slice(0, limit))
 }
 
 export const songlistDetailAll = async (

@@ -67,6 +67,7 @@
 
 {#if source}
   <Songlist
+    {source}
     sId={source.sId}
     {list}
     {listInfo}

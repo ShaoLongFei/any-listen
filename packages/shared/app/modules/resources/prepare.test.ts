@@ -82,3 +82,59 @@ test('playing a partial download retains it after queue advances until the next 
   assert.equal(signals[0].aborted, true)
   scheduler.release('tab')
 })
+
+test('playlist priority stays ahead of global chart scan even beyond index 10', async () => {
+  const order: string[] = []
+  const scheduler = createAudioScheduler(async (request) => {
+    order.push(request.musicInfo.id)
+    return media()
+  })
+  const playlistTracks = Array.from({ length: 12 }, (_, i) => track(`p${i}`))
+  scheduler.set('tab', 'chart:a', [track('chart-first')], '128k')
+  scheduler.set('tab', 'playlist:square', playlistTracks, '128k')
+  await setImmediate()
+  assert.equal(order[0], 'p0')
+  assert.ok(order.indexOf('p11') < order.indexOf('chart-first'))
+})
+
+test('featured chart owner prioritizes ahead of generic chart list and background chart scan', async () => {
+  const order: string[] = []
+  const scheduler = createAudioScheduler(async (request) => {
+    order.push(request.musicInfo.id)
+    return media()
+  })
+  scheduler.set('tab', 'chart:global', [track('global-chart')], '128k')
+  scheduler.set('tab', 'playlist:chart-list', [track('list-chart')], '128k')
+  scheduler.set('tab', 'playlist:chart-featured:8888', [track('featured-8888')], '128k')
+  scheduler.set('tab', 'queue', [track('queue-next')], '128k')
+  await setImmediate()
+  assert.deepEqual(order, ['queue-next', 'featured-8888', 'list-chart', 'global-chart'])
+})
+
+test('graceMs preserves in-progress buffering download across brief owner transition and peek exposes ready URL', async () => {
+  let aborted = false
+  let finish!: () => void
+  const completed = new Promise<void>((resolve) => { finish = resolve })
+  const scheduler = createAudioScheduler(async ({ signal }) => {
+    signal.addEventListener('abort', () => { aborted = true })
+    return media(completed)
+  }, undefined, undefined, undefined, 40)
+  const song = track('grace-track')
+  scheduler.set('tab', 'playlist:square', [song], '128k')
+  await setImmediate()
+  assert.equal(scheduler.peek('tab', song, '128k'), '/partial')
+  // Unmounting square page releases owner briefly while transitioning to detail page
+  scheduler.set('tab', 'playlist:square', [], '128k')
+  assert.equal(aborted, false)
+  // Re-claiming within graceMs keeps the same in-progress download alive
+  scheduler.set('tab', 'playlist', [song], '128k')
+  await new Promise((r) => setTimeout(r, 60))
+  assert.equal(aborted, false)
+  assert.equal(scheduler.peek('tab', song, '128k'), '/partial')
+  // Dropping all owners without re-claiming aborts after graceMs elapses
+  scheduler.set('tab', 'playlist', [], '128k')
+  assert.equal(aborted, false)
+  await new Promise((r) => setTimeout(r, 70))
+  assert.equal(aborted, true)
+  finish()
+})

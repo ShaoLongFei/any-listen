@@ -140,6 +140,7 @@ tables.set(
     "interval" TEXT,
     "lyric" TEXT NOT NULL,
     "type" TEXT NOT NULL,
+    "time" INTEGER NOT NULL,
     UNIQUE("id","type") ON CONFLICT REPLACE
   );
 `
@@ -150,6 +151,7 @@ tables.set(
   CREATE TABLE "music_url" (
     "id" TEXT NOT NULL,
     "url" TEXT NOT NULL,
+    "time" INTEGER NOT NULL,
     UNIQUE("id") ON CONFLICT REPLACE
   );
 `
@@ -213,4 +215,5 @@ tables.set(
 
 export default tables
 
-export const DB_VERSION = '3'
+export const DB_VERSION = '4'
+export const DB_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000

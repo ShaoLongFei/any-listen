@@ -20,9 +20,10 @@ import { songlistDetailAll } from '@/modules/resource/songlist/detail/actions'
 import { topSongsDetailAll } from '@/modules/resource/topSongs/detail/actions'
 import { settingState } from '@/modules/setting/store/state'
 import { i18n } from '@/plugins/i18n'
-import { getSrc, isEmpty, releasePlayer, setPause, setPlay, setResource, setStop } from '@/plugins/player'
+import { clearPrewarm, getSrc, isEmpty, releasePlayer, setPause, setPlay, setResource, setStop } from '@/plugins/player'
 import { parseInterval } from '@/shared'
 
+import { peekPrewarmedUrl } from '../init/preloadNextMusic'
 import { consumeRandomSuccessor } from '../preparation'
 import { beginTrace, isCurrentTrace, markTrace, resetTrace } from '../trace'
 import * as commit from './commit'
@@ -122,7 +123,9 @@ const getMusicPlayUrl = async (
 
       // if (err.message == requestMsg.tooManyRequests) return delayRetry(musicInfo, isRefresh)
 
-      if (!isRetryed) return getMusicPlayUrl(musicInfo, traceId, isRefresh, true)
+      if (!isRetryed && !/source not found|No eligible|Get url failed/i.test(err.message)) {
+        return getMusicPlayUrl(musicInfo, traceId, true, true)
+      }
 
       throw err
     })
@@ -132,6 +135,16 @@ export const setMusicUrl = (musicInfo: AnyListen.Music.MusicInfo, isRefresh?: bo
   // if (settingState.setting['player.autoSkipOnError']) addLoadTimeout()
   if (!playerState.playing || !diffCurrentMusicInfo(musicInfo)) return
   // if (cancelDelayRetry) cancelDelayRetry()
+  if (!isRefresh) {
+    const prewarmed = peekPrewarmedUrl(musicInfo.id)
+    if (prewarmed) {
+      const traceId = beginTrace()
+      markTrace('url', traceId)
+      setResource(prewarmed)
+      void getMusicUrl({ musicInfo, isRefresh: false, traceId }).catch(() => {})
+      return
+    }
+  }
   gettingUrlId = musicInfo.id
   const traceId = beginTrace()
   void getMusicPlayUrl(musicInfo, traceId, isRefresh)
@@ -328,6 +341,7 @@ const handlePlayList = async (
   } else {
     commit.setPlayListId(listId, source)
   }
+  let persistPromise: Promise<void> | null = null
   if (targetPlayMusicInfo == null) {
     const newList = createPlayMusicInfoList({
       musicInfos: targetList,
@@ -335,16 +349,20 @@ const handlePlayList = async (
       source,
       playLater: false,
     })
-    await setPlayListMusic({ list: newList, listId, source })
+    commit.setPlayListMusic(newList)
+    commit.setPlayListId(listId, source)
     commit.setIsLinkedList(true)
+    persistPromise = setPlayListMusic({ list: newList, listId, source })
     targetPlayMusicInfo = newList.find((m) => m.musicInfo.id == targetMusicInfo.id)
     setPlayMusicInfo(targetPlayMusicInfo!, index)
   } else if (isClianHistory) {
     // 清理已播放的音乐列表
     if (playerState.playList[0]?.playLater) {
       const idx = playerState.playList.findIndex((m) => !m.playLater)
-      await setPlayListMusic({
-        list: playerState.playList.slice(idx),
+      const trimmedList = playerState.playList.slice(idx)
+      commit.setPlayListMusic(trimmedList)
+      persistPromise = setPlayListMusic({
+        list: trimmedList,
         listId: playerState.playInfo.listId,
         source: playerState.playInfo.source,
       })
@@ -352,6 +370,7 @@ const handlePlayList = async (
   }
   commit.setPlaying(true)
   handlePlay()
+  if (persistPromise) await persistPromise
   if (settingState.setting['player.isAutoCleanPlayedList'] || prevListId != listId || isClianHistory) {
     await Promise.all([setPlayListMusicUnplayedAll(), setPlayHistoryList([])])
   }
@@ -795,6 +814,7 @@ export const stop = () => {
   gettingUrlId = ''
   resetTrace()
   commit.setPlaying(false)
+  clearPrewarm()
   setStop()
   commit.setPlayerPlaying(false)
   playerEvent.stop()

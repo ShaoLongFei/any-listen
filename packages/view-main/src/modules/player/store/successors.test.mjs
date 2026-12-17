@@ -50,3 +50,6 @@ test('play later drains before returning to last regular track', () => {
     ['f', 'd', 'b']
   )
 })
+test('explicit lookahead limit expands successor queue beyond default 3', () => {
+  assert.deepEqual(ids(planSuccessors(state, 'list', [], 8)), ['b', 'c', 'd', 'e', 'f'])
+})

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { claimFirstTrack } from '@/modules/player/preparation'
+  import { claimTopTracks } from '@/modules/player/preparation'
   import { useSettingValue } from '@/modules/setting/reactive.svelte'
   import MusicList from '@/components/common/MusicList/MusicList.svelte'
   import { location, query, replace } from '@/plugins/routes'
@@ -97,7 +97,7 @@
 
   const prefetch = useSettingValue('player.audioPrefetch')
   $effect(() => {
-    if (prefetch.val && $query.id) return claimFirstTrack('playlist', list[0])
+    if (prefetch.val && $query.id) return claimTopTracks('playlist', list, 10)
   })
 
   let currentId = ''

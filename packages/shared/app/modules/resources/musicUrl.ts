@@ -7,7 +7,7 @@ import { services } from './shared'
 import { createTraceId, sourceDiagnostics } from './sourceDiagnostics'
 import { getSourceScores } from './sourceScoreStore'
 import { recordSourceAttempt, selectSourceCandidates, type SourceCandidate } from './sourceScore'
-import { findMusic } from './tools'
+import { findMusic, findMusicAlternatives } from './tools'
 import { allowedUrl, buildExtSourceId, getExtSource } from './utils'
 import type { PreparedAudio } from './prepare'
 import { preparationKey, recoveredWinner, writeWinnerToCache } from './winnerCache'
@@ -41,6 +41,16 @@ export const getMusicUrlByExtensionSource = async ({
     })
 }
 
+const withTimeout = <T>(promise: Promise<T>, ms: number, label: string): Promise<T> => {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  return Promise.race([
+    promise.finally(() => { if (timer) clearTimeout(timer) }),
+    new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(label)), ms)
+    }),
+  ])
+}
+
 const handleGetMusicUrlLegacy = async (
   {
     musicInfo,
@@ -55,17 +65,102 @@ const handleGetMusicUrlLegacy = async (
 ): Promise<AnyListen.IPCExtension.MusicUrlInfo> => {
   const source = getExtSource('musicUrl', excludeList, musicInfo.meta.source)
   if (!source) throw new Error('Get url failed, no source')
-  return getMusicUrlByExtensionSource({
-    extensionId: source.extensionId,
-    source: source.id,
-    musicInfo,
-    quality,
-    type,
-  }).catch(async (e) => {
+  return withTimeout(
+    getMusicUrlByExtensionSource({
+      extensionId: source.extensionId,
+      source: source.id,
+      musicInfo,
+      quality,
+      type,
+    }),
+    10_000,
+    'Get music url source timeout'
+  ).catch(async (e) => {
     console.error(e)
     excludeList.push(buildExtSourceId(source.extensionId, source.id))
     return handleGetMusicUrlLegacy({ musicInfo, quality, type }, excludeList)
   })
+}
+
+const RACING_CANDIDATE_LIMIT = 8
+
+const raceTrackPlatform = async ({
+  musicInfo,
+  quality,
+  type,
+  signal,
+  traceId,
+  requestKey,
+  allCandidates,
+  store,
+  onBuffering,
+  throttle,
+}: {
+  musicInfo: AnyListen.Music.MusicInfoOnline
+  quality?: string
+  type?: AnyListen.Music.FileType
+  signal?: AbortSignal
+  traceId?: string
+  requestKey: string
+  allCandidates: Awaited<ReturnType<typeof services.extensionSerive.getEnabledMusicUrlCandidates>>
+  store: Awaited<ReturnType<typeof getSourceScores>>
+  onBuffering?: (bytes: number) => void
+  throttle?: (bytes: number) => Promise<void>
+}) => {
+  const sourceList = allCandidates.filter(source => source.sourceId === musicInfo.meta.source)
+  const requested = quality ?? '128k'
+  const supports = (source: typeof sourceList[number], tier: string) => source.qualities == null || source.qualities.includes(tier)
+  const lower = QUALITYS.slice(0, Math.max(0, QUALITYS.indexOf(requested as AnyListen.Music.Quality))).reverse()
+  const tier = [requested, ...lower].find(q => sourceList.some(s => supports(s, q)))
+  if (!tier) throw new Error('No eligible audio quality')
+  const eligible = sourceList.filter(s => supports(s, tier))
+  const prepare = async (result: AnyListen.IPCExtension.MusicUrlInfo, stream: ReadableStream<Uint8Array>, metadata: Record<string, unknown>) => {
+    const versioned = result as typeof result & { contentVersion?: string; version?: string; versionId?: string }
+    return { ...result, ...await writeWinnerToCache(result.url, stream, {
+      ...metadata, requestKey, source: musicInfo.meta.source, musicId: musicInfo.meta.musicId || musicInfo.id,
+      version: versioned.contentVersion ?? versioned.version ?? versioned.versionId,
+      quality: result.quality ?? quality, signal, throttle, onBuffering,
+    }) }
+  }
+  const sources = eligible.map((source): SourceCandidate => ({
+    id: source.scriptId,
+    extensionId: source.extensionId,
+    sourceId: source.sourceScriptId ?? source.sourceId,
+    platform: musicInfo.meta.source,
+    quality: tier,
+  }))
+  const candidates = selectSourceCandidates(sources, new Map(sources.map(c => [c.id, store.get(c)])), undefined, RACING_CANDIDATE_LIMIT)
+  const trace = traceId && /^[a-zA-Z0-9_-]{1,64}$/.test(traceId) ? traceId : createTraceId()
+  return raceMusicUrls(
+    candidates.map((candidate) => ({
+      id: candidate.id,
+      run: () =>
+        services.extensionSerive.resolveMusicUrlByScriptId({
+          scriptId: candidate.id,
+          musicInfo,
+          quality: tier,
+          type: getFileType(tier),
+        }),
+    })),
+    {
+      signal,
+      limit: RACING_CANDIDATE_LIMIT,
+      onAttempt: ({ candidateId, stage, firstByteMs }) => {
+        const source = candidates.find(c => c.id === candidateId)!
+        const at = Date.now()
+        const event = { traceId: trace, at, extensionId: source.extensionId, sourceId: candidateId }
+        if (stage === 'request') sourceDiagnostics.record({ ...event, stage })
+        else if (stage === 'first-byte') {
+          sourceDiagnostics.record({ ...event, stage, durationMs: firstByteMs })
+          sourceDiagnostics.record({ ...event, stage: 'winner' })
+        } else {
+          store.update(source, previous => recordSourceAttempt(previous, stage, at, firstByteMs))
+          sourceDiagnostics.record({ ...event, stage: stage === 'success' ? 'audio' : stage === 'interrupted' ? 'interrupted' : stage === 'canceled' ? 'loser' : 'error', ok: stage === 'success' })
+        }
+      },
+      prepare,
+    }
+  ) as Promise<PreparedAudio>
 }
 
 export const prepareMusicUrl = async ({
@@ -88,9 +183,8 @@ export const prepareMusicUrl = async ({
 }) => {
   if (musicInfo.isLocal || musicInfo.meta.source === 'webdav') throw new Error('Track requires host playback')
   const racing = getSettings()['player.sourceRacing']
-  const sourceList = racing
-    ? (await services.extensionSerive.getEnabledMusicUrlCandidates()).filter(source => source.sourceId === musicInfo.meta.source)
-    : []
+  const allCandidates = racing ? await services.extensionSerive.getEnabledMusicUrlCandidates() : []
+  const sourceList = allCandidates.filter(source => source.sourceId === musicInfo.meta.source)
   const requested = quality ?? '128k'
   const supports = (source: typeof sourceList[number], tier: string) => source.qualities == null || source.qualities.includes(tier)
   const lower = QUALITYS.slice(0, Math.max(0, QUALITYS.indexOf(requested as AnyListen.Music.Quality))).reverse()
@@ -114,45 +208,23 @@ export const prepareMusicUrl = async ({
       { signal, prepare }) as Promise<PreparedAudio>
   }
   const store = await getSourceScores()
-  if (!tier) throw new Error('No eligible audio quality')
-  const sources = eligible.map((source): SourceCandidate => ({
-    id: source.scriptId,
-    extensionId: source.extensionId,
-    sourceId: source.sourceScriptId ?? source.sourceId,
-    platform: musicInfo.meta.source,
-    quality: tier,
-  }))
-  const candidates = selectSourceCandidates(sources, new Map(sources.map(c => [c.id, store.get(c)])))
-  const trace = traceId && /^[a-zA-Z0-9_-]{1,64}$/.test(traceId) ? traceId : createTraceId()
-  return raceMusicUrls(
-    candidates.map((candidate) => ({
-      id: candidate.id,
-      run: () =>
-        services.extensionSerive.resolveMusicUrlByScriptId({
-          scriptId: candidate.id,
-          musicInfo,
-          quality: tier,
-          type: getFileType(tier),
-        }),
-    })),
-    {
-      signal,
-      onAttempt: ({ candidateId, stage, firstByteMs }) => {
-        const source = candidates.find(c => c.id === candidateId)!
-        const at = Date.now()
-        const event = { traceId: trace, at, extensionId: source.extensionId, sourceId: candidateId }
-        if (stage === 'request') sourceDiagnostics.record({ ...event, stage })
-        else if (stage === 'first-byte') {
-          sourceDiagnostics.record({ ...event, stage, durationMs: firstByteMs })
-          sourceDiagnostics.record({ ...event, stage: 'winner' })
-        } else {
-          store.update(source, previous => recordSourceAttempt(previous, stage, at, firstByteMs))
-          sourceDiagnostics.record({ ...event, stage: stage === 'success' ? 'audio' : stage === 'interrupted' ? 'interrupted' : stage === 'canceled' ? 'loser' : 'error', ok: stage === 'success' })
-        }
-      },
-      prepare,
+  try {
+    return await raceTrackPlatform({
+      musicInfo, quality, type, signal, traceId, requestKey, allCandidates, store, onBuffering, throttle,
+    })
+  } catch (err) {
+    signal?.throwIfAborted()
+    try {
+      return await findMusicAlternatives(musicInfo, (altTrack) => {
+        signal?.throwIfAborted()
+        return raceTrackPlatform({
+          musicInfo: altTrack, quality, type, signal, traceId, requestKey, allCandidates, store, onBuffering, throttle,
+        })
+      })
+    } catch {
+      throw err
     }
-  ) as Promise<PreparedAudio>
+  }
 }
 
 export const getMusicUrl = async (data: {

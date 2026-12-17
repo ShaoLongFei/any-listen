@@ -1,11 +1,13 @@
 import { SPLIT_CHAR } from '@any-listen/common/constants'
 
+import { DB_CACHE_TTL_MS } from '../../tables'
 import {
   clearEditedLyric,
   clearRawLyric,
   countEditedLyric,
   countRawLyric,
   deleteEditedLyric,
+  deleteExpiredRawLyric,
   deleteRawLyric,
   inertEditedLyric,
   inertRawLyric,
@@ -28,6 +30,7 @@ const toDBLyric = (id: string, type: Lyricnfo['type'], lyricInfo: AnyListen.Musi
     singer: lyricInfo.singer,
     interval: lyricInfo.interval,
     lyric: lyrics.join('\n'),
+    time: Date.now(),
   }
 }
 
@@ -59,6 +62,12 @@ const toLyricInfo = (id: string, type: Lyricnfo['type'], info: Lyricnfo | undefi
   return lyricInfo
 }
 
+export const pruneExpiredRawLyrics = () => {
+  deleteExpiredRawLyric(Date.now() - DB_CACHE_TTL_MS)
+}
+
+const isRawLyricExpired = (time?: number) => time != null && time < Date.now() - DB_CACHE_TTL_MS
+
 /**
  * 获取歌词
  * @param id 歌曲id
@@ -85,7 +94,11 @@ export const getPlayerLyric = (id: string): AnyListen.Music.LyricInfo => {
         lyricInfo = toLyricInfo(id, 'edited', lyric)
         break
       default:
-        rawLyricInfo = toLyricInfo(id, 'raw', lyric)
+        if (isRawLyricExpired(lyric.time)) {
+          deleteRawLyric([id])
+        } else {
+          rawLyricInfo = toLyricInfo(id, 'raw', lyric)
+        }
         break
     }
   }
@@ -110,6 +123,10 @@ export const getPlayerLyric = (id: string): AnyListen.Music.LyricInfo => {
  */
 export const getRawLyric = (id: string): AnyListen.Music.LyricInfo => {
   const info = queryRawLyric(id)
+  if (info && isRawLyricExpired(info.time)) {
+    deleteRawLyric([id])
+    return toLyricInfo(id, 'raw', undefined)
+  }
   return toLyricInfo(id, 'raw', info)
 }
 
@@ -150,6 +167,7 @@ export const rawLyricClear = () => {
  * 统计原始歌词数量
  */
 export const rawLyricCount = () => {
+  pruneExpiredRawLyrics()
   return countRawLyric()
 }
 

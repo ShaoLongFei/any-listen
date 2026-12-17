@@ -13,8 +13,8 @@ export const proxyServerState = {
     url: string
     enabledCache?: boolean
   }>({
-    max: 1000,
-    ttl: 1000 * 60 * 60 * 6,
+    ttl: 1000 * 60 * 60 * 24,
+    updateAgeOnGet: true,
   }),
   activeWriteStreams: new Map<string, WriteStream>(),
   /** Shared deduplicated cache for proxy, racing and prefetch consumers. */

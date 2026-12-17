@@ -23,12 +23,55 @@ function publish(owner: string, tracks: Track[]) {
     if (pendingWrites.get(owner) === write) pendingWrites.delete(owner)
   })
 }
-export function claimFirstTrack(owner: string, track: Track | undefined) {
-  if (!track || track.isLocal || !settingState.setting['player.audioPrefetch']) return
-  publish(owner, [track])
+export function claimTopTracks(owner: string, tracks: Track[], limit = 3) {
+  if (!settingState.setting['player.audioPrefetch']) return
+  const targets = tracks.filter((track) => track && !track.isLocal).slice(0, limit)
+  if (!targets.length) return
+  publish(owner, targets)
   return () => publish(owner, [])
 }
 
+export function claimFirstTrack(owner: string, track: Track | undefined) {
+  if (!track) return
+  return claimTopTracks(owner, [track], 1)
+}
+
+export function claimListPreviews<T>(
+  owner: string,
+  items: T[],
+  fetchTracks: (item: T) => Promise<Track[]>,
+  options: { limit?: number; concurrency?: number } = {}
+) {
+  if (!settingState.setting['player.audioPrefetch'] || !items.length) return
+  let active = true
+  let release: (() => void) | undefined
+  const collected: Track[] = []
+  const maxTracks = options.limit ?? items.length
+  const concurrency = Math.min(options.concurrency ?? 4, items.length)
+  let cursor = 0
+
+  const worker = async () => {
+    while (active && cursor < items.length) {
+      const item = items[cursor++]
+      const tracks = await fetchTracks(item).catch(() => [])
+      if (!active) return
+      const first = tracks[0]
+      if (first && !first.isLocal && !collected.some((t) => t.id === first.id)) {
+        collected.push(first)
+        release = claimTopTracks(owner, collected, maxTracks)
+      }
+    }
+  }
+
+  for (let i = 0; i < concurrency; i++) void worker()
+
+  return () => {
+    active = false
+    release?.()
+  }
+}
+
+const QUEUE_PREFETCH_LOOKAHEAD = 15
 let reserved: Successor[] = []
 let anchor: string | undefined
 let mode: AnyListen.AppSetting['player.togglePlayMethod'] | undefined
@@ -38,7 +81,7 @@ function plan() {
   if (mode !== nextMode || anchor !== current) reserved = []
   mode = nextMode
   anchor = current
-  return (reserved = planSuccessors(playerState, nextMode, reserved))
+  return (reserved = planSuccessors(playerState, nextMode, reserved, QUEUE_PREFETCH_LOOKAHEAD))
 }
 export function consumeRandomSuccessor() {
   const next = plan().shift()

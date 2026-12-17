@@ -36,8 +36,12 @@ export { getPlayInfo } from '@/shared/ipc/player'
 
 export { getMusicLyric } from '@/shared/ipc/music'
 
-const picCache = createCache<AnyListen.IPCMusic.MusicPicInfo>()
-const picCacheQueue: string[] = []
+const PIC_CACHE_MAX = 5000
+const PIC_CACHE_TTL_MS = 24 * 60 * 60 * 1000
+const picCache = createCache<AnyListen.IPCMusic.MusicPicInfo>({
+  max: PIC_CACHE_MAX,
+  ttl: PIC_CACHE_TTL_MS,
+})
 const picRemoteGettingPromises = new Map<string, Promise<AnyListen.IPCMusic.MusicPicInfo>>()
 
 interface GetMusicPicInfo extends AnyListen.IPCMusic.GetMusicPicInfo {
@@ -73,10 +77,6 @@ const handleGetMusicPic = async (info: GetMusicPicInfo) => {
       }
       playerEvent.listMusicPicUpdated(info.musicInfo, info.listId, info.source)
       picCache.set(info.musicInfo.id, urlInfo)
-      picCacheQueue.push(info.musicInfo.id)
-      if (picCacheQueue.length > 100) {
-        picCache.delete(picCacheQueue.shift()!)
-      }
       return urlInfo
     })
     .finally(() => {
@@ -87,12 +87,7 @@ const handleGetMusicPic = async (info: GetMusicPicInfo) => {
   return promise
 }
 const getPicFromCache = (id: string) => {
-  if (picCache.has(id)) {
-    picCacheQueue.splice(picCacheQueue.indexOf(id), 1)
-    picCacheQueue.push(id)
-    return picCache.get(id)!
-  }
-  return null
+  return picCache.get(id) ?? null
 }
 
 export const getMusicPic = async (info: GetMusicPicInfo): Promise<AnyListen.IPCMusic.MusicPicInfo> => {

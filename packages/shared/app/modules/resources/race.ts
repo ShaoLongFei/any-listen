@@ -99,7 +99,7 @@ export async function raceMusicUrls<T extends { url: string }>(candidates: RaceC
   prepare: (result: T, stream: RaceStream, metadata: Record<string, unknown>) => Promise<T>
   signal?: AbortSignal
 }): Promise<T> {
-  const pool = candidates.slice(0, Math.min(3, Math.max(1, options.limit ?? 3)))
+  const pool = candidates.slice(0, Math.min(10, Math.max(1, options.limit ?? 8)))
   if (!pool.length) throw new Error('No eligible audio source')
   const controllers = pool.map(() => new AbortController())
   let winner = -1
@@ -147,7 +147,7 @@ export async function raceMusicUrls<T extends { url: string }>(candidates: RaceC
       Promise.any(attempts),
       new Promise<never>((_, reject) => {
         rejectRace = reject
-        timer = setTimeout(() => reject(new Error('Audio source deadline exceeded')), options.timeoutMs ?? 12_000)
+        timer = setTimeout(() => reject(new Error('Audio source deadline exceeded')), options.timeoutMs ?? 8_000)
       }),
     ])
     settled = true

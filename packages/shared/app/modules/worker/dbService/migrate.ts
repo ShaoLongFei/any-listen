@@ -55,6 +55,28 @@ const migrateV2 = (machineId: string) => {
   updateLocalMusicInfoByPlayList(plist)
 }
 
+const migrateV3 = (db: Database.Database) => {
+  const now = Date.now()
+  const sql = `
+    BEGIN TRANSACTION;
+    ALTER TABLE music_url RENAME TO music_url_old;
+    ${tables.get('music_url')}
+    INSERT INTO music_url (id, url, time)
+    SELECT id, url, ${now} AS time
+    FROM music_url_old;
+    DROP TABLE music_url_old;
+
+    ALTER TABLE lyric RENAME TO lyric_old;
+    ${tables.get('lyric')}
+    INSERT INTO lyric (id, name, singer, interval, lyric, type, time)
+    SELECT id, name, singer, interval, lyric, type, ${now} AS time
+    FROM lyric_old;
+    DROP TABLE lyric_old;
+    COMMIT;
+  `
+  db.exec(sql)
+}
+
 export default (db: Database.Database, machineId: string) => {
   // PRAGMA user_version = x
   // console.log(db.prepare('PRAGMA user_version').get().user_version)
@@ -70,6 +92,9 @@ export default (db: Database.Database, machineId: string) => {
     // fall through
     case '2':
       migrateV2(machineId)
+    // fall through
+    case '3':
+      migrateV3(db)
       updateDBVersion(db)
       break
   }
