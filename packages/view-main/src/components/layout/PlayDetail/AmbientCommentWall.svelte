@@ -7,8 +7,10 @@
     createDwellController,
     DEFAULT_ENTER_DWELL_MS,
     DEFAULT_LEAVE_GRACE_MS,
+    findHitCardKey,
     stepWallMotion,
     type AmbientWallMotionState,
+    type HitRect,
   } from './ambientWallMotion'
 
   let {
@@ -97,6 +99,62 @@
     },
   })
 
+  const FOREGROUND_BLOCKER_SELECTOR =
+    '.header, .footer, .sleeve-block, .lyric-options-btn, .skip, .lyric-menu, [role="menu"]'
+
+  /**
+   * Returns true only when pointer is over an actual opaque/interactive foreground
+   * element (header, footer, album sleeve, buttons, or visible lyric text).
+   * Transparent empty areas inside the lyric viewport (.lyric, .lyric-space,
+   * blank .line-content margins, faded mask edges) pass through so comment cards
+   * visible beneath them remain hoverable without breaking lyric scroll/drag.
+   */
+  const isBlockedByForeground = (target: EventTarget | null, clientY: number): boolean => {
+    if (!(target instanceof Element)) return true
+    if (target.closest('.quote-card.is-active')) return false
+    if (!target.closest('.play-detail')) return true
+    if (target.closest(FOREGROUND_BLOCKER_SELECTOR)) return true
+
+    const lyricLine = target.closest('.line, .extended')
+    if (lyricLine) {
+      const lyricScroll = target.closest('.lyric')
+      if (!lyricScroll) return true
+      const rect = lyricScroll.getBoundingClientRect()
+      if (rect.height <= 0) return true
+      const relY = (clientY - rect.top) / rect.height
+      return relY >= 0.12 && relY <= 0.88
+    }
+
+    return false
+  }
+
+  const hitTestCards = (clientX: number, clientY: number): string | null => {
+    if (!wallEl || !layout.slots.length) return null
+    const wallRect = wallEl.getBoundingClientRect()
+    if (
+      clientX < wallRect.left ||
+      clientX > wallRect.right ||
+      clientY < wallRect.top ||
+      clientY > wallRect.bottom
+    ) {
+      return null
+    }
+    const rects: HitRect[] = []
+    for (const slot of layout.slots) {
+      const el = cardElements.get(slot.key)
+      if (!el) continue
+      const r = el.getBoundingClientRect()
+      rects.push({
+        key: slot.key,
+        left: r.left,
+        top: r.top,
+        right: r.right,
+        bottom: r.bottom,
+      })
+    }
+    return findHitCardKey(rects, clientX, clientY)
+  }
+
   const openFullComments = () => {
     if (!musicInfo) return
     showMusicCommentModal(musicInfo)
@@ -130,6 +188,49 @@
       resizeObserver.observe(wallEl)
     }
 
+    const handlePointerMove = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse' && e.pointerType !== 'pen') return
+      if (e.buttons !== 0) {
+        dwell.clear()
+        return
+      }
+      if (isBlockedByForeground(e.target, e.clientY)) {
+        dwell.leaveAll()
+        return
+      }
+      const hitKey = hitTestCards(e.clientX, e.clientY)
+      if (hitKey) {
+        dwell.enter(hitKey)
+      } else {
+        dwell.leaveAll()
+      }
+    }
+
+    const handlePointerDown = (e: PointerEvent) => {
+      if (e.target instanceof Element && e.target.closest('.quote-card.is-active')) return
+      dwell.clear()
+    }
+
+    const handleWheel = () => {
+      if (activeKey !== null) {
+        dwell.clear()
+      }
+    }
+
+    const handleLeaveWindow = () => {
+      dwell.leaveAll()
+    }
+
+    const handleWindowBlur = () => {
+      dwell.clear()
+    }
+
+    window.addEventListener('pointermove', handlePointerMove, { passive: true })
+    window.addEventListener('pointerdown', handlePointerDown, { passive: true })
+    window.addEventListener('wheel', handleWheel, { passive: true })
+    document.addEventListener('mouseleave', handleLeaveWindow)
+    window.addEventListener('blur', handleWindowBlur)
+
     let rafId = 0
     let lastTs = performance.now()
     const tickFrame = (now: number) => {
@@ -147,6 +248,11 @@
       cancelAnimationFrame(rafId)
       resizeObserver?.disconnect()
       mediaQuery.removeEventListener('change', handleMotionChange)
+      window.removeEventListener('pointermove', handlePointerMove)
+      window.removeEventListener('pointerdown', handlePointerDown)
+      window.removeEventListener('wheel', handleWheel)
+      document.removeEventListener('mouseleave', handleLeaveWindow)
+      window.removeEventListener('blur', handleWindowBlur)
       dwell.destroy()
       cardElements.clear()
     }
@@ -163,8 +269,6 @@
         class="quote-card"
         class:is-active={isActive}
         use:bindCard={slot.key}
-        onpointerenter={() => dwell.enter(slot.key)}
-        onpointerleave={() => dwell.leave(slot.key)}
         onclick={() => {
           if (isActive) openFullComments()
         }}
@@ -190,25 +294,21 @@
   .ambient-wall {
     position: absolute;
     inset: 48px 0 92px;
-    z-index: 1;
     pointer-events: none;
     overflow: hidden;
     user-select: none;
-
-    &.has-active {
-      z-index: 3;
-    }
   }
 
   .quote-card {
     position: absolute;
     left: 0;
     top: 0;
+    z-index: 1;
     display: block;
     width: 224px;
     padding: 11px 14px 10px;
     text-align: left;
-    pointer-events: auto;
+    pointer-events: none;
     will-change: transform;
     color: var(--journal-ink);
     opacity: 0.56;
@@ -223,7 +323,8 @@
       box-shadow 0.28s ease;
 
     &.is-active {
-      z-index: 2;
+      z-index: 3;
+      pointer-events: auto;
       opacity: 1;
       cursor: pointer;
       background: rgba(250, 246, 237, 0.97);
@@ -293,6 +394,7 @@
   .paper-mask {
     position: absolute;
     inset: 0;
+    z-index: 1;
     pointer-events: none;
     background:
       linear-gradient(to bottom, rgba(250, 246, 237, 0.72) 0%, rgba(250, 246, 237, 0) 32px, rgba(250, 246, 237, 0) calc(100% - 32px), rgba(250, 246, 237, 0.72) 100%),

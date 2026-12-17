@@ -5,6 +5,7 @@ import {
   buildWallLayout,
   computeWrappedPosition,
   createDwellController,
+  findHitCardKey,
   stepWallMotion,
 } from './ambientWallMotion.ts'
 
@@ -124,4 +125,21 @@ test('createDwellController ignores fast mouse sweeps, pauses after dwell, and r
   timers.advance(1)
   assert.equal(ctrl.getActiveKey(), null)
   assert.deepEqual(history, ['card-2', 'card-3', null])
+
+  // clear() immediately releases without waiting for leave grace (e.g. wheel/drag)
+  ctrl.enter('card-4')
+  timers.advance(280)
+  assert.equal(ctrl.getActiveKey(), 'card-4')
+  ctrl.clear()
+  assert.equal(ctrl.getActiveKey(), null)
+})
+
+test('findHitCardKey resolves coordinate hits and favors topmost card', () => {
+  const rects = [
+    { key: 'a', left: 100, top: 100, right: 324, bottom: 210 },
+    { key: 'b', left: 280, top: 150, right: 504, bottom: 260 },
+  ]
+  assert.equal(findHitCardKey(rects, 150, 120), 'a')
+  assert.equal(findHitCardKey(rects, 300, 180), 'b')
+  assert.equal(findHitCardKey(rects, 50, 50), null)
 })

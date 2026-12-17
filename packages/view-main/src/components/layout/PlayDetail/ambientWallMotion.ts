@@ -135,8 +135,34 @@ export interface DwellControllerOptions {
 export interface DwellController {
   enter: (key: string) => void
   leave: (key: string) => void
+  /** Leave whichever card is currently pending or active (honoring leave grace). */
+  leaveAll: () => void
+  /** Immediately deactivate without waiting for leave grace (e.g. wheel/drag/blur). */
+  clear: () => void
   getActiveKey: () => string | null
   destroy: () => void
+}
+
+export interface HitRect {
+  key: string
+  left: number
+  top: number
+  right: number
+  bottom: number
+}
+
+/**
+ * Find the topmost card containing pointer coordinates (x, y).
+ * Iterates in reverse DOM order so later-painted cards win ties.
+ */
+export const findHitCardKey = (rects: readonly HitRect[], x: number, y: number): string | null => {
+  for (let i = rects.length - 1; i >= 0; i--) {
+    const r = rects[i]
+    if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
+      return r.key
+    }
+  }
+  return null
 }
 
 /**
@@ -214,6 +240,25 @@ export const createDwellController = ({
           setActive(null)
         }
       }, leaveDelayMs)
+    },
+
+    leaveAll() {
+      clearEnter()
+      if (activeKey === null) return
+      const leavingKey = activeKey
+      clearLeave()
+      leaveTimer = schedule(() => {
+        leaveTimer = null
+        if (activeKey === leavingKey) {
+          setActive(null)
+        }
+      }, leaveDelayMs)
+    },
+
+    clear() {
+      clearEnter()
+      clearLeave()
+      setActive(null)
     },
 
     getActiveKey() {
