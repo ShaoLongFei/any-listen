@@ -1,4 +1,4 @@
-import { clearCache, getCacheSize } from '@any-listen/app/cache'
+import { clearCache, deleteResourceCacheItem, getCacheSize, getResourceCacheDetail } from '@any-listen/app/cache'
 import { exportData, importData } from '@any-listen/app/modules/backup'
 import { logs } from '@any-listen/app/modules/logs'
 import { proxyServerState } from '@any-listen/app/modules/proxyServer/state'
@@ -7,7 +7,7 @@ import { appState, getAppSetting, setSystemMode, updateSetting } from '@/app/app
 import { executeCommand } from '@/app/modules/command'
 import { checkAllowPathError, fileSystemAction } from '@/app/modules/fileSystem'
 import { socketEvent } from '@/modules/ipc/event'
-import { broadcast } from '@/modules/ipc/websocket'
+import { broadcast, broadcastAll } from '@/modules/ipc/websocket'
 import { getClientInfos } from '@/shared/data'
 
 import type { ExposeClientFunctions, ExposeServerFunctions } from '.'
@@ -76,8 +76,25 @@ export const createExposeApp = () => {
     async getCacheSize(event) {
       return getCacheSize()
     },
+    async getResourceCacheDetail(event) {
+      return getResourceCacheDetail()
+    },
+    async deleteResourceCacheItem(event, key) {
+      const deleted = await deleteResourceCacheItem(key)
+      if (deleted) {
+        broadcastAll((socket) => {
+          if (socket.winType != 'main' || !socket.isInited) return
+          void socket.remote.executeCommand('cacheUpdated', ['resource']).catch(() => {})
+        })
+      }
+      return deleted
+    },
     async clearCache(event) {
       await clearCache()
+      broadcastAll((socket) => {
+        if (socket.winType != 'main' || !socket.isInited) return
+        void socket.remote.executeCommand('cacheUpdated', ['resource']).catch(() => {})
+      })
     },
     async exportData(event, path, types) {
       checkAllowPathError(path)

@@ -78,3 +78,44 @@ test('default shared audio cache quota is 5 GiB', async (t) => {
   const cache = new SharedDownloadCache({ dir })
   assert.equal((cache as unknown as { quotaBytes: number }).quotaBytes, 5 * 1024 * 1024 * 1024)
 })
+
+test('persists metadata index, reports total size/entries, deletes inactive items, and prunes duplicate small stubs on recover', async (t) => {
+  const root = await fs.mkdtemp(join(tmpdir(), 'cache-index-'))
+  const dir = join(root, 'shared')
+  const indexPath = join(root, 'shared-audio-index.json')
+  t.after(() => fs.rm(root, { recursive: true, force: true }))
+  await fs.mkdir(dir, { recursive: true })
+
+  const cache = new SharedDownloadCache({ dir, quotaBytes: 1024 * 1024, indexPath })
+  const w1 = await cache.beginWriter('req1.128k.hash1.mp3', undefined, 10, { name: '晴天', singer: '周杰伦', source: 'tx', quality: '128k', ext: 'mp3' })
+  await cache.append(w1.entry, Buffer.alloc(1024, 1))
+  await cache.complete(w1.entry)
+  cache.release(w1.entry)
+
+  const active = await cache.beginWriter('req2.320k.hash2.mp3', undefined, 10, { name: '稻香', singer: '周杰伦', source: 'kw', quality: '320k', ext: 'mp3' })
+  await cache.append(active.entry, Buffer.alloc(512, 2))
+
+  assert.equal(cache.getTotalSize(), 1536)
+  assert.equal(cache.listEntries().length, 2)
+  assert.equal(await cache.deleteEntry(active.entry.key), false)
+  const cleared = await cache.clear()
+  assert.equal(cleared.removed, 1)
+  assert.equal(cleared.skippedActive, 1)
+  await cache.complete(active.entry)
+  cache.release(active.entry)
+
+  // Write 3 identical small placeholder files (<150 KB) to verify recover prunes them while keeping real files.
+  const stubBuf = Buffer.alloc(84_972, 7)
+  await fs.writeFile(join(dir, 'stub1.128k.aaa.mp3'), stubBuf)
+  await fs.writeFile(join(dir, 'stub2.128k.bbb.mp3'), stubBuf)
+  await fs.writeFile(join(dir, 'stub3.128k.ccc.mp3'), stubBuf)
+  await fs.writeFile(join(dir, 'real.128k.ddd.mp3'), Buffer.alloc(200_000, 9))
+
+  const recovered = new SharedDownloadCache({ dir, quotaBytes: 1024 * 1024, indexPath })
+  await recovered.recover()
+  const keys = recovered.listEntries().map((e) => e.key).sort()
+  assert.deepEqual(keys, ['real.128k.ddd.mp3', 'req2.320k.hash2.mp3'])
+  const item = recovered.listEntries().find((e) => e.key === 'req2.320k.hash2.mp3')
+  assert.equal(item?.name, '稻香')
+  assert.equal(item?.singer, '周杰伦')
+})

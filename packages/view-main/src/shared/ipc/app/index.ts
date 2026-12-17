@@ -96,6 +96,12 @@ export const getSystemFonts: AnyListen.IPC.ServerIPC['getSystemFonts'] = async (
 export const getCacheSize: AnyListen.IPC.ServerIPC['getCacheSize'] = async () => {
   return ipc.getCacheSize()
 }
+export const getResourceCacheDetail: AnyListen.IPC.ServerIPC['getResourceCacheDetail'] = async () => {
+  return ipc.getResourceCacheDetail()
+}
+export const deleteResourceCacheItem: AnyListen.IPC.ServerIPC['deleteResourceCacheItem'] = async (key) => {
+  return ipc.deleteResourceCacheItem(key)
+}
 export const clearCache: AnyListen.IPC.ServerIPC['clearCache'] = async () => {
   return ipc.clearCache()
 }

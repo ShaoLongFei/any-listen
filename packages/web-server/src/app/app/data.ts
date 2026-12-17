@@ -7,7 +7,18 @@ import { getStore } from '@/app/shared/store'
 import { migrateSetting } from './config/migrateSetting'
 import { appState } from './state'
 
+const MAX_ACCOUNT_SETTINGS = 64
 const accountSettings = new Map<string, AnyListen.AppSetting>()
+
+const cacheAccountSetting = (accountId: string, setting: AnyListen.AppSetting) => {
+  accountSettings.delete(accountId)
+  accountSettings.set(accountId, setting)
+  while (accountSettings.size > MAX_ACCOUNT_SETTINGS) {
+    const oldest = accountSettings.keys().next().value
+    if (!oldest) break
+    accountSettings.delete(oldest)
+  }
+}
 
 const primitiveType = ['string', 'boolean', 'number']
 const checkPrimitiveType = (val: unknown): boolean => val === null || primitiveType.includes(typeof val)
@@ -63,7 +74,10 @@ export const getCurrentStoredSetting = (): AnyListen.AppSetting => {
   const accountId = getCurrentAccountId()
   if (!accountId) return appState.appSetting
   const cached = accountSettings.get(accountId)
-  if (cached) return cached
+  if (cached) {
+    cacheAccountSetting(accountId, cached)
+    return cached
+  }
   const storeConfig = getStore(STORE_NAMES.APP_SETTINGS)
   const stored = storeConfig.get('setting') as AnyListen.AppSetting | undefined
   const migrated = stored ? migrateSetting(stored) : undefined
@@ -72,7 +86,7 @@ export const getCurrentStoredSetting = (): AnyListen.AppSetting => {
   if (!stored || result.updatedSettingKeys.length) {
     storeConfig.override({ version: result.setting.version, setting: result.setting })
   }
-  accountSettings.set(accountId, result.setting)
+  cacheAccountSetting(accountId, result.setting)
   return result.setting
 }
 
@@ -93,7 +107,7 @@ export const saveSetting = (setting?: Partial<AnyListen.AppSetting>, isInit = fa
   result.setting.version = defaultSetting.version
 
   storeConfig.override({ version: result.setting.version, setting: result.setting })
-  if (accountId) accountSettings.set(accountId, result.setting)
+  if (accountId) cacheAccountSetting(accountId, result.setting)
   return result
 }
 

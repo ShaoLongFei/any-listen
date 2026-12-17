@@ -13,6 +13,7 @@ interface ScopePlayTimeState {
   initPromise: Promise<void> | null
 }
 
+const MAX_SCOPES = 64
 let dataPath = ''
 const states = new Map<string, ScopePlayTimeState>()
 
@@ -27,16 +28,24 @@ const getScopeDir = (scope: string) => {
 
 const getState = (scope: string): ScopePlayTimeState => {
   let state = states.get(scope)
-  if (!state) {
-    const dir = getScopeDir(scope)
-    fs.mkdirSync(dir, { recursive: true })
-    state = {
-      time: 0,
-      asyncFS: new AsyncFS(path.join(dir, STORE_NAMES.PLAY_TIME), { safeWrite: false }),
-      inited: false,
-      initPromise: null,
-    }
+  if (state) {
+    states.delete(scope)
     states.set(scope, state)
+    return state
+  }
+  const dir = getScopeDir(scope)
+  fs.mkdirSync(dir, { recursive: true })
+  state = {
+    time: 0,
+    asyncFS: new AsyncFS(path.join(dir, STORE_NAMES.PLAY_TIME), { safeWrite: false }),
+    inited: false,
+    initPromise: null,
+  }
+  states.set(scope, state)
+  while (states.size > MAX_SCOPES) {
+    const oldest = states.keys().next().value
+    if (!oldest) break
+    states.delete(oldest)
   }
   return state
 }

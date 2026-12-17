@@ -111,6 +111,12 @@ export const createClientApp = (main: MainCall) => {
     async getCacheSize() {
       return main.getCacheSize()
     },
+    async getResourceCacheDetail() {
+      return main.getResourceCacheDetail()
+    },
+    async deleteResourceCacheItem(key) {
+      return main.deleteResourceCacheItem(key)
+    },
     async clearCache() {
       return main.clearCache()
     },

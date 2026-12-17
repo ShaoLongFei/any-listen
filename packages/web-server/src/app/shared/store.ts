@@ -16,7 +16,22 @@ const ACCOUNT_STORES = new Set<string>([
   STORE_NAMES.HOTKEY,
 ])
 
+const MAX_ACCOUNT_STORE_ENTRIES = 256
 const stores = new Map<string, Store>()
+
+const setStoreEntry = (key: string, store: Store, isAccountStore: boolean) => {
+  stores.delete(key)
+  stores.set(key, store)
+  if (!isAccountStore) return
+  let accountEntries = 0
+  for (const k of stores.keys()) if (k.includes(':')) accountEntries++
+  if (accountEntries <= MAX_ACCOUNT_STORE_ENTRIES) return
+  for (const k of stores.keys()) {
+    if (!k.includes(':')) continue
+    stores.delete(k)
+    if (--accountEntries <= MAX_ACCOUNT_STORE_ENTRIES) break
+  }
+}
 
 /**
  * 获取 Store 对象
@@ -29,7 +44,14 @@ export const getStore = (name: string, isIgnoredError = true, isShowErrorAlert =
   const accountId = getCurrentAccountId()
   const isAccountStore = accountId != null && ACCOUNT_STORES.has(name)
   const storeKey = isAccountStore ? `${accountId}:${name}` : name
-  if (stores.has(storeKey)) return stores.get(storeKey)!
+  const cached = stores.get(storeKey)
+  if (cached) {
+    if (isAccountStore) {
+      stores.delete(storeKey)
+      stores.set(storeKey, cached)
+    }
+    return cached
+  }
 
   const storeDir = isAccountStore ? path.join(appState.dataPath, 'accounts', accountId) : appState.dataPath
   fs.mkdirSync(storeDir, { recursive: true })
@@ -37,7 +59,7 @@ export const getStore = (name: string, isIgnoredError = true, isShowErrorAlert =
   let store: Store
   const storePath = path.join(storeDir, `${name}.json`)
   try {
-    stores.set(storeKey, (store = new Store(storePath, false)))
+    setStoreEntry(storeKey, (store = new Store(storePath, false)), isAccountStore)
   } catch (err) {
     const error = err as Error
     log.error(error)
@@ -53,7 +75,7 @@ export const getStore = (name: string, isIgnoredError = true, isShowErrorAlert =
       )
     }
 
-    stores.set(storeKey, (store = new Store(storePath, true)))
+    setStoreEntry(storeKey, (store = new Store(storePath, true)), isAccountStore)
   }
   return store
 }

@@ -1,9 +1,17 @@
+import { createHash } from 'node:crypto'
 import fs from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { Readable } from 'node:stream'
 
 export type CacheStatus = 'partial' | 'complete' | 'failed'
-export interface CacheOptions { dir: string; quotaBytes?: number }
+export interface CacheOptions { dir: string; quotaBytes?: number; indexPath?: string }
+export interface SharedCacheMeta {
+  name?: string
+  singer?: string
+  source?: string
+  quality?: string
+  ext?: string
+}
 export interface SharedCacheEntry {
   key: string
   filePath: string
@@ -14,20 +22,128 @@ export interface SharedCacheEntry {
   priority: number
   refs: number
   lastAccess: number
+  meta?: SharedCacheMeta
+}
+export interface SharedCacheEntrySummary {
+  key: string
+  name: string
+  singer: string
+  source: string
+  quality: string
+  ext: string
+  size: number
+  status: CacheStatus
+  lastAccess: number
+  active: boolean
+}
+
+const SMALL_STUB_MAX_BYTES = 150 * 1024
+const DUPLICATE_STUB_THRESHOLD = 3
+export const KNOWN_ERROR_AUDIO_HASHES = new Set<string>([
+  // Observed 84,972-byte 128kbps Lavc60.3 error/placeholder MP3 returned across 31 distinct tracks.
+  '02abc227f1cce24fc02e38b26404442b124f9c8d96dd9c9a85f204c670d40b52',
+])
+
+export const isKnownPlaceholderAudioHash = (sha256: string) => KNOWN_ERROR_AUDIO_HASHES.has(sha256)
+
+const hashFile = async (filePath: string): Promise<string> => {
+  const buf = await fs.readFile(filePath)
+  return createHash('sha256').update(buf).digest('hex')
+}
+
+const parseMetaFromKey = (key: string): SharedCacheMeta => {
+  const parts = key.split('.')
+  if (parts.length >= 4) {
+    return { quality: parts[1], ext: parts[parts.length - 1] }
+  }
+  if (parts.length === 2) {
+    return { ext: parts[1] }
+  }
+  return {}
 }
 
 export class SharedDownloadCache {
   readonly entries = new Map<string, SharedCacheEntry>()
   private readonly pending = new WeakMap<SharedCacheEntry, { promise: Promise<void>; resolve: () => void; reject: (reason: Error) => void }>()
+  private readonly metaIndex = new Map<string, SharedCacheMeta>()
   private mutation = Promise.resolve()
+  private readonly options: CacheOptions
   private quotaBytes: number
-  constructor(private readonly options: CacheOptions) {
+  private persistTimer: ReturnType<typeof setTimeout> | null = null
+  constructor(options: CacheOptions) {
+    this.options = options
     this.quotaBytes = options.quotaBytes ?? 5 * 1024 * 1024 * 1024
   }
   private run<T>(fn: () => Promise<T>) {
     const result = this.mutation.then(fn)
     this.mutation = result.then(() => {}, () => {})
     return result
+  }
+  private schedulePersistIndex() {
+    if (!this.options.indexPath) return
+    if (this.persistTimer) return
+    this.persistTimer = setTimeout(() => {
+      this.persistTimer = null
+      void this.persistIndexNow()
+    }, 300)
+    this.persistTimer.unref?.()
+  }
+  private async persistIndexNow() {
+    const indexPath = this.options.indexPath
+    if (!indexPath) return
+    try {
+      await fs.mkdir(dirname(indexPath), { recursive: true })
+      const payload = Object.fromEntries(this.metaIndex.entries())
+      const tmp = `${indexPath}.tmp`
+      await fs.writeFile(tmp, JSON.stringify(payload), 'utf8')
+      await fs.rename(tmp, indexPath)
+    } catch {
+      // Best-effort metadata index persistence.
+    }
+  }
+  private async loadIndex() {
+    const indexPath = this.options.indexPath
+    if (!indexPath) return
+    try {
+      const raw = JSON.parse(await fs.readFile(indexPath, 'utf8')) as Record<string, SharedCacheMeta> | null
+      if (!raw || typeof raw !== 'object') return
+      for (const [key, meta] of Object.entries(raw)) {
+        if (meta && typeof meta === 'object') this.metaIndex.set(key, meta)
+      }
+    } catch {
+      // Index may not exist yet.
+    }
+  }
+  getQuotaBytes() {
+    return this.quotaBytes
+  }
+  getTotalSize() {
+    let total = 0
+    for (const e of this.entries.values()) {
+      if (e.status !== 'failed') total += e.size ?? e.bytesWritten
+    }
+    return total
+  }
+  listEntries(): SharedCacheEntrySummary[] {
+    const list: SharedCacheEntrySummary[] = []
+    for (const e of this.entries.values()) {
+      if (e.status === 'failed') continue
+      const parsed = parseMetaFromKey(e.key)
+      const meta = e.meta ?? this.metaIndex.get(e.key)
+      list.push({
+        key: e.key,
+        name: meta?.name ?? '',
+        singer: meta?.singer ?? '',
+        source: meta?.source ?? '',
+        quality: meta?.quality ?? parsed.quality ?? '',
+        ext: meta?.ext ?? parsed.ext ?? '',
+        size: e.size ?? e.bytesWritten,
+        status: e.status,
+        lastAccess: e.lastAccess,
+        active: e.refs > 0,
+      })
+    }
+    return list.sort((a, b) => b.lastAccess - a.lastAccess)
   }
   setQuota(bytes: number) {
     return this.run(async () => {
@@ -44,18 +160,25 @@ export class SharedDownloadCache {
     const candidates = all.filter(e => e.status === 'complete' && !e.refs)
       .sort((a, b) => a.priority - b.priority || a.lastAccess - b.lastAccess)
     if (candidates.reduce((n, e) => n + e.bytesWritten, 0) < needed) throw new Error('Cache quota exceeded')
+    let evicted = false
     for (const e of candidates) {
       await fs.unlink(e.filePath)
       this.entries.delete(e.key)
+      this.metaIndex.delete(e.key)
+      evicted = true
       needed -= e.bytesWritten
-      if (needed <= 0) return
+      if (needed <= 0) break
     }
+    if (evicted) this.schedulePersistIndex()
   }
   recover() {
     return this.run(async () => {
       await fs.mkdir(this.options.dir, { recursive: true })
+      await this.loadIndex()
+      const smallByHash = new Map<string, SharedCacheEntry[]>()
+      let indexDirty = false
       for (const file of await fs.readdir(this.options.dir, { withFileTypes: true })) {
-        if (!file.isFile()) continue
+        if (!file.isFile() || file.name.startsWith('.')) continue
         const key = file.name, filePath = join(this.options.dir, key)
         if (key.endsWith('.part')) {
           if (!this.get(key.slice(0, -5))) await fs.unlink(filePath)
@@ -63,25 +186,72 @@ export class SharedDownloadCache {
         }
         if (this.get(key)) continue
         const { size, mtimeMs } = await fs.stat(filePath)
-        this.entries.set(key, { key, filePath, tempPath: `${filePath}.part`, status: 'complete', size, bytesWritten: size, priority: 0, refs: 0, lastAccess: mtimeMs })
+        if (size > 0 && size <= SMALL_STUB_MAX_BYTES) {
+          const sha = await hashFile(filePath).catch(() => '')
+          if (sha && isKnownPlaceholderAudioHash(sha)) {
+            await fs.unlink(filePath).catch(() => {})
+            this.metaIndex.delete(key)
+            indexDirty = true
+            continue
+          }
+          const entry: SharedCacheEntry = {
+            key, filePath, tempPath: `${filePath}.part`, status: 'complete', size, bytesWritten: size,
+            priority: 0, refs: 0, lastAccess: mtimeMs, meta: this.metaIndex.get(key),
+          }
+          this.entries.set(key, entry)
+          if (sha) {
+            const bucket = smallByHash.get(sha) ?? []
+            bucket.push(entry)
+            smallByHash.set(sha, bucket)
+          }
+          continue
+        }
+        this.entries.set(key, {
+          key, filePath, tempPath: `${filePath}.part`, status: 'complete', size, bytesWritten: size,
+          priority: 0, refs: 0, lastAccess: mtimeMs, meta: this.metaIndex.get(key),
+        })
+      }
+      for (const bucket of smallByHash.values()) {
+        if (bucket.length < DUPLICATE_STUB_THRESHOLD) continue
+        for (const entry of bucket) {
+          await fs.unlink(entry.filePath).catch(() => {})
+          this.entries.delete(entry.key)
+          this.metaIndex.delete(entry.key)
+          indexDirty = true
+        }
+      }
+      for (const key of [...this.metaIndex.keys()]) {
+        if (!this.entries.has(key)) {
+          this.metaIndex.delete(key)
+          indexDirty = true
+        }
       }
       await this.makeRoom(0)
+      if (indexDirty) await this.persistIndexNow()
     })
   }
-  beginWriter(key: string, size?: number, priority = 0) {
+  beginWriter(key: string, size?: number, priority = 0, meta?: SharedCacheMeta) {
     return this.run(async () => {
       if (!/^[\w-][\w.-]*$/.test(key) || key.endsWith('.part')) throw new Error('Invalid cache key')
       if (size != null && (!Number.isSafeInteger(size) || size < 0)) throw new Error('Invalid cache length')
       const existing = this.get(key)
       if (existing) {
         existing.refs++; existing.lastAccess = Date.now(); existing.priority = Math.max(existing.priority, priority)
+        if (meta && !existing.meta?.name && meta.name) {
+          existing.meta = { ...existing.meta, ...meta }
+          this.metaIndex.set(key, existing.meta)
+          this.schedulePersistIndex()
+        }
         return { entry: existing, writer: false, completed: this.pending.get(existing)?.promise ?? Promise.resolve() }
       }
       await this.makeRoom(size ?? 0)
       const filePath = join(this.options.dir, key)
-      const entry: SharedCacheEntry = { key, filePath, tempPath: `${filePath}.part`, status: 'partial', size, bytesWritten: 0, priority, refs: 1, lastAccess: Date.now() }
+      const entry: SharedCacheEntry = {
+        key, filePath, tempPath: `${filePath}.part`, status: 'partial', size, bytesWritten: 0, priority, refs: 1, lastAccess: Date.now(), meta,
+      }
       await fs.writeFile(entry.tempPath, '', { flag: 'wx' })
       this.entries.set(key, entry)
+      if (meta) this.metaIndex.set(key, meta)
       let resolve!: () => void, reject!: (reason: Error) => void
       const promise = new Promise<void>((res, rej) => { resolve = res; reject = rej })
       void promise.catch(() => {}) // A writer may not have any joiners.
@@ -112,6 +282,10 @@ export class SharedDownloadCache {
       if (e.size != null && e.size !== e.bytesWritten) throw new Error('Cache content length mismatch')
       await fs.rename(e.tempPath, e.filePath)
       e.size = e.bytesWritten; e.status = 'complete'; e.lastAccess = Date.now()
+      if (e.meta) {
+        this.metaIndex.set(e.key, e.meta)
+        this.schedulePersistIndex()
+      }
       this.pending.get(e)?.resolve(); this.pending.delete(e)
     })
   }
@@ -119,7 +293,36 @@ export class SharedDownloadCache {
     return this.run(async () => {
       if (this.get(e.key) !== e || e.status !== 'partial') return
       e.status = 'failed'; this.pending.get(e)?.reject(new Error('Cache download failed')); this.pending.delete(e)
-      await fs.rm(e.tempPath, { force: true }); this.entries.delete(e.key)
+      await fs.rm(e.tempPath, { force: true }); this.entries.delete(e.key); this.metaIndex.delete(e.key)
+    })
+  }
+  deleteEntry(key: string) {
+    return this.run(async () => {
+      const e = this.entries.get(key)
+      if (!e || e.status !== 'complete' || e.refs > 0) return false
+      await fs.unlink(e.filePath).catch(() => {})
+      this.entries.delete(key)
+      this.metaIndex.delete(key)
+      await this.persistIndexNow()
+      return true
+    })
+  }
+  clear() {
+    return this.run(async () => {
+      let removed = 0
+      let skippedActive = 0
+      for (const e of [...this.entries.values()]) {
+        if (e.status !== 'complete' || e.refs > 0) {
+          skippedActive++
+          continue
+        }
+        await fs.unlink(e.filePath).catch(() => {})
+        this.entries.delete(e.key)
+        this.metaIndex.delete(e.key)
+        removed++
+      }
+      await this.persistIndexNow()
+      return { removed, skippedActive }
     })
   }
   read(ref: string | SharedCacheEntry, start = 0, end?: number) {

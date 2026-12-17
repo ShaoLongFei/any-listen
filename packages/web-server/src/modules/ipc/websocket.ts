@@ -267,13 +267,17 @@ export const onUpgrade = (request: IncomingMessage, socket: Socket, head: Buffer
 export const broadcast = (handler: (client: ServerSocket) => void) => {
   const accountId = getCurrentAccountId()
   for (const client of wss.clients) {
+    if (client.readyState !== client.OPEN) continue
     if (accountId && client.keyInfo.accountId !== accountId) continue
     handler(client)
   }
 }
 
 export const broadcastAll = (handler: (client: ServerSocket) => void) => {
-  for (const client of wss.clients) handler(client)
+  for (const client of wss.clients) {
+    if (client.readyState !== client.OPEN) continue
+    handler(client)
+  }
 }
 
 export const getSockets = () => {

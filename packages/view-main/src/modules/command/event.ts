@@ -85,6 +85,9 @@ class MainEvent extends ExecEvent {
   async maximizeToggle() {
     return this.executeEvent('maximizeToggle')
   }
+  async cacheUpdated(kind?: string) {
+    return this.executeEvent('cacheUpdated', kind)
+  }
 }
 
 type EventMethods = Omit<MainEvent, keyof ExecEvent | 'executeEvent'>

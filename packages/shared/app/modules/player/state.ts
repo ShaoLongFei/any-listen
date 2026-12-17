@@ -1,11 +1,25 @@
 import { getCurrentAccountScope } from '../../common/accountScope'
 
+const MAX_SCOPES = 64
 const playMusicInfos = new Map<string, AnyListen.Player.PlayMusicInfo | null>()
 
 export const getPlayMusicInfo = () => {
-  return playMusicInfos.get(getCurrentAccountScope()) ?? null
+  const scope = getCurrentAccountScope()
+  const info = playMusicInfos.get(scope) ?? null
+  if (playMusicInfos.has(scope)) {
+    playMusicInfos.delete(scope)
+    playMusicInfos.set(scope, info)
+  }
+  return info
 }
 
 export const setPlayMusicInfo = (info: AnyListen.Player.PlayMusicInfo | null) => {
-  playMusicInfos.set(getCurrentAccountScope(), info)
+  const scope = getCurrentAccountScope()
+  playMusicInfos.delete(scope)
+  playMusicInfos.set(scope, info)
+  while (playMusicInfos.size > MAX_SCOPES) {
+    const oldest = playMusicInfos.keys().next().value
+    if (!oldest) break
+    playMusicInfos.delete(oldest)
+  }
 }

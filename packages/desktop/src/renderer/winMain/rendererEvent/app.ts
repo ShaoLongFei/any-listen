@@ -1,4 +1,4 @@
-import { clearCache, getCacheSize } from '@any-listen/app/cache'
+import { clearCache, deleteResourceCacheItem, getCacheSize, getResourceCacheDetail } from '@any-listen/app/cache'
 import { exportData, importData } from '@any-listen/app/modules/backup'
 import { logs } from '@any-listen/app/modules/logs'
 import { proxyServerState } from '@any-listen/app/modules/proxyServer/state'
@@ -98,6 +98,17 @@ export const createExposeApp = () => {
     async getCacheSize() {
       const sizes = await Promise.all([getAppCacheSize(), getCacheSize()])
       return sizes.reduce((a, b) => a + b, 0)
+    },
+    async getResourceCacheDetail() {
+      const [browserSize, detail] = await Promise.all([getAppCacheSize(), getResourceCacheDetail()])
+      return {
+        ...detail,
+        totalSize: detail.totalSize + browserSize,
+        legacySize: detail.legacySize + browserSize,
+      }
+    },
+    async deleteResourceCacheItem(event, key) {
+      return deleteResourceCacheItem(key)
     },
     async clearCache() {
       await Promise.all([clearAppCache(), clearCache()])

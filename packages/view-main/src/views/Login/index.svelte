@@ -8,6 +8,27 @@
 
   let errorMessage = $state('')
   let submitting = $state(false)
+  let deviceBadge = $state('')
+
+  const loadDeviceBadge = () => {
+    try {
+      const alias = localStorage.getItem('ANY_LISTEN_DEVICE_LABEL')?.trim()
+      if (alias) {
+        deviceBadge = alias
+        return
+      }
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i)
+        if (key?.startsWith('ANY_LISTEN_DEVICE_ID_')) {
+          const val = localStorage.getItem(key)
+          if (val) {
+            deviceBadge = val.length > 16 ? `${val.slice(0, 10)}…${val.slice(-4)}` : val
+            return
+          }
+        }
+      }
+    } catch {}
+  }
 
   const handleEnterCurrent = () => {
     errorMessage = ''
@@ -22,6 +43,7 @@
   }
 
   onMount(() => {
+    loadDeviceBadge()
     return appEvent.on('connectFailed', (message) => {
       submitting = false
       switch (message) {
@@ -47,6 +69,9 @@
     <div class="login-kicker">{$t('journal.title')}</div>
     <h1 id="login-brand-title" class="login-title">Any Listen</h1>
     <p class="login-subtitle">{$t('login.device_subtitle')}</p>
+    {#if deviceBadge}
+      <div class="login-device-badge">{$t('login.current_device_id')}<span>{deviceBadge}</span></div>
+    {/if}
     <div class="login-actions">
       <Btn variant="primary" disabled={submitting} onclick={handleEnterCurrent}>{$t('login.enter_device')}</Btn>
       <Btn disabled={submitting} onclick={handleSwitchNew}>{$t('login.switch_new_device')}</Btn>
@@ -108,6 +133,21 @@
     line-height: 1.5;
     color: var(--journal-muted);
     text-align: center;
+  }
+
+  .login-device-badge {
+    margin: 12px auto 0;
+    padding: 4px 10px;
+    font-size: 12px;
+    color: var(--journal-muted);
+    background-color: var(--journal-paper);
+    border: 1px solid var(--journal-line);
+    border-radius: var(--journal-radius-sm);
+
+    span {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: var(--journal-ink);
+    }
   }
 
   .login-actions {

@@ -79,6 +79,29 @@ declare global {
       ip: string
     }
 
+    interface ResourceCacheItem {
+      key: string
+      name: string
+      singer: string
+      source: string
+      quality: string
+      ext: string
+      size: number
+      status: 'partial' | 'complete' | 'failed'
+      lastAccess: number
+      active: boolean
+    }
+
+    interface ResourceCacheDetail {
+      totalSize: number
+      quotaBytes: number
+      audioSize: number
+      audioCount: number
+      legacySize: number
+      legacyCount: number
+      items: ResourceCacheItem[]
+    }
+
     interface CurrentVersionInfo {
       version: string
       commit: string

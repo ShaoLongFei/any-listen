@@ -183,5 +183,11 @@ export const createAudioScheduler = (resolve: Resolve, bytesPerSecond = 32 * 102
         tidy(key, task, scope, true)
       }
     },
+    clear() {
+      for (const [key, task] of [...tasks.entries()]) {
+        if (task.foregroundRefs > 0) continue
+        drop(key, task)
+      }
+    },
   }
 }

@@ -90,6 +90,10 @@ const getPicFromCache = (id: string) => {
   return picCache.get(id) ?? null
 }
 
+export const clearPicCache = () => {
+  picCache.clear()
+}
+
 export const getMusicPic = async (info: GetMusicPicInfo): Promise<AnyListen.IPCMusic.MusicPicInfo> => {
   if (!info.isRefresh) {
     const cache = getPicFromCache(info.musicInfo.id)

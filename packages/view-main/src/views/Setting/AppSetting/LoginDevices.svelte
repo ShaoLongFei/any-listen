@@ -7,10 +7,23 @@
   import { dateFormat } from '@/shared'
   import { onMount } from 'svelte'
 
+  const DEVICE_ALIAS_KEY = 'ANY_LISTEN_DEVICE_LABEL'
   let list = $state.raw<Array<AnyListen.LoginDevice & { isCurrent: boolean }>>([])
+  let currentAccountId = $state('')
+  let deviceAlias = $state('')
+
+  const saveAlias = () => {
+    try {
+      const trimmed = deviceAlias.trim()
+      if (trimmed) localStorage.setItem(DEVICE_ALIAS_KEY, trimmed)
+      else localStorage.removeItem(DEVICE_ALIAS_KEY)
+    } catch {}
+  }
 
   const iniList = () => {
     void getLoginDevices().then(({ list: l, currentId }) => {
+      const current = l.find((item) => item.clientId == currentId)
+      currentAccountId = current?.accountId ?? ''
       list = l
         .map((item) => {
           return {
@@ -37,12 +50,36 @@
   }
 
   onMount(() => {
+    try {
+      deviceAlias = localStorage.getItem(DEVICE_ALIAS_KEY) ?? ''
+    } catch {}
     iniList()
   })
 </script>
 
 <TitleContent name={$t('settings__security_login_devices')}>
   <div class="settings-login-devices">
+    {#if currentAccountId}
+      <div class="device-identity">
+        <div class="identity-row">
+          <span class="identity-label">{$t('login_devices_account_id')}</span>
+          <span class="code">{currentAccountId}</span>
+        </div>
+        <div class="identity-row">
+          <label class="identity-label" for="device-alias-input">{$t('login_devices_alias_label')}</label>
+          <input
+            id="device-alias-input"
+            type="text"
+            class="alias-input"
+            maxlength="40"
+            bind:value={deviceAlias}
+            placeholder={$t('login_devices_alias_placeholder')}
+            onblur={saveAlias}
+            onkeydown={(e) => { if (e.key === 'Enter') saveAlias() }}
+          />
+        </div>
+      </div>
+    {/if}
     {#each list as item (item.clientId)}
       <div class="list-item" class:current={item.isCurrent}>
         <div class="content">
@@ -90,6 +127,46 @@
     flex-flow: column nowrap;
     gap: 10px;
     font-size: 13.5px;
+  }
+
+  .device-identity {
+    display: flex;
+    flex-flow: column nowrap;
+    gap: 8px;
+    padding: 10px 12px;
+    background-color: var(--journal-surface);
+    border: 1px solid var(--journal-line);
+    border-radius: var(--journal-radius-md);
+  }
+
+  .identity-row {
+    display: flex;
+    flex-flow: row wrap;
+    align-items: center;
+    gap: 8px;
+    font-size: 12.5px;
+  }
+
+  .identity-label {
+    color: var(--journal-muted);
+    white-space: nowrap;
+  }
+
+  .alias-input {
+    flex: 1;
+    min-width: 180px;
+    max-width: 320px;
+    padding: 4px 8px;
+    font-size: 12.5px;
+    color: var(--journal-ink);
+    background-color: var(--journal-paper);
+    border: 1px solid var(--journal-line);
+    border-radius: var(--journal-radius-sm);
+    outline: none;
+
+    &:focus {
+      border-color: var(--journal-accent);
+    }
   }
 
   .list-item {

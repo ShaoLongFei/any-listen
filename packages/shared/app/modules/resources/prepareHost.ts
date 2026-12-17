@@ -40,6 +40,8 @@ export const sessionPreparation = (scope: string, track: AnyListen.Music.MusicIn
 
 export const sessionPreparedUrl = (scope: string, track: AnyListen.Music.MusicInfo) => scheduler.peek(scope, track, getSettings()['player.playQuality'])
 
+export const clearPreparedAudio = () => scheduler.clear()
+
 export const sessionMusicUrl = async (scope: string, info: AnyListen.IPCMusic.GetMusicUrlInfo, fallback: (info: AnyListen.IPCMusic.GetMusicUrlInfo) => Promise<AnyListen.IPCMusic.MusicUrlInfo>) => {
   const settings = getSettings()
   if (!info.isRefresh && cacheable(info.musicInfo) && (settings['player.audioPrefetch'] || settings['player.sourceRacing'])) {

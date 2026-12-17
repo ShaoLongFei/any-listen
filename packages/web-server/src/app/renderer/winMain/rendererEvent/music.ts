@@ -2,8 +2,9 @@ import { logs } from '@any-listen/app/modules/logs'
 import { appState } from '@/app/app'
 import { checkAllowPath } from '@/app/modules/fileSystem'
 import { getLyricInfo, getMusicPic, getMusicUrl } from '@/app/modules/music'
-import { preparationSession, sessionMusicUrl, sessionPreparation, sessionPreparedUrl, setSessionPrefetch } from '@any-listen/app/modules/resources/prepareHost'
+import { clearPreparedAudio, preparationSession, sessionMusicUrl, sessionPreparation, sessionPreparedUrl, setSessionPrefetch } from '@any-listen/app/modules/resources/prepareHost'
 import { workers } from '@/app/worker'
+import { broadcastAll } from '@/modules/ipc/websocket'
 
 import type { ExposeClientFunctions } from '.'
 
@@ -20,7 +21,12 @@ export const createExposeMusic = () => {
       return workers.dbService.musicUrlCount()
     },
     async clearMusicUrl(event) {
-      return workers.dbService.musicUrlClear()
+      await workers.dbService.musicUrlClear()
+      clearPreparedAudio()
+      broadcastAll((socket) => {
+        if (socket.winType != 'main' || !socket.isInited) return
+        void socket.remote.executeCommand('cacheUpdated', ['musicUrl']).catch(() => {})
+      })
     },
     async setAudioPrefetch(event, owner, tracks) {
       if (tracks.length) {
@@ -58,7 +64,11 @@ export const createExposeMusic = () => {
       return workers.dbService.rawLyricCount()
     },
     async clearMusicLyric(event) {
-      return workers.dbService.rawLyricClear()
+      await workers.dbService.rawLyricClear()
+      broadcastAll((socket) => {
+        if (socket.winType != 'main' || !socket.isInited) return
+        void socket.remote.executeCommand('cacheUpdated', ['lyric']).catch(() => {})
+      })
     },
     async createLocalMusicInfos(event, paths) {
       if (!import.meta.env.DEV) {

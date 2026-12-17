@@ -10,6 +10,15 @@
   let musicUrlCacheSize = $state(0)
   let musicLyricCacheSize = $state(0)
 
+  const refreshCounts = () => {
+    void getMusicUrlCount().then((count) => {
+      musicUrlCacheSize = count
+    })
+    void getMusicLyricCount().then((count) => {
+      musicLyricCacheSize = count
+    })
+  }
+
   const handleClearUrl = async () => {
     const confirmed = await showSimpleConfirmModal(
       i18n.t('settings.clear_confirm', { name: i18n.t('settings.other.clear_music_url_cache') }),
@@ -41,18 +50,14 @@
   }
 
   onMount(() => {
-    let mounted = true
-    void getMusicUrlCount().then((count) => {
-      if (!mounted) return
-      musicUrlCacheSize = count
-    })
-    void getMusicLyricCount().then((count) => {
-      if (!mounted) return
-      musicLyricCacheSize = count
-    })
-
+    refreshCounts()
+    const onCacheUpdated = (event: Event) => {
+      const kind = (event as CustomEvent<string>).detail
+      if (!kind || kind === 'musicUrl' || kind === 'lyric') refreshCounts()
+    }
+    window.addEventListener('anylisten:cache-updated', onCacheUpdated)
     return () => {
-      mounted = false
+      window.removeEventListener('anylisten:cache-updated', onCacheUpdated)
     }
   })
 </script>
@@ -69,6 +74,7 @@
         <strong class="value">{musicLyricCacheSize}</strong>
       </div>
     </div>
+    <p class="global-note">{$t('settings.other.music_cache_global_note')}</p>
     <div class="cache-actions">
       <Btn min disabled={!musicUrlCacheSize} onclick={handleClearUrl}>
         {$t('settings.other.clear_music_url_cache')}
@@ -84,8 +90,8 @@
   .cache-card {
     display: flex;
     flex-flow: column nowrap;
-    gap: 12px;
-    max-width: 520px;
+    gap: 10px;
+    max-width: 680px;
     padding: 12px 14px;
     background-color: var(--journal-surface);
     border: 1px solid var(--journal-line);
@@ -105,8 +111,14 @@
     font-size: 13px;
   }
 
-  .label {
+  .label,
+  .global-note {
     color: var(--journal-muted);
+  }
+
+  .global-note {
+    margin: 0;
+    font-size: 12px;
   }
 
   .value {
@@ -118,6 +130,6 @@
   .cache-actions {
     display: flex;
     flex-flow: row wrap;
-    gap: 8px;
+    gap: 10px;
   }
 </style>

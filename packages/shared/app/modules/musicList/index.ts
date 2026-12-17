@@ -49,14 +49,25 @@ export const getListMusics = async (listId: string) => {
   return dbService.getListMusics(listId)
 }
 
+const MAX_ACCOUNT_SCOPES = 64
+const touchScopeMap = <V>(map: Map<string, V>, scope: string, value: V) => {
+  map.delete(scope)
+  map.set(scope, value)
+  while (map.size > MAX_ACCOUNT_SCOPES) {
+    const oldest = map.keys().next().value
+    if (!oldest) break
+    map.delete(oldest)
+  }
+}
+
 const cacheListCoversMap = new Map<string, Map<string, string | null | undefined>>()
 const getCacheListCovers = () => {
   const scope = getCurrentAccountScope()
   let map = cacheListCoversMap.get(scope)
   if (!map) {
     map = new Map()
-    cacheListCoversMap.set(scope, map)
   }
+  touchScopeMap(cacheListCoversMap, scope, map)
   return map
 }
 export const getListsCover = async (
@@ -121,8 +132,8 @@ const initScrollInfo = async (scope: string): Promise<Map<string, number>> => {
   if (!info) {
     const loaded = await runInAccountScope(scope, () => getScrollInfo())
     info = new Map(Object.entries(loaded))
-    scrollInfos.set(scope, info)
   }
+  touchScopeMap(scrollInfos, scope, info)
   return info
 }
 const triggerSaveListScrollInfo = (scope: string) => {

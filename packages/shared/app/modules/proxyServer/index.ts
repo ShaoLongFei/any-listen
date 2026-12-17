@@ -58,7 +58,10 @@ export const initProxyServer = async (proxyHost: string, proxyBaseUrl: string, c
   await checkAndCreateDir(proxyServerState.cacheDir)
   await checkAndCreateDir(`${proxyServerState.cacheDir}/shared`)
   // Keep shared-download files isolated; legacy proxy cache paths remain unchanged.
-  proxyServerState.sharedCache = new SharedDownloadCache({ dir: `${proxyServerState.cacheDir}/shared` })
+  proxyServerState.sharedCache = new SharedDownloadCache({
+    dir: `${proxyServerState.cacheDir}/shared`,
+    indexPath: `${cacheDir}/shared-audio-index.json`,
+  })
   await proxyServerState.sharedCache.recover()
   void clearTempFiles()
 }

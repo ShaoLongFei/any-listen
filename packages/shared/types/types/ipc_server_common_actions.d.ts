@@ -71,6 +71,10 @@ export declare type ServerCommonActions = WarpPromiseRecord<{
   getSystemFonts: () => string[]
   /** 获取缓存大小 */
   getCacheSize: () => number
+  /** 获取资源缓存详情与曲目清单 */
+  getResourceCacheDetail: () => AnyListen.ResourceCacheDetail
+  /** 删除单条资源缓存 */
+  deleteResourceCacheItem: (key: string) => boolean
   /** 清理缓存 */
   clearCache: () => void
   exportData: (path: string, types: AnyListen.BackupType[]) => void

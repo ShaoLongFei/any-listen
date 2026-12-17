@@ -155,28 +155,23 @@ export const getLyricInfo = async ({
   listId?: string | null
   isRefresh?: boolean
 }): Promise<AnyListen.IPCMusic.MusicLyricInfo> => {
-  const [remote, local] = await Promise.all([
-    getMusicLyricResource({ musicInfo }).catch(() => null),
-    getCachedLyricInfo(musicInfo),
-  ])
-  if (remote) {
-    let isSave = true
+  if (!isRefresh) {
+    const local = await getCachedLyricInfo(musicInfo)
     if (local) {
-      if (remote.lyric === local.rawlrcInfo?.lyric) {
-        if (!isRefresh) return { info: local, isFromCache: true }
-        isSave = false
-      } else if (remote.lyric == local.lyric) {
-        isSave = false
-      }
+      return { info: local, isFromCache: true }
     }
-    if (isSave) void saveLyricInfo(musicInfo, remote)
+  }
+  const remote = await getMusicLyricResource({ musicInfo }).catch(() => null)
+  if (remote) {
+    void saveLyricInfo(musicInfo, remote)
     return {
       info: remote,
       isFromCache: false,
     }
   }
-  if (!isRefresh && local) {
-    return { info: local, isFromCache: true }
+  const fallback = await getCachedLyricInfo(musicInfo)
+  if (fallback) {
+    return { info: fallback, isFromCache: true }
   }
   throw new Error('get lyric info failed')
 }

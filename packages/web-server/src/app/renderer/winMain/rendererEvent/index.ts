@@ -80,6 +80,7 @@ export const init = () => {
         return [socket, ...rawArgs]
       },
       onError(error, path, groupName) {
+        if (error?.message === 'destroy' || error?.message === 'disconnected') return
         const name = groupName ?? ''
         // const userName = socket.userInfo?.name ?? ''
         // const deviceName = socket.keyInfo?.deviceName ?? ''

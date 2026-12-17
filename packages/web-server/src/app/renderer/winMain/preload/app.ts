@@ -121,6 +121,12 @@ export const createClientApp = (ipcSocket: IPCSocket) => {
     async getCacheSize() {
       return ipcSocket.remote.getCacheSize()
     },
+    async getResourceCacheDetail() {
+      return ipcSocket.remote.getResourceCacheDetail()
+    },
+    async deleteResourceCacheItem(key) {
+      return ipcSocket.remote.deleteResourceCacheItem(key)
+    },
     async clearCache() {
       return ipcSocket.remote.clearCache()
     },

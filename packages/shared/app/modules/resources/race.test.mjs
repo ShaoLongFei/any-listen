@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { raceMusicUrls } from './race.ts'
+import { minExpectedAudioBytes, parseIntervalSeconds, raceMusicUrls } from './race.ts'
 
 const bytes = new TextEncoder()
 const wav = ['RI', 'FF1234', 'WAVE', 'payload']
@@ -62,4 +62,11 @@ test('caller cancellation aborts all pending sources without waiting for deadlin
   controller.abort()
   await assert.rejects(result, { name: 'AbortError' })
   assert.equal(sourceSignal.aborted, true)
+})
+test('minExpectedAudioBytes enforces floor for normal songs and skips short or unknown durations', () => {
+  assert.equal(parseIntervalSeconds('03:45'), 225)
+  assert.equal(minExpectedAudioBytes('03:45'), 256 * 1024)
+  assert.equal(minExpectedAudioBytes('00:50'), 200_000)
+  assert.equal(minExpectedAudioBytes('00:30'), 0)
+  assert.equal(minExpectedAudioBytes(undefined), 0)
 })

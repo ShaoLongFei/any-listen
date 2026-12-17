@@ -7,6 +7,7 @@ import { commandEvent } from '../command/event'
 import { keyboardEvent } from '../hotkey/keyboard'
 import { lyricEvent } from '../lyric/store/event'
 import { playerEvent } from '../player/store/event'
+import { clearPicCache } from '../player/store/playerRemoteAction'
 import { playerState } from '../player/store/state'
 import { settingEvent } from '../setting/store/event'
 import { settingState } from '../setting/store/state'
@@ -99,6 +100,10 @@ export const initApp = () => {
   keyboardEvent.on('mod+a_down', (evt) => {
     if (evt.inputing) return
     evt.event?.preventDefault()
+  })
+  commandEvent.register('cacheUpdated', async (kind) => {
+    if (kind === 'resource') clearPicCache()
+    window.dispatchEvent(new CustomEvent('anylisten:cache-updated', { detail: kind }))
   })
   if (import.meta.env.VITE_IS_WEB) {
     commandEvent.register('logout', async () => {

@@ -1,6 +1,9 @@
+import { createHash } from 'node:crypto'
+
 import { buildVirtualPublicPath } from '@any-listen/common/tools'
 import { toSha256 } from '@any-listen/nodejs'
 
+import { isKnownPlaceholderAudioHash, type SharedCacheMeta } from '../proxyServer/cache'
 import { proxyServerState } from '../proxyServer/state'
 import type { RaceStream } from './race'
 
@@ -13,9 +16,12 @@ type WinnerMetadata = Record<string, unknown> & {
   musicId?: unknown
   songId?: unknown
   id?: unknown
+  name?: unknown
+  singer?: unknown
   ext?: unknown
   fileType?: unknown
   requestKey?: string
+  minBytes?: number
   signal?: AbortSignal
   throttle?: (bytes: number) => Promise<void>
   onBuffering?: (bytes: number) => void
@@ -80,7 +86,17 @@ const readChunks = async function* (stream: RaceStream, signal?: AbortSignal): A
 export const writeWinnerToCache = async (url: string, stream: RaceStream, metadata: WinnerMetadata = {}) => {
   const key = winnerCacheKey(url, metadata)
   const cache = proxyServerState.sharedCache
-  const acquired = await cache.beginWriter(key, undefined, 10)
+  const cacheMeta: SharedCacheMeta | undefined =
+    metadata.name || metadata.singer || metadata.source || metadata.quality
+      ? {
+          name: text(metadata.name) || undefined,
+          singer: text(metadata.singer) || undefined,
+          source: text(metadata.source) || undefined,
+          quality: text(metadata.quality) || undefined,
+          ext: key.split('.').pop(),
+        }
+      : undefined
+  const acquired = await cache.beginWriter(key, undefined, 10, cacheMeta)
   const virtualUrl = buildVirtualPublicPath(proxyServerState.proxyBaseUrl, key)
   const isAvailable = () => cache.get(key) === acquired.entry
   if (!acquired.writer) {
@@ -90,15 +106,30 @@ export const writeWinnerToCache = async (url: string, stream: RaceStream, metada
     return { url: virtualUrl, completed: acquired.completed, isAvailable }
   }
   const completed = (async () => {
+    const smallHasher = createHash('sha256')
+    let trackSmallHash = true
     try {
       for await (const chunk of readChunks(stream, metadata.signal)) {
         metadata.signal?.throwIfAborted()
         if (metadata.throttle) await metadata.throttle(chunk.byteLength)
         metadata.signal?.throwIfAborted()
         metadata.onBuffering?.(chunk.byteLength)
+        if (trackSmallHash) {
+          if (acquired.entry.bytesWritten + chunk.byteLength <= 150 * 1024) {
+            smallHasher.update(chunk)
+          } else {
+            trackSmallHash = false
+          }
+        }
         await cache.append(acquired.entry, chunk)
       }
       metadata.signal?.throwIfAborted()
+      if (metadata.minBytes && acquired.entry.bytesWritten < metadata.minBytes) {
+        throw new Error('Audio stream shorter than expected track duration')
+      }
+      if (trackSmallHash && acquired.entry.bytesWritten > 0 && isKnownPlaceholderAudioHash(smallHasher.digest('hex'))) {
+        throw new Error('Rejected placeholder error audio')
+      }
       await cache.complete(acquired.entry)
     } catch (error) {
       await cache.fail(acquired.entry)
