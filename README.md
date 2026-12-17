@@ -17,7 +17,7 @@
 </p>
 
 <p>
-  <img src="https://img.shields.io/badge/Design-B1%20%E5%94%B1%E7%89%87%E6%9C%88%E5%88%8A-883449?style=flat-square" alt="B1 唱片月刊" />
+  <img src="https://img.shields.io/badge/Style-%E6%B8%A9%E7%BA%B8%E5%A2%A8%E8%89%B2%E5%94%B1%E7%89%87%E6%9C%88%E5%88%8A-883449?style=flat-square" alt="温纸墨色唱片月刊" />
   <img src="https://img.shields.io/badge/Targets-Desktop%20%26%20Web-322d29?style=flat-square" alt="Desktop & Web" />
   <img src="https://img.shields.io/badge/Stack-Svelte%205%20%C2%B7%20Electron%20%C2%B7%20Node.js-71645c?style=flat-square" alt="Tech Stack" />
   <img src="https://img.shields.io/badge/License-AGPL%20v3.0%20(Non--Commercial)-52684d?style=flat-square" alt="License" />
@@ -43,11 +43,11 @@
 
 ## 界面预览
 
-### 歌单广场 · B1 唱片月刊视图
+### 歌单广场
 > 温纸墨色杂志感排版、多平台歌单聚合、居中进度条与底部实时歌词提示。
 
 <p align="center">
-  <img src="./docs/images/screenshot-songlist.png" alt="Any Listen 歌单广场（B1 唱片月刊）" width="100%" />
+  <img src="./docs/images/screenshot-songlist.png" alt="Any Listen 歌单广场" width="100%" />
 </p>
 
 ### 播放详情 · 逐字同步歌词 + 常驻多行乐评墙
@@ -61,8 +61,8 @@
 
 ## 核心特性
 
-### 1. B1「唱片月刊」编辑部视觉系统
-- **温纸墨色美学**：固定采用温纸（`#faf6ed`）、温墨（`#322d29`）与酒红点缀（`#883449`）搭配衬线标题排版，首帧内联 Token，无换肤闪烁与视觉割裂。
+### 1. 温纸墨色杂志感界面
+- **纸本刊物视觉美学**：采用温纸（`#faf6ed`）、温墨（`#322d29`）与酒红点缀（`#883449`）搭配衬线标题排版，首帧内联样式 Token，无换肤闪烁与视觉割裂。
 - **清爽无冗余**：Web 默认全屏布局，精简扩展管理、网络代理、自动更新、同步/备份与访客页等用户无感知入口，保留纯粹的听歌与歌单管理体验。
 - **居中进度条**：底栏播放条采用「当前时间 — 居中进度条 — 总时长」布局，操作直观平衡。
 
@@ -77,7 +77,7 @@
 - **封面下方编辑精选乐评**：热门乐评随歌曲预加载一并缓存，打开详情页 0 ms 呈现精选轮播卡。
 - **跨平台同步歌词兜底**：当主源缺少带逐行时间轴的同步歌词时，自动按歌名与歌手在其余平台兜底匹配。
 - **双 `<audio>` 等功率交叉淡入淡出**：支持在设置中配置 `关闭 / 2s / 4s / 6s` 等功率正余弦曲线无缝切歌，消除切歌空档与中段音量凹陷。
-- **B1 月度听歌专栏**：发现页自动汇总本设备当月听歌时长、播放次数、最常听艺人及 Top 10 曲目，支持「一键播放整榜」。
+- **月度听歌专栏**：发现页自动汇总本设备当月听歌时长、播放次数、最常听艺人及 Top 10 曲目，支持「一键播放整榜」。
 
 ### 4. 无账号、免密按设备隔离
 - 无需注册、无需密码，按设备自动生成隔离的本地 SQLite 数据库（歌单、播放历史与月度听歌统计互不干扰），同时全局共享音频与元数据缓存以最大化命中率。
@@ -88,7 +88,7 @@
 
 ```mermaid
 flowchart LR
-  UI["view-main & view-lyric<br/>(Svelte 5 · B1 唱片月刊)"]
+  UI["view-main & view-lyric<br/>(Svelte 5 · 温纸墨色界面)"]
   Host["Desktop (Electron) / Web Server (Node.js)"]
   Catalog["BuiltInCatalog<br/>(搜索 / 榜单 / 歌单 / 封面 / 歌词 / 热评)"]
   Sources["BuiltInSourceEngine<br/>(node:vm 沙箱 · 多源竞速与评分)"]
@@ -114,12 +114,12 @@ flowchart LR
 ├── packages/
 │   ├── desktop/        # Electron 桌面端主进程、Preload 与窗口管理
 │   ├── web-server/     # Node.js 自托管 Web 服务端（HTTP / WebSocket / 免密设备配对）
-│   ├── view-main/      # Svelte 5 主界面（B1 唱片月刊、乐评墙、双轨 Crossfade、月度专栏）
+│   ├── view-main/      # Svelte 5 主界面（温纸墨色排版、乐评墙、双轨 Crossfade、月度专栏）
 │   ├── view-lyric/     # 独立歌词视图
 │   └── shared/
 │       ├── app/        # 核心业务：catalog、sources、cache、proxyServer、resources、dbService
 │       ├── common/     # 跨端共享常量、默认配置与工具函数
-│       ├── theme/      # B1 唱片月刊 canonical Design Tokens 与校验测试
+│       ├── theme/      # 主题 Design Tokens 与校验测试
 │       ├── i18n/       # 多语言文案（zh-cn / zh-tw / en-us）
 │       └── scripts/    # 双端构建、统一测试入口、Canary 验收与生产发布脚本
 └── docs/
@@ -165,7 +165,7 @@ pnpm check:types
 # 同时构建 Desktop 与 Web Server 产物
 pnpm build:all
 
-# 构建 Web 产物并执行隔离 Canary 端到端健康检查与 B1 Token 审计
+# 构建 Web 产物并执行隔离 Canary 端到端健康检查与主题 Token 审计
 pnpm test:canary
 ```
 
