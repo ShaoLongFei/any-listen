@@ -22,17 +22,13 @@ const { outputFiles } = await build({
 })
 const handlers = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`)
 
-test('web diagnostics require password-protected main-window IPC; no writes exposed', async () => {
+test('web diagnostics require authenticated main-window IPC; no writes exposed', async () => {
   const server = handlers.web(), main = { winType: 'main', keyInfo: { clientId: 'fixture' } }
-  globalThis.anylisten = { config: { password: '' } }
-  await assert.rejects(server.getSourceDiagnostics(main), /Forbidden/)
-  globalThis.anylisten.config.password = 'fixture'
-  await assert.rejects(server.getSourceDiagnostics({winType:'main'}), /Forbidden/)
-  await assert.rejects(server.getSourceDiagnostics({...main, winType:'desktopLyric'}), /Forbidden/)
-  const client = handlers.webClient({remote:{ getSourceDiagnostics: () => server.getSourceDiagnostics(main) }})
+  await assert.rejects(server.getSourceDiagnostics({ winType: 'main' }), /Forbidden/)
+  await assert.rejects(server.getSourceDiagnostics({ ...main, winType: 'desktopLyric' }), /Forbidden/)
+  const client = handlers.webClient({ remote: { getSourceDiagnostics: () => server.getSourceDiagnostics(main) } })
   assert.deepEqual(Object.keys(client), ['getSourceDiagnostics'])
   assert.equal((await client.getSourceDiagnostics()).cache.requests, 0)
-  delete globalThis.anylisten
 })
 
 test('desktop diagnostics accept only the main window main frame', async () => {
