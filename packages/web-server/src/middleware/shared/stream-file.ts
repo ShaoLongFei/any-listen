@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import path from 'node:path'
 
 import { getMimeType } from '@any-listen/common/mime'
 
@@ -17,6 +18,7 @@ interface Options {
   immutable: boolean
   public: boolean
   hidden: boolean
+  root?: string
   // setHeaders: <T>(ctx: T, filepath: string) => void
   // root: string
 }
@@ -131,9 +133,12 @@ const getFileStat = async (filepath: string) => {
   }
 }
 
-const isHidden = (path: string) => {
-  const pathArr = path.split(/\/|\\/)
-  return pathArr.some((s) => s.startsWith('.'))
+export const isHiddenPath = (filepath: string, root?: string) => {
+  const target = root ? path.relative(root, filepath) : path.basename(filepath)
+  if (!target || target === '.' || (root && (target.startsWith('..') || path.isAbsolute(target)))) {
+    return true
+  }
+  return target.split(/\/|\\/).some((s) => s.startsWith('.'))
 }
 
 export const handleRequest = async (ctx: AnyListen.RequestContext, filepath: string, options: Options) => {
@@ -163,7 +168,7 @@ export const handleRequest = async (ctx: AnyListen.RequestContext, filepath: str
 }
 
 export const sendFileStream = async (ctx: AnyListen.RequestContext, filepath: string, options: Partial<Options>) => {
-  if (!options.hidden && isHidden(filepath)) return
+  if (!options.hidden && isHiddenPath(filepath, options.root)) return
   return handleRequest(ctx, filepath, {
     hidden: options.hidden ?? false,
     immutable: options.immutable ?? false,

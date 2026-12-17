@@ -34,11 +34,12 @@ export default async (ctx: AnyListen.RequestContext, next: AnyListen.Next): Prom
           ctx,
           filePath,
           path.endsWith('.html')
-            ? { noCache: true }
+            ? { noCache: true, root: publicDir }
             : {
                 maxAge,
                 immutable: true,
                 public: true,
+                root: publicDir,
               }
         )
       }
