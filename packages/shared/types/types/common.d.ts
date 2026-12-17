@@ -72,6 +72,7 @@ declare global {
 
     interface LoginDevice {
       clientId: string
+      accountId?: string
       timestamp: number
       lastActive: number
       userAgent: string

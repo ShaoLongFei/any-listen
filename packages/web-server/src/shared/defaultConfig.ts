@@ -23,10 +23,6 @@ const config: AnyListen.Config = {
 
   allowPublicDir: [],
   password: '',
-
-  // Explicit opt-in for the restricted, credential-free guest player.
-  'guest.enabled': false,
-  'guest.publicDnsServers': [],
 }
 
 export default config

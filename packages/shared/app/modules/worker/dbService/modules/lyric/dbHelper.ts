@@ -1,4 +1,4 @@
-import { getDB } from '../../db'
+import { getDB, getSharedDB } from '../../db'
 import type { Lyricnfo } from './statements'
 import {
   createEditedLyricClearStatement,
@@ -22,9 +22,13 @@ import {
  * @param id 歌曲id
  * @returns 歌词信息
  */
-export const queryLyric = (id: string) => {
-  const lyricQueryStatement = createLyricQueryStatement()
-  return lyricQueryStatement.all(id)
+export const queryLyric = (id: string): Lyricnfo[] => {
+  const results: Lyricnfo[] = []
+  const edited = queryEditedLyric(id)
+  if (edited) results.push({ ...edited, type: 'edited' })
+  const raw = queryRawLyric(id)
+  if (raw) results.push({ ...raw, type: 'raw' })
+  return results
 }
 
 /**
@@ -42,7 +46,7 @@ export const queryRawLyric = (id: string) => {
  * @param lyric 列表
  */
 export const inertRawLyric = (lyric: Lyricnfo) => {
-  const db = getDB()
+  const db = getSharedDB()
   const rawLyricInsertStatement = createRawLyricInsertStatement()
   const rawLyricDeleteStatement = createRawLyricDeleteStatement()
   const record: Lyricnfo = { ...lyric, time: lyric.time ?? Date.now() }
@@ -57,7 +61,7 @@ export const inertRawLyric = (lyric: Lyricnfo) => {
  * @param ids 列表
  */
 export const deleteRawLyric = (ids: string[]) => {
-  const db = getDB()
+  const db = getSharedDB()
   const rawLyricDeleteStatement = createRawLyricDeleteStatement()
   db.transaction((ids: string[]) => {
     for (const id of ids) rawLyricDeleteStatement.run(id)
@@ -69,7 +73,7 @@ export const deleteRawLyric = (ids: string[]) => {
  * @param lyric 列表
  */
 export const updateRawLyric = (lyric: Lyricnfo) => {
-  const db = getDB()
+  const db = getSharedDB()
   const rawLyricUpdateStatement = createRawLyricUpdateStatement()
   db.transaction((lyric: Lyricnfo) => {
     rawLyricUpdateStatement.run(lyric)

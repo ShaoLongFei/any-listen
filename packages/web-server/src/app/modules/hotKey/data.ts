@@ -1,4 +1,4 @@
-// import { appState } from '@/app'
+import { getCurrentAccountScope, runInAccountScope } from '@any-listen/app/common/accountScope'
 import { STORE_NAMES } from '@any-listen/common/constants'
 
 import { getStore } from '@/app/shared/store'
@@ -33,11 +33,24 @@ export const getHotKeyConfig = async (): Promise<AnyListen.HotKey.HotKeyConfigAl
 
 type HotKeyType = 'local' | 'global'
 
-const saveHotKeyConfigThrottle = throttle<[AnyListen.HotKey.HotKeyConfigAll]>((config: AnyListen.HotKey.HotKeyConfigAll) => {
-  for (const key of Object.keys(config) as HotKeyType[]) {
-    getStore(STORE_NAMES.HOTKEY).set(key, config[key])
-  }
-})
+const pendingConfigs = new Map<string, AnyListen.HotKey.HotKeyConfigAll>()
+const saveThrottles = new Map<string, () => void>()
+
 export const saveHotKeyConfig = (config: AnyListen.HotKey.HotKeyConfigAll) => {
-  saveHotKeyConfigThrottle(config)
+  const scope = getCurrentAccountScope()
+  pendingConfigs.set(scope, config)
+  let throttled = saveThrottles.get(scope)
+  if (!throttled) {
+    throttled = throttle(() => {
+      const target = pendingConfigs.get(scope)
+      if (!target) return
+      runInAccountScope(scope, () => {
+        for (const key of Object.keys(target) as HotKeyType[]) {
+          getStore(STORE_NAMES.HOTKEY).set(key, target[key])
+        }
+      })
+    })
+    saveThrottles.set(scope, throttled)
+  }
+  throttled()
 }

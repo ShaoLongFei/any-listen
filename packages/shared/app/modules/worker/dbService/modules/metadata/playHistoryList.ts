@@ -1,10 +1,16 @@
 import { arrPush } from '@any-listen/common/utils'
 
-import { dbPrepare } from '../../db'
+import { dbPrepare, getDbScopedState } from '../../db'
 
-let playHistoryList: AnyListen.IPCPlayer.PlayHistoryListItem[] | undefined
+const STATE_KEY = Symbol('playHistoryListState')
+interface PlayHistoryState {
+  playHistoryList: AnyListen.IPCPlayer.PlayHistoryListItem[] | undefined
+}
+const getState = () => getDbScopedState<PlayHistoryState>(STATE_KEY, () => ({ playHistoryList: undefined }))
+
 const initPlayHistoryList = () => {
-  if (playHistoryList) return
+  const state = getState()
+  if (state.playHistoryList) return state
   const result = dbPrepare<[], { field_value: string }>(`
     SELECT "field_value"
     FROM "main"."metadata"
@@ -16,37 +22,38 @@ const initPlayHistoryList = () => {
       INSERT INTO "main"."metadata" ("field_name", "field_value")
       VALUES ('play_history_list', '[]')
     `).run()
-    playHistoryList = []
-    return
+    state.playHistoryList = []
+    return state
   }
   try {
-    playHistoryList = (JSON.parse(result.field_value) as AnyListen.IPCPlayer.PlayHistoryListItem[] | null) ?? []
-  } catch (e) {
-    playHistoryList = []
+    state.playHistoryList = (JSON.parse(result.field_value) as AnyListen.IPCPlayer.PlayHistoryListItem[] | null) ?? []
+  } catch {
+    state.playHistoryList = []
   }
+  return state
 }
 const savePlayHistoryList = () => {
+  const state = getState()
   dbPrepare<string>(`
     UPDATE "main"."metadata"
     SET "field_value"=?
     WHERE "field_name"='play_history_list'
-  `).run(JSON.stringify(playHistoryList))
+  `).run(JSON.stringify(state.playHistoryList))
 }
 /**
  * 获取播放历史列表
  */
 export const queryMetadataPlayHistoryList = () => {
-  initPlayHistoryList()
-  return playHistoryList!
+  return initPlayHistoryList().playHistoryList!
 }
 
 /**
  * 覆盖播放历史列表
  */
 export const setMetadataPlayHistoryList = (ids: AnyListen.IPCPlayer.PlayHistoryListItem[]) => {
-  initPlayHistoryList()
-  if (!playHistoryList!.length && !ids.length) return
-  playHistoryList = ids
+  const state = initPlayHistoryList()
+  if (!state.playHistoryList!.length && !ids.length) return
+  state.playHistoryList = ids
   savePlayHistoryList()
 }
 
@@ -54,8 +61,8 @@ export const setMetadataPlayHistoryList = (ids: AnyListen.IPCPlayer.PlayHistoryL
  * 添加播放历史列表
  */
 export const addMetadataPlayHistoryList = (ids: AnyListen.IPCPlayer.PlayHistoryListItem[]) => {
-  initPlayHistoryList()
-  arrPush(playHistoryList!, ids)
+  const state = initPlayHistoryList()
+  arrPush(state.playHistoryList!, ids)
   savePlayHistoryList()
 }
 
@@ -63,8 +70,8 @@ export const addMetadataPlayHistoryList = (ids: AnyListen.IPCPlayer.PlayHistoryL
  * 添加播放历史列表
  */
 export const removeMetadataPlayHistoryList = (idxs: number[]) => {
-  initPlayHistoryList()
+  const state = initPlayHistoryList()
   idxs.sort((a, b) => b - a)
-  for (const idx of idxs) playHistoryList!.splice(idx, 1)
+  for (const idx of idxs) state.playHistoryList!.splice(idx, 1)
   savePlayHistoryList()
 }

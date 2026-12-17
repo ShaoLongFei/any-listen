@@ -1,52 +1,86 @@
 import { throttle } from '@any-listen/common/utils'
 
+import { getCurrentAccountScope, runInAccountScope } from '../../common/accountScope'
 import { workers } from '../worker'
 import { getPlayTime, savePlayTime } from './playTimeStore'
 
-let playInfo: AnyListen.Player.SavedPlayInfo
+const playInfos = new Map<string, AnyListen.Player.SavedPlayInfo>()
+const initPromises = new Map<string, Promise<void>>()
+const savePlayInfoThrottles = new Map<string, () => void>()
+const savePlayTimeThrottles = new Map<string, () => void>()
 
-const initPlayInfo = async () => {
-  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-  if (playInfo !== undefined) return
-  const [info, time] = await Promise.all([workers.dbService.queryMetadataPlayInfo(), getPlayTime()])
-  // eslint-disable-next-line require-atomic-updates
-  playInfo = info
-  if (playInfo.index > -1) playInfo.time = time
+const initPlayInfo = async (scope: string): Promise<AnyListen.Player.SavedPlayInfo> => {
+  const cached = playInfos.get(scope)
+  if (cached !== undefined) return cached
+  let promise = initPromises.get(scope)
+  if (!promise) {
+    promise = runInAccountScope(scope, async () => {
+      const [info, time] = await Promise.all([workers.dbService.queryMetadataPlayInfo(), getPlayTime()])
+      if (info.index > -1) info.time = time
+      playInfos.set(scope, info)
+    }).finally(() => {
+      initPromises.delete(scope)
+    })
+    initPromises.set(scope, promise)
+  }
+  await promise
+  return playInfos.get(scope)!
 }
 
-const savePlayInfoThrottle = throttle(() => {
-  void workers.dbService.saveMetadataPlayInfo(playInfo)
-}, 500)
+const triggerSavePlayInfo = (scope: string) => {
+  let throttled = savePlayInfoThrottles.get(scope)
+  if (!throttled) {
+    throttled = throttle(() => {
+      const info = playInfos.get(scope)
+      if (!info) return
+      void runInAccountScope(scope, () => workers.dbService.saveMetadataPlayInfo(info))
+    }, 500)
+    savePlayInfoThrottles.set(scope, throttled)
+  }
+  throttled()
+}
 
-const savePlayTimeThrottle = throttle(() => {
-  void savePlayTime(playInfo.time)
-}, 500)
+const triggerSavePlayTime = (scope: string) => {
+  let throttled = savePlayTimeThrottles.get(scope)
+  if (!throttled) {
+    throttled = throttle(() => {
+      const info = playInfos.get(scope)
+      if (!info) return
+      void runInAccountScope(scope, () => savePlayTime(info.time))
+    }, 500)
+    savePlayTimeThrottles.set(scope, throttled)
+  }
+  throttled()
+}
 
 export const setPlayTime = async (time: number) => {
-  await initPlayInfo()
+  const scope = getCurrentAccountScope()
+  const playInfo = await initPlayInfo(scope)
   if (playInfo.time === time) return
   playInfo.time = time
-  savePlayTimeThrottle()
+  triggerSavePlayTime(scope)
 }
 
 export const setPlayMusic = async (index: number, historyIndex: number, lastTrackId?: string | null) => {
-  await initPlayInfo()
+  const scope = getCurrentAccountScope()
+  const playInfo = await initPlayInfo(scope)
   if (lastTrackId === undefined) lastTrackId = playInfo.lastTrackId
   if (playInfo.index === index && playInfo.historyIndex === historyIndex) return
-  playInfo = {
+  playInfos.set(scope, {
     index,
     time: 0,
     maxTime: 0,
     historyIndex,
     lastTrackId,
     isLinkedList: playInfo.isLinkedList,
-  }
-  savePlayInfoThrottle()
-  savePlayTimeThrottle()
+  })
+  triggerSavePlayInfo(scope)
+  triggerSavePlayTime(scope)
 }
 
 export const setPlayInfo = async (duration?: number, index?: number, lastTrackId?: string | null, isLinkedList?: boolean) => {
-  await initPlayInfo()
+  const scope = getCurrentAccountScope()
+  const playInfo = await initPlayInfo(scope)
   let updated = false
   if (duration != null) {
     duration = Math.round(duration)
@@ -68,11 +102,10 @@ export const setPlayInfo = async (duration?: number, index?: number, lastTrackId
     updated ||= true
   }
   if (!updated) return
-  // console.log('setPlayInfo', duration, index)
-  savePlayInfoThrottle()
+  triggerSavePlayInfo(scope)
 }
 
 export const getPlayInfo = async () => {
-  await initPlayInfo()
-  return playInfo
+  const scope = getCurrentAccountScope()
+  return initPlayInfo(scope)
 }

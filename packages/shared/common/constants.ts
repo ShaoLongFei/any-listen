@@ -121,6 +121,7 @@ export const IPC_CODE = {
 
   authFailed: 'Auth failed',
   missingAuthCode: 'Missing auth code',
+  newDeviceAuth: '__anylisten_new_device__',
   getServiceIdFailed: 'Get service id failed',
   connectServiceFailed: 'Connect service failed',
   abnormalDisconnection: 'Abnormal disconnection',

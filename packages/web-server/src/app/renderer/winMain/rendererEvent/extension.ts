@@ -23,7 +23,7 @@ import {
   updateExtensionSettings,
   getExtensionConfigValues,
 } from '@/app/modules/extension'
-import { broadcast } from '@/modules/ipc/websocket'
+import { broadcastAll } from '@/modules/ipc/websocket'
 
 import type { ExposeClientFunctions, ExposeServerFunctions } from '.'
 
@@ -106,7 +106,7 @@ export const createExposeExtension = () => {
 export const createServerExtension = () => {
   const actions = {
     async extensionEvent(event) {
-      broadcast((socket) => {
+      broadcastAll((socket) => {
         if (socket.winType != 'main' || !socket.isInited) return
         void socket.remoteQueueExtension.extensionEvent(event)
       })

@@ -3,7 +3,7 @@ import { exportData, importData } from '@any-listen/app/modules/backup'
 import { logs } from '@any-listen/app/modules/logs'
 import { proxyServerState } from '@any-listen/app/modules/proxyServer/state'
 
-import { appState, setSystemMode, updateSetting } from '@/app/app'
+import { appState, getAppSetting, setSystemMode, updateSetting } from '@/app/app'
 import { executeCommand } from '@/app/modules/command'
 import { checkAllowPathError, fileSystemAction } from '@/app/modules/fileSystem'
 import { socketEvent } from '@/modules/ipc/event'
@@ -37,7 +37,7 @@ export const createExposeApp = () => {
       }
     },
     async getSetting(event) {
-      return appState.appSetting
+      return getAppSetting()
     },
     async setSetting(event, setting) {
       for (const key of Object.keys(setting) as Array<keyof AnyListen.AppSetting>) {
@@ -50,12 +50,15 @@ export const createExposeApp = () => {
       return fileSystemAction(action)
     },
     async getLoginDevices(event) {
+      const accountId = event.keyInfo.accountId
       return {
-        list: getClientInfos(),
+        list: getClientInfos().filter((item) => !item.accountId || item.accountId === accountId),
         currentId: event.keyInfo.clientId,
       }
     },
     async removeLoginDevice(event, id) {
+      const target = getClientInfos().find((item) => item.clientId === id)
+      if (!target || (target.accountId && target.accountId !== event.keyInfo.accountId)) return
       socketEvent.remove_session(id)
     },
     async getCurrentVersionInfo() {

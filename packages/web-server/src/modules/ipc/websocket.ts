@@ -5,6 +5,7 @@ import { IPC_CLOSE_CODE } from '@any-listen/common/constants'
 import type WS from 'ws'
 import { WebSocketServer } from 'ws'
 
+import { getCurrentAccountId } from '@/app/shared/accountContext'
 import { removeClientInfo } from '@/shared/data'
 import { appLog } from '@/shared/log4js'
 
@@ -14,6 +15,7 @@ import { decryptMsg, encryptMsg } from './tools'
 
 export interface KeyInfo {
   clientId: string
+  accountId: string
   timestamp: number
   // deviceName: string
   // lastConnectDate?: number
@@ -263,6 +265,14 @@ export const onUpgrade = (request: IncomingMessage, socket: Socket, head: Buffer
 }
 
 export const broadcast = (handler: (client: ServerSocket) => void) => {
+  const accountId = getCurrentAccountId()
+  for (const client of wss.clients) {
+    if (accountId && client.keyInfo.accountId !== accountId) continue
+    handler(client)
+  }
+}
+
+export const broadcastAll = (handler: (client: ServerSocket) => void) => {
   for (const client of wss.clients) handler(client)
 }
 

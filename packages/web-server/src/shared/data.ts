@@ -90,9 +90,11 @@ const saveClientInfoThrottle = throttle(() => {
     if (err) console.error(err)
   })
 })
-export const createClientInfo = (ctx: AnyListen.RequestContext): ClientInfo => {
+export const createClientInfo = (ctx: AnyListen.RequestContext, accountId?: string): ClientInfo => {
+  const clientId = randomUUID()
   return {
-    clientId: randomUUID(),
+    clientId,
+    accountId: accountId ?? clientId,
     timestamp: Date.now(),
     lastActive: Date.now(),
     userAgent: ctx.headers['user-agent'] ?? '',

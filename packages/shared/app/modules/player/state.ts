@@ -1,9 +1,11 @@
-let playMusicInfo: AnyListen.Player.PlayMusicInfo | null = null
+import { getCurrentAccountScope } from '../../common/accountScope'
+
+const playMusicInfos = new Map<string, AnyListen.Player.PlayMusicInfo | null>()
 
 export const getPlayMusicInfo = () => {
-  return playMusicInfo
+  return playMusicInfos.get(getCurrentAccountScope()) ?? null
 }
 
 export const setPlayMusicInfo = (info: AnyListen.Player.PlayMusicInfo | null) => {
-  playMusicInfo = info
+  playMusicInfos.set(getCurrentAccountScope(), info)
 }

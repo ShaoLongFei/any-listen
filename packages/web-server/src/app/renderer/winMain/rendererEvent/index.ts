@@ -1,5 +1,6 @@
 import { createMessage2Call } from 'message2call'
 
+import { runWithAccountContext } from '@/app/shared/accountContext'
 import { socketEvent } from '@/modules/ipc/event'
 import type { ServerSocketWinMain } from '@/modules/ipc/websocket'
 import { appLog } from '@/shared/log4js'
@@ -97,7 +98,9 @@ export const init = () => {
     socket.remoteQueueExtension = msg2call.createRemoteGroup('extension_q', { queue: true, timeout: 0 })
     socket.remoteExtension = msg2call.createRemoteGroup('extension', { timeout: 60_000 })
     socket.onMessage = (message) => {
-      msg2call.message(message)
+      runWithAccountContext(socket.keyInfo.accountId, () => {
+        msg2call.message(message)
+      })
     }
     socket.onClose(() => {
       msg2call.destroy()

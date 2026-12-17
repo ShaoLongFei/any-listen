@@ -1,4 +1,4 @@
-import { getDB } from '../../db'
+import { getSharedDB } from '../../db'
 import {
   type MusicUrlInfo,
   type MusicUrlRecord,
@@ -25,7 +25,7 @@ export const queryMusicUrl = (id: string) => {
  * @param urlInfo 列表
  */
 export const inertMusicUrl = (urlInfo: MusicUrlInfo[]) => {
-  const db = getDB()
+  const db = getSharedDB()
   const now = Date.now()
   const insertStatement = createInsertStatement()
   db.transaction((items: MusicUrlRecord[]) => {
@@ -38,7 +38,7 @@ export const inertMusicUrl = (urlInfo: MusicUrlInfo[]) => {
  * @param ids 列表
  */
 export const deleteMusicUrl = (ids: string[]) => {
-  const db = getDB()
+  const db = getSharedDB()
   const deleteStatement = createDeleteStatement()
   db.transaction((ids: string[]) => {
     for (const id of ids) deleteStatement.run(id)

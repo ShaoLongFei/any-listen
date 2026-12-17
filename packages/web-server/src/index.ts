@@ -133,7 +133,7 @@ console.log(`Allowed Public Paths:
       .join('\n  ') || '  No Paths'
   }
 `)
-console.log(`Password authentication: ${global.anylisten.config.password ? 'enabled' : 'disabled'}`)
+console.log('Password authentication: disabled (passwordless device login)')
 
 if (import.meta.env.DEV) {
   global.anylisten.config['cors.enabled'] = true

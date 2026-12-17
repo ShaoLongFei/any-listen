@@ -1,47 +1,79 @@
+import fs from 'node:fs'
 import path from 'node:path'
 
 import { STORE_NAMES } from '@any-listen/common/constants'
 import AsyncFS from '@any-listen/nodejs/AsyncFS'
 
-let time = 0
-let asyncFS: AsyncFS
-let inited = false
-let initPromise: Promise<void> | null = null
-let dataPath: string
+import { getCurrentAccountScope, isDefaultAccountScope } from '../../common/accountScope'
+
+interface ScopePlayTimeState {
+  time: number
+  asyncFS: AsyncFS
+  inited: boolean
+  initPromise: Promise<void> | null
+}
+
+let dataPath = ''
+const states = new Map<string, ScopePlayTimeState>()
 
 export const initPlayTimeStore = (_dataPath: string) => {
   dataPath = _dataPath
 }
 
-const handleInit = async () => {
+const getScopeDir = (scope: string) => {
   if (!dataPath) throw new Error('Data path is not set')
-  asyncFS = new AsyncFS(path.join(dataPath, STORE_NAMES.PLAY_TIME), { safeWrite: false })
-  const data = await asyncFS.readFile()
+  return isDefaultAccountScope(scope) ? dataPath : path.join(dataPath, 'accounts', scope)
+}
+
+const getState = (scope: string): ScopePlayTimeState => {
+  let state = states.get(scope)
+  if (!state) {
+    const dir = getScopeDir(scope)
+    fs.mkdirSync(dir, { recursive: true })
+    state = {
+      time: 0,
+      asyncFS: new AsyncFS(path.join(dir, STORE_NAMES.PLAY_TIME), { safeWrite: false }),
+      inited: false,
+      initPromise: null,
+    }
+    states.set(scope, state)
+  }
+  return state
+}
+
+const handleInit = async (state: ScopePlayTimeState) => {
+  const data = await state.asyncFS.readFile()
   if (data) {
-    time = parseInt(data.toString())
-    if (Number.isNaN(time)) time = 0
+    const parsed = parseInt(data.toString())
+    state.time = Number.isNaN(parsed) ? 0 : parsed
   }
 }
-const init = async () => {
-  if (inited) return
-  if (initPromise) return initPromise
-  initPromise = handleInit()
-    .then(() => {
-      inited = true
-    })
-    .finally(() => {
-      initPromise = null
-    })
-  return initPromise
+
+const init = async (scope: string): Promise<ScopePlayTimeState> => {
+  const state = getState(scope)
+  if (state.inited) return state
+  if (!state.initPromise) {
+    state.initPromise = handleInit(state)
+      .then(() => {
+        state.inited = true
+      })
+      .finally(() => {
+        state.initPromise = null
+      })
+  }
+  await state.initPromise
+  return state
 }
 
 export const getPlayTime = async () => {
-  await init()
-  return time
+  const scope = getCurrentAccountScope()
+  const state = await init(scope)
+  return state.time
 }
 
 export const savePlayTime = async (_time: number) => {
-  await init()
-  time = _time
-  asyncFS.writeFile(time.toString())
+  const scope = getCurrentAccountScope()
+  const state = await init(scope)
+  state.time = _time
+  state.asyncFS.writeFile(state.time.toString())
 }

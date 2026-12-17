@@ -1,8 +1,14 @@
-import { dbPrepare } from '../../db'
+import { dbPrepare, getDbScopedState } from '../../db'
 
-let playInfo: AnyListen.Player.SavedPlayInfo | undefined
+const STATE_KEY = Symbol('playInfoState')
+interface PlayInfoState {
+  playInfo: AnyListen.Player.SavedPlayInfo | undefined
+}
+const getState = () => getDbScopedState<PlayInfoState>(STATE_KEY, () => ({ playInfo: undefined }))
+
 const init = () => {
-  if (playInfo !== undefined) return
+  const state = getState()
+  if (state.playInfo !== undefined) return state.playInfo
   const result = dbPrepare<[], { field_value: string }>(`
     SELECT "field_value"
     FROM "main"."metadata"
@@ -11,12 +17,11 @@ const init = () => {
   const data = result?.field_value
   if (data) {
     try {
-      const result = JSON.parse(data) as AnyListen.Player.SavedPlayInfo
-      playInfo = result
-      return
+      state.playInfo = JSON.parse(data) as AnyListen.Player.SavedPlayInfo
+      return state.playInfo
     } catch {}
   }
-  playInfo = {
+  state.playInfo = {
     index: -1,
     time: 0,
     maxTime: 0,
@@ -24,24 +29,25 @@ const init = () => {
     lastTrackId: null,
     isLinkedList: true,
   }
+  return state.playInfo
 }
 /**
  * 获取播放信息
  */
 export const queryMetadataPlayInfo = () => {
-  init()
-  return playInfo!
+  return init()
 }
 /**
  * 保存播放信息
  * @param info
  */
 export const saveMetadataPlayInfo = (info: AnyListen.Player.SavedPlayInfo) => {
-  playInfo = info
+  const state = getState()
+  state.playInfo = info
   dbPrepare<string>(
     `
     INSERT INTO "main"."metadata" ("field_name", "field_value")
     VALUES ('play_info', ?)
   `
-  ).run(JSON.stringify(playInfo))
+  ).run(JSON.stringify(state.playInfo))
 }

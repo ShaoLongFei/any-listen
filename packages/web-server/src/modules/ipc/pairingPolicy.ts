@@ -1,7 +1,6 @@
-export type AuthPath = 'pairing' | 'token' | 'reject'
+export type AuthPath = 'pairing' | 'token'
 
-/** Select the auth path before any client proof is combined with configuration. */
-export const selectAuthPath = (configuredPassword: string, hasSalt: boolean): AuthPath => {
-  if (hasSalt) return configuredPassword.length > 0 ? 'pairing' : 'reject'
-  return 'token'
+/** Select passwordless device pairing when pairing metadata is sent, otherwise verify an existing session token. */
+export const selectAuthPath = (_configuredPassword: string, hasPairingProof: boolean): AuthPath => {
+  return hasPairingProof ? 'pairing' : 'token'
 }

@@ -1,20 +1,24 @@
-<script>
+<script lang="ts">
   import Btn from '@/components/base/Btn.svelte'
-  import Input from '@/components/base/Input.svelte'
   import { connectIPC } from '@/modules'
   import { appEvent } from '@/modules/app/store/event'
   import { t, i18n } from '@/plugins/i18n'
   import { IPC_CODE } from '@any-listen/common/constants'
   import { onMount } from 'svelte'
 
-  let value = $state('')
   let errorMessage = $state('')
   let submitting = $state(false)
 
-  const handleSubmit = () => {
+  const handleEnterCurrent = () => {
     errorMessage = ''
     submitting = true
-    connectIPC(value)
+    connectIPC()
+  }
+
+  const handleSwitchNew = () => {
+    errorMessage = ''
+    submitting = true
+    connectIPC(IPC_CODE.newDeviceAuth)
   }
 
   onMount(() => {
@@ -42,16 +46,11 @@
   <section class="login-card" aria-labelledby="login-brand-title">
     <div class="login-kicker">{$t('journal.title')}</div>
     <h1 id="login-brand-title" class="login-title">Any Listen</h1>
-    <form
-      class="login-form"
-      onsubmit={(event) => {
-        event.preventDefault()
-        handleSubmit()
-      }}
-    >
-      <Input type="password" placeholder={$t('login_label')} bind:value autoflex autofocus />
-      <Btn rawtype="submit" variant="primary" disabled={submitting}>{$t('submit')}</Btn>
-    </form>
+    <p class="login-subtitle">{$t('login.device_subtitle')}</p>
+    <div class="login-actions">
+      <Btn variant="primary" disabled={submitting} onclick={handleEnterCurrent}>{$t('login.enter_device')}</Btn>
+      <Btn disabled={submitting} onclick={handleSwitchNew}>{$t('login.switch_new_device')}</Btn>
+    </div>
     {#if errorMessage}
       <p class="login-error" role="alert">{errorMessage}</p>
     {/if}
@@ -103,17 +102,24 @@
     text-align: center;
   }
 
-  .login-form {
+  .login-subtitle {
+    margin: 10px 0 0;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--journal-muted);
+    text-align: center;
+  }
+
+  .login-actions {
     display: flex;
-    flex-flow: row nowrap;
-    gap: 8px;
+    flex-flow: column nowrap;
+    gap: 10px;
     width: 100%;
     margin-top: 24px;
-    align-items: stretch;
 
     :global(.btn) {
-      flex: none;
-      min-width: 76px;
+      width: 100%;
+      justify-content: center;
     }
   }
 

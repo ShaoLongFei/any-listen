@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/naming-convention */
 import { arrPush, arrPushByPosition } from '@any-listen/common/utils'
 
+import { getDbScopedState } from '../../db'
 import {
   clearList,
   deleteInfo,
@@ -13,8 +14,16 @@ import {
 } from './dbHelper'
 import type { ListMusicInfo, PlayedInfo } from './statements'
 
-let playList: AnyListen.Player.PlayMusicInfo[] | null = null
-let rawPoss = new Map<string, number>()
+const STATE_KEY = Symbol('playListState')
+interface PlayListState {
+  playList: AnyListen.Player.PlayMusicInfo[] | null
+  rawPoss: Map<string, number>
+}
+const getState = () =>
+  getDbScopedState<PlayListState>(STATE_KEY, () => ({
+    playList: null,
+    rawPoss: new Map<string, number>(),
+  }))
 
 const sourceMap: Record<number, AnyListen.Player.SourceType> = {
   0: 'local',
@@ -48,24 +57,26 @@ const toDBList = (list: AnyListen.Player.PlayMusicInfo[], offset = 0): ListMusic
 }
 
 const rebuildPosInfo = (
+  state: PlayListState,
   list: Array<{
     item_id: string
     position: number
   }>
 ) => {
-  rawPoss.clear()
-  for (const info of list) rawPoss.set(info.item_id, info.position)
+  state.rawPoss.clear()
+  for (const info of list) state.rawPoss.set(info.item_id, info.position)
 }
 
-const initListInfo = (force = false) => {
-  if (playList && !force) return
-  let list = queryList().sort((a, b) => a.position - b.position)
-  playList = []
-  rawPoss.clear()
+const initListInfo = (force = false): PlayListState => {
+  const state = getState()
+  if (state.playList && !force) return state
+  const list = queryList().sort((a, b) => a.position - b.position)
+  state.playList = []
+  state.rawPoss.clear()
   for (const info of list) {
     const { item_id, position, list_id, source, play_later, played, is_local, meta, ...mInfo } = info
-    rawPoss.set(item_id, position)
-    playList.push({
+    state.rawPoss.set(item_id, position)
+    state.playList.push({
       musicInfo: {
         ...mInfo,
         isLocal: is_local == 1,
@@ -78,6 +89,7 @@ const initListInfo = (force = false) => {
       playLater: play_later == 1,
     })
   }
+  return state
 }
 
 /**
@@ -86,18 +98,18 @@ const initListInfo = (force = false) => {
  * @returns 播放列表
  */
 export const getPlayList = (): AnyListen.Player.PlayMusicInfo[] => {
-  initListInfo()
-  return playList!
+  return initListInfo().playList!
 }
 
 /**
  * 覆盖播放列表
  */
 export const playListOverride = (newList: AnyListen.Player.PlayMusicInfo[]) => {
-  let list = toDBList(newList)
+  const state = getState()
+  const list = toDBList(newList)
   overrideList(list)
-  playList = newList
-  rebuildPosInfo(list)
+  state.playList = newList
+  rebuildPosInfo(state, list)
 }
 
 /**
@@ -106,22 +118,22 @@ export const playListOverride = (newList: AnyListen.Player.PlayMusicInfo[]) => {
  * @param list 信息
  */
 export const playListAdd = (position: number, list: AnyListen.Player.PlayMusicInfo[]) => {
-  initListInfo()
-  if (position < 0 || position >= playList!.length) {
-    const pos = playList!.length ? (rawPoss.get(playList!.at(-1)!.itemId) ?? playList!.length) + 1 : 0
+  const state = initListInfo()
+  if (position < 0 || position >= state.playList!.length) {
+    const pos = state.playList!.length ? (state.rawPoss.get(state.playList!.at(-1)!.itemId) ?? state.playList!.length) + 1 : 0
     const newLists: ListMusicInfo[] = toDBList(list, pos)
     inertInfo(newLists)
-    playList = arrPush(playList!, list)
-    for (const info of newLists) rawPoss.set(info.item_id, info.position)
+    state.playList = arrPush(state.playList!, list)
+    for (const info of newLists) state.rawPoss.set(info.item_id, info.position)
   } else {
-    const newUserLists = toDBList([...playList!])
+    const newUserLists = toDBList([...state.playList!])
     arrPushByPosition(newUserLists, toDBList(list, 0), position)
-    newUserLists.forEach((list, index) => {
-      list.position = index
+    newUserLists.forEach((l, index) => {
+      l.position = index
     })
     overrideList(newUserLists)
-    arrPushByPosition(playList!, list, position)
-    rebuildPosInfo(newUserLists)
+    arrPushByPosition(state.playList!, list, position)
+    rebuildPosInfo(state, newUserLists)
   }
 }
 
@@ -130,10 +142,10 @@ export const playListAdd = (position: number, list: AnyListen.Player.PlayMusicIn
  * @param ids ids
  */
 export const playListRemove = (ids: string[]) => {
-  initListInfo()
+  const state = initListInfo()
   deleteInfo(ids)
-  playList = playList!.filter((l) => !ids.includes(l.itemId))
-  for (const id of ids) rawPoss.delete(id)
+  state.playList = state.playList!.filter((l) => !ids.includes(l.itemId))
+  for (const id of ids) state.rawPoss.delete(id)
 }
 
 /**
@@ -141,11 +153,11 @@ export const playListRemove = (ids: string[]) => {
  * @param list 信息
  */
 export const playListUpdate = (info: AnyListen.Player.PlayMusicInfo[]) => {
-  initListInfo()
+  const state = initListInfo()
   const musicMap = new Map<string, AnyListen.Player.PlayMusicInfo>()
   for (const music of info) musicMap.set(music.itemId, music)
   const updateInfos: AnyListen.Player.PlayMusicInfo[] = []
-  const infos = playList!.filter((i) => {
+  const infos = state.playList!.filter((i) => {
     const update = musicMap.has(i.itemId)
     if (update) updateInfos.push(i)
     return update
@@ -154,12 +166,12 @@ export const playListUpdate = (info: AnyListen.Player.PlayMusicInfo[]) => {
   const dbList: ListMusicInfo[] = toDBList(updateInfos, 0)
   updateInfo(dbList)
   for (const oInfo of infos) {
-    const info = musicMap.get(oInfo.itemId)!
-    oInfo.musicInfo.name = info.musicInfo.name
-    oInfo.musicInfo.singer = info.musicInfo.singer
-    oInfo.musicInfo.isLocal = info.musicInfo.isLocal
-    oInfo.musicInfo.interval = info.musicInfo.interval
-    oInfo.musicInfo.meta = info.musicInfo.meta
+    const nextInfo = musicMap.get(oInfo.itemId)!
+    oInfo.musicInfo.name = nextInfo.musicInfo.name
+    oInfo.musicInfo.singer = nextInfo.musicInfo.singer
+    oInfo.musicInfo.isLocal = nextInfo.musicInfo.isLocal
+    oInfo.musicInfo.interval = nextInfo.musicInfo.interval
+    oInfo.musicInfo.meta = nextInfo.musicInfo.meta
   }
 }
 
@@ -169,10 +181,10 @@ export const playListUpdate = (info: AnyListen.Player.PlayMusicInfo[]) => {
  * @param ids ids
  */
 export const playListUpdatePlayed = (played: boolean, ids: string[]) => {
-  initListInfo()
+  const state = initListInfo()
   const dbPlayed = Number(played)
   updatePlayedInfo(ids.map((id) => ({ item_id: id, played: dbPlayed })))
-  for (const info of playList!) {
+  for (const info of state.playList!) {
     if (ids.includes(info.itemId)) info.played = played
   }
 }
@@ -183,18 +195,18 @@ export const playListUpdatePlayed = (played: boolean, ids: string[]) => {
  * @param ids ids
  */
 export const playListUpdatePlayedAll = (played: boolean) => {
-  initListInfo()
+  const state = initListInfo()
   const dbPlayed = Number(played)
   let update = false
-  let dbList: PlayedInfo[] = []
-  for (const info of playList!) {
+  const dbList: PlayedInfo[] = []
+  for (const info of state.playList!) {
     if (info.played == played) continue
     update ||= true
     dbList.push({ item_id: info.itemId, played: dbPlayed })
   }
   if (!update) return
   updatePlayedInfo(dbList)
-  for (const info of playList!) {
+  for (const info of state.playList!) {
     info.played = played
   }
 }
@@ -205,8 +217,8 @@ export const playListUpdatePlayedAll = (played: boolean) => {
  * @param ids ids
  */
 export const playListUpdatePosition = (position: number, ids: string[]) => {
-  initListInfo()
-  const newList = [...playList!]
+  const state = initListInfo()
+  const newList = [...state.playList!]
 
   const updateInfos: AnyListen.Player.PlayMusicInfo[] = []
 
@@ -221,16 +233,17 @@ export const playListUpdatePosition = (position: number, ids: string[]) => {
   arrPushByPosition(newList, updateInfos, position)
   const posList = newList.map((l, i) => ({ item_id: l.itemId, position: i }))
   updatePositionInfo(posList)
-  playList = newList
-  rebuildPosInfo(posList)
+  state.playList = newList
+  rebuildPosInfo(state, posList)
 }
 
 /**
  * 清空播放列表
  */
 export const playListClear = () => {
-  if (!playList?.length) return
+  const state = getState()
+  if (!state.playList?.length) return
   clearList()
-  playList = []
-  rawPoss.clear()
+  state.playList = []
+  state.rawPoss.clear()
 }

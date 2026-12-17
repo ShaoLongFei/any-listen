@@ -2,6 +2,7 @@ import { LIST_IDS } from '@any-listen/common/constants'
 import { arrPush, throttle, getRandom } from '@any-listen/common/utils'
 
 import { getSettings } from '../../common'
+import { getCurrentAccountScope, runInAccountScope } from '../../common/accountScope'
 import { getDeviceId } from '../../common/deviceId'
 import {
   parseRemoteMusicInfoMetadata,
@@ -23,7 +24,8 @@ import {
 } from './localListProvider'
 
 let dbService: DBSeriveTypes
-let scrollInfo: Map<string, number>
+const scrollInfos = new Map<string, Map<string, number>>()
+const saveScrollInfoThrottles = new Map<string, () => void>()
 let getScrollInfo: () => Promise<AnyListen.List.ListPositionInfo>
 let saveScrollInfo: (scrollInfo: AnyListen.List.ListPositionInfo) => Promise<void>
 
@@ -47,7 +49,16 @@ export const getListMusics = async (listId: string) => {
   return dbService.getListMusics(listId)
 }
 
-const cacheListCovers = new Map<string, string | null | undefined>()
+const cacheListCoversMap = new Map<string, Map<string, string | null | undefined>>()
+const getCacheListCovers = () => {
+  const scope = getCurrentAccountScope()
+  let map = cacheListCoversMap.get(scope)
+  if (!map) {
+    map = new Map()
+    cacheListCoversMap.set(scope, map)
+  }
+  return map
+}
 export const getListsCover = async (
   ids: string[],
   getMusicPic: (params: {
@@ -56,6 +67,7 @@ export const getListsCover = async (
     isRefresh?: boolean
   }) => Promise<{ url: string | null | undefined }>
 ): Promise<Record<string, string | undefined | null>> => {
+  const cacheListCovers = getCacheListCovers()
   const emptyCoverListIds: string[] = []
   const covers: Record<string, string | undefined | null> = {}
   for (const id of ids) {
@@ -88,6 +100,7 @@ export const getListsCover = async (
   return covers
 }
 export const clearListCoverCache = (id?: string) => {
+  const cacheListCovers = getCacheListCovers()
   if (id) {
     cacheListCovers.delete(id)
   } else {
@@ -103,52 +116,85 @@ export const checkListExistMusic = async (listId: string, musicId: string) => {
   return dbService.checkListExistMusic(listId, musicId)
 }
 
-const initScrollInfo = async () => {
-  // eslint-disable-next-line require-atomic-updates, @typescript-eslint/no-unnecessary-condition
-  scrollInfo ??= new Map(Object.entries(await getScrollInfo()))
+const initScrollInfo = async (scope: string): Promise<Map<string, number>> => {
+  let info = scrollInfos.get(scope)
+  if (!info) {
+    const loaded = await runInAccountScope(scope, () => getScrollInfo())
+    info = new Map(Object.entries(loaded))
+    scrollInfos.set(scope, info)
+  }
+  return info
 }
-const saveListScrollInfoThrottle = throttle(() => {
-  void saveScrollInfo(Object.fromEntries(scrollInfo))
-}, 500)
+const triggerSaveListScrollInfo = (scope: string) => {
+  let throttled = saveScrollInfoThrottles.get(scope)
+  if (!throttled) {
+    throttled = throttle(() => {
+      const info = scrollInfos.get(scope)
+      if (!info) return
+      void runInAccountScope(scope, () => saveScrollInfo(Object.fromEntries(info)))
+    }, 500)
+    saveScrollInfoThrottles.set(scope, throttled)
+  }
+  throttled()
+}
 export const getListScrollInfo = async () => {
-  await initScrollInfo()
+  const scope = getCurrentAccountScope()
+  const scrollInfo = await initScrollInfo(scope)
   return Object.fromEntries(scrollInfo)
 }
 export const saveListScrollPosition = async (id: string, position: number) => {
-  await initScrollInfo()
+  const scope = getCurrentAccountScope()
+  const scrollInfo = await initScrollInfo(scope)
   scrollInfo.set(id, position)
-  saveListScrollInfoThrottle()
+  triggerSaveListScrollInfo(scope)
 }
 const removeListScrollInfo = async (ids: string[]) => {
-  await initScrollInfo()
+  const scope = getCurrentAccountScope()
+  const scrollInfo = await initScrollInfo(scope)
   for (const id of ids) scrollInfo.delete(id)
-  saveListScrollInfoThrottle()
+  triggerSaveListScrollInfo(scope)
 }
 const overrideListScrollInfo = async (ids: string[]) => {
-  await initScrollInfo()
+  const scope = getCurrentAccountScope()
+  const scrollInfo = await initScrollInfo(scope)
   for (const id of scrollInfo.keys()) {
     if (ids.includes(id)) continue
     scrollInfo.delete(id)
   }
-  saveListScrollInfoThrottle()
+  triggerSaveListScrollInfo(scope)
 }
 
-const waitUpdateListIds = new Set<string>()
-const updateSongCountThrottle = throttle(async () => {
-  let updatedLists: AnyListen.List.MyListInfo[] = []
-  const listIds = Array.from(waitUpdateListIds)
-  waitUpdateListIds.clear()
-  const targetLists = await dbService.getListInfos(listIds)
-  for (const targetList of targetLists) {
-    if (targetList) updatedLists.push(targetList)
-  }
-  if (updatedLists.length) {
-    void musicListEvent.listAction({ action: 'list_update', data: { lists: updatedLists, sync: true } })
-  }
-}, 500)
+const waitUpdateListIdsMap = new Map<string, Set<string>>()
+const updateSongCountThrottles = new Map<string, () => void>()
 const updateSongCount = async (listIds: string[]) => {
-  for (const id of listIds) waitUpdateListIds.add(id)
-  updateSongCountThrottle()
+  const scope = getCurrentAccountScope()
+  let waitSet = waitUpdateListIdsMap.get(scope)
+  if (!waitSet) {
+    waitSet = new Set()
+    waitUpdateListIdsMap.set(scope, waitSet)
+  }
+  for (const id of listIds) waitSet.add(id)
+  let throttled = updateSongCountThrottles.get(scope)
+  if (!throttled) {
+    throttled = throttle(async () => {
+      await runInAccountScope(scope, async () => {
+        const set = waitUpdateListIdsMap.get(scope)
+        if (!set || !set.size) return
+        const updatedLists: AnyListen.List.MyListInfo[] = []
+        const listIds = Array.from(set)
+        set.clear()
+        const targetLists = await dbService.getListInfos(listIds)
+        for (const targetList of targetLists) {
+          if (targetList) updatedLists.push(targetList)
+        }
+        if (updatedLists.length) {
+          void musicListEvent.listAction({ action: 'list_update', data: { lists: updatedLists, sync: true } })
+        }
+      })
+    }, 500)
+    updateSongCountThrottles.set(scope, throttled)
+  }
+  throttled()
 }
 export const sendMusicListAction = async (action: AnyListen.IPCList.ActionList) => {
   await musicListEvent.listAction(action)

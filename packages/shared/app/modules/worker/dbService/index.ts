@@ -1,6 +1,6 @@
 import { exposeWorker } from '../utils/worker'
 import { breakChangeBackup, setBackupPath } from './backupTask'
-import { init, backupDB, getDB } from './db'
+import { init, backupDB, getDB, runWithAccount } from './db'
 import {
   dislike_list,
   download,
@@ -24,9 +24,7 @@ const common = {
   },
 }
 
-void exposeWorker<{
-  inited: () => void
-}>({
+const exposedMethods = {
   ...common,
   ...metadata,
   ...play_list,
@@ -37,6 +35,17 @@ void exposeWorker<{
   ...download,
   ...dislike_list,
   ...play_count,
+}
+
+void exposeWorker<{
+  inited: () => void
+}>({
+  ...exposedMethods,
+  __withAccount: async (accountId: string, method: keyof typeof exposedMethods, args: unknown[]) => {
+    const fn = exposedMethods[method] as ((...params: unknown[]) => unknown) | undefined
+    if (typeof fn !== 'function') throw new Error(`Unknown dbService method: ${String(method)}`)
+    return runWithAccount(accountId, () => fn(...args))
+  },
 }).then(({ remote }) => {
   remote.inited()
 })

@@ -1,4 +1,4 @@
-import { dbPrepare } from '../../db'
+import { dbPrepareShared } from '../../db'
 
 export interface MusicUrlInfo {
   id: string
@@ -17,7 +17,7 @@ export interface MusicUrlRecord {
  * @returns 查询语句
  */
 export const createQueryStatement = () => {
-  return dbPrepare<string, Pick<MusicUrlRecord, 'url' | 'time'>>(`
+  return dbPrepareShared<string, Pick<MusicUrlRecord, 'url' | 'time'>>(`
     SELECT "url", "time"
     FROM "main"."music_url"
     WHERE "id"=?
@@ -29,7 +29,7 @@ export const createQueryStatement = () => {
  * @returns 插入语句
  */
 export const createInsertStatement = () => {
-  return dbPrepare<MusicUrlRecord>(`
+  return dbPrepareShared<MusicUrlRecord>(`
     INSERT INTO "main"."music_url" ("id", "url", "time")
     VALUES (@id, @url, @time)`)
 }
@@ -39,7 +39,7 @@ export const createInsertStatement = () => {
  * @returns 清空语句
  */
 export const createClearStatement = () => {
-  return dbPrepare(`
+  return dbPrepareShared(`
     DELETE FROM "main"."music_url"
   `)
 }
@@ -49,7 +49,7 @@ export const createClearStatement = () => {
  * @returns 删除语句
  */
 export const createDeleteStatement = () => {
-  return dbPrepare<string>(`
+  return dbPrepareShared<string>(`
     DELETE FROM "main"."music_url"
     WHERE "id"=?
   `)
@@ -60,7 +60,7 @@ export const createDeleteStatement = () => {
  * @returns 更新语句
  */
 export const createUpdateStatement = () => {
-  return dbPrepare<MusicUrlRecord>(`
+  return dbPrepareShared<MusicUrlRecord>(`
     UPDATE "main"."music_url"
     SET "url"=@url, "time"=@time
     WHERE "id"=@id`)
@@ -71,7 +71,7 @@ export const createUpdateStatement = () => {
  * @returns 删除语句
  */
 export const createDeleteExpiredStatement = () => {
-  return dbPrepare<number>(`
+  return dbPrepareShared<number>(`
     DELETE FROM "main"."music_url"
     WHERE "time" < ?
   `)
@@ -82,5 +82,5 @@ export const createDeleteExpiredStatement = () => {
  * @returns 统计语句
  */
 export const createCountStatement = () => {
-  return dbPrepare<[], { count: number }>('SELECT COUNT(*) as count FROM "main"."music_url"')
+  return dbPrepareShared<[], { count: number }>('SELECT COUNT(*) as count FROM "main"."music_url"')
 }

@@ -1,4 +1,4 @@
-import { dbPrepare } from '../../db'
+import { dbPrepare, dbPrepareShared } from '../../db'
 
 // TODO: 完善歌词读存
 
@@ -20,7 +20,7 @@ const EDITED_LYRIC: Lyricnfo['type'] = 'edited'
  * @returns 查询语句
  */
 export const createLyricQueryStatement = () => {
-  return dbPrepare<string, Lyricnfo>(`
+  return dbPrepareShared<string, Lyricnfo>(`
     SELECT "name", "singer", "interval", "lyric", "type", "time"
     FROM "main"."lyric"
     WHERE "id"=?
@@ -32,7 +32,7 @@ export const createLyricQueryStatement = () => {
  * @returns 查询语句
  */
 export const createRawLyricQueryStatement = () => {
-  return dbPrepare<string, Lyricnfo>(`
+  return dbPrepareShared<string, Lyricnfo>(`
     SELECT "name", "singer", "interval", "lyric", "time"
     FROM "main"."lyric"
     WHERE "id"=? AND "type"='${RAW_LYRIC}'
@@ -44,7 +44,7 @@ export const createRawLyricQueryStatement = () => {
  * @returns 插入语句
  */
 export const createRawLyricInsertStatement = () => {
-  return dbPrepare<Lyricnfo>(`
+  return dbPrepareShared<Lyricnfo>(`
     INSERT INTO "main"."lyric" ("id", "name", "singer", "interval", "lyric", "type", "time")
     VALUES (@id, @name, @singer, @interval, @lyric, '${RAW_LYRIC}', @time)`)
 }
@@ -54,7 +54,7 @@ export const createRawLyricInsertStatement = () => {
  * @returns 清空语句
  */
 export const createRawLyricClearStatement = () => {
-  return dbPrepare(`
+  return dbPrepareShared(`
     DELETE FROM "main"."lyric"
     WHERE "type"='${RAW_LYRIC}'
   `)
@@ -65,7 +65,7 @@ export const createRawLyricClearStatement = () => {
  * @returns 删除语句
  */
 export const createRawLyricDeleteStatement = () => {
-  return dbPrepare<string>(`
+  return dbPrepareShared<string>(`
     DELETE FROM "main"."lyric"
     WHERE "id"=? AND "type"='${RAW_LYRIC}'
   `)
@@ -76,7 +76,7 @@ export const createRawLyricDeleteStatement = () => {
  * @returns 更新语句
  */
 export const createRawLyricUpdateStatement = () => {
-  return dbPrepare<Lyricnfo>(`
+  return dbPrepareShared<Lyricnfo>(`
     UPDATE "main"."lyric"
     SET "text"=@text, "name"=@name, "singer"=@singer, "interval"=@interval
     WHERE "id"=@id AND "type"='${RAW_LYRIC}'`)
@@ -87,7 +87,7 @@ export const createRawLyricUpdateStatement = () => {
  * @returns 删除语句
  */
 export const createRawLyricDeleteExpiredStatement = () => {
-  return dbPrepare<number>(`
+  return dbPrepareShared<number>(`
     DELETE FROM "main"."lyric"
     WHERE "type"='${RAW_LYRIC}' AND "time" < ?
   `)
@@ -98,7 +98,7 @@ export const createRawLyricDeleteExpiredStatement = () => {
  * @returns 统计语句
  */
 export const createRawLyricCountStatement = () => {
-  return dbPrepare<[], { count: number }>(`SELECT COUNT(*) as count FROM "main"."lyric" WHERE "type"='${RAW_LYRIC}'`)
+  return dbPrepareShared<[], { count: number }>(`SELECT COUNT(*) as count FROM "main"."lyric" WHERE "type"='${RAW_LYRIC}'`)
 }
 
 /**

@@ -1,11 +1,20 @@
 import fs from 'node:fs'
-// import { writeFileSync } from 'atomically'
 import path from 'node:path'
 
+import { STORE_NAMES } from '@any-listen/common/constants'
 import Store from '@any-listen/nodejs/Store'
 
 import { appState } from '@/app/app'
 import { log } from '@/app/shared/log'
+
+import { getCurrentAccountId } from './accountContext'
+
+const ACCOUNT_STORES = new Set<string>([
+  STORE_NAMES.APP_SETTINGS,
+  STORE_NAMES.DATA,
+  STORE_NAMES.LIST_SCROLL_POSITION,
+  STORE_NAMES.HOTKEY,
+])
 
 const stores = new Map<string, Store>()
 
@@ -17,11 +26,18 @@ const stores = new Map<string, Store>()
  * @returns Store
  */
 export const getStore = (name: string, isIgnoredError = true, isShowErrorAlert = true): Store => {
-  if (stores.has(name)) return stores.get(name)!
+  const accountId = getCurrentAccountId()
+  const isAccountStore = accountId != null && ACCOUNT_STORES.has(name)
+  const storeKey = isAccountStore ? `${accountId}:${name}` : name
+  if (stores.has(storeKey)) return stores.get(storeKey)!
+
+  const storeDir = isAccountStore ? path.join(appState.dataPath, 'accounts', accountId) : appState.dataPath
+  fs.mkdirSync(storeDir, { recursive: true })
+
   let store: Store
-  const storePath = path.join(appState.dataPath, `${name}.json`)
+  const storePath = path.join(storeDir, `${name}.json`)
   try {
-    stores.set(name, (store = new Store(storePath, false)))
+    stores.set(storeKey, (store = new Store(storePath, false)))
   } catch (err) {
     const error = err as Error
     log.error(error)
@@ -37,7 +53,7 @@ export const getStore = (name: string, isIgnoredError = true, isShowErrorAlert =
       )
     }
 
-    stores.set(name, (store = new Store(storePath, true)))
+    stores.set(storeKey, (store = new Store(storePath, true)))
   }
   return store
 }

@@ -9,6 +9,13 @@ export declare type DBSeriveTypes = WarpPromiseRecord<AnyListen.WorkerDBSeriveLi
 export declare type UtilSeriveTypes = WarpPromiseRecord<AnyListen.WorkerUtilSeriveTypes>
 export declare type ExtensionSeriveTypes = WarpPromiseRecord<AnyListen.WorkerExtensionSeriveTypes>
 
+let dbAccountResolver: (() => string | undefined) | null = null
+const ACCOUNT_BYPASS_METHODS = new Set<string | symbol>(['init', 'backupDB', 'setBackupPath', '__withAccount', 'then'])
+
+export const setDBAccountResolver = (resolver: (() => string | undefined) | null) => {
+  dbAccountResolver = resolver
+}
+
 export const createDBServiceWorker = (onInited: () => void): DBSeriveTypes => {
   const worker: Worker = new Worker(path.join(__dirname, './db-service.worker'))
   const subChannel = new MessageChannel()
@@ -32,7 +39,25 @@ export const createDBServiceWorker = (onInited: () => void): DBSeriveTypes => {
   worker.on('exit', () => {
     msg2call.destroy()
   })
-  return msg2call.remote
+  return new Proxy(msg2call.remote, {
+    get(target, prop, receiver) {
+      if (typeof prop !== 'string' || ACCOUNT_BYPASS_METHODS.has(prop)) {
+        return Reflect.get(target, prop, receiver)
+      }
+      return (...args: unknown[]) => {
+        const accountId = dbAccountResolver?.()
+        if (accountId) {
+          return (
+            target as unknown as {
+              __withAccount: (id: string, method: string, params: unknown[]) => Promise<unknown>
+            }
+          ).__withAccount(accountId, prop, args)
+        }
+        const fn = Reflect.get(target, prop, receiver) as (...params: unknown[]) => unknown
+        return fn(...args)
+      }
+    },
+  })
 }
 
 export const createUtilServiceWorker = (
@@ -62,7 +87,25 @@ export const createUtilServiceWorker = (
   worker.on('exit', () => {
     msg2call.destroy()
   })
-  return msg2call.remote
+  return new Proxy(msg2call.remote, {
+    get(target, prop, receiver) {
+      if (typeof prop !== 'string' || ACCOUNT_BYPASS_METHODS.has(prop)) {
+        return Reflect.get(target, prop, receiver)
+      }
+      return (...args: unknown[]) => {
+        const accountId = dbAccountResolver?.()
+        if (accountId) {
+          return (
+            target as unknown as {
+              __withAccount: (id: string, method: string, params: unknown[]) => Promise<unknown>
+            }
+          ).__withAccount(accountId, prop, args)
+        }
+        const fn = Reflect.get(target, prop, receiver) as (...params: unknown[]) => unknown
+        return fn(...args)
+      }
+    },
+  })
 }
 
 export const createExtensionServiceWorker = (

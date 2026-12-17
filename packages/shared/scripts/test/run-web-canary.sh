@@ -43,6 +43,19 @@ for (const path of ['', 'lyric/index.html']) {
   }
 }
 console.log('Main and lyric pages and referenced scripts returned HTTP 200')
+const pairRes = await fetch(new URL('api/ipc/ah', base), {
+  method: 'POST',
+  headers: { d: 'dev_canary_device_1', s: 'salt1', m: 'ignored' },
+})
+assert.equal(pairRes.status, 200)
+const token = pairRes.headers.get('token')
+assert.ok(token && token.length > 20)
+const tokenRes = await fetch(new URL('api/ipc/ah', base), {
+  method: 'POST',
+  headers: { m: token },
+})
+assert.equal(tokenRes.status, 200)
+console.log('Passwordless device pairing and token verification returned HTTP 200')
 JS
 if grep -Fq -- "$password" "$run_dir/server.log"; then
   echo 'Startup log contains the login credential' >&2

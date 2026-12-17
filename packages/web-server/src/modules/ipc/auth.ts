@@ -1,12 +1,12 @@
+import { randomUUID } from 'node:crypto'
 import type http from 'node:http'
 import querystring from 'node:querystring'
 
 import { getProxyUrlKey } from '@any-listen/app/modules/proxyServer'
 import { IPC_CODE, PROXY_URL_KEY_COOKIE_NAME } from '@any-listen/common/constants'
 
-// import { getUserSpace, getUserName, setUserName, createClientKeyInfo } from '@/user'
+import { getCurrentAccountId, sanitizeAccountId } from '@/app/shared/accountContext'
 import { checkClientInfo, createClientInfo, getServerName, getTokenSecret, saveClientInfo, updateLastActive } from '@/shared/data'
-import { toSha256 } from '@/shared/utils'
 
 import store from './cache'
 import { selectAuthPath } from './pairingPolicy'
@@ -18,19 +18,20 @@ const getAvailableIP = (ip: string) => {
 
 const verifyByKey = async (token: string, ip: string, userAgent: string) => {
   const result = await verifyToken(token, getTokenSecret()).catch(() => null)
-  if (result && checkClientInfo(result.clientId)) {
+  if (result && sanitizeAccountId(result.accountId) && checkClientInfo(result.clientId)) {
     updateLastActive(result.clientId, ip, userAgent)
     return result
   }
   return null
 }
 
-const verifyByCode = async (ctx: AnyListen.RequestContext, userPwd: string, pwd: string) => {
-  if (userPwd != toSha256(pwd)) return null
-  let keyInfo = createClientInfo(ctx)
+const issueDeviceSession = async (ctx: AnyListen.RequestContext, rawDeviceId?: unknown) => {
+  const accountId = sanitizeAccountId(rawDeviceId) ?? randomUUID()
+  const keyInfo = createClientInfo(ctx, accountId)
   const token = await createToken(
     {
       clientId: keyInfo.clientId,
+      accountId,
       timestamp: keyInfo.timestamp,
     },
     getTokenSecret()
@@ -43,35 +44,32 @@ export const authCode = async (ctx: AnyListen.RequestContext, pwd: string) => {
   let code = 401
   let msg: string = IPC_CODE.msgAuthFailed
 
-  let ip = getAvailableIP(ctx.userIp)
+  const ip = getAvailableIP(ctx.userIp)
   if (ip) {
     const key = ctx.headers.m
-    if (typeof key == 'string' && key && key.length < 4096) {
-      const salt = ctx.headers.s
-      let success = false
-      const hasSalt = typeof salt === 'string' && salt.length > 0 && salt.length < 4096
-      const authPath = selectAuthPath(pwd, hasSalt)
-      if (authPath === 'pairing' && hasSalt) {
-        const token = await verifyByCode(ctx, key, pwd + salt)
-        if (token != null) {
-          ctx.set('token', token)
-          success = true
-        }
-      } else if (authPath === 'token') {
-        success = (await verifyByKey(key, ip, ctx.headers['user-agent'] ?? '')) != null
-      }
-      if (success) {
-        msg = `${IPC_CODE.helloMsg}\n${encodeURIComponent(getServerName())}`
-        code = 200
-        if (import.meta.env.PROD) {
-          // TODO refresh cookies
-          ctx.cookies.set(PROXY_URL_KEY_COOKIE_NAME, await getProxyUrlKey(), {
-            httpOnly: true,
-            sameSite: 'strict',
-            // maxAge: 36500 * 24 * 3600 * 1000,
-            maxAge: 0,
-          })
-        }
+    const salt = ctx.headers.s
+    const deviceId = ctx.headers.d
+    const hasSalt = typeof salt === 'string' && salt.length > 0 && salt.length < 4096
+    const hasDeviceId = typeof deviceId === 'string' && deviceId.length > 0 && deviceId.length < 256
+    const authPath = selectAuthPath(pwd, hasSalt || hasDeviceId)
+    let success = false
+    if (authPath === 'pairing') {
+      const token = await issueDeviceSession(ctx, deviceId)
+      ctx.set('token', token)
+      success = true
+    } else if (typeof key == 'string' && key && key.length < 4096) {
+      success = (await verifyByKey(key, ip, ctx.headers['user-agent'] ?? '')) != null
+    }
+
+    if (success) {
+      msg = `${IPC_CODE.helloMsg}\n${encodeURIComponent(getServerName())}`
+      code = 200
+      if (import.meta.env.PROD) {
+        ctx.cookies.set(PROXY_URL_KEY_COOKIE_NAME, await getProxyUrlKey(), {
+          httpOnly: true,
+          sameSite: 'strict',
+          maxAge: 0,
+        })
       }
     }
 
@@ -79,14 +77,12 @@ export const authCode = async (ctx: AnyListen.RequestContext, pwd: string) => {
       if (store.has(ip)) store.delete(ip)
     } else {
       const num = store.get<number>(ip) ?? 0
-      // if (num > 20) return
       store.set(ip, num + 1)
     }
   } else {
     code = 403
     msg = IPC_CODE.msgBlockedIp
   }
-  // console.log(req.headers)
 
   ctx.status = code
   ctx.body = msg
@@ -109,3 +105,5 @@ export const authConnect = async (req: http.IncomingMessage) => {
   }
   throw new Error('failed')
 }
+
+export { getCurrentAccountId }

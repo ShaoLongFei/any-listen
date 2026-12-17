@@ -11,11 +11,13 @@ import {
 } from '@any-listen/app/modules/player'
 import { LIST_IDS } from '@any-listen/common/constants'
 
-import { appEvent, appState } from '@/app/app'
+import { appEvent, appState, getAppSetting } from '@/app/app'
+import { getCurrentAccountId } from '@/app/shared/accountContext'
 import { workers } from '@/app/worker'
 
 const registerProgressSave = () => {
   const handler = async (progress: AnyListen.IPCPlayer.Progress) => {
+    if (!getAppSetting()['player.isSavePlayTime']) return
     void setPlayTime(progress.nowPlayTime)
   }
   playerEvent.on('progress', handler)
@@ -29,7 +31,7 @@ const updateLatestPlayList = async (info: AnyListen.Player.PlayMusicInfo) => {
   if (info.listId == LIST_IDS.LAST_PLAYED) return
   const list = await workers.dbService.getListMusics(LIST_IDS.LAST_PLAYED)
   const mId = info.musicInfo.id
-  const addType = appState.appSetting['list.addMusicLocationType']
+  const addType = getAppSetting()['list.addMusicLocationType']
   if (list.some((m) => m.id == mId)) {
     if (list[addType == 'top' ? 0 : list.length - 1].id != mId) {
       await sendMusicListAction({
@@ -75,7 +77,8 @@ const checkCollect = async (minfo: AnyListen.Player.PlayMusicInfo) => {
 }
 export const initPlayer = async () => {
   initPlayerModule(workers.dbService, appState.dataPath)
-  let prevCollectStatus = false
+  const prevCollectStatusMap = new Map<string, boolean>()
+  const getCollectKey = () => getCurrentAccountId() ?? '__default__'
   playerEvent.on('musicChanged', async (index, historyIndex, lastTrackId) => {
     void setPlayMusic(index, historyIndex, lastTrackId)
     const prevMusic = getPlayMusicInfo()
@@ -83,8 +86,9 @@ export const initPlayer = async () => {
     setPlayMusicInfo(targetMusic)
     if (targetMusic) {
       void updateLatestPlayList(targetMusic)
+      const collectKey = getCollectKey()
       void checkCollect(targetMusic).then((isCollect) => {
-        prevCollectStatus = isCollect
+        prevCollectStatusMap.set(collectKey, isCollect)
         playerEvent.collectStatus(isCollect)
       })
       // TODO play count
@@ -100,19 +104,8 @@ export const initPlayer = async () => {
   playerEvent.on('playInfoUpdated', (info) => {
     void setPlayInfo(info.duration, info.index, info.lastTrackId, info.isLinkedList)
   })
-  let unregistered: (() => void) | null = null
-  if (appState.appSetting['player.isSavePlayTime']) unregistered = registerProgressSave()
-  appEvent.on('updated_config', (config, setting) => {
-    if (config.includes('player.isSavePlayTime')) {
-      if (setting['player.isSavePlayTime']!) {
-        if (unregistered) return
-        unregistered = registerProgressSave()
-      } else {
-        if (!unregistered) return
-        unregistered()
-        unregistered = null
-      }
-    }
+  registerProgressSave()
+  appEvent.on('updated_config', (config) => {
     if (config.includes('player.togglePlayMethod')) {
       void workers.dbService.getPlayList().then((playList) => {
         if (playList.some((m) => m.played)) {
@@ -165,11 +158,12 @@ export const initPlayer = async () => {
 
   musicListEvent.on('list_music_changed', async (ids) => {
     if (!ids.includes(LIST_IDS.LOVE)) return
+    const collectKey = getCollectKey()
     void getPlayerMusic().then(async (music) => {
       if (!music) return
       const isCollect = await checkCollect(music)
-      if (isCollect == prevCollectStatus) return
-      prevCollectStatus = isCollect
+      if (isCollect == prevCollectStatusMap.get(collectKey)) return
+      prevCollectStatusMap.set(collectKey, isCollect)
       playerEvent.collectStatus(isCollect)
     })
   })

@@ -8,7 +8,7 @@ import {
 } from '@any-listen/app/modules/resources'
 import { buildMusicCacheId, getFileType } from '@any-listen/common/tools'
 
-import { appState } from '@/app/app'
+import { getAppSetting } from '@/app/app'
 import { workers } from '@/app/worker'
 
 import { getCachedLyricInfo, saveLyricInfo } from './shared'
@@ -26,7 +26,7 @@ export const getMusicUrlByExtSource = async ({
   isRefresh?: boolean
   quality?: string
 }): Promise<AnyListen.IPCMusic.MusicUrlInfo> => {
-  const targetQuality = quality ?? appState.appSetting['player.playQuality']
+  const targetQuality = quality ?? getAppSetting()['player.playQuality']
   const cachedUrl = await workers.dbService.getMusicUrl(buildMusicCacheId(musicInfo, targetQuality))
   if (cachedUrl && !isRefresh) return { isFromCache: true, quality: targetQuality, url: cachedUrl }
   const info = await getMusicUrlByExtensionSource({
@@ -54,7 +54,7 @@ export const getMusicUrl = async ({
   quality?: string
   traceId?: string
 }): Promise<AnyListen.IPCMusic.MusicUrlInfo> => {
-  const targetQuality = quality ?? appState.appSetting['player.playQuality']
+  const targetQuality = quality ?? getAppSetting()['player.playQuality']
   const id = buildMusicCacheId(musicInfo, targetQuality)
   const cachedUrl = await workers.dbService.getMusicUrl(id)
   if (cachedUrl && !isRefresh) return { isFromCache: true, quality: targetQuality, url: cachedUrl, traceId }

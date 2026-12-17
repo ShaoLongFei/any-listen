@@ -3,6 +3,7 @@ import { buildListDataFull } from '@any-listen/common/tools'
 import { arrPush, arrPushByPosition, arrUnshift } from '@any-listen/common/utils'
 import { getListDataMD5 } from '@any-listen/nodejs/tools'
 
+import { getDbScopedState } from '../../db'
 import {
   deleteUserLists,
   getMusicInfoOrder,
@@ -27,11 +28,24 @@ import {
 } from './dbHelper'
 import type { MusicInfo, MusicInfoOrder, QueryUserListInfo, UserListInfo } from './statements'
 
-let defaultList: AnyListen.List.MyDefaultListInfo | undefined
-let loveList: AnyListen.List.MyLoveListInfo
-let lastPlayList: AnyListen.List.MyLastPlayListInfo
-let userLists: AnyListen.List.UserListInfo[] = []
-let musicLists = new Map<string, AnyListen.Music.MusicInfo[]>()
+const STATE_KEY = Symbol('musicLibraryState')
+interface MusicLibraryState {
+  defaultList: AnyListen.List.MyDefaultListInfo | undefined
+  loveList: AnyListen.List.MyLoveListInfo | undefined
+  lastPlayList: AnyListen.List.MyLastPlayListInfo | undefined
+  userLists: AnyListen.List.UserListInfo[]
+  musicLists: Map<string, AnyListen.Music.MusicInfo[]>
+  rawPoss: Map<string, number>
+}
+const getState = () =>
+  getDbScopedState<MusicLibraryState>(STATE_KEY, () => ({
+    defaultList: undefined,
+    loveList: undefined,
+    lastPlayList: undefined,
+    userLists: [],
+    musicLists: new Map<string, AnyListen.Music.MusicInfo[]>(),
+    rawPoss: new Map<string, number>(),
+  }))
 
 const toDBListInfo = (listInfos: AnyListen.List.MyListInfo[], offset = 0): UserListInfo[] => {
   return listInfos.map((info, index) => {
@@ -61,11 +75,10 @@ const toDBMusicInfo = (musicInfos: AnyListen.Music.MusicInfo[], listId: string, 
   })
 }
 
-let rawPoss = new Map<string, number>()
-const parseList = <T extends AnyListen.List.UserListInfo>(list: QueryUserListInfo) => {
+const parseList = <T extends AnyListen.List.UserListInfo>(state: MusicLibraryState, list: QueryUserListInfo) => {
   // eslint-disable-next-line @typescript-eslint/naming-convention
   const { position, parent_id, song_count, ...newList } = list
-  rawPoss.set(list.id, position)
+  state.rawPoss.set(list.id, position)
   const listInfo = {
     ...newList,
     parentId: parent_id,
@@ -74,117 +87,51 @@ const parseList = <T extends AnyListen.List.UserListInfo>(list: QueryUserListInf
   ;(listInfo as T).meta.songCount = song_count
   return listInfo as T
 }
-/**
- * 初始化列表信息
- * @param parentId 列表id
- * @param force 是否忽略缓存
- * @returns
- */
-// const initListInfo = (id: UserListInfo['parentId'], force: boolean = false) => {
-//   if (force) userListMap.clear()
-//   if (id) {
-//     if (userListMap.has(id) && !force) return
-//     userListMap.set(DEFAULT_LIST_KEY, querySubUserList(id).map(parseList<AnyListen.List.UserListInfo>))
-//   } else {
-//     if (defaultList && !force) return
-//     let lists = querySubUserList(null)
-//     const userList: AnyListen.List.UserListInfo[] = []
-//     userListMap.set(DEFAULT_LIST_KEY, userList)
-//     for (const list of lists) {
-//       const listInfo = parseList(list)
-//       if (list.type == LIST_IDS.DEFAULT) {
-//         switch (list.id) {
-//           case LIST_IDS.DEFAULT:
-//             defaultList = listInfo as AnyListen.List.MyDefaultListInfo
-//             break
-//           case LIST_IDS.LOVE:
-//             loveList = listInfo as AnyListen.List.MyLoveListInfo
-//             break
-//           case LIST_IDS.LAST_PLAYED:
-//             lastPlayList = listInfo as AnyListen.List.MyLastPlayListInfo
-//             break
-//           default:
-//             console.warn('unknown list: ' + list.name + ' id: ' + list.id)
-//             userList.push(listInfo as AnyListen.List.UserListInfo)
-//         }
-//       } else {
-//         userList.push(listInfo as AnyListen.List.UserListInfo)
-//       }
-//     }
-//   }
-// }
-const initListInfo = (force = false) => {
-  if (defaultList && !force) return
-  // userLists = []
+
+const initListInfo = (force = false): MusicLibraryState => {
+  const state = getState()
+  if (state.defaultList && !force) return state
   const defaultLists = queryDefaultList()
   for (const list of defaultLists) {
-    const listInfo = parseList(list) as unknown
+    const listInfo = parseList(state, list) as unknown
     switch (list.id) {
       case LIST_IDS.DEFAULT:
-        defaultList = listInfo as AnyListen.List.MyDefaultListInfo
+        state.defaultList = listInfo as AnyListen.List.MyDefaultListInfo
         break
       case LIST_IDS.LOVE:
-        loveList = listInfo as AnyListen.List.MyLoveListInfo
+        state.loveList = listInfo as AnyListen.List.MyLoveListInfo
         break
       case LIST_IDS.LAST_PLAYED:
-        lastPlayList = listInfo as AnyListen.List.MyLastPlayListInfo
+        state.lastPlayList = listInfo as AnyListen.List.MyLastPlayListInfo
         break
       default:
         console.warn(`unknown list: ${list.name} id: ${list.id}`)
-      // userLists.push(listInfo as AnyListen.List.UserListInfo)
     }
   }
 
-  rawPoss.clear()
-  userLists = queryAllUserList().map(parseList<AnyListen.List.UserListInfo>)
-
-  // const lists = queryAllList()
-  // const newUserLists: Record<string, AnyListen.List.UserListInfo[]> = {
-  //   [DEFAULT_LIST_KEY]: [],
-  // }
-  // for (const list of lists) {
-  //   const listInfo = parseList(list)
-  //   if (list.type == LIST_IDS.DEFAULT) {
-  //     switch (list.id) {
-  //       case LIST_IDS.DEFAULT:
-  //         defaultList = listInfo as AnyListen.List.MyDefaultListInfo
-  //         break
-  //       case LIST_IDS.LOVE:
-  //         loveList = listInfo as AnyListen.List.MyLoveListInfo
-  //         break
-  //       case LIST_IDS.LAST_PLAYED:
-  //         lastPlayList = listInfo as AnyListen.List.MyLastPlayListInfo
-  //         break
-  //       default:
-  //         console.warn('unknown list: ' + list.name + ' id: ' + list.id)
-  //         newUserLists[DEFAULT_LIST_KEY].push(listInfo as AnyListen.List.UserListInfo)
-  //     }
-  //   } else {
-  //     const id = (listInfo as AnyListen.List.UserListInfo).parentId ?? DEFAULT_LIST_KEY
-  //     let lists = newUserLists[id]
-  //     if (!lists) lists = newUserLists[id] = []
-  //     lists.push(listInfo as AnyListen.List.UserListInfo)
-  //   }
-  // }
-  // userListMap = new Map(Object.entries(newUserLists))
+  state.rawPoss.clear()
+  state.userLists = queryAllUserList().map((l) => parseList<AnyListen.List.UserListInfo>(state, l))
+  return state
 }
-const initUserList = (force = false) => {
-  if (!force && userLists.length) return
-  rawPoss.clear()
-  userLists = queryAllUserList().map(parseList<AnyListen.List.UserListInfo>)
+const initUserList = (force = false): MusicLibraryState => {
+  const state = getState()
+  if (!force && state.userLists.length) return state
+  state.rawPoss.clear()
+  state.userLists = queryAllUserList().map((l) => parseList<AnyListen.List.UserListInfo>(state, l))
+  return state
 }
 
-const filterUserLists = (parentId: UserListInfo['parent_id']) => {
-  return userLists.filter((l) => l.parentId === parentId)
+const filterUserLists = (state: MusicLibraryState, parentId: UserListInfo['parent_id']) => {
+  return state.userLists.filter((l) => l.parentId === parentId)
 }
-const overwriteUserList = (parentId: UserListInfo['parent_id'], lists: AnyListen.List.UserListInfo[]) => {
-  const newList = userLists.filter((l) => l.parentId !== parentId)
-  userLists = [...newList, ...lists]
+const overwriteUserList = (state: MusicLibraryState, parentId: UserListInfo['parent_id'], lists: AnyListen.List.UserListInfo[]) => {
+  const newList = state.userLists.filter((l) => l.parentId !== parentId)
+  state.userLists = [...newList, ...lists]
 }
 
 const getAllListInfo = () => {
-  initListInfo()
-  return [defaultList!, loveList!, lastPlayList!, ...userLists]
+  const state = initListInfo()
+  return [state.defaultList!, state.loveList!, state.lastPlayList!, ...state.userLists]
 }
 
 /**
@@ -192,19 +139,19 @@ const getAllListInfo = () => {
  * @returns
  */
 export const getAllUserLists = (): AnyListen.List.MyAllList => {
-  initListInfo()
+  const state = initListInfo()
 
   return {
-    defaultList: defaultList!,
-    loveList,
-    lastPlayList,
-    userList: userLists,
+    defaultList: state.defaultList!,
+    loveList: state.loveList!,
+    lastPlayList: state.lastPlayList!,
+    userList: state.userLists,
   }
 }
 
 export const getUserListById = (id: string) => {
-  initListInfo()
-  return userLists.find((l) => l.id === id)
+  const state = initListInfo()
+  return state.userLists.find((l) => l.id === id)
 }
 
 /**
@@ -212,8 +159,8 @@ export const getUserListById = (id: string) => {
  * @returns
  */
 export const getUserLists = (parentId: AnyListen.List.ParentId): AnyListen.List.UserListInfo[] => {
-  initListInfo()
-  return filterUserLists(parentId)
+  const state = initListInfo()
+  return filterUserLists(state, parentId)
 }
 
 /**
@@ -223,13 +170,13 @@ export const getUserLists = (parentId: AnyListen.List.ParentId): AnyListen.List.
  */
 export const createUserLists = (position: number, lists: AnyListen.List.UserListInfo[]) => {
   if (!lists.length) return
-  initListInfo()
+  const state = initListInfo()
   const parentId = lists[0].parentId
-  const userLists = filterUserLists(parentId)
+  const userLists = filterUserLists(state, parentId)
   if (position < 0 || position >= userLists.length) {
     // 如果是最末尾，那么取最后一个列表的原始位置 + 1 作为新列表的原始位置，否则新列表的原始位置为 position
     // 因为原始 pos 可能比 userLists.length 大，所以不能直接用 userLists.length 作为新列表的原始位置
-    const order = userLists.length ? (rawPoss.get(userLists.at(-1)!.id) ?? userLists.length) + 1 : 0
+    const order = userLists.length ? (state.rawPoss.get(userLists.at(-1)!.id) ?? userLists.length) + 1 : 0
     const newLists = toDBListInfo(lists, order)
     inertUserLists(parentId, newLists)
   } else {
@@ -243,21 +190,14 @@ export const createUserLists = (position: number, lists: AnyListen.List.UserList
   initUserList(true)
 }
 
-// const queryParentListInfo = (id: UserListInfo['id']) => {
-//   return queryUserListInfo(id)
-// }
-const getAllSubListIds = (id: NonNullable<UserListInfo['parent_id']>) => {
-  // const targetInfo = userLists.find(l => l.id == id)
-  // if (!targetInfo) return []
-  // const parentId = `${targetInfo.parentId ?? 'null'}${SPLIT_CHAR.LIST_PARENT}`
-  // return userLists.filter(l => l.parentId?.startsWith(parentId))
-  const queue = filterUserLists(id).map((l) => l.id)
+const getAllSubListIds = (state: MusicLibraryState, id: NonNullable<UserListInfo['parent_id']>) => {
+  const queue = filterUserLists(state, id).map((l) => l.id)
   const ids = [...queue]
   while (queue.length) {
-    filterUserLists(queue.shift()!).forEach((l) => {
-      const id = l.id
-      ids.push(id)
-      queue.push(id)
+    filterUserLists(state, queue.shift()!).forEach((l) => {
+      const subId = l.id
+      ids.push(subId)
+      queue.push(subId)
     })
   }
   return ids
@@ -267,11 +207,11 @@ const getAllSubListIds = (id: NonNullable<UserListInfo['parent_id']>) => {
  * @param ids 列表ids
  */
 export const removeUserLists = (ids: string[]) => {
-  initListInfo()
-  const subIds = ids.map((id) => getAllSubListIds(id)).flat()
+  const state = initListInfo()
+  const subIds = ids.map((id) => getAllSubListIds(state, id)).flat()
   const allIds = [...ids, ...subIds]
   deleteUserLists(allIds)
-  for (const id of allIds) if (musicLists.has(id)) musicLists.delete(id)
+  for (const id of allIds) if (state.musicLists.has(id)) state.musicLists.delete(id)
   initUserList(true)
 }
 
@@ -292,17 +232,17 @@ export const updateUserLists = (lists: AnyListen.List.MyListInfo[]) => {
  * @param ids 列表ids
  */
 export const moveUserList = (toId: UserListInfo['parent_id'], position: number, ids: string[]) => {
-  initListInfo()
-  const targetInfo = userLists.find((l) => l.id == toId)
+  const state = initListInfo()
+  const targetInfo = state.userLists.find((l) => l.id == toId)
   if (!targetInfo) throw new Error('to id not found')
 
-  const targetList = filterUserLists(toId)
+  const targetList = filterUserLists(state, toId)
 
   const updateLists: AnyListen.List.UserListInfo[] = []
   const now = Date.now()
   let count = 0
-  let step = 1 / userLists.length
-  for (const info of userLists) {
+  const step = 1 / state.userLists.length
+  for (const info of state.userLists) {
     const idx = ids.indexOf(info.id)
     if (idx < 0) continue
     ids.splice(idx, 1)
@@ -325,24 +265,24 @@ export const moveUserList = (toId: UserListInfo['parent_id'], position: number, 
  */
 export const updateUserListsPosition = (position: number, ids: string[]) => {
   if (!ids.length) return
-  initListInfo()
+  const state = initListInfo()
   const id = ids[0]
-  const targetInfo = userLists.find((l) => l.id == id)
+  const targetInfo = state.userLists.find((l) => l.id == id)
   if (!targetInfo) throw new Error(`${id} not found`)
-  let targetLists = filterUserLists(targetInfo.parentId)
+  let targetLists = filterUserLists(state, targetInfo.parentId)
   const map = new Map<string, AnyListen.List.UserListInfo>()
   for (const item of targetLists) map.set(item.id, item)
   const updateLists: AnyListen.List.UserListInfo[] = []
 
   const now = Date.now()
   let i = 0
-  let step = 1 / ids.length
-  for (const id of ids) {
-    const target = map.get(id)
+  const step = 1 / ids.length
+  for (const listId of ids) {
+    const target = map.get(listId)
     if (!target) continue
     target.meta.posTime = now + i++ * step
     updateLists.push(target)
-    map.delete(id)
+    map.delete(listId)
   }
 
   targetLists = targetLists.filter((l) => map.has(l.id))
@@ -350,7 +290,7 @@ export const updateUserListsPosition = (position: number, ids: string[]) => {
 
   arrPushByPosition(targetLists, updateLists, position)
   inertUserLists(targetInfo.parentId, toDBListInfo(targetLists), true)
-  overwriteUserList(targetInfo.parentId, targetLists)
+  overwriteUserList(state, targetInfo.parentId, targetLists)
 }
 
 /**
@@ -359,7 +299,8 @@ export const updateUserListsPosition = (position: number, ids: string[]) => {
  * @returns 列表内歌曲
  */
 export const getListMusics = (listId: string): AnyListen.Music.MusicInfo[] => {
-  let targetList: AnyListen.Music.MusicInfo[] | undefined = musicLists.get(listId)
+  const state = getState()
+  let targetList: AnyListen.Music.MusicInfo[] | undefined = state.musicLists.get(listId)
   if (targetList == null) {
     targetList = queryMusicInfoByListId(listId).map((info) => {
       return {
@@ -371,7 +312,7 @@ export const getListMusics = (listId: string): AnyListen.Music.MusicInfo[] => {
         meta: JSON.parse(info.meta),
       }
     })
-    musicLists.set(listId, targetList)
+    state.musicLists.set(listId, targetList)
   }
 
   return targetList
@@ -384,7 +325,7 @@ const updateSongCount = (listId: string, count: number) => {
 }
 
 export const getListMusicsByIds = (listId: string, ids: string[]) => {
-  const list = musicLists.get(listId)
+  const list = getState().musicLists.get(listId)
   if (!list) return []
   const idSet = new Set(ids)
   return list.filter((m) => idSet.has(m.id))
@@ -396,7 +337,7 @@ export const getListMusicsByIds = (listId: string, ids: string[]) => {
  * @param musicInfos 歌曲列表
  */
 export const musicOverwrite = (listId: string, musicInfos: AnyListen.Music.MusicInfo[]) => {
-  let targetList = getListMusics(listId)
+  const targetList = getListMusics(listId)
   overwriteMusicInfo(listId, toDBMusicInfo(musicInfos, listId))
   // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
   if (targetList) {
@@ -417,11 +358,11 @@ export const musicsAdd = (
   musicInfos: AnyListen.Music.MusicInfo[],
   addMusicLocationType: AnyListen.AddMusicLocationType
 ) => {
-  initUserList()
-  if (![LIST_IDS.DEFAULT, LIST_IDS.LOVE, LIST_IDS.LAST_PLAYED, ...userLists.map((l) => l.id)].includes(listId)) {
+  const state = initUserList()
+  if (![LIST_IDS.DEFAULT, LIST_IDS.LOVE, LIST_IDS.LAST_PLAYED, ...state.userLists.map((l) => l.id)].includes(listId)) {
     throw new Error(`listId ${listId} not found`)
   }
-  let targetList = getListMusics(listId)
+  const targetList = getListMusics(listId)
 
   const set = new Set<string>()
   for (const item of targetList) set.add(item.id)
@@ -460,12 +401,13 @@ export const musicsAdd = (
  * @param ids 要删除歌曲的id
  */
 export const musicsRemove = (listId: string, ids: string[]) => {
-  let targetList = getListMusics(listId)
+  const state = getState()
+  const targetList = getListMusics(listId)
   if (!targetList.length) return
   removeMusicInfos(listId, ids)
   const idsSet = new Set<string>(ids)
   const newList = targetList.filter((mInfo) => !idsSet.has(mInfo.id))
-  musicLists.set(listId, newList)
+  state.musicLists.set(listId, newList)
   updateSongCount(listId, newList.length)
 }
 
@@ -485,8 +427,9 @@ export const musicsMove = (
   // moving within the same list is not a move, and the dedup below would strip
   // the entries while the removal still runs, deleting them instead
   if (fromId == toId) return
-  let fromList = getListMusics(fromId)
-  let toList = getListMusics(toId)
+  const state = getState()
+  const fromList = getListMusics(fromId)
+  const toList = getListMusics(toId)
 
   const ids = musicInfos.map((musicInfo) => musicInfo.id)
 
@@ -523,7 +466,7 @@ export const musicsMove = (
 
   listSet = new Set<string>(ids)
   const newFromList = fromList.filter((mInfo) => !listSet.has(mInfo.id))
-  musicLists.set(fromId, newFromList)
+  state.musicLists.set(fromId, newFromList)
   updateSongCount(fromId, newFromList.length)
   updateSongCount(toId, toList.length)
 }
@@ -533,6 +476,7 @@ export const musicsMove = (
  * @param musicInfos 歌曲&列表信息
  */
 export const musicsUpdate = (musicInfos: AnyListen.IPCList.ListActionMusicUpdate) => {
+  const state = getState()
   updateMusicInfos(
     musicInfos.map(({ id, musicInfo }) => {
       return {
@@ -548,7 +492,7 @@ export const musicsUpdate = (musicInfos: AnyListen.IPCList.ListActionMusicUpdate
     })
   )
   for (const { id, musicInfo } of musicInfos) {
-    const targetList = musicLists.get(id)
+    const targetList = state.musicLists.get(id)
     if (targetList == null) continue
     const targetMusic = targetList.find((item) => item.id == musicInfo.id)
     if (!targetMusic) continue
@@ -587,10 +531,11 @@ export const musicsUpdateLastPlayedList = (musicInfos: AnyListen.IPCList.ListAct
  * @param picUrl 图片Url
  */
 export const musicPicUpdate = (listId: string, musicId: string, picUrl: string) => {
-  let targetList = musicLists.get(listId)
+  const state = getState()
+  let targetList = state.musicLists.get(listId)
   if (!targetList) {
     targetList = getListMusics(listId)
-    musicLists.set(listId, targetList)
+    state.musicLists.set(listId, targetList)
   }
   const musicInfo = targetList.find((item) => item.id == musicId)
   if (!musicInfo) return
@@ -604,14 +549,15 @@ export const musicPicUpdate = (listId: string, musicId: string, picUrl: string) 
  * @param musicInfos 歌曲&列表信息
  */
 export const musicBaseInfosUpdate = (listId: string, musicInfos: AnyListen.Music.MusicInfo[]) => {
-  let targetList = musicLists.get(listId)
+  const state = getState()
+  let targetList = state.musicLists.get(listId)
   if (!targetList) {
     targetList = getListMusics(listId)
-    musicLists.set(listId, targetList)
+    state.musicLists.set(listId, targetList)
   }
   const infosMap = new Map<string, AnyListen.Music.MusicInfo>()
   for (const item of musicInfos) infosMap.set(item.id, item)
-  let updatedInfos: AnyListen.Music.MusicInfo[] = []
+  const updatedInfos: AnyListen.Music.MusicInfo[] = []
   for (const targetInfo of targetList) {
     const musicInfo = infosMap.get(targetInfo.id)
     if (musicInfo) {
@@ -628,9 +574,10 @@ export const musicBaseInfosUpdate = (listId: string, musicInfos: AnyListen.Music
  * @param listId 列表Id
  */
 export const musicsClear = (ids: string[]) => {
+  const state = getState()
   removeMusicInfoByListId(ids)
   for (const id of ids) {
-    const targetList = musicLists.get(id)
+    const targetList = state.musicLists.get(id)
     if (!targetList) continue
     targetList.splice(0, targetList.length)
     updateSongCount(id, 0)
@@ -644,7 +591,8 @@ export const musicsClear = (ids: string[]) => {
  * @param ids 要更新位置的歌曲id
  */
 export const musicsPositionUpdate = (listId: string, position: number, ids: string[]) => {
-  let targetList = getListMusics(listId)
+  const state = getState()
+  const targetList = getListMusics(listId)
   if (!targetList.length) return
 
   let newTargetList = [...targetList]
@@ -654,7 +602,7 @@ export const musicsPositionUpdate = (listId: string, position: number, ids: stri
   for (const item of newTargetList) map.set(item.id, item)
   const now = Date.now()
   let i = 0
-  let step = 1 / ids.length
+  const step = 1 / ids.length
   for (const id of ids) {
     const target = map.get(id)
     if (!target) continue
@@ -676,7 +624,7 @@ export const musicsPositionUpdate = (listId: string, position: number, ids: stri
     })
   )
   updateMusicInfos(toDBMusicInfo(infos, listId))
-  musicLists.set(listId, newTargetList)
+  state.musicLists.set(listId, newTargetList)
 }
 
 /**
@@ -684,7 +632,7 @@ export const musicsPositionUpdate = (listId: string, position: number, ids: stri
  * @param myListData 完整列表数据
  */
 export const listDataOverwrite = (myListData: AnyListen.List.ListDataFull) => {
-  initListInfo()
+  const state = initListInfo()
   const dbLists: UserListInfo[] = []
   const listData = { ...myListData }
 
@@ -692,7 +640,6 @@ export const listDataOverwrite = (myListData: AnyListen.List.ListDataFull) => {
     ...toDBMusicInfo(listData.defaultList.list, LIST_IDS.DEFAULT),
     ...toDBMusicInfo(listData.loveList.list, LIST_IDS.LOVE),
     ...queryMusicInfoByListId(LIST_IDS.LAST_PLAYED),
-    // ...toDBMusicInfo(listData.lastPlayList.list, LIST_IDS.LAST_PLAYED),
   ]
   const idxMap = new Map<string | null, number>()
   for (const { list, ...listInfo } of listData.userList) {
@@ -718,11 +665,10 @@ export const listDataOverwrite = (myListData: AnyListen.List.ListDataFull) => {
     )
   )
 
-  musicLists.clear()
-  musicLists.set(LIST_IDS.DEFAULT, listData.defaultList.list)
-  musicLists.set(LIST_IDS.LOVE, listData.loveList.list)
-  // musicLists.set(LIST_IDS.LAST_PLAYED, listData.lastPlayList.list)
-  for (const list of listData.userList) musicLists.set(list.id, list.list)
+  state.musicLists.clear()
+  state.musicLists.set(LIST_IDS.DEFAULT, listData.defaultList.list)
+  state.musicLists.set(LIST_IDS.LOVE, listData.loveList.list)
+  for (const list of listData.userList) state.musicLists.set(list.id, list.list)
 
   initListInfo(true)
 }
@@ -760,19 +706,19 @@ export const getListsFirstMusics = (ids: string[]) => {
 }
 
 export const getAllListData = (): AnyListen.List.ListDataFull => {
-  initListInfo()
+  const state = initListInfo()
   initUserList()
 
   const lists = {
     defaultList: {
-      ...defaultList!,
+      ...state.defaultList!,
       list: getListMusics(LIST_IDS.DEFAULT),
     },
-    loveList: { ...loveList!, list: getListMusics(LIST_IDS.LOVE) },
+    loveList: { ...state.loveList!, list: getListMusics(LIST_IDS.LOVE) },
     userList: [] as AnyListen.List.UserListInfoFull[],
   }
 
-  for (const list of userLists) {
+  for (const list of state.userLists) {
     lists.userList.push({ ...list, list: getListMusics(list.id) })
   }
 

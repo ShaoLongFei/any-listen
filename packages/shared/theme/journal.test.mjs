@@ -74,7 +74,6 @@ test('every --journal-* custom property referenced in UI sources is defined in j
   const roots = [
     path.join(packagesDir, 'view-main/src'),
     path.join(packagesDir, 'view-lyric/src'),
-    path.join(packagesDir, 'web-server/src/modules/guest-listen'),
   ]
   const undefinedRefs = new Map()
   const walk = async (dir) => {

@@ -1,8 +1,13 @@
 import { arrPush, arrUnshift } from '@any-listen/common/utils'
 
+import { getDbScopedState } from '../../db'
 import { clearDownloadList, deleteDownloadList, inertDownloadList, queryDownloadList, updateDownloadList } from './dbHelper'
 
-let list: AnyListen.Download.ListItem[]
+const STATE_KEY = Symbol('downloadListState')
+interface DownloadListState {
+  list: AnyListen.Download.ListItem[] | undefined
+}
+const getState = () => getDbScopedState<DownloadListState>(STATE_KEY, () => ({ list: undefined }))
 
 const toDBDownloadInfo = (musicInfos: AnyListen.Download.ListItem[], offset = 0): AnyListen.DBService.DownloadMusicInfo[] => {
   return musicInfos.map((info, index) => {
@@ -25,7 +30,8 @@ const toDBDownloadInfo = (musicInfos: AnyListen.Download.ListItem[], offset = 0)
 }
 
 const initDownloadList = () => {
-  list = queryDownloadList().map((item) => {
+  const state = getState()
+  state.list = queryDownloadList().map((item) => {
     const musicInfo = JSON.parse(item.musicInfo) as AnyListen.Music.MusicInfoOnline
     return {
       id: item.id,
@@ -47,6 +53,7 @@ const initDownloadList = () => {
       },
     }
   })
+  return state.list
 }
 
 /**
@@ -54,9 +61,8 @@ const initDownloadList = () => {
  * @returns 下载列表
  */
 export const getDownloadList = (): AnyListen.Download.ListItem[] => {
-  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-  if (!list) initDownloadList()
-  return list
+  const state = getState()
+  return state.list ?? initDownloadList()
 }
 
 /**
@@ -67,10 +73,10 @@ export const downloadInfoSave = (
   downloadInfos: AnyListen.Download.ListItem[],
   addMusicLocationType: AnyListen.AddMusicLocationType
 ) => {
-  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-  if (!list) initDownloadList()
+  const state = getState()
+  const list = state.list ?? initDownloadList()
   if (addMusicLocationType == 'top') {
-    let newList = [...list]
+    const newList = [...list]
     arrUnshift(newList, downloadInfos)
     inertDownloadList(
       toDBDownloadInfo(downloadInfos),
@@ -78,7 +84,7 @@ export const downloadInfoSave = (
         return { id: info.id, position: downloadInfos.length + index }
       })
     )
-    list = newList
+    state.list = newList
   } else {
     inertDownloadList(toDBDownloadInfo(downloadInfos, list.length), [])
     arrPush(list, downloadInfos)
@@ -91,7 +97,7 @@ export const downloadInfoSave = (
  */
 export const downloadInfoUpdate = (lists: AnyListen.Download.ListItem[]) => {
   updateDownloadList(toDBDownloadInfo(lists))
-  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+  const list = getState().list
   if (list) {
     for (const item of lists) {
       const index = list.findIndex((info) => info.id === item.id)
@@ -107,10 +113,10 @@ export const downloadInfoUpdate = (lists: AnyListen.Download.ListItem[]) => {
  */
 export const downloadInfoRemove = (ids: string[]) => {
   deleteDownloadList(ids)
-  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-  if (list) {
+  const state = getState()
+  if (state.list) {
     const idSet = new Set<string>(ids)
-    list = list.filter((task) => !idSet.has(task.id))
+    state.list = state.list.filter((task) => !idSet.has(task.id))
   }
 }
 
@@ -119,4 +125,6 @@ export const downloadInfoRemove = (ids: string[]) => {
  */
 export const downloadInfoClear = () => {
   clearDownloadList()
+  const state = getState()
+  if (state.list) state.list = []
 }

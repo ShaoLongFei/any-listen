@@ -1,9 +1,12 @@
 import { initCommon } from '@any-listen/app/common'
+import { setAccountScopeProvider } from '@any-listen/app/common/accountScope'
 import { initDeviceId } from '@any-listen/app/common/deviceId'
+import { setDBAccountResolver } from '@any-listen/app/modules/worker/utils'
 import { DEFAULT_LANG } from '@any-listen/common/constants'
 import { parseEnvParams } from '@any-listen/nodejs/env'
 
 import { setProxyByHost } from '@/app/shared/request'
+import { getCurrentAccountId, runWithAccountContext } from '@/app/shared/accountContext'
 import { socketEvent } from '@/modules/ipc/event'
 import { logger } from '@/shared/log4js'
 import { checkAndCreateDir, removePath } from '@/shared/utils'
@@ -11,7 +14,7 @@ import { checkAndCreateDir, removePath } from '@/shared/utils'
 import { version } from '../../../package.json' with { type: 'json' }
 import { i18n } from '../i18n'
 import { boxTools } from '../modules/extension/clientTools'
-import { initAppSetting, saveSetting } from './data'
+import { getCurrentStoredSetting, initAppSetting, saveSetting } from './data'
 import { appEvent } from './event'
 import { appState } from './state'
 
@@ -75,12 +78,23 @@ const listenerAppEvent = () => {
   })
   socketEvent.on('new_socket_inited', (socket) => {
     setImmediate(() => {
-      appEvent.clientConnected(socket)
+      runWithAccountContext(socket.keyInfo.accountId, () => {
+        appEvent.clientConnected(socket)
+      })
     })
   })
 }
 
+export const getAppSetting = (): AnyListen.AppSetting => {
+  return getCurrentStoredSetting()
+}
+
 export const initAppEnv = async () => {
+  setAccountScopeProvider({
+    getScope: getCurrentAccountId,
+    runInScope: runWithAccountContext,
+  })
+  setDBAccountResolver(getCurrentAccountId)
   initState()
   await setUserDataPath()
   ;[appState.machineId, appState.appSetting] = await Promise.all([
@@ -89,7 +103,7 @@ export const initAppEnv = async () => {
   ])
   listenerAppEvent()
   initCommon({
-    getSettings: () => appState.appSetting,
+    getSettings: () => getAppSetting(),
     showMessageBox: async (key, options) => {
       return boxTools.showBox(key, '', options.modal === true, async (socket) => {
         return socket.remote.showMessageBox(key, '', options)
@@ -106,7 +120,7 @@ export const initAppEnv = async () => {
  */
 export const updateSetting = (setting: Partial<AnyListen.AppSetting>) => {
   const { setting: newSetting, updatedSettingKeys, updatedSetting } = saveSetting(setting)
-  appState.appSetting = newSetting
+  if (!getCurrentAccountId()) appState.appSetting = newSetting
   if (!updatedSettingKeys.length) return
   appEvent.updated_config(updatedSettingKeys, updatedSetting)
 }
