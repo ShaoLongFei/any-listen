@@ -9,70 +9,55 @@ import {
   createCountUpdateStatement,
   createDeleteStatement,
   createInsertStatement,
+  createQueryAllStatement,
   createQueryStatement,
   createTimeUpdateStatement,
+  createUpsertStatement,
 } from './statements'
 
-/**
- * 查询播放统计
- * @returns url
- */
 export const queryPlayCount = (key: PlayCountKey) => {
-  const queryStatement = createQueryStatement()
-  return queryStatement.get(key)
+  return createQueryStatement().get(key)
 }
 
-/**
- * 批量插入播放统计
- */
+export const queryAllPlayCounts = () => {
+  return createQueryAllStatement().all()
+}
+
+export const upsertPlayCount = (info: PlayCountAll) => {
+  createUpsertStatement().run({
+    ...info,
+    meta: info.meta ?? null,
+  })
+}
+
 export const insertPlayCount = (list: PlayCountAll[]) => {
   const db = getDB()
   const insertStatement = createInsertStatement()
-  db.transaction((list: PlayCountAll[]) => {
-    for (const info of list) insertStatement.run(info)
+  db.transaction((items: PlayCountAll[]) => {
+    for (const info of items) insertStatement.run({ ...info, meta: info.meta ?? null })
   })(list)
 }
 
-/**
- * 批量删除播放统计
- * @param ids 列表
- */
 export const deletePlayCount = (ids: PlayCountKey[]) => {
   const db = getDB()
   const deleteStatement = createDeleteStatement()
-  db.transaction((ids: PlayCountKey[]) => {
-    for (const id of ids) deleteStatement.run(id)
+  db.transaction((items: PlayCountKey[]) => {
+    for (const id of items) deleteStatement.run(id)
   })(ids)
 }
 
-/**
- * 批量更新播放次数
- */
 export const updatePlayCount = (info: PlayCount) => {
-  const updateStatement = createCountUpdateStatement()
-  updateStatement.run(info)
+  createCountUpdateStatement().run(info)
 }
 
-/**
- * 批量更新播放时间
- */
 export const updatePlayTime = (info: PlayTime) => {
-  const updateStatement = createTimeUpdateStatement()
-  updateStatement.run(info)
+  createTimeUpdateStatement().run(info)
 }
 
-/**
- * 清空播放统计
- */
 export const clearPlayCount = () => {
-  const clearStatement = createClearStatement()
-  clearStatement.run()
+  createClearStatement().run()
 }
 
-/**
- * 统计歌曲信息数量
- */
 export const countPlayCount = () => {
-  const countStatement = createCountStatement()
-  return countStatement.get()!.count
+  return createCountStatement().get()!.count
 }

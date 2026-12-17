@@ -4,6 +4,8 @@
   import { fly } from 'svelte/transition'
   import Header from './Header.svelte'
   import Main from './Main.svelte'
+  import AmbientCommentWall from './AmbientCommentWall.svelte'
+  import { usePlayDetailHotComments } from './shared/hotComments.svelte'
   import { useHidePlayDtail } from './shared/useHidePlayDtail'
   import Footer from './Footer/index.svelte'
   import { playDetailState } from '@/modules/playDetail/store/state'
@@ -12,6 +14,7 @@
   import { t } from '@/plugins/i18n'
 
   let introend = $state(playDetailState.isShowPlayDetail)
+  const hotComments = usePlayDetailHotComments()
   const hidePlayDtail = useHidePlayDtail()
   let domContainer: HTMLElement | null = $state(null)
 
@@ -59,8 +62,9 @@
       introend = false
     }}
   >
+    <AmbientCommentWall comments={hotComments.val.comments} />
     <Header />
-    <Main {introend} />
+    <Main {introend} comments={hotComments.val.comments} musicInfo={hotComments.val.musicInfo} />
     <Footer {introend} />
   </div>
 {/if}

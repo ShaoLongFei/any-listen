@@ -2,17 +2,26 @@
   import LeftInfo from './LeftInfo/index.svelte'
   import RightLyric from './RightLyric/index.svelte'
 
-  let { introend }: { introend: boolean } = $props()
+  let {
+    introend,
+    comments = [],
+    musicInfo = null,
+  }: {
+    introend: boolean
+    comments?: AnyListen.Resource.MusicCommentItem[]
+    musicInfo?: AnyListen.Music.MusicInfo | null
+  } = $props()
 </script>
 
 <div class="player-detail-main">
-  <LeftInfo />
+  <LeftInfo {comments} {musicInfo} />
   <RightLyric {introend} />
 </div>
 
 <style lang="less">
   .player-detail-main {
     position: relative;
+    z-index: 1;
     display: grid;
     grid-template-columns: minmax(260px, 40%) minmax(0, 1fr);
     flex: 1 1 auto;

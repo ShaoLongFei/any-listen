@@ -1,5 +1,6 @@
 import { logs } from '@any-listen/app/modules/logs'
 import { getPlayInfo, playerEvent } from '@/modules/player'
+import { workers } from '@/worker'
 
 import type { ExposeFunctions } from '.'
 
@@ -56,6 +57,12 @@ export const createExposePlayer = () => {
     },
     async playHistoryListAction(event, action) {
       return playerEvent.playHistoryListAction(action)
+    },
+    async recordPlayStat(event, data) {
+      await workers.dbService.recordMonthlyPlay(data)
+    },
+    async getMonthlyReport(event, month) {
+      return workers.dbService.getMonthlyReport(month)
     },
   } satisfies Partial<ExposeFunctions>
 }

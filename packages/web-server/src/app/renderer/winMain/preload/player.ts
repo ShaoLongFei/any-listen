@@ -32,5 +32,11 @@ export const createClientPlayer = (ipcSocket: IPCSocket) => {
     async playHistoryListAction(action) {
       return ipcSocket.remoteQueuePlayer.playHistoryListAction(action)
     },
+    async recordPlayStat(data) {
+      return ipcSocket.remoteQueuePlayer.recordPlayStat(data)
+    },
+    async getMonthlyReport(month) {
+      return ipcSocket.remoteQueuePlayer.getMonthlyReport(month)
+    },
   } satisfies Partial<AnyListen.IPC.ServerIPC>
 }

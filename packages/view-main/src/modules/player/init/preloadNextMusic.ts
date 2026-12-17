@@ -4,14 +4,23 @@ import { onRelease } from '@/modules/app/shared'
 import { appState } from '@/modules/app/store/state'
 import { settingEvent } from '@/modules/setting/store/event'
 import { settingState } from '@/modules/setting/store/state'
-import { onTimeupdate, prewarmResource, isPrewarmedReady, clearPrewarm } from '@/plugins/player'
+import {
+  cancelCrossfade,
+  clearPrewarm,
+  isCrossfading,
+  isPrewarmedReady,
+  onTimeupdate,
+  prewarmResource,
+  startCrossfade,
+} from '@/plugins/player'
 import { createUnsubscriptionSet } from '@/shared'
 import { getAudioPreparedUrl } from '@/shared/ipc/music'
+import { recordPlayStat } from '@/shared/ipc/player'
 
 import { nextPreparation } from '../preparation'
 import { onPlayerCreated } from '../shared'
 import { playerEvent } from '../store/event'
-import { getNextPlayMusicInfo, resetRandomNextMusicInfo } from '../store/playerActions'
+import { getNextPlayMusicInfo, resetRandomNextMusicInfo, skipNext } from '../store/playerActions'
 import { getMusicLyric, getMusicPic, getMusicUrl } from '../store/playerRemoteAction'
 import { playerState } from '../store/state'
 
@@ -104,10 +113,48 @@ const preloadMusicInfo = {
   preProgress: 0,
   info: null as AnyListen.Player.PlayMusicInfo | null,
 }
+let crossfadeTriggeredTrackId = ''
+let statTracker: {
+  trackId: string
+  musicInfo: AnyListen.Music.MusicInfo | null
+  accumulatedSec: number
+  lastTime: number
+  recorded: boolean
+} = {
+  trackId: '',
+  musicInfo: null,
+  accumulatedSec: 0,
+  lastTime: 0,
+  recorded: false,
+}
+
+const flushTrackStat = (minSeconds = 10) => {
+  if (statTracker.recorded || !statTracker.musicInfo || statTracker.accumulatedSec < minSeconds) return
+  statTracker.recorded = true
+  const payload = {
+    musicInfo: statTracker.musicInfo,
+    seconds: Math.round(statTracker.accumulatedSec),
+  }
+  void recordPlayStat(payload)
+    .then(() => {
+      window.dispatchEvent(new CustomEvent('anylisten:monthly-report-updated'))
+    })
+    .catch(() => {})
+}
+
 const resetPreloadInfo = () => {
+  flushTrackStat(10)
   preloadMusicInfo.preProgress = 0
   preloadMusicInfo.info = null
   preloadMusicInfo.isLoading = false
+  crossfadeTriggeredTrackId = ''
+  statTracker = {
+    trackId: playerState.musicInfo.id ?? '',
+    musicInfo: playerState.playMusicInfo?.musicInfo ?? null,
+    accumulatedSec: 0,
+    lastTime: 0,
+    recorded: false,
+  }
 }
 const preloadNextMusicUrl = async (curTime: number) => {
   if (preloadMusicInfo.isLoading || curTime - preloadMusicInfo.preProgress < 3) return
@@ -171,7 +218,31 @@ export const initPreloadNextMusic = () => {
         onTimeupdate(() => {
           const time = playerState.progress.nowPlayTime
           const duration = playerState.progress.maxPlayTime
+
+          // Accumulate genuine listening seconds for B1 Monthly Listening Column
+          if (playerState.playing && playerState.musicInfo.id) {
+            if (statTracker.trackId !== playerState.musicInfo.id) {
+              statTracker = {
+                trackId: playerState.musicInfo.id,
+                musicInfo: playerState.playMusicInfo?.musicInfo ?? null,
+                accumulatedSec: 0,
+                lastTime: time,
+                recorded: false,
+              }
+            } else {
+              const delta = time - statTracker.lastTime
+              if (delta > 0 && delta < 3) {
+                statTracker.accumulatedSec += delta
+              }
+              statTracker.lastTime = time
+              if (!statTracker.recorded && statTracker.accumulatedSec >= 25) {
+                flushTrackStat(25)
+              }
+            }
+          }
+
           if (settingState.setting['player.audioPrefetch']) {
+            const crossfadeSec = settingState.setting['player.crossfadeSeconds'] ?? 0
             if (duration > 0 && duration - time < 25) {
               let currentNext: { track: AnyListen.Music.MusicInfo | null; status: string } | undefined
               const unsub = nextPreparation.subscribe((val) => { currentNext = val })
@@ -179,12 +250,37 @@ export const initPreloadNextMusic = () => {
               if (currentNext?.track && (currentNext.status === 'ready' || currentNext.status === 'buffering')) {
                 void prewarmPreparedNext(currentNext.track)
               }
+              if (
+                crossfadeSec > 0 &&
+                currentNext?.track &&
+                settingState.setting['player.togglePlayMethod'] !== 'singleLoop' &&
+                duration > crossfadeSec + 4 &&
+                duration - time <= crossfadeSec &&
+                !isCrossfading() &&
+                crossfadeTriggeredTrackId !== playerState.musicInfo.id
+              ) {
+                const nextUrl = peekPrewarmedUrl(currentNext.track.id)
+                if (nextUrl) {
+                  const started = startCrossfade(nextUrl, crossfadeSec, () => {
+                    void skipNext(true)
+                  })
+                  if (started) {
+                    crossfadeTriggeredTrackId = playerState.musicInfo.id ?? ''
+                  }
+                }
+              }
             }
             return
           }
           if (duration > PRELOAD_TIME && duration - time < PRELOAD_TIME && !preloadMusicInfo.info) {
             void preloadNextMusicUrl(time)
           }
+        })
+      )
+      unregistered.add(
+        playerEvent.on('playerEnded', () => {
+          flushTrackStat(10)
+          cancelCrossfade(false)
         })
       )
     })

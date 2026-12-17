@@ -30,5 +30,11 @@ export const createClientPlayer = (main: MainCall) => {
     async playHistoryListAction(action) {
       return main.playHistoryListAction(action)
     },
+    async recordPlayStat(data) {
+      return main.recordPlayStat(data)
+    },
+    async getMonthlyReport(month) {
+      return main.getMonthlyReport(month)
+    },
   } satisfies Partial<AnyListen.IPC.ServerIPC>
 }

@@ -18,6 +18,7 @@
   import { useSettingValue } from '@/modules/setting/reactive.svelte'
   import { playOnlineList } from '@/modules/player/store/actions'
   import { showNotify } from '@/components/apis/notify'
+  import MonthlyColumn from './MonthlyColumn.svelte'
 
   const services = useResourceList('songlist')
   const rankings = useResourceList('topSongs')
@@ -279,6 +280,9 @@
           {/if}
         </section>
       </div>
+      <div class="monthly-wrap">
+        <MonthlyColumn />
+      </div>
   </div>
 </main>
 
@@ -294,6 +298,10 @@
     max-width: 1440px;
     margin: auto;
     padding: 18px clamp(18px, 3vw, 48px) 36px;
+  }
+
+  .monthly-wrap {
+    margin-top: 28px;
   }
 
   h1,

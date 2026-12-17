@@ -4,8 +4,14 @@
   import { setShowPlayDetail } from '@/modules/playDetail/store/action'
   import { useIsFullscreen } from '@/modules/app/reactive.svelte'
   import { setFullScreen } from '@/modules/app/store/action'
+  import { useSettingValue } from '@/modules/setting/reactive.svelte'
+  import { updateSetting } from '@/modules/setting/store/action'
 
   const fullscreenState = useIsFullscreen()
+  const showAmbientComments = useSettingValue('playDetail.showAmbientComments')
+  const toggleAmbientComments = () => {
+    void updateSetting({ 'playDetail.showAmbientComments': !showAmbientComments.val })
+  }
 </script>
 
 {#snippet content()}
@@ -16,6 +22,16 @@
       <span class="kicker-label">{$t('journal.title')}</span>
     </div>
     <div class="control-btn no-drag">
+      <button
+        type="button"
+        class="wall-toggle-btn"
+        class:active={showAmbientComments.val}
+        aria-pressed={showAmbientComments.val}
+        title={$t('play_detail.ambient_wall_toggle')}
+        onclick={toggleAmbientComments}
+      >
+        {$t('play_detail.ambient_wall_label')}
+      </button>
       {#if import.meta.env.VITE_IS_DESKTOP}
         {#if fullscreenState.isFullscreen}
           <button
@@ -78,6 +94,7 @@
 <style lang="less">
   .header {
     position: relative;
+    z-index: 2;
     flex: none;
     width: 100%;
     height: 48px;
@@ -124,6 +141,29 @@
     display: flex;
     align-items: center;
     gap: 6px;
+  }
+
+  .wall-toggle-btn {
+    height: 26px;
+    padding: 0 9px;
+    font-size: 11.5px;
+    color: var(--journal-muted);
+    background: transparent;
+    border: 1px solid var(--journal-line);
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+
+    &:hover {
+      color: var(--journal-ink);
+      background-color: var(--journal-wash-soft);
+    }
+
+    &.active {
+      color: var(--journal-accent);
+      background-color: var(--journal-wash);
+      border-color: rgba(136, 52, 73, 0.35);
+    }
   }
 
   .icon-btn {

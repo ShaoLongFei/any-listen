@@ -98,6 +98,26 @@ declare namespace AnyListen {
       isCollect: boolean
     }
 
+    interface MonthlyTrackStat {
+      name: string
+      singer: string
+      count: number
+      seconds: number
+      musicInfo?: Music.MusicInfo | null
+    }
+    interface MonthlyArtistStat {
+      singer: string
+      count: number
+      seconds: number
+    }
+    interface MonthlyReport {
+      month: string
+      totalPlays: number
+      totalSeconds: number
+      topTracks: MonthlyTrackStat[]
+      topArtists: MonthlyArtistStat[]
+    }
+
     type ServerActions = WarpPromiseRecord<{
       /** 获取播放信息 */
       getPlayInfo: () => PlayInfo
@@ -105,6 +125,10 @@ declare namespace AnyListen {
       playerEvent: (event: PlayerEvent) => void
       playListAction: (action: PlayListAction) => void
       playHistoryListAction: (action: PlayHistoryListAction) => void
+      /** 记录单次有效播放统计（按月聚合） */
+      recordPlayStat: (data: { musicInfo: Music.MusicInfo; seconds: number; month?: string }) => void
+      /** 获取月度收听报告 */
+      getMonthlyReport: (month?: string) => MonthlyReport
     }>
     type ServerIPCActions<Socket = undefined> = IPC.WarpIPCHandlerActions<Socket, ServerActions>
 

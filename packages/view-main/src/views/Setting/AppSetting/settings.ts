@@ -134,6 +134,17 @@ export const settings: SettingListSection[] = [
         type: 'boolean',
       },
       {
+        field: 'player.crossfadeSeconds',
+        name: 'settings.player.crossfade',
+        type: 'radio',
+        enum: [
+          { value: 0, name: 'settings.player.crossfade_off' },
+          { value: 2, name: 'settings.player.crossfade_2s' },
+          { value: 4, name: 'settings.player.crossfade_4s' },
+          { value: 6, name: 'settings.player.crossfade_6s' },
+        ] satisfies Array<{ value: AnyListen.AppSetting['player.crossfadeSeconds']; name: keyof Message }>,
+      },
+      {
         type: 'component',
         name: 'settings.player.playback_diagnostics',
         component: async () => import('./PlaybackDiagnostics.svelte'),

@@ -169,6 +169,9 @@ declare global {
       /** 是否启用音源竞速 */
       'player.sourceRacing': boolean
 
+      /** 淡入淡出切歌时长（秒：0 关闭 / 2 / 4 / 6） */
+      'player.crossfadeSeconds': 0 | 2 | 4 | 6
+
       /**
        * 定时暂停播放-是否等待歌曲播放完毕再暂停
        */
@@ -323,6 +326,11 @@ declare global {
        * 播放详情页-是否使用动态背景
        */
       'playDetail.isDynamicBackground': boolean
+
+      /**
+       * 播放详情页-是否显示背景漫游乐评墙
+       */
+      'playDetail.showAmbientComments': boolean
 
       /**
        * 播放详情页-封面样式

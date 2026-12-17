@@ -5,6 +5,8 @@ import { buildUrl } from '@any-listen/web'
 import { appState } from '@/modules/app/store/state'
 import { settingState } from '@/modules/setting/store/state'
 
+import { equalPowerGains } from './crossfade'
+
 interface ChromeAudioContext extends AudioContext {
   setSinkId?: (sinkId: string) => Promise<void>
 }
@@ -19,8 +21,26 @@ let desiredRate = 1
 let desiredPreservesPitch = true
 let desiredLoop = false
 let desiredSinkId = ''
+let crossfadeState: {
+  src: string
+  rafId: number | null
+  startTime: number
+  durationMs: number
+  onComplete?: () => void
+} | null = null
 const activeAudio = (): HTMLAudioElement | null => decks?.[activeIdx] ?? null
 const standbyAudio = (): HTMLAudioElement | null => decks?.[activeIdx === 0 ? 1 : 0] ?? null
+
+export const isCrossfading = () => crossfadeState !== null
+
+export const cancelCrossfade = (resetStandby = true) => {
+  if (!crossfadeState) return
+  if (crossfadeState.rafId != null) cancelAnimationFrame(crossfadeState.rafId)
+  crossfadeState = null
+  const active = activeAudio()
+  if (active) active.volume = desiredVolume
+  if (resetStandby) clearDeck(standbyAudio())
+}
 // https://developer.mozilla.org/en-US/docs/Web/API/BaseAudioContext
 // https://benzleung.gitbooks.io/web-audio-api-mini-guide/content/chapter5-1.html
 export const freqs = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000] as const
@@ -500,10 +520,12 @@ const clearDeck = (el: HTMLAudioElement | null) => {
 }
 
 export const clearPrewarm = () => {
+  cancelCrossfade(false)
   clearDeck(standbyAudio())
 }
 
 export const prewarmResource = (src: string) => {
+  if (crossfadeState) return
   const standby = standbyAudio()
   if (!standby || !src) return
   const resolved = resolveMediaUrl(src)
@@ -521,29 +543,101 @@ export const isPrewarmedReady = (src: string): boolean => {
   return standby.src === resolveMediaUrl(src) && standby.readyState >= 2
 }
 
+export const startCrossfade = (src: string, durationSec: number, onComplete?: () => void): boolean => {
+  const active = activeAudio()
+  const standby = standbyAudio()
+  if (!active || !standby || !src || durationSec <= 0 || desiredLoop) return false
+  const resolved = resolveMediaUrl(src)
+  if (crossfadeState?.src === resolved) return true
+  if (standby.src !== resolved || standby.readyState < 2) return false
+
+  cancelCrossfade(false)
+  const durationMs = Math.max(500, durationSec * 1000)
+  standby.autoplay = false
+  standby.muted = desiredMuted
+  standby.defaultPlaybackRate = desiredRate
+  standby.playbackRate = desiredRate
+  standby.preservesPitch = desiredPreservesPitch
+  standby.loop = false
+  standby.volume = 0
+  try {
+    standby.currentTime = 0
+  } catch {}
+
+  const state = {
+    src: resolved,
+    rafId: null as number | null,
+    startTime: performance.now(),
+    durationMs,
+    onComplete,
+  }
+  crossfadeState = state
+
+  const step = () => {
+    if (crossfadeState !== state) return
+    const p = (performance.now() - state.startTime) / state.durationMs
+    const { outgoing, incoming } = equalPowerGains(p, desiredVolume)
+    active.volume = outgoing
+    standby.volume = incoming
+    if (p >= 1) {
+      state.rafId = null
+      const cb = state.onComplete
+      state.onComplete = undefined
+      cb?.()
+      return
+    }
+    state.rafId = requestAnimationFrame(step)
+  }
+
+  void standby
+    .play()
+    .then(() => {
+      if (crossfadeState !== state) return
+      state.startTime = performance.now()
+      state.rafId = requestAnimationFrame(step)
+    })
+    .catch(() => {
+      if (crossfadeState === state) cancelCrossfade(false)
+    })
+  return true
+}
+
 export const setResource = (src: string) => {
   const active = activeAudio()
   const standby = standbyAudio()
   if (!active || !standby) return
   const resolved = resolveMediaUrl(src)
 
+  const wasCrossfadingThis = crossfadeState?.src === resolved
+  if (crossfadeState) {
+    if (crossfadeState.rafId != null) cancelAnimationFrame(crossfadeState.rafId)
+    crossfadeState = null
+  }
+
   if (standby.src === resolved && standby.readyState >= 2) {
     activeIdx = activeIdx === 0 ? 1 : 0
     clearDeck(active)
     standby.autoplay = true
     syncAudioProps(standby)
-    try {
-      standby.currentTime = 0
-    } catch {
-      // ignore if seekable range is not established yet
+    if (!wasCrossfadingThis) {
+      try {
+        standby.currentTime = 0
+      } catch {
+        // ignore if seekable range is not established yet
+      }
     }
     standby.dispatchEvent(new Event('loadstart'))
     standby.dispatchEvent(new Event('loadeddata'))
     standby.dispatchEvent(new Event('canplay'))
-    void standby.play().catch(() => {})
+    if (standby.paused) {
+      void standby.play().catch(() => {})
+    } else {
+      standby.dispatchEvent(new Event('playing'))
+    }
     return
   }
 
+  clearDeck(standby)
   active.autoplay = true
   syncAudioProps(active)
   active.src = resolved
@@ -554,10 +648,12 @@ export const setPlay = () => {
 }
 
 export const setPause = () => {
+  cancelCrossfade(false)
   activeAudio()?.pause()
 }
 
 export const setStop = () => {
+  cancelCrossfade()
   const active = activeAudio()
   if (active) {
     active.src = ''
@@ -608,6 +704,7 @@ export const getCurrentTime = () => {
 }
 
 export const setCurrentTime = (time: number) => {
+  cancelCrossfade(false)
   const active = activeAudio()
   if (active) active.currentTime = time
 }
@@ -627,6 +724,7 @@ export const setMediaDeviceId = async (mediaDeviceId: string) => {
 
 export const setVolume = (volume: number) => {
   desiredVolume = volume
+  if (crossfadeState) return
   const active = activeAudio()
   if (active) active.volume = volume
 }

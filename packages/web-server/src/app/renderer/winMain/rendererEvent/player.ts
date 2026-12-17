@@ -2,6 +2,7 @@ import { logs } from '@any-listen/app/modules/logs'
 import { onPlayHistoryListAction, onPlayListAction } from '@any-listen/app/modules/player'
 
 import { getPlayInfo, playerEvent } from '@/app/modules/player'
+import { workers } from '@/app/worker'
 import { broadcast } from '@/modules/ipc/websocket'
 
 import type { ExposeClientFunctions, ExposeServerFunctions } from '.'
@@ -59,6 +60,12 @@ export const createExposePlayer = () => {
     },
     async playHistoryListAction(event, action) {
       return playerEvent.playHistoryListAction(action)
+    },
+    async recordPlayStat(event, data) {
+      await workers.dbService.recordMonthlyPlay(data)
+    },
+    async getMonthlyReport(event, month) {
+      return workers.dbService.getMonthlyReport(month)
     },
   } satisfies Partial<ExposeClientFunctions>
 }

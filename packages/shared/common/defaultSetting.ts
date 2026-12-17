@@ -35,6 +35,7 @@ const defaultSetting: AnyListen.AppSetting = {
   'player.audioVisualization': false,
   'player.audioPrefetch': true,
   'player.sourceRacing': true,
+  'player.crossfadeSeconds': 0,
   'player.waitPlayEndStop': true,
   'player.waitPlayEndStopTime': '',
   'player.autoSkipOnError': true,
@@ -67,6 +68,7 @@ const defaultSetting: AnyListen.AppSetting = {
   'playDetail.style.fontWeight': false,
   'playDetail.isDelayScroll': false,
   'playDetail.isDynamicBackground': false,
+  'playDetail.showAmbientComments': true,
   'playDetail.coverStyle': 'square',
 
   'list.isShowActionBtn': true,

@@ -30,6 +30,7 @@ const nodeTests = [
   'packages/shared/scripts/test/db-cache-expiry.test.mjs',
   'packages/shared/scripts/test/device-account-isolation.test.mjs',
   'packages/shared/scripts/test/diagnostics-access.test.mjs',
+  'packages/shared/scripts/test/monthly-report.test.mjs',
   'packages/shared/scripts/test/playback-fixture.test.mjs',
   'packages/shared/scripts/test/prefetch-integration.test.mjs',
   'packages/shared/scripts/test/resource-cache-paths.test.mjs',
@@ -39,6 +40,7 @@ const nodeTests = [
   'packages/view-main/src/modules/player/store/successors.test.mjs',
   'packages/view-main/src/modules/player/trace.test.mjs',
   'packages/view-main/src/modules/resource/search/history.test.mjs',
+  'packages/view-main/src/plugins/player/crossfade.test.mjs',
   'packages/view-main/src/views/Online/catalog-route.test.mjs',
   'packages/view-main/src/views/Online/catalog.test.mjs',
 ]

@@ -1,12 +1,22 @@
 <script lang="ts">
   import Cover from './Cover.svelte'
   import Info from './Info.svelte'
+  import FeaturedComments from './FeaturedComments.svelte'
+
+  let {
+    comments = [],
+    musicInfo = null,
+  }: {
+    comments?: AnyListen.Resource.MusicCommentItem[]
+    musicInfo?: AnyListen.Music.MusicInfo | null
+  } = $props()
 </script>
 
 <div class="left-info">
   <div class="sleeve-block">
     <Cover />
     <Info />
+    <FeaturedComments {comments} {musicInfo} />
   </div>
 </div>
 
@@ -28,7 +38,7 @@
     align-items: flex-start;
     width: var(--content-width);
     max-width: 100%;
-    gap: 14px;
+    gap: 12px;
   }
 
   @media (max-width: 720px) {
@@ -38,9 +48,9 @@
     }
 
     .sleeve-block {
-      flex-flow: row nowrap;
+      flex-flow: row wrap;
       align-items: center;
-      gap: 14px;
+      gap: 10px 14px;
     }
   }
 </style>
