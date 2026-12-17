@@ -116,6 +116,17 @@
       playing = false
     }
   }
+  const now = new Date()
+  const hour = now.getHours()
+  const mastheadKey =
+    hour >= 5 && hour < 12
+      ? 'journal.masthead_morning'
+      : hour >= 12 && hour < 18
+        ? 'journal.masthead_afternoon'
+        : hour >= 18 && hour < 22
+          ? 'journal.masthead_evening'
+          : 'journal.masthead_night'
+  const mastheadDate = `${now.getFullYear()} · ${String(now.getMonth() + 1).padStart(2, '0')} · ${String(now.getDate()).padStart(2, '0')}`
 </script>
 
 {#snippet notice(text: string, retry = false)}
@@ -129,6 +140,10 @@
 
 <main class="view-container discover scroll">
   <div class="page">
+    <header class="masthead" aria-label={$t('journal.title')}>
+      <span class="masthead-note">{$t(mastheadKey)}</span>
+      <span class="masthead-date">{mastheadDate}</span>
+    </header>
     <section class="feature">
       {#if lists}
         {#await lists}
@@ -333,6 +348,32 @@
   a {
     color: inherit;
     text-decoration: none;
+  }
+
+  .masthead {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    padding-bottom: 10px;
+    margin-bottom: 18px;
+    border-bottom: 1px solid var(--journal-line);
+  }
+
+  .masthead-note {
+    font-family: var(--journal-serif);
+    font-size: 13.5px;
+    letter-spacing: 0.03em;
+    color: var(--journal-muted);
+  }
+
+  .masthead-date {
+    flex-shrink: 0;
+    font-family: var(--journal-sans);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.08em;
+    color: var(--journal-subtle);
   }
 
   .feature {

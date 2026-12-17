@@ -119,7 +119,7 @@
       <div bind:this={domSkipLine} class="line"></div>
       <span class="label">{timeStr}</span>
       <Btn onmouseenter={handleSkipMouseEnter} onmouseleave={handleSkipMouseLeave} onclick={handleSkipPlay}>
-        <svg version="1.1" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 1024 1024">
+        <svg version="1.1" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24">
           <use xlink:href="#icon-play" />
         </svg>
       </Btn>

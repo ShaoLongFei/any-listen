@@ -96,7 +96,7 @@
       }}><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-window-close" /></svg></button>
     {/if}
     <button type="button" class="submit" aria-label={$t('btn_submit')} onclick={submit}>
-      <svg viewBox="0 0 30.239 30.239" aria-hidden="true"><use href="#icon-search" /></svg>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-search" /></svg>
     </button>
   </div>
   {#if open && showHistory}

@@ -397,6 +397,16 @@
   scrollbar-color: var(--journal-scroll-thumb) var(--journal-scroll-track);
 }
 
+/* Tactile warm cotton-paper micro-grain (pure CSS, CSP-safe) */
+body {
+  background-color: var(--journal-paper);
+  background-image:
+    radial-gradient(rgba(50, 45, 41, 0.028) 0.75px, transparent 0.75px),
+    radial-gradient(rgba(136, 52, 73, 0.018) 0.75px, transparent 0.75px);
+  background-size: 26px 26px, 41px 41px;
+  background-position: 0 0, 13px 17px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

@@ -52,7 +52,7 @@
     aria-pressed={loved}
     aria-label={loved ? $t('music_unlove') : $t('music_love')}
   >
-    <SvgIcon name="love" />
+    <SvgIcon name={loved ? 'love-filled' : 'love'} />
   </Btn>
 </div>
 

@@ -10,13 +10,15 @@
 </script>
 
 <button
+  type="button"
   class="btn"
   aria-label={$t('player__sound_effect')}
+  title={$t('player__sound_effect')}
   onclick={() => {
     visible = true
   }}
 >
-  <svg version="1.1" xmlns="http://www.w3.org/2000/svg" width="90%" viewBox="0 0 24 24">
+  <svg version="1.1" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24">
     <use xlink:href="#icon-tune" />
   </svg>
 </button>
@@ -39,33 +41,29 @@
 <style lang="less">
   .btn {
     position: relative;
-    display: flex;
-    flex-flow: column nowrap;
+    display: inline-flex;
     align-items: center;
-    // color: var(--color-button-font);
     justify-content: center;
-    width: 24px;
+    width: 30px;
+    height: 30px;
     padding: 0;
+    color: var(--journal-muted);
     cursor: pointer;
     background-color: transparent;
     border: none;
-    transition: color @transition-normal;
-    // outline: none;
+    border-radius: var(--journal-radius-sm);
+    transition:
+      color 0.16s ease,
+      background-color 0.16s ease;
 
-    svg {
-      opacity: 0.6;
-      transition: opacity @transition-fast;
-      // filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.2));
-    }
     &:hover {
-      svg {
-        opacity: 0.9;
-      }
+      color: var(--journal-ink);
+      background: var(--journal-wash-soft);
     }
-    &:active {
-      svg {
-        opacity: 1;
-      }
+
+    &:focus-visible {
+      outline: 2px solid var(--journal-focus);
+      outline-offset: 1px;
     }
   }
 

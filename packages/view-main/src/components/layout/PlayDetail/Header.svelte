@@ -57,7 +57,7 @@
           setShowPlayDetail(false)
         }}
       >
-        <svg version="1.1" width="14" height="14" viewBox="0 0 30.727 30.727">
+        <svg version="1.1" width="18" height="18" viewBox="0 0 24 24">
           <use xlink:href="#icon-window-hide" />
         </svg>
       </button>

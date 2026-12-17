@@ -17,7 +17,7 @@
   }> = [
     { id: 'listLoop', icon: '#icon-list-loop', viewBox: '0 0 24 24', labelKey: 'player__play_toggle_mode_list_loop' },
     { id: 'random', icon: '#icon-list-random', viewBox: '0 0 24 24', labelKey: 'player__play_toggle_mode_random' },
-    { id: 'list', icon: '#icon-list-order', viewBox: '0 0 32 32', labelKey: 'player__play_toggle_mode_list' },
+    { id: 'list', icon: '#icon-list-order', viewBox: '0 0 24 24', labelKey: 'player__play_toggle_mode_list' },
     { id: 'singleLoop', icon: '#icon-list-single-loop', viewBox: '0 0 24 24', labelKey: 'player__play_toggle_mode_single_loop' },
     { id: 'none', icon: '#icon-unavailable', viewBox: '0 0 24 24', labelKey: 'player__play_toggle_mode_none' },
   ]
