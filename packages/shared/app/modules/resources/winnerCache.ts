@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { buildVirtualPublicPath } from '@any-listen/common/tools'
 import { toSha256 } from '@any-listen/nodejs'
 
+import { trackCacheStore } from '../cache/trackCacheStore'
 import { isKnownPlaceholderAudioHash, type SharedCacheMeta } from '../proxyServer/cache'
 import { proxyServerState } from '../proxyServer/state'
 import type { RaceStream } from './race'
@@ -87,8 +88,10 @@ export const writeWinnerToCache = async (url: string, stream: RaceStream, metada
   const key = winnerCacheKey(url, metadata)
   const cache = proxyServerState.sharedCache
   const cacheMeta: SharedCacheMeta | undefined =
-    metadata.name || metadata.singer || metadata.source || metadata.quality
+    metadata.name || metadata.singer || metadata.source || metadata.quality || metadata.trackKey || metadata.id
       ? {
+          trackKey: text(metadata.trackKey) || (metadata.source && (metadata.musicId || metadata.id) ? `${text(metadata.source)}:${text(metadata.musicId ?? metadata.id)}` : undefined),
+          musicId: text(metadata.id ?? metadata.musicId) || undefined,
           name: text(metadata.name) || undefined,
           singer: text(metadata.singer) || undefined,
           source: text(metadata.source) || undefined,
@@ -97,6 +100,25 @@ export const writeWinnerToCache = async (url: string, stream: RaceStream, metada
         }
       : undefined
   const acquired = await cache.beginWriter(key, undefined, 10, cacheMeta)
+  if (metadata.source && (metadata.id || metadata.musicId)) {
+    trackCacheStore.recordAudio(
+      {
+        id: text(metadata.id ?? metadata.musicId),
+        name: text(metadata.name),
+        singer: text(metadata.singer),
+        interval: null,
+        isLocal: false,
+        meta: {
+          source: text(metadata.source),
+          musicId: text(metadata.musicId ?? metadata.id),
+          albumName: '',
+          qualitys: {},
+        },
+      } as AnyListen.Music.MusicInfoOnline,
+      key,
+      text(metadata.quality) || undefined
+    )
+  }
   const virtualUrl = buildVirtualPublicPath(proxyServerState.proxyBaseUrl, key)
   const isAvailable = () => cache.get(key) === acquired.entry
   if (!acquired.writer) {

@@ -81,6 +81,8 @@ declare global {
 
     interface ResourceCacheItem {
       key: string
+      trackKey?: string
+      musicId?: string
       name: string
       singer: string
       source: string
@@ -90,6 +92,11 @@ declare global {
       status: 'partial' | 'complete' | 'failed'
       lastAccess: number
       active: boolean
+      hasAudio?: boolean
+      hasCover?: boolean
+      hasLyric?: boolean
+      hasComments?: boolean
+      commentCount?: number
     }
 
     interface ResourceCacheDetail {
@@ -99,6 +106,11 @@ declare global {
       audioCount: number
       legacySize: number
       legacyCount: number
+      trackCount?: number
+      coverCount?: number
+      lyricCount?: number
+      commentTrackCount?: number
+      urlCount?: number
       items: ResourceCacheItem[]
     }
 

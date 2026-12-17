@@ -5,12 +5,18 @@ import { getFileType } from '@any-listen/common/tools'
 import { getSettings } from '../../common'
 import { prepareMusicUrl } from './musicUrl'
 import { createAudioScheduler } from './prepare'
+import { scheduleTrackAssetPrefetch } from './trackPrefetch'
 
 import { createTraceId, sourceDiagnostics } from './sourceDiagnostics'
 import { preparationKey } from './winnerCache'
 
 const cacheable = (track: AnyListen.Music.MusicInfo): track is AnyListen.Music.MusicInfoOnline => !track.isLocal && track.meta.source !== 'webdav'
-const scheduler = createAudioScheduler(request => prepareMusicUrl({ ...request, type: getFileType(request.quality) }),
+const scheduler = createAudioScheduler(async (request) => {
+  const prepared = await prepareMusicUrl({ ...request, type: getFileType(request.quality) })
+  // Once audio starts buffering or hits warm cache, prefetch cover + synced lyric + hot comments together.
+  scheduleTrackAssetPrefetch(request.musicInfo)
+  return prepared
+},
   undefined, (_scope, track, quality) => track.isLocal ? track.id : preparationKey(track, quality),
   (cache, predicted, traceId) => sourceDiagnostics.record({ traceId: traceId ?? createTraceId(), at: Date.now(), stage: 'cache', cache, predicted, ok: cache !== 'cold' }),
   15_000)

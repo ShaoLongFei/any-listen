@@ -5,6 +5,7 @@ import { checkAndCreateDir, checkFile, extname, joinPath, randomBytes, toMD5, to
 import { verifyResource, type Options } from '@any-listen/nodejs/request'
 
 // import { logs } from '../logs'
+import { trackCacheStore } from '../cache/trackCacheStore'
 import { checkAllowedExt, clearTempFiles } from './shared'
 import { SharedDownloadCache } from './cache'
 import { proxyServerState } from './state'
@@ -61,8 +62,20 @@ export const initProxyServer = async (proxyHost: string, proxyBaseUrl: string, c
   proxyServerState.sharedCache = new SharedDownloadCache({
     dir: `${proxyServerState.cacheDir}/shared`,
     indexPath: `${cacheDir}/shared-audio-index.json`,
+    onEvicted: (entries) => {
+      void trackCacheStore.onAudioEvicted(entries)
+    },
   })
   await proxyServerState.sharedCache.recover()
+  trackCacheStore.configure({
+    indexPath: `${cacheDir}/track-bundles.json`,
+    hooks: {
+      deleteAudioEntry: (audioKey) => proxyServerState.sharedCache.deleteEntry(audioKey),
+      pruneExpiredAudio: (ttlMs, now) => proxyServerState.sharedCache.pruneExpired(ttlMs, now),
+      listAudioEntries: () => proxyServerState.sharedCache.listEntries(),
+    },
+  })
+  await trackCacheStore.init()
   void clearTempFiles()
 }
 

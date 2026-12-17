@@ -1,3 +1,4 @@
+import { trackCacheStore } from '@any-listen/app/cache'
 import {
   getMusicLyricByExtensionSource,
   getMusicLyric as getMusicLyricResource,
@@ -64,6 +65,7 @@ export const getMusicUrl = async ({
     type: getFileType(targetQuality),
   })
   void workers.dbService.musicUrlSave([{ id, url: info.url }])
+  trackCacheStore.recordPlayUrl(musicInfo, id, targetQuality)
   return {
     quality: info.quality,
     url: info.url,
@@ -107,13 +109,24 @@ export const getMusicPicUrl = async ({
   musicInfo: AnyListen.Music.MusicInfo
   isRefresh?: boolean
 }): Promise<AnyListen.IPCMusic.MusicPicInfo> => {
-  if (musicInfo.meta.picUrl && !isRefresh) {
-    return {
-      isFromCache: true,
-      url: musicInfo.meta.picUrl,
+  if (!isRefresh) {
+    if (musicInfo.meta.picUrl) {
+      trackCacheStore.recordCover(musicInfo, musicInfo.meta.picUrl)
+      return {
+        isFromCache: true,
+        url: musicInfo.meta.picUrl,
+      }
+    }
+    const cachedCover = trackCacheStore.getCoverUrl(musicInfo)
+    if (cachedCover) {
+      return {
+        isFromCache: true,
+        url: cachedCover,
+      }
     }
   }
   const url = await getMusicPicResource({ musicInfo })
+  trackCacheStore.recordCover(musicInfo, url)
 
   return {
     url,
@@ -165,6 +178,7 @@ export const getLyricInfo = async ({
   const remote = await getMusicLyricResource({ musicInfo }).catch(() => null)
   if (remote) {
     void saveLyricInfo(musicInfo, remote)
+    trackCacheStore.recordLyric(musicInfo)
     return {
       info: remote,
       isFromCache: false,

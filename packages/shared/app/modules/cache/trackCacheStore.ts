@@ -1,0 +1,459 @@
+import fs from 'node:fs/promises'
+import { dirname } from 'node:path'
+
+import type { SharedCacheEntry, SharedCacheEntrySummary } from '../proxyServer/cache'
+
+export const TRACK_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000
+
+export interface TrackCacheBundle {
+  trackKey: string
+  musicId: string
+  name: string
+  singer: string
+  source: string
+  quality: string
+  audioKeys: string[]
+  playUrlKeys: string[]
+  coverUrl?: string
+  hasLyric: boolean
+  hotComments?: AnyListen.IPCResource.MusicCommentResult
+  createdAt: number
+  lastAccess: number
+}
+
+export interface TrackCacheDbHooks {
+  removeRawLyrics?: (musicIds: string[]) => Promise<void> | void
+  removeMusicUrls?: (ids: string[]) => Promise<void> | void
+  clearRawLyrics?: () => Promise<void> | void
+  clearMusicUrls?: () => Promise<void> | void
+  getDbCounts?: () => Promise<{ lyricCount: number; urlCount: number }>
+  deleteAudioEntry?: (audioKey: string) => Promise<boolean>
+  pruneExpiredAudio?: (ttlMs: number, now?: number) => Promise<SharedCacheEntry[]>
+  listAudioEntries?: () => SharedCacheEntrySummary[]
+}
+
+export const buildTrackBundleKey = (musicInfo: AnyListen.Music.MusicInfo): string => {
+  if (musicInfo.isLocal) return `local:${musicInfo.id}`
+  return `${musicInfo.meta.source}:${musicInfo.meta.musicId || musicInfo.id}`
+}
+
+export class UnifiedTrackCacheStore {
+  private readonly bundles = new Map<string, TrackCacheBundle>()
+  private readonly audioKeyToTrackKey = new Map<string, string>()
+  private readonly musicIdToTrackKey = new Map<string, string>()
+  private indexPath: string | null = null
+  private hooks: TrackCacheDbHooks = {}
+  private persistTimer: ReturnType<typeof setTimeout> | null = null
+  private pruneTimer: ReturnType<typeof setInterval> | null = null
+  private ttlMs: number
+
+  constructor(ttlMs = TRACK_CACHE_TTL_MS) {
+    this.ttlMs = ttlMs
+  }
+
+  configure(options: { indexPath?: string; hooks?: TrackCacheDbHooks; ttlMs?: number }) {
+    if (options.indexPath !== undefined) this.indexPath = options.indexPath
+    if (options.hooks) this.hooks = { ...this.hooks, ...options.hooks }
+    if (options.ttlMs !== undefined) this.ttlMs = options.ttlMs
+  }
+
+  async init(): Promise<void> {
+    if (this.indexPath) {
+      try {
+        const raw = JSON.parse(await fs.readFile(this.indexPath, 'utf8')) as Record<string, TrackCacheBundle> | null
+        if (raw && typeof raw === 'object') {
+          this.bundles.clear()
+          this.audioKeyToTrackKey.clear()
+          this.musicIdToTrackKey.clear()
+          for (const [key, bundle] of Object.entries(raw)) {
+            if (!bundle || typeof bundle !== 'object' || !bundle.trackKey) continue
+            this.bundles.set(key, {
+              ...bundle,
+              audioKeys: Array.isArray(bundle.audioKeys) ? bundle.audioKeys : [],
+              playUrlKeys: Array.isArray(bundle.playUrlKeys) ? bundle.playUrlKeys : [],
+            })
+            if (bundle.musicId) this.musicIdToTrackKey.set(bundle.musicId, bundle.trackKey)
+            for (const ak of bundle.audioKeys ?? []) this.audioKeyToTrackKey.set(ak, bundle.trackKey)
+          }
+        }
+      } catch {
+        // Fresh store; index file does not exist yet.
+      }
+    }
+    await this.pruneExpired()
+    if (!this.pruneTimer) {
+      this.pruneTimer = setInterval(() => {
+        void this.pruneExpired()
+      }, 24 * 60 * 60 * 1000)
+      this.pruneTimer.unref?.()
+    }
+  }
+
+  stopTimers(): void {
+    if (this.persistTimer) {
+      clearTimeout(this.persistTimer)
+      this.persistTimer = null
+    }
+    if (this.pruneTimer) {
+      clearInterval(this.pruneTimer)
+      this.pruneTimer = null
+    }
+  }
+
+  private schedulePersist(): void {
+    if (!this.indexPath || this.persistTimer) return
+    this.persistTimer = setTimeout(() => {
+      this.persistTimer = null
+      void this.persistNow()
+    }, 300)
+    this.persistTimer.unref?.()
+  }
+
+  async persistNow(): Promise<void> {
+    if (!this.indexPath) return
+    try {
+      await fs.mkdir(dirname(this.indexPath), { recursive: true })
+      const payload = Object.fromEntries(this.bundles.entries())
+      const tmp = `${this.indexPath}.tmp`
+      await fs.writeFile(tmp, JSON.stringify(payload), 'utf8')
+      await fs.rename(tmp, this.indexPath)
+    } catch {
+      // Best-effort persistence.
+    }
+  }
+
+  private ensureBundle(musicInfo: AnyListen.Music.MusicInfo, now = Date.now()): TrackCacheBundle {
+    const trackKey = buildTrackBundleKey(musicInfo)
+    let bundle = this.bundles.get(trackKey)
+    if (!bundle) {
+      bundle = {
+        trackKey,
+        musicId: musicInfo.id,
+        name: musicInfo.name || '',
+        singer: musicInfo.singer || '',
+        source: musicInfo.isLocal ? 'local' : musicInfo.meta.source,
+        quality: '',
+        audioKeys: [],
+        playUrlKeys: [],
+        coverUrl: !musicInfo.isLocal && musicInfo.meta.picUrl ? musicInfo.meta.picUrl : undefined,
+        hasLyric: false,
+        createdAt: now,
+        lastAccess: now,
+      }
+      this.bundles.set(trackKey, bundle)
+    } else {
+      bundle.lastAccess = now
+      if (!bundle.name && musicInfo.name) bundle.name = musicInfo.name
+      if (!bundle.singer && musicInfo.singer) bundle.singer = musicInfo.singer
+      if (!bundle.musicId && musicInfo.id) bundle.musicId = musicInfo.id
+      if (!bundle.coverUrl && !musicInfo.isLocal && musicInfo.meta.picUrl) {
+        bundle.coverUrl = musicInfo.meta.picUrl
+      }
+    }
+    if (bundle.musicId) this.musicIdToTrackKey.set(bundle.musicId, trackKey)
+    return bundle
+  }
+
+  recordAudio(musicInfo: AnyListen.Music.MusicInfo, audioKey: string, quality?: string, now = Date.now()): TrackCacheBundle {
+    const bundle = this.ensureBundle(musicInfo, now)
+    if (audioKey && !bundle.audioKeys.includes(audioKey)) bundle.audioKeys.push(audioKey)
+    if (quality) bundle.quality = quality
+    if (audioKey) this.audioKeyToTrackKey.set(audioKey, bundle.trackKey)
+    this.schedulePersist()
+    return bundle
+  }
+
+  recordPlayUrl(musicInfo: AnyListen.Music.MusicInfo, playUrlKey: string, quality?: string, now = Date.now()): TrackCacheBundle {
+    const bundle = this.ensureBundle(musicInfo, now)
+    if (playUrlKey && !bundle.playUrlKeys.includes(playUrlKey)) bundle.playUrlKeys.push(playUrlKey)
+    if (quality && !bundle.quality) bundle.quality = quality
+    this.schedulePersist()
+    return bundle
+  }
+
+  recordCover(musicInfo: AnyListen.Music.MusicInfo, coverUrl: string, now = Date.now()): TrackCacheBundle {
+    const bundle = this.ensureBundle(musicInfo, now)
+    if (coverUrl) bundle.coverUrl = coverUrl
+    this.schedulePersist()
+    return bundle
+  }
+
+  recordLyric(musicInfo: AnyListen.Music.MusicInfo, now = Date.now()): TrackCacheBundle {
+    const bundle = this.ensureBundle(musicInfo, now)
+    bundle.hasLyric = true
+    this.schedulePersist()
+    return bundle
+  }
+
+  recordHotComments(
+    musicInfo: AnyListen.Music.MusicInfo,
+    comments: AnyListen.IPCResource.MusicCommentResult,
+    now = Date.now()
+  ): TrackCacheBundle {
+    const bundle = this.ensureBundle(musicInfo, now)
+    bundle.hotComments = {
+      list: comments.list ?? [],
+      total: comments.total ?? 0,
+      limit: comments.limit ?? 20,
+      page: comments.page ?? 1,
+    }
+    this.schedulePersist()
+    return bundle
+  }
+
+  getBundle(trackKey: string, now = Date.now()): TrackCacheBundle | null {
+    const bundle = this.bundles.get(trackKey)
+    if (!bundle) return null
+    if (bundle.lastAccess < now - this.ttlMs) {
+      void this.evictBundles([bundle], true)
+      return null
+    }
+    bundle.lastAccess = now
+    this.schedulePersist()
+    return bundle
+  }
+
+  getCoverUrl(musicInfo: AnyListen.Music.MusicInfo, now = Date.now()): string | null {
+    const bundle = this.getBundle(buildTrackBundleKey(musicInfo), now)
+    return bundle?.coverUrl || null
+  }
+
+  getHotComments(musicInfo: AnyListen.Music.MusicInfo, now = Date.now()): AnyListen.IPCResource.MusicCommentResult | null {
+    const bundle = this.getBundle(buildTrackBundleKey(musicInfo), now)
+    return bundle?.hotComments ?? null
+  }
+
+  hasCompleteAssets(musicInfo: AnyListen.Music.MusicInfo, now = Date.now()): {
+    cover: boolean
+    lyric: boolean
+    comments: boolean
+  } {
+    const bundle = this.bundles.get(buildTrackBundleKey(musicInfo))
+    if (!bundle || bundle.lastAccess < now - this.ttlMs) {
+      return {
+        cover: Boolean(!musicInfo.isLocal && musicInfo.meta.picUrl),
+        lyric: false,
+        comments: false,
+      }
+    }
+    return {
+      cover: Boolean(bundle.coverUrl || (!musicInfo.isLocal && musicInfo.meta.picUrl)),
+      lyric: bundle.hasLyric,
+      comments: Boolean(bundle.hotComments),
+    }
+  }
+
+  private async evictBundles(targets: TrackCacheBundle[], deleteAudio: boolean): Promise<void> {
+    if (!targets.length) return
+    const lyricIds: string[] = []
+    const playUrlKeys: string[] = []
+    for (const bundle of targets) {
+      if (deleteAudio && this.hooks.deleteAudioEntry) {
+        let hasActiveAudio = false
+        for (const audioKey of [...bundle.audioKeys]) {
+          const deleted = await this.hooks.deleteAudioEntry(audioKey).catch(() => false)
+          if (!deleted) {
+            // Check whether the audio file is still actively playing (refs > 0)
+            const entry = this.hooks.listAudioEntries?.().find((item) => item.key === audioKey)
+            if (entry?.active) {
+              hasActiveAudio = true
+              continue
+            }
+          }
+          this.audioKeyToTrackKey.delete(audioKey)
+        }
+        if (hasActiveAudio) continue
+      } else {
+        for (const audioKey of bundle.audioKeys) {
+          this.audioKeyToTrackKey.delete(audioKey)
+        }
+      }
+      this.bundles.delete(bundle.trackKey)
+      if (bundle.musicId) {
+        this.musicIdToTrackKey.delete(bundle.musicId)
+        lyricIds.push(bundle.musicId)
+      }
+      for (const urlKey of bundle.playUrlKeys) playUrlKeys.push(urlKey)
+    }
+    if (lyricIds.length && this.hooks.removeRawLyrics) {
+      await Promise.resolve(this.hooks.removeRawLyrics(lyricIds)).catch(() => {})
+    }
+    if (playUrlKeys.length && this.hooks.removeMusicUrls) {
+      await Promise.resolve(this.hooks.removeMusicUrls(playUrlKeys)).catch(() => {})
+    }
+    await this.persistNow()
+  }
+
+  async onAudioEvicted(entries: SharedCacheEntry[]): Promise<void> {
+    const affectedBundles = new Map<string, TrackCacheBundle>()
+    const orphanLyricIds: string[] = []
+
+    for (const entry of entries) {
+      const trackKey = entry.meta?.trackKey ?? this.audioKeyToTrackKey.get(entry.key)
+      this.audioKeyToTrackKey.delete(entry.key)
+      if (trackKey) {
+        const bundle = this.bundles.get(trackKey)
+        if (bundle) {
+          bundle.audioKeys = bundle.audioKeys.filter((k) => k !== entry.key)
+          if (bundle.audioKeys.length === 0) {
+            affectedBundles.set(bundle.trackKey, bundle)
+          }
+          continue
+        }
+      }
+      if (entry.meta?.musicId) {
+        const byMusicId = this.musicIdToTrackKey.get(entry.meta.musicId)
+        const bundle = byMusicId ? this.bundles.get(byMusicId) : undefined
+        if (bundle) {
+          affectedBundles.set(bundle.trackKey, bundle)
+        } else {
+          orphanLyricIds.push(entry.meta.musicId)
+        }
+      }
+    }
+
+    if (affectedBundles.size) {
+      await this.evictBundles([...affectedBundles.values()], false)
+    }
+    if (orphanLyricIds.length && this.hooks.removeRawLyrics) {
+      await Promise.resolve(this.hooks.removeRawLyrics(orphanLyricIds)).catch(() => {})
+    }
+  }
+
+  async pruneExpired(now = Date.now()): Promise<number> {
+    const cutoff = now - this.ttlMs
+    if (this.hooks.pruneExpiredAudio) {
+      await this.hooks.pruneExpiredAudio(this.ttlMs, now).catch(() => [])
+    }
+    const expired = [...this.bundles.values()].filter((bundle) => bundle.lastAccess < cutoff)
+    if (expired.length) {
+      await this.evictBundles(expired, true)
+    }
+    return expired.length
+  }
+
+  async deleteByKey(key: string): Promise<boolean> {
+    const directBundle = this.bundles.get(key)
+    if (directBundle) {
+      await this.evictBundles([directBundle], true)
+      return !this.bundles.has(key)
+    }
+    const mappedTrackKey = this.audioKeyToTrackKey.get(key)
+    if (mappedTrackKey) {
+      const bundle = this.bundles.get(mappedTrackKey)
+      if (bundle) {
+        await this.evictBundles([bundle], true)
+        return !this.bundles.has(mappedTrackKey)
+      }
+    }
+    if (this.hooks.deleteAudioEntry) {
+      return this.hooks.deleteAudioEntry(key)
+    }
+    return false
+  }
+
+  async clearAll(): Promise<void> {
+    this.bundles.clear()
+    this.audioKeyToTrackKey.clear()
+    this.musicIdToTrackKey.clear()
+    await this.persistNow()
+    if (this.hooks.clearRawLyrics) {
+      await Promise.resolve(this.hooks.clearRawLyrics()).catch(() => {})
+    }
+    if (this.hooks.clearMusicUrls) {
+      await Promise.resolve(this.hooks.clearMusicUrls()).catch(() => {})
+    }
+  }
+
+  async buildUnifiedDetail(base: {
+    totalSize: number
+    quotaBytes: number
+    audioSize: number
+    audioCount: number
+    legacySize: number
+    legacyCount: number
+    items: SharedCacheEntrySummary[]
+  }): Promise<AnyListen.ResourceCacheDetail> {
+    const dbCounts = (await this.hooks.getDbCounts?.().catch(() => null)) ?? { lyricCount: 0, urlCount: 0 }
+    const mergedByKey = new Map<string, AnyListen.ResourceCacheItem>()
+
+    // 1. Start with all live audio files in SharedDownloadCache
+    for (const audio of base.items) {
+      const trackKey = audio.trackKey ?? this.audioKeyToTrackKey.get(audio.key)
+      const bundle = trackKey ? this.bundles.get(trackKey) : undefined
+      const rowKey = bundle?.trackKey ?? audio.key
+      const existing = mergedByKey.get(rowKey)
+      if (existing) {
+        existing.size += audio.size
+        existing.lastAccess = Math.max(existing.lastAccess, audio.lastAccess)
+        existing.active = existing.active || audio.active
+        continue
+      }
+      mergedByKey.set(rowKey, {
+        key: rowKey,
+        trackKey: bundle?.trackKey ?? trackKey,
+        musicId: bundle?.musicId ?? audio.musicId,
+        name: bundle?.name || audio.name,
+        singer: bundle?.singer || audio.singer,
+        source: bundle?.source || audio.source,
+        quality: bundle?.quality || audio.quality,
+        ext: audio.ext,
+        size: audio.size,
+        status: audio.status,
+        lastAccess: Math.max(audio.lastAccess, bundle?.lastAccess ?? 0),
+        active: audio.active,
+        hasAudio: true,
+        hasCover: Boolean(bundle?.coverUrl),
+        hasLyric: Boolean(bundle?.hasLyric),
+        hasComments: Boolean(bundle?.hotComments && bundle.hotComments.list.length > 0),
+        commentCount: bundle?.hotComments?.list.length ?? 0,
+      })
+    }
+
+    // 2. Include metadata-only bundles (e.g., cover/lyric/comments cached without audio file yet)
+    for (const bundle of this.bundles.values()) {
+      if (mergedByKey.has(bundle.trackKey)) continue
+      mergedByKey.set(bundle.trackKey, {
+        key: bundle.trackKey,
+        trackKey: bundle.trackKey,
+        musicId: bundle.musicId,
+        name: bundle.name,
+        singer: bundle.singer,
+        source: bundle.source,
+        quality: bundle.quality,
+        ext: '',
+        size: 0,
+        status: 'complete',
+        lastAccess: bundle.lastAccess,
+        active: false,
+        hasAudio: false,
+        hasCover: Boolean(bundle.coverUrl),
+        hasLyric: bundle.hasLyric,
+        hasComments: Boolean(bundle.hotComments && bundle.hotComments.list.length > 0),
+        commentCount: bundle.hotComments?.list.length ?? 0,
+      })
+    }
+
+    const items = [...mergedByKey.values()].sort((a, b) => b.lastAccess - a.lastAccess)
+    let coverCount = 0
+    let commentTrackCount = 0
+    let bundleLyricCount = 0
+    for (const item of items) {
+      if (item.hasCover) coverCount++
+      if (item.hasComments) commentTrackCount++
+      if (item.hasLyric) bundleLyricCount++
+    }
+
+    return {
+      ...base,
+      trackCount: items.length,
+      coverCount,
+      lyricCount: Math.max(dbCounts.lyricCount, bundleLyricCount),
+      commentTrackCount,
+      urlCount: dbCounts.urlCount,
+      items,
+    }
+  }
+}
+
+export const trackCacheStore = new UnifiedTrackCacheStore()

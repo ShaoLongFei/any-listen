@@ -11,6 +11,7 @@ const tsxTests = [
   'packages/web-server/src/modules/ipc/auth.test.ts',
   'packages/shared/app/modules/catalog/catalog.test.ts',
   'packages/shared/app/modules/sources/sources.test.ts',
+  'packages/shared/app/modules/cache/trackCache.test.ts',
   'packages/shared/app/modules/proxyServer/cache.test.ts',
   'packages/shared/app/modules/proxyServer/cacheRange.test.ts',
   'packages/shared/app/modules/resources/prepare.test.ts',

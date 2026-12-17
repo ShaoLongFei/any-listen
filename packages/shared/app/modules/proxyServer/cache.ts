@@ -4,8 +4,15 @@ import { dirname, join } from 'node:path'
 import { Readable } from 'node:stream'
 
 export type CacheStatus = 'partial' | 'complete' | 'failed'
-export interface CacheOptions { dir: string; quotaBytes?: number; indexPath?: string }
+export interface CacheOptions {
+  dir: string
+  quotaBytes?: number
+  indexPath?: string
+  onEvicted?: (entries: SharedCacheEntry[]) => void
+}
 export interface SharedCacheMeta {
+  trackKey?: string
+  musicId?: string
   name?: string
   singer?: string
   source?: string
@@ -26,6 +33,8 @@ export interface SharedCacheEntry {
 }
 export interface SharedCacheEntrySummary {
   key: string
+  trackKey?: string
+  musicId?: string
   name: string
   singer: string
   source: string
@@ -132,6 +141,8 @@ export class SharedDownloadCache {
       const meta = e.meta ?? this.metaIndex.get(e.key)
       list.push({
         key: e.key,
+        trackKey: meta?.trackKey,
+        musicId: meta?.musicId,
         name: meta?.name ?? '',
         singer: meta?.singer ?? '',
         source: meta?.source ?? '',
@@ -160,16 +171,21 @@ export class SharedDownloadCache {
     const candidates = all.filter(e => e.status === 'complete' && !e.refs)
       .sort((a, b) => a.priority - b.priority || a.lastAccess - b.lastAccess)
     if (candidates.reduce((n, e) => n + e.bytesWritten, 0) < needed) throw new Error('Cache quota exceeded')
-    let evicted = false
+    const evictedEntries: SharedCacheEntry[] = []
     for (const e of candidates) {
       await fs.unlink(e.filePath)
       this.entries.delete(e.key)
       this.metaIndex.delete(e.key)
-      evicted = true
+      evictedEntries.push(e)
       needed -= e.bytesWritten
       if (needed <= 0) break
     }
-    if (evicted) this.schedulePersistIndex()
+    if (evictedEntries.length) {
+      this.schedulePersistIndex()
+      try {
+        this.options.onEvicted?.(evictedEntries)
+      } catch {}
+    }
   }
   recover() {
     return this.run(async () => {
@@ -304,7 +320,31 @@ export class SharedDownloadCache {
       this.entries.delete(key)
       this.metaIndex.delete(key)
       await this.persistIndexNow()
+      try {
+        this.options.onEvicted?.([e])
+      } catch {}
       return true
+    })
+  }
+  pruneExpired(ttlMs: number, now = Date.now()) {
+    return this.run(async () => {
+      const cutoff = now - ttlMs
+      const evicted: SharedCacheEntry[] = []
+      for (const e of [...this.entries.values()]) {
+        if (e.status !== 'complete' || e.refs > 0) continue
+        if (e.lastAccess >= cutoff) continue
+        await fs.unlink(e.filePath).catch(() => {})
+        this.entries.delete(e.key)
+        this.metaIndex.delete(e.key)
+        evicted.push(e)
+      }
+      if (evicted.length) {
+        await this.persistIndexNow()
+        try {
+          this.options.onEvicted?.(evicted)
+        } catch {}
+      }
+      return evicted
     })
   }
   clear() {

@@ -16,12 +16,25 @@
     audioCount: 0,
     legacySize: 0,
     legacyCount: 0,
+    trackCount: 0,
+    coverCount: 0,
+    lyricCount: 0,
+    commentTrackCount: 0,
+    urlCount: 0,
     items: [],
   })
   let loading = $state(false)
   let showList = $state(false)
   let filterText = $state('')
   let deletingKey = $state<string | null>(null)
+
+  const usagePercent = $derived(
+    detail.quotaBytes > 0 ? Math.min(100, Math.round((detail.totalSize / detail.quotaBytes) * 1000) / 10) : 0
+  )
+
+  const hasAnyCache = $derived(
+    detail.totalSize > 0 || (detail.trackCount ?? 0) > 0 || (detail.lyricCount ?? 0) > 0 || (detail.urlCount ?? 0) > 0
+  )
 
   const filteredItems = $derived.by(() => {
     const q = filterText.trim().toLowerCase()
@@ -76,9 +89,8 @@
 
   onMount(() => {
     void refreshDetail()
-    const onCacheUpdated = (event: Event) => {
-      const kind = (event as CustomEvent<string>).detail
-      if (!kind || kind === 'resource') void refreshDetail()
+    const onCacheUpdated = () => {
+      void refreshDetail()
     }
     window.addEventListener('anylisten:cache-updated', onCacheUpdated)
     return () => {
@@ -87,7 +99,7 @@
   })
 </script>
 
-<TitleContent name={$t('settings.other.resource_cache')}>
+<TitleContent name={$t('settings.other.resource_cache')} desc={$t('settings.other.resource_cache_desc')}>
   <div class="cache-card">
     <div class="cache-header">
       <div class="metrics">
@@ -95,12 +107,24 @@
           <span class="label">{$t('settings.other.resource_cache_label')}</span>
           <strong class="value">{sizeFormate(detail.totalSize)}</strong>
           <span class="quota">/ {sizeFormate(detail.quotaBytes)}</span>
+          <span class="percent">({usagePercent}%)</span>
+        </div>
+        <div class="progress-track" aria-hidden="true">
+          <div class="progress-fill" style:width={`${usagePercent}%`}></div>
         </div>
         <div class="sub-meta">
-          <span>{$t('settings.other.resource_cache_count', { count: detail.audioCount })}</span>
+          <span>{$t('settings.other.resource_cache_count', { count: detail.trackCount ?? detail.audioCount })}</span>
           <span class="dot">·</span>
-          <span>{$t('settings.other.resource_cache_global_note')}</span>
+          <span>
+            {$t('settings.other.cache_summary_stats', {
+              audio: detail.audioCount,
+              cover: detail.coverCount ?? 0,
+              lyric: detail.lyricCount ?? 0,
+              comments: detail.commentTrackCount ?? 0,
+            })}
+          </span>
         </div>
+        <div class="policy-note">{$t('settings.other.resource_cache_global_note')}</div>
       </div>
       <div class="actions">
         <Btn min disabled={loading} onclick={() => void refreshDetail()}>
@@ -109,7 +133,7 @@
         <Btn min onclick={() => { showList = !showList }}>
           {showList ? $t('settings.other.resource_cache_hide_list') : $t('settings.other.resource_cache_show_list')}
         </Btn>
-        <Btn min disabled={detail.totalSize === 0} onclick={handleClear}>
+        <Btn min disabled={!hasAnyCache} onclick={handleClear}>
           {$t('settings.other.clear_cache')}
         </Btn>
       </div>
@@ -135,20 +159,22 @@
                     {/if}
                   </div>
                   <div class="row-meta">
+                    <span class="pill" class:ready={item.hasAudio !== false}>{$t('settings.other.cache_pill_audio')}</span>
+                    <span class="pill" class:ready={Boolean(item.hasCover)}>{$t('settings.other.cache_pill_cover')}</span>
+                    <span class="pill" class:ready={Boolean(item.hasLyric)}>{$t('settings.other.cache_pill_lyric')}</span>
+                    <span class="pill" class:ready={Boolean(item.hasComments)}>
+                      {$t('settings.other.cache_pill_comments')}{item.commentCount ? ` ${item.commentCount}` : ''}
+                    </span>
                     {#if item.source}
                       <span class="badge">{item.source}</span>
                     {/if}
                     {#if item.quality}
                       <span class="badge">{item.quality}</span>
                     {/if}
-                    {#if item.ext}
-                      <span class="badge">{item.ext}</span>
+                    {#if item.size > 0}
+                      <span class="size">{sizeFormate(item.size)}</span>
                     {/if}
-                    <span class="size">{sizeFormate(item.size)}</span>
                     <span class="time">{dateFormat(item.lastAccess, 'Y-M-D h:m')}</span>
-                    {#if !item.name}
-                      <span class="key-hint">{item.key.slice(0, 12)}…</span>
-                    {/if}
                   </div>
                 </div>
                 <div class="row-action">
@@ -180,8 +206,8 @@
     display: flex;
     flex-flow: column nowrap;
     gap: 12px;
-    max-width: 680px;
-    padding: 12px 14px;
+    max-width: 720px;
+    padding: 14px 16px;
     background-color: var(--journal-surface);
     border: 1px solid var(--journal-line);
     border-radius: var(--journal-radius-md);
@@ -190,15 +216,16 @@
   .cache-header {
     display: flex;
     flex-flow: row wrap;
-    align-items: center;
+    align-items: flex-start;
     justify-content: space-between;
     gap: 12px;
   }
 
   .metrics {
+    flex: 1 1 320px;
     display: flex;
     flex-flow: column nowrap;
-    gap: 4px;
+    gap: 6px;
   }
 
   .metric {
@@ -210,8 +237,31 @@
 
   .label,
   .quota,
-  .sub-meta {
+  .percent,
+  .sub-meta,
+  .policy-note {
     color: var(--journal-muted);
+  }
+
+  .percent {
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .progress-track {
+    width: 100%;
+    max-width: 360px;
+    height: 5px;
+    background-color: var(--journal-wash);
+    border-radius: 999px;
+    overflow: hidden;
+  }
+
+  .progress-fill {
+    height: 100%;
+    background-color: var(--journal-accent);
+    border-radius: 999px;
+    transition: width 0.25s ease;
   }
 
   .sub-meta {
@@ -220,6 +270,12 @@
     align-items: center;
     gap: 6px;
     font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .policy-note {
+    font-size: 11.5px;
+    opacity: 0.9;
   }
 
   .value {
@@ -261,7 +317,7 @@
     display: flex;
     flex-flow: column nowrap;
     gap: 6px;
-    max-height: 280px;
+    max-height: 300px;
     overflow-y: auto;
     padding-right: 4px;
   }
@@ -272,7 +328,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    padding: 7px 10px;
+    padding: 8px 10px;
     background-color: var(--journal-paper);
     border: 1px solid var(--journal-line);
     border-radius: var(--journal-radius-sm);
@@ -283,7 +339,7 @@
     flex: 1;
     display: flex;
     flex-flow: column nowrap;
-    gap: 3px;
+    gap: 4px;
   }
 
   .row-title {
@@ -302,10 +358,26 @@
     display: flex;
     flex-flow: row wrap;
     align-items: center;
-    gap: 6px;
+    gap: 5px;
     font-size: 11.5px;
     color: var(--journal-muted);
     font-variant-numeric: tabular-nums;
+  }
+
+  .pill {
+    padding: 0 5px;
+    font-size: 10.5px;
+    border-radius: 3px;
+    border: 1px solid var(--journal-line);
+    color: var(--journal-muted);
+    opacity: 0.45;
+
+    &.ready {
+      opacity: 1;
+      color: var(--journal-accent);
+      border-color: rgba(136, 52, 73, 0.3);
+      background-color: var(--journal-wash);
+    }
   }
 
   .badge {
@@ -315,11 +387,6 @@
     border: 1px solid var(--journal-line);
     border-radius: 3px;
     background-color: var(--journal-surface);
-  }
-
-  .key-hint {
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    opacity: 0.75;
   }
 
   .active-tag {

@@ -338,12 +338,7 @@ export const settings: SettingListSection[] = [
       {
         name: 'settings.other.resource_cache',
         type: 'component',
-        component: async () => import('./ResourceCache.svelte'),
-      },
-      {
-        name: 'settings.other.music_cache',
-        type: 'component',
-        component: async () => import('./MusicCache.svelte'),
+        component: async () => import('./TrackCache.svelte'),
       },
       {
         name: 'settings.other.dislike_list',

@@ -118,7 +118,8 @@ const raceTrackPlatform = async ({
   const prepare = async (result: AnyListen.IPCExtension.MusicUrlInfo, stream: ReadableStream<Uint8Array>, metadata: Record<string, unknown>) => {
     const versioned = result as typeof result & { contentVersion?: string; version?: string; versionId?: string }
     return { ...result, ...await writeWinnerToCache(result.url, stream, {
-      ...metadata, requestKey, source: musicInfo.meta.source, musicId: musicInfo.meta.musicId || musicInfo.id,
+      ...metadata, requestKey, id: musicInfo.id, trackKey: `${musicInfo.meta.source}:${musicInfo.meta.musicId || musicInfo.id}`,
+      source: musicInfo.meta.source, musicId: musicInfo.meta.musicId || musicInfo.id,
       name: musicInfo.name, singer: musicInfo.singer, minBytes,
       version: versioned.contentVersion ?? versioned.version ?? versioned.versionId,
       quality: result.quality ?? quality, signal, throttle, onBuffering,
@@ -201,7 +202,8 @@ export const prepareMusicUrl = async ({
   const prepare = async (result: AnyListen.IPCExtension.MusicUrlInfo, stream: ReadableStream<Uint8Array>, metadata: Record<string, unknown>) => {
     const versioned = result as typeof result & { contentVersion?: string; version?: string; versionId?: string }
     return { ...result, ...await writeWinnerToCache(result.url, stream, {
-      ...metadata, requestKey, source: musicInfo.meta.source, musicId: musicInfo.meta.musicId || musicInfo.id,
+      ...metadata, requestKey, id: musicInfo.id, trackKey: `${musicInfo.meta.source}:${musicInfo.meta.musicId || musicInfo.id}`,
+      source: musicInfo.meta.source, musicId: musicInfo.meta.musicId || musicInfo.id,
       name: musicInfo.name, singer: musicInfo.singer, minBytes,
       version: versioned.contentVersion ?? versioned.version ?? versioned.versionId,
       quality: result.quality ?? quality, signal, throttle, onBuffering,
