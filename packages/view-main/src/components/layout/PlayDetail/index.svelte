@@ -62,7 +62,7 @@
       introend = false
     }}
   >
-    <AmbientCommentWall comments={hotComments.val.comments} />
+    <AmbientCommentWall comments={hotComments.val.comments} musicInfo={hotComments.val.musicInfo} />
     <Header />
     <Main {introend} comments={hotComments.val.comments} musicInfo={hotComments.val.musicInfo} />
     <Footer {introend} />

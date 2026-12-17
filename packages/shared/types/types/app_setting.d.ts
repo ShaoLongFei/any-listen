@@ -328,11 +328,6 @@ declare global {
       'playDetail.isDynamicBackground': boolean
 
       /**
-       * 播放详情页-是否显示背景漫游乐评墙
-       */
-      'playDetail.showAmbientComments': boolean
-
-      /**
        * 播放详情页-封面样式
        */
       'playDetail.coverStyle': 'cd' | 'square'

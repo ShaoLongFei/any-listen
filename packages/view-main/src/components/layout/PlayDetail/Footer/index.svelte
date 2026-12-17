@@ -27,6 +27,8 @@
 
 <style lang="less">
   .footer {
+    position: relative;
+    z-index: 4;
     flex: none;
     border-top: 1px solid var(--journal-line);
     background-color: var(--journal-side);

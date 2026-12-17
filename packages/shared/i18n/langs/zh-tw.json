@@ -368,8 +368,6 @@
   "placeholder_folder_name": "請輸入資料夾名稱",
   "play_all": "播放全部",
   "play_detail.hide_tip": "隱藏詳細資訊頁（在介面內按右鍵連點兩下可快速隱藏）",
-  "play_detail.ambient_wall_label": "樂評牆",
-  "play_detail.ambient_wall_toggle": "切換播放詳細資訊頁背景漫遊樂評牆",
   "play_detail.featured_comments": "編輯精選 · 樂評",
   "play_detail.view_all_comments": "全部樂評",
   "play_detail.anonymous_listener": "樂迷",

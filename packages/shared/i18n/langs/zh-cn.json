@@ -368,8 +368,6 @@
   "placeholder_folder_name": "请输入文件夹名称",
   "play_all": "播放全部",
   "play_detail.hide_tip": "隐藏详情页（在界面内双击右键可快速隐藏）",
-  "play_detail.ambient_wall_label": "乐评墙",
-  "play_detail.ambient_wall_toggle": "切换播放详情页背景漫游乐评墙",
   "play_detail.featured_comments": "编辑精选 · 乐评",
   "play_detail.view_all_comments": "全部乐评",
   "play_detail.anonymous_listener": "乐迷",

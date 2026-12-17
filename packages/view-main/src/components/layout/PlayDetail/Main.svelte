@@ -21,7 +21,8 @@
 <style lang="less">
   .player-detail-main {
     position: relative;
-    z-index: 1;
+    z-index: 2;
+    pointer-events: none;
     display: grid;
     grid-template-columns: minmax(260px, 40%) minmax(0, 1fr);
     flex: 1 1 auto;

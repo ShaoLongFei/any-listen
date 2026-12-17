@@ -68,7 +68,6 @@ const defaultSetting: AnyListen.AppSetting = {
   'playDetail.style.fontWeight': false,
   'playDetail.isDelayScroll': false,
   'playDetail.isDynamicBackground': false,
-  'playDetail.showAmbientComments': true,
   'playDetail.coverStyle': 'square',
 
   'list.isShowActionBtn': true,

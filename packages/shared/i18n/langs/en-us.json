@@ -368,8 +368,6 @@
   "placeholder_folder_name": "Enter folder name",
   "play_all": "Play all",
   "play_detail.hide_tip": "Hide now playing view (right-click in the view to hide quickly)",
-  "play_detail.ambient_wall_label": "Comment wall",
-  "play_detail.ambient_wall_toggle": "Toggle ambient comment wall behind now playing view",
   "play_detail.featured_comments": "Editorial picks · Comments",
   "play_detail.view_all_comments": "All comments",
   "play_detail.anonymous_listener": "Listener",

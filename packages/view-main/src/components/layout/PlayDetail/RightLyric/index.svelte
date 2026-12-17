@@ -19,6 +19,7 @@
     min-width: 0;
     min-height: 0;
     contain: strict;
+    pointer-events: auto;
   }
   .right-lyric-content {
     position: absolute;

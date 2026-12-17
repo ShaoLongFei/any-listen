@@ -29,6 +29,7 @@
     min-width: 0;
     min-height: 0;
     overflow: hidden;
+    pointer-events: none;
     --content-width: min(100%, 340px);
   }
 
@@ -39,6 +40,7 @@
     width: var(--content-width);
     max-width: 100%;
     gap: 12px;
+    pointer-events: auto;
   }
 
   @media (max-width: 720px) {

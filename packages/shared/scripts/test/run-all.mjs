@@ -35,6 +35,7 @@ const nodeTests = [
   'packages/shared/scripts/test/prefetch-integration.test.mjs',
   'packages/shared/scripts/test/resource-cache-paths.test.mjs',
   'packages/view-main/src/components/common/PreparationBadge.test.mjs',
+  'packages/view-main/src/components/layout/PlayDetail/ambientWallMotion.test.mjs',
   'packages/view-main/src/modules/player/init/chartPreparation.test.mjs',
   'packages/view-main/src/modules/player/init/errorPolicy.test.mjs',
   'packages/view-main/src/modules/player/store/successors.test.mjs',
