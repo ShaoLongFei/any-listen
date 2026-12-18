@@ -6,6 +6,7 @@ import { CATALOG_EXTENSION_ID, createBuiltInCatalog, getI18nMessages, pkg } from
 test('BuiltInCatalog manifest exposes all 5 platforms with search, charts, playlists, lyrics, and comments', () => {
   assert.equal(pkg.id, CATALOG_EXTENSION_ID)
   assert.equal(pkg.id, 'online-metadata')
+  assert.equal(pkg.version, '0.4.13')
   const platforms = pkg.contributes?.resource?.map((r) => r.id) ?? []
   assert.deepEqual(platforms, ['kg', 'kw', 'wy', 'tx', 'mg'])
   for (const res of pkg.contributes?.resource ?? []) {
@@ -83,4 +84,41 @@ test('BuiltInCatalog normalizes kw hotSearch and musicComment results using nati
   assert.equal(comments.list[0].userName, '乐迷甲')
   assert.equal(comments.list[0].likedCount, 99)
   assert.equal(comments.list[0].avatar, 'https://example.com/avatar.jpg')
+})
+
+test('BuiltInCatalog v0.4.13 parses kw master quality from search results', async () => {
+  const catalog = createBuiltInCatalog({
+    getLocale: () => 'zh-cn',
+    logcat: { info: () => {}, warn: () => {}, error: () => {} },
+    requestFn: (async () => ({
+      statusCode: 200,
+      headers: {},
+      body: {
+        TOTAL: '1',
+        SHOW: '1',
+        abslist: [
+          {
+            MUSICRID: 'MUSIC_123456',
+            SONGNAME: '晴天',
+            ARTIST: '周杰伦',
+            ALBUM: '叶惠美',
+            ALBUMID: '789',
+            DURATION: '269',
+            N_MINFO: 'level:ff,bitrate:20900,format:flac,size:120.5MB;level:ff,bitrate:2000,format:flac,size:32.1MB;level:p,bitrate:320,format:mp3,size:10.2MB',
+          },
+        ],
+      },
+    })) as any,
+  })
+
+  const res = await catalog.resourceAction('musicSearch', {
+    extensionId: CATALOG_EXTENSION_ID,
+    source: 'kw',
+    str: '晴天',
+    page: 1,
+    limit: 10,
+  })
+  assert.equal(res.list.length, 1)
+  assert.deepEqual(res.list[0].meta.qualitys.master, { sizeStr: '120.5MB' })
+  assert.deepEqual(res.list[0].meta.qualitys.flac, { sizeStr: '32.1MB' })
 })

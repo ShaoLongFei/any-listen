@@ -18,7 +18,7 @@ import { normalizeCatalogResult } from './normalize'
 import { initOnlineMetadataProvider } from './providerBundle.js'
 
 export const CATALOG_EXTENSION_ID = 'online-metadata'
-export const CATALOG_VERSION = '0.4.12'
+export const CATALOG_VERSION = '0.4.13'
 
 const CATALOG_PLATFORMS = ['kg', 'kw', 'wy', 'tx', 'mg'] as const
 const CATALOG_CAPABILITIES = [
