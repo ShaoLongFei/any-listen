@@ -70,3 +70,27 @@ test('minExpectedAudioBytes enforces floor for normal songs and skips short or u
   assert.equal(minExpectedAudioBytes('00:30'), 0)
   assert.equal(minExpectedAudioBytes(undefined), 0)
 })
+test('hedged delayed candidate stays idle when primary wins fast, wakes on stall or early primary failure', async () => {
+  let hedgeLaunched = false
+  const fastPrimary = source('primary-hq', wav)
+  const lazyHedge = { ...source('hedge-lq', wav), delayMs: 200, run: async () => { hedgeLaunched = true; return { url: 'hedge-lq' } } }
+  const fastRes = await raceMusicUrls([fastPrimary, lazyHedge], { prepare: async (r, s) => { await s.cancel(); return r } })
+  assert.equal(fastRes.url, 'primary-hq')
+  assert.equal(hedgeLaunched, false, 'fast primary must not trigger delayed hedge')
+
+  // Primary fails immediately -> hedge wakes up immediately without waiting 2000ms
+  const started = Date.now()
+  let earlyHedgeLaunched = false
+  const failPrimary = { id: 'fail-hq', run: async () => { throw new Error('vip only') } }
+  const earlyHedge = { ...source('hedge-early', wav), delayMs: 2000, run: async () => { earlyHedgeLaunched = true; return { url: 'hedge-early' } } }
+  const earlyRes = await raceMusicUrls([failPrimary, earlyHedge], { prepare: async (r, s) => { await s.cancel(); return r } })
+  assert.equal(earlyHedgeLaunched, true)
+  assert.equal(earlyRes.url, 'hedge-early')
+  assert.ok(Date.now() - started < 500, 'hedge should wake immediately when all primaries fail')
+
+  // Primary stalls -> hedge launches after delayMs and wins
+  const stallPrimary = { id: 'stall-hq', run: () => new Promise(() => {}) }
+  const stallHedge = { ...source('hedge-stall', wav), delayMs: 25 }
+  const stallRes = await raceMusicUrls([stallPrimary, stallHedge], { timeoutMs: 500, prepare: async (r, s) => { await s.cancel(); return r } })
+  assert.equal(stallRes.url, 'hedge-stall')
+})

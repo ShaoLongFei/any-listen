@@ -31,6 +31,28 @@ export class SourceScoreStore {
     return { ...emptySourceStats(), ...(this.stats.get(sourceStatsKey(source)) ?? {}) }
   }
 
+  /** Aggregate sibling-quality stats on the same (extensionId, sourceId, platform) as a cold-start prior. */
+  getPlatformPrior(source: Pick<SourceCandidate, 'extensionId' | 'sourceId' | 'platform' | 'quality'>): SourceStats | undefined {
+    const prefix = [source.extensionId, source.sourceId, source.platform ?? ''].map((part) => encodeURIComponent(part)).join('|') + '|'
+    const selfKey = sourceStatsKey(source)
+    const agg = emptySourceStats()
+    let found = false
+    for (const [key, value] of this.stats.entries()) {
+      if (key === selfKey || !key.startsWith(prefix)) continue
+      if (value.attempts <= 0) continue
+      found = true
+      agg.attempts += value.attempts
+      agg.successes += value.successes
+      agg.failures += value.failures
+      agg.interruptions += value.interruptions
+      agg.latencySamples += value.latencySamples
+      agg.latencyTotalMs += value.latencyTotalMs
+      if (value.lastAttemptAt > agg.lastAttemptAt) agg.lastAttemptAt = value.lastAttemptAt
+      if ((value.lastStatsAt ?? 0) > (agg.lastStatsAt ?? 0)) agg.lastStatsAt = value.lastStatsAt
+    }
+    return found ? agg : undefined
+  }
+
   set(source: Pick<SourceCandidate, 'extensionId' | 'sourceId' | 'platform' | 'quality'>, value: SourceStats): void {
     this.stats.set(sourceStatsKey(source), { ...emptySourceStats(), ...value, latencySamplesMs: value.latencySamplesMs?.slice(-64) })
     void this.flush().catch(() => { /* A storage failure must not interrupt playback. */ })

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 
+import { QUALITYS } from '@any-listen/common/constants'
 import { buildVirtualPublicPath } from '@any-listen/common/tools'
 import { toSha256 } from '@any-listen/nodejs'
 
@@ -17,6 +18,7 @@ type WinnerMetadata = Record<string, unknown> & {
   musicId?: unknown
   songId?: unknown
   id?: unknown
+  trackKey?: unknown
   name?: unknown
   singer?: unknown
   ext?: unknown
@@ -28,7 +30,13 @@ type WinnerMetadata = Record<string, unknown> & {
   onBuffering?: (bytes: number) => void
 }
 
-const text = (value: unknown, fallback = '') => value == null ? fallback : String(value)
+const text = (value: unknown, fallback = '') => (value == null ? fallback : String(value))
+
+/** Monotonic numeric rank for quality tiers: 128k < 192k < 320k < wav < flac < flac24bit < dolby < master. */
+export const qualityRank = (quality?: string | null): number => {
+  if (!quality) return -1
+  return QUALITYS.indexOf(quality as AnyListen.Music.Quality)
+}
 
 /** Stable identity deliberately excludes signed URL query parameters. */
 export const winnerCacheKey = (url: string, metadata: WinnerMetadata = {}) => {
@@ -54,8 +62,64 @@ export const recoveredWinner = (requestKey: string) => {
   for (const entry of cache.entries.values()) {
     if (entry.status !== 'complete' || !entry.key.startsWith(`${requestKey}.`)) continue
     const [, quality] = entry.key.split('.')
-    return { url: buildVirtualPublicPath(proxyServerState.proxyBaseUrl, entry.key), quality, completed: Promise.resolve(),
-      isFromCache: true, isAvailable: () => cache.get(entry.key) === entry }
+    return {
+      url: buildVirtualPublicPath(proxyServerState.proxyBaseUrl, entry.key),
+      quality,
+      completed: Promise.resolve(),
+      isFromCache: true,
+      isAvailable: () => cache.get(entry.key) === entry,
+    }
+  }
+}
+
+/**
+ * Look up an already-completed higher-quality audio file for the same track.
+ * Prevents downloading/caching a lower-quality copy when a higher-quality copy is already on disk.
+ */
+export const recoveredHigherTrackWinner = (trackKey: string, requestedQuality?: string) => {
+  if (!trackKey) return undefined
+  const minRank = qualityRank(requestedQuality)
+  const cache = proxyServerState.sharedCache
+  let best: { key: string; entry: (typeof cache.entries extends Map<string, infer V> ? V : never); quality: string; rank: number } | undefined
+  for (const entry of cache.entries.values()) {
+    if (entry.status !== 'complete') continue
+    if (entry.meta?.trackKey !== trackKey) continue
+    const entryQuality = entry.meta?.quality || entry.key.split('.')[1] || ''
+    const rank = qualityRank(entryQuality)
+    if (rank <= minRank) continue
+    if (!best || rank > best.rank) {
+      best = { key: entry.key, entry, quality: entryQuality, rank }
+    }
+  }
+  if (!best) return undefined
+  const found = best
+  return {
+    url: buildVirtualPublicPath(proxyServerState.proxyBaseUrl, found.key),
+    quality: found.quality,
+    completed: Promise.resolve(),
+    isFromCache: true,
+    isAvailable: () => cache.get(found.key) === found.entry,
+  }
+}
+
+/** Evict older lower-quality complete audio files for the same track once a higher-quality copy finishes. */
+const evictLowerQualityAudio = async (trackKey: string, keepKey: string, wonQuality: string) => {
+  const wonRank = qualityRank(wonQuality)
+  if (!trackKey || wonRank < 0) return
+  const cache = proxyServerState.sharedCache
+  const toRemove: string[] = []
+  for (const entry of cache.entries.values()) {
+    if (entry.key === keepKey || entry.status !== 'complete') continue
+    if (entry.meta?.trackKey !== trackKey) continue
+    const entryQuality = entry.meta?.quality || entry.key.split('.')[1] || ''
+    const rank = qualityRank(entryQuality)
+    if (rank >= 0 && rank < wonRank) {
+      toRemove.push(entry.key)
+    }
+  }
+  for (const oldKey of toRemove) {
+    // SharedDownloadCache.deleteEntry safely skips pinned entries currently being played.
+    await cache.deleteEntry(oldKey).catch(() => {})
   }
 }
 
@@ -85,17 +149,31 @@ const readChunks = async function* (stream: RaceStream, signal?: AbortSignal): A
 
 /** Persist the winner stream once and expose a growing virtual media URL immediately. */
 export const writeWinnerToCache = async (url: string, stream: RaceStream, metadata: WinnerMetadata = {}) => {
+  const trackKey =
+    text(metadata.trackKey) ||
+    (metadata.source && (metadata.musicId || metadata.id) ? `${text(metadata.source)}:${text(metadata.musicId ?? metadata.id)}` : '')
+  const wonQuality = text(metadata.quality)
+
+  // Never cache a lower-quality copy if a strictly higher-quality copy of the same track is already complete on disk.
+  if (trackKey && wonQuality) {
+    const existingHigher = recoveredHigherTrackWinner(trackKey, wonQuality)
+    if (existingHigher) {
+      await ('cancel' in stream ? stream.cancel().catch(() => {}) : Promise.resolve())
+      return existingHigher
+    }
+  }
+
   const key = winnerCacheKey(url, metadata)
   const cache = proxyServerState.sharedCache
   const cacheMeta: SharedCacheMeta | undefined =
-    metadata.name || metadata.singer || metadata.source || metadata.quality || metadata.trackKey || metadata.id
+    metadata.name || metadata.singer || metadata.source || metadata.quality || trackKey || metadata.id
       ? {
-          trackKey: text(metadata.trackKey) || (metadata.source && (metadata.musicId || metadata.id) ? `${text(metadata.source)}:${text(metadata.musicId ?? metadata.id)}` : undefined),
+          trackKey: trackKey || undefined,
           musicId: text(metadata.id ?? metadata.musicId) || undefined,
           name: text(metadata.name) || undefined,
           singer: text(metadata.singer) || undefined,
           source: text(metadata.source) || undefined,
-          quality: text(metadata.quality) || undefined,
+          quality: wonQuality || undefined,
           ext: key.split('.').pop(),
         }
       : undefined
@@ -116,7 +194,7 @@ export const writeWinnerToCache = async (url: string, stream: RaceStream, metada
         },
       } as AnyListen.Music.MusicInfoOnline,
       key,
-      text(metadata.quality) || undefined
+      wonQuality || undefined
     )
   }
   const virtualUrl = buildVirtualPublicPath(proxyServerState.proxyBaseUrl, key)
@@ -124,8 +202,8 @@ export const writeWinnerToCache = async (url: string, stream: RaceStream, metada
   if (!acquired.writer) {
     // This call only observes the existing item; do not leave a pinned reference.
     cache.release(acquired.entry)
-    await stream.cancel().catch(() => {})
-    return { url: virtualUrl, completed: acquired.completed, isAvailable }
+    await ('cancel' in stream ? stream.cancel().catch(() => {}) : Promise.resolve())
+    return { url: virtualUrl, quality: wonQuality || undefined, completed: acquired.completed, isAvailable }
   }
   const completed = (async () => {
     const smallHasher = createHash('sha256')
@@ -153,6 +231,10 @@ export const writeWinnerToCache = async (url: string, stream: RaceStream, metada
         throw new Error('Rejected placeholder error audio')
       }
       await cache.complete(acquired.entry)
+      // Clean up any older lower-quality copies of the same track now that this higher quality is safely stored.
+      if (trackKey && wonQuality) {
+        await evictLowerQualityAudio(trackKey, key, wonQuality)
+      }
     } catch (error) {
       await cache.fail(acquired.entry)
       throw error
@@ -160,5 +242,5 @@ export const writeWinnerToCache = async (url: string, stream: RaceStream, metada
       cache.release(acquired.entry)
     }
   })()
-  return { url: virtualUrl, completed, isAvailable }
+  return { url: virtualUrl, quality: wonQuality || undefined, completed, isAvailable }
 }

@@ -4,6 +4,10 @@ export interface RaceCandidate<T> {
   run: (signal: AbortSignal) => Promise<T>
   openCandidate?: (result: T, signal: AbortSignal) => Promise<RaceStream>
   cancel?: () => void
+  /** Optional hedge delay in ms before launching this candidate (wakes early if all immediate candidates fail). */
+  delayMs?: number
+  /** Optional metadata forwarded to prepare/onAttempt (e.g. candidate-specific quality tier). */
+  meta?: Record<string, unknown>
 }
 
 function mediaType(bytes: Uint8Array) {
@@ -116,6 +120,7 @@ export type RaceAttempt = {
   candidateId: string
   stage: 'request' | 'first-byte' | 'success' | 'failure' | 'interrupted' | 'canceled'
   firstByteMs?: number
+  meta?: Record<string, unknown>
 }
 
 export async function raceMusicUrls<T extends { url: string }>(candidates: RaceCandidate<T>[], options: {
@@ -129,6 +134,7 @@ export async function raceMusicUrls<T extends { url: string }>(candidates: RaceC
   const pool = candidates.slice(0, Math.min(10, Math.max(1, options.limit ?? 8)))
   if (!pool.length) throw new Error('No eligible audio source')
   const controllers = pool.map(() => new AbortController())
+  const launched = new Set<number>()
   let winner = -1
   let settled = false
   let rejectRace: ((reason: unknown) => void) | undefined
@@ -138,10 +144,18 @@ export async function raceMusicUrls<T extends { url: string }>(candidates: RaceC
   const report = (i: number, stage: RaceAttempt['stage'], firstByteMs?: number) => {
     if (finished.has(i)) return
     if (stage !== 'request' && stage !== 'first-byte') finished.add(i)
-    options.onAttempt?.({ candidateId: pool[i].id, stage, firstByteMs })
+    options.onAttempt?.({ candidateId: pool[i].id, stage, firstByteMs, meta: pool[i].meta })
   }
+  const wakeDelayed: Array<() => void> = []
+  const wakeAllDelayed = () => {
+    while (wakeDelayed.length) wakeDelayed.pop()?.()
+  }
+  const immediateCount = pool.filter((c) => !(c.delayMs && c.delayMs > 0)).length
+  let immediateFailed = 0
+
   const stop = (i: number, reason: 'failure' | 'canceled' = 'canceled') => {
-    report(i, reason)
+    // Unlaunched delayed hedge candidates should exit silently without recording request/cancel noise.
+    if (launched.has(i)) report(i, reason)
     if (controllers[i].signal.aborted) return
     controllers[i].abort()
     pool[i].cancel?.()
@@ -150,14 +164,38 @@ export async function raceMusicUrls<T extends { url: string }>(candidates: RaceC
   let retainAbortListener = false
   const handleAbort = () => {
     const reason = options.signal?.reason ?? new DOMException('Aborted', 'AbortError')
+    wakeAllDelayed()
     controllers.forEach((_, i) => stop(i))
     if (!settled) rejectRace?.(reason)
   }
+  const waitDelay = (ms: number, signal: AbortSignal) =>
+    new Promise<void>((resolve, reject) => {
+      if (signal.aborted) { reject(signal.reason); return }
+      let done = false
+      const finish = (err?: unknown) => {
+        if (done) return
+        done = true
+        clearTimeout(t)
+        signal.removeEventListener('abort', onAbort)
+        if (err !== undefined) reject(err)
+        else resolve()
+      }
+      const onAbort = () => finish(signal.reason)
+      const t = setTimeout(() => finish(), ms)
+      signal.addEventListener('abort', onAbort, { once: true })
+      wakeDelayed.push(() => finish())
+    })
   try {
     options.signal?.addEventListener('abort', handleAbort, { once: true })
     const attempts = pool.map(async (candidate, i) => {
       const signal = controllers[i].signal
+      if (candidate.delayMs && candidate.delayMs > 0) {
+        await waitDelay(candidate.delayMs, signal)
+        signal.throwIfAborted()
+      }
+      launched.add(i)
       report(i, 'request')
+      const attemptStarted = Date.now()
       try {
         const result = await candidate.run(signal)
         signal.throwIfAborted()
@@ -166,9 +204,13 @@ export async function raceMusicUrls<T extends { url: string }>(candidates: RaceC
           : await openMedia(result.url, signal, fetch, options.minBytes ?? 0)
         if (signal.aborted) { void body.cancel().catch(() => {}); signal.throwIfAborted() }
         const { stream, fileType } = await validatedStream(body, signal)
-        return { i, result, stream, fileType, firstByteMs: Date.now() - started }
+        return { i, result, stream, fileType, firstByteMs: Date.now() - attemptStarted }
       } catch (error) {
         report(i, signal.aborted ? 'canceled' : 'failure')
+        if (!(candidate.delayMs && candidate.delayMs > 0)) {
+          immediateFailed++
+          if (immediateFailed >= immediateCount) wakeAllDelayed()
+        }
         throw error
       }
     })
@@ -184,7 +226,12 @@ export async function raceMusicUrls<T extends { url: string }>(candidates: RaceC
     winner = first.i
     report(winner, 'first-byte', first.firstByteMs)
     controllers.forEach((_, i) => { if (i !== winner) stop(i) })
-    const prepared = await options.prepare(first.result, first.stream, { candidateId: pool[winner].id, fileType: first.fileType })
+    wakeAllDelayed()
+    const prepared = await options.prepare(first.result, first.stream, {
+      candidateId: pool[winner].id,
+      fileType: first.fileType,
+      ...(pool[winner].meta ?? {}),
+    })
     const completed = (prepared as T & { completed?: Promise<unknown> }).completed
     if (completed) {
       void completed.then(() => report(winner, 'success', first.firstByteMs), () => report(winner, 'interrupted', first.firstByteMs))

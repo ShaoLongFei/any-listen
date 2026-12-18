@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { SharedDownloadCache } from '../proxyServer/cache.ts'
 import { proxyServerState } from '../proxyServer/state.ts'
-import { winnerCacheKey, writeWinnerToCache } from './winnerCache.ts'
+import { recoveredHigherTrackWinner, winnerCacheKey, writeWinnerToCache } from './winnerCache.ts'
 
 const wav = new TextEncoder().encode('RIFFxxxxWAVEpayload')
 
@@ -47,4 +47,36 @@ test('throttle, buffering and cancellation prevent publishing short data', async
   await assert.rejects(result.completed)
   assert.equal(buffered, 8); assert.equal(throttled, 8)
   assert.equal(proxyServerState.sharedCache.entries.size, 0)
+})
+
+test('same-track quality deduplication: reuses existing higher quality, never caches lower over higher, and replaces older lower when higher finishes', async (t) => {
+  await fixture(t)
+  // 1. Store 128k first, then flac for the same trackKey -> 128k gets evicted automatically
+  const low = await writeWinnerToCache('https://cdn.test/low', new Response(wav).body, {
+    contentId: 'dedup1', trackKey: 'kg:dedup1', source: 'kg', quality: '128k', ext: 'wav',
+  })
+  await low.completed
+  assert.equal(proxyServerState.sharedCache.entries.size, 1)
+
+  const high = await writeWinnerToCache('https://cdn.test/high', new Response(wav).body, {
+    contentId: 'dedup1', trackKey: 'kg:dedup1', source: 'kg', quality: 'flac', ext: 'wav',
+  })
+  await high.completed
+  assert.equal(proxyServerState.sharedCache.entries.size, 1)
+  const remaining = [...proxyServerState.sharedCache.entries.values()][0]
+  assert.equal(remaining.meta?.quality, 'flac')
+
+  // 2. Looking up a lower requested quality reuses the existing flac file
+  const reused = recoveredHigherTrackWinner('kg:dedup1', '128k')
+  assert.ok(reused)
+  assert.equal(reused.quality, 'flac')
+  assert.equal(reused.url, high.url)
+
+  // 3. Attempting to write a 320k stream while flac is already cached returns the flac copy and writes nothing new
+  const blockedLow = await writeWinnerToCache('https://cdn.test/mid', new Response(wav).body, {
+    contentId: 'dedup1', trackKey: 'kg:dedup1', source: 'kg', quality: '320k', ext: 'wav',
+  })
+  assert.equal(blockedLow.url, high.url)
+  assert.equal(blockedLow.quality, 'flac')
+  assert.equal(proxyServerState.sharedCache.entries.size, 1)
 })

@@ -8,6 +8,8 @@ export interface PrepareRequest {
   quality: string
   signal: AbortSignal
   traceId?: string
+  /** True when actively requested by foreground playback (enables urgent hedged quality racing). */
+  urgent?: boolean
   throttle: (bytes: number) => Promise<void>
 }
 export interface PreparedAudio {
@@ -60,7 +62,7 @@ export const createAudioScheduler = (resolve: Resolve, bytesPerSecond = 32 * 102
     task.dropTimer = undefined
   }
   const pump = () => {
-    while (background < 10) {
+    while (background < 6) {
       const next = [...tasks.values()].filter((task) => !task.result && task.owners.size).sort((a, b) => priority(a) - priority(b))[0]
       if (!next) break
       void start(next).catch(() => {})
@@ -72,7 +74,7 @@ export const createAudioScheduler = (resolve: Resolve, bytesPerSecond = 32 * 102
     if (counted) background++
     task.status = 'resolving'
     const signal = task.controller.signal
-    task.result = Promise.resolve().then(() => resolve({ scope: task.scope, musicInfo: task.track, quality: task.quality, signal, traceId,
+    task.result = Promise.resolve().then(() => resolve({ scope: task.scope, musicInfo: task.track, quality: task.quality, signal, traceId, urgent: task.foreground.size > 0,
       async throttle(bytes) {
         signal.throwIfAborted()
         if (task.foreground.size || !bytes) return
