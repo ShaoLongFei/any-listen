@@ -266,6 +266,18 @@
     }
   }
 
+  @media (max-width: 650px) {
+    .modal {
+      padding: 10px;
+    }
+
+    .content {
+      max-width: calc(100vw - 20px) !important;
+      min-width: min(300px, calc(100vw - 20px)) !important;
+      max-height: 86vh !important;
+    }
+  }
+
   @media (forced-colors: active) {
     .content {
       border: 2px solid CanvasText;

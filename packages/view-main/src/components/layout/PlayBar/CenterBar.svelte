@@ -74,9 +74,9 @@
 
   .compact {
     grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-rows: minmax(46px, 1fr) 26px 44px;
+    grid-template-rows: minmax(44px, 1fr) 24px 40px;
     gap: 0 8px;
-    padding: 4px 12px 2px;
+    padding: 4px 12px 4px;
   }
 
   .compact .track {
@@ -102,15 +102,15 @@
     padding-top: 2px;
   }
 
-  .compact .tools :global(.container) {
+  .compact .tools > :global(.container) {
     justify-content: space-around;
     width: 100%;
     padding: 0;
     gap: 4px;
   }
 
-  .compact .tools :global(button) {
-    min-width: 40px;
-    min-height: 38px;
+  .compact .tools > :global(.container) :global(button) {
+    min-width: 36px;
+    min-height: 36px;
   }
 </style>

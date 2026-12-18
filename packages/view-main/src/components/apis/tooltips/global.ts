@@ -11,6 +11,12 @@ let prevY = 0
 let isDraging = false
 let updateTimeout: number | null = null
 let visible = false
+let lastTouchTime = 0
+
+const isTouchContext = () => {
+  if (Date.now() - lastTouchTime < 1200) return true
+  return typeof window !== 'undefined' && window.matchMedia?.('(hover: none)').matches
+}
 
 interface TipInfo {
   text: string
@@ -104,7 +110,17 @@ const updateTips = (event: MouseEvent) => {
 
 export const initTooltips = () => {
   setTimeout(() => {
+    document.body.addEventListener(
+      'touchstart',
+      () => {
+        lastTouchTime = Date.now()
+        hideTips()
+      },
+      { passive: true }
+    )
+
     document.body.addEventListener('mousemove', (event) => {
+      if (isTouchContext()) return
       if ((event.x == prevX && event.y == prevY) || isDraging) return
       prevX = event.x
       prevY = event.y
@@ -113,6 +129,10 @@ export const initTooltips = () => {
     })
 
     document.body.addEventListener('click', (event) => {
+      if (isTouchContext()) {
+        hideTips()
+        return
+      }
       if (prevTips?.clickHide) {
         hideTips()
         return

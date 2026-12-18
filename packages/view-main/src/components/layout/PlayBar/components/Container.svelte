@@ -28,7 +28,7 @@
     contain: size layout style;
 
     @media (max-width: 650px) {
-      height: 132px;
+      height: 118px;
     }
   }
 

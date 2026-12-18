@@ -211,4 +211,26 @@
     gap: 10px;
     margin-top: 10px;
   }
+
+  @media (max-width: 720px) {
+    .eq-list {
+      &::before {
+        display: none;
+      }
+    }
+
+    .eq-item {
+      align-items: center;
+      width: 100%;
+      margin-bottom: 12px;
+      padding: 0 !important;
+
+      &:nth-last-child(2) {
+        margin-bottom: 12px;
+      }
+      &:last-child {
+        margin-bottom: 0;
+      }
+    }
+  }
 </style>

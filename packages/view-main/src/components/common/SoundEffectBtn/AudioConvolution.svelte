@@ -169,6 +169,7 @@
   .slider-item {
     display: flex;
     flex-flow: row nowrap;
+    align-items: center;
     gap: 8px;
   }
   .label {

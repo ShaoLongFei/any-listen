@@ -70,25 +70,41 @@
 
   @media (max-width: 650px) {
     .footer-content {
-      padding: 8px 14px 12px;
-      gap: 8px;
+      padding: 8px 14px 10px;
+      gap: 6px;
     }
 
     .control {
       display: flex;
       flex-flow: row wrap;
       justify-content: space-between;
-      gap: 8px;
+      align-items: center;
+      gap: 8px 4px;
+    }
+
+    .side {
+      flex: 1 1 0;
     }
 
     .side.left {
       order: 2;
-      flex: 0 1 auto;
+      justify-content: flex-start;
     }
 
     .side.right {
       order: 3;
-      flex: 0 1 auto;
+      justify-content: flex-end;
+    }
+
+    .side > :global(.container) {
+      width: 100%;
+      justify-content: space-around;
+      gap: 2px;
+    }
+
+    .side > :global(.container) :global(button) {
+      min-width: 34px;
+      min-height: 34px;
     }
 
     .control > :global(.play-btns) {

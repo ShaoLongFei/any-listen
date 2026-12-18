@@ -88,11 +88,11 @@
   aria-expanded={visible}
   onclick={handleShowPopup}
   onmouseenter={() => {
-    if (!autoshow) return
+    if (!autoshow || window.matchMedia?.('(hover: none)').matches) return
     handlMsEnter()
   }}
   onmouseleave={() => {
-    if (!autoshow) return
+    if (!autoshow || window.matchMedia?.('(hover: none)').matches) return
     handlMsLeave()
   }}
   aria-label={arialabel}

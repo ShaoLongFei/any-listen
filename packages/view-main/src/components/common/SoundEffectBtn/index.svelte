@@ -123,6 +123,28 @@
     padding: 0 10px;
   }
 
+  @media (max-width: 720px) {
+    .content {
+      flex-flow: column nowrap;
+      gap: 18px;
+      margin: 0;
+      padding: 12px 14px 16px;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+
+      &::before {
+        display: none;
+      }
+    }
+
+    .row {
+      flex: none;
+      width: 100%;
+      padding: 0;
+      overflow: visible;
+    }
+  }
+
   // .tip {
   //   padding: 0 15px 15px;
   //   margin-top: 5px;

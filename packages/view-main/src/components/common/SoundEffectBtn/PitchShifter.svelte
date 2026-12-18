@@ -70,6 +70,7 @@
   .contnet {
     display: flex;
     flex-flow: row nowrap;
+    align-items: center;
     gap: 8px;
     width: 100%;
   }
