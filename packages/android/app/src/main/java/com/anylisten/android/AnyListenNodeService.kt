@@ -407,10 +407,12 @@ class AnyListenNodeService : Service() {
 
                 val baseUrl = "http://127.0.0.1:$port"
                 if (waitForServerReady(baseUrl, timeoutMs = 30_000L)) {
-                    // Brief settle delay so initApp() attaches WebSocket upgrade handler cleanly
-                    Thread.sleep(350L)
                     serverUrl = baseUrl
                     Log.i(TAG, "Local Node backend ready at $baseUrl")
+                    mainHandler.post {
+                        WebViewHolder.ensureCreated(applicationContext)
+                        WebViewHolder.loadUrlIfNeeded(baseUrl)
+                    }
                     notifyReady(baseUrl, null)
                 } else {
                     startupError = "本地音乐引擎启动超时，请重试"
@@ -487,8 +489,8 @@ class AnyListenNodeService : Service() {
             try {
                 val conn = (URL(baseUrl).openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
-                    connectTimeout = 500
-                    readTimeout = 1000
+                    connectTimeout = 200
+                    readTimeout = 400
                 }
                 val code = conn.responseCode
                 conn.disconnect()
@@ -496,7 +498,7 @@ class AnyListenNodeService : Service() {
             } catch (_: Exception) {
                 // Server not listening yet
             }
-            Thread.sleep(150L)
+            Thread.sleep(40L)
         }
         return false
     }
