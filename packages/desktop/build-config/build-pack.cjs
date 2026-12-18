@@ -316,6 +316,20 @@ const build = async (target, arch, packageTypes, publishType) => {
     return
   }
   const targetInfo = createTarget[target](packageTypes)
+  const isCrossWin = target === 'win' && process.platform !== 'win32'
+  const mergedConfig = {
+    ...options,
+    ...targetInfo.options,
+    ...(isCrossWin
+      ? {
+          npmRebuild: false,
+          win: {
+            ...targetInfo.options.win,
+            signAndEditExecutable: false,
+          },
+        }
+      : {}),
+  }
   // Promise is returned
   await builder.build({
     ...targetInfo.buildOptions,
@@ -325,7 +339,7 @@ const build = async (target, arch, packageTypes, publishType) => {
     arm64: arch.includes('arm64'),
     armv7l: arch.includes('armv7l'),
     universal: arch.includes('universal'),
-    config: { ...options, ...targetInfo.options },
+    config: mergedConfig,
   })
   // .then((result) => {
   //   console.log(JSON.stringify(result))

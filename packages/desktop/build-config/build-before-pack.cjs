@@ -27,12 +27,15 @@ const libFileNameMap = {
 }
 
 const replaceSqliteLib = async (platform, arch) => {
-  // console.log(await fs.readdir(path.join(context.appOutDir, './resources/')))
-  // if (context.electronPlatformName != 'linux' || context.arch != Arch.arm64) return
-  // https://github.com/lyswhut/lx-music-desktop/issues/1102
-  // https://github.com/lyswhut/lx-music-desktop/issues/1161
   console.log('replace sqlite lib...')
-  const filePath = path.join(__dirname, `./lib/better_sqlite3_${libFileNameMap[platform][arch]}.node`)
+  const targetKey = libFileNameMap[platform]?.[arch]
+  const prebuildPath = path.join(__dirname, `../node_modules/better-sqlite3/prebuilds/${targetKey}.node`)
+  const legacyPath = path.join(__dirname, `./lib/better_sqlite3_${targetKey}.node`)
+  let filePath = legacyPath
+  try {
+    await fsPromises.access(prebuildPath)
+    filePath = prebuildPath
+  } catch {}
   console.log(filePath)
   const targetPath = path.join(__dirname, '../node_modules/better-sqlite3/build/Release/better_sqlite3.node')
   await fsPromises.mkdir(path.dirname(targetPath), { recursive: true }).catch((_) => _)
@@ -40,15 +43,10 @@ const replaceSqliteLib = async (platform, arch) => {
 }
 
 module.exports = async (context) => {
-  // require('./rm-native-module.cjs')
   await beforePack()
   const { electronPlatformName, arch } = context
-  // await replaceQrcDecodeLib(electronNodeAbi, electronPlatformName, arch)
-  // if (electronPlatformName !== 'linux' || process.env.FORCE) return
-  // const electronVersion =
-  //   context.packager?.info?._framework?.version ??
-  //   require('../package.json').devDependencies.electron.replace(/^[^\d]*?(\d+)/, '$1')
-  if ((electronPlatformName !== 'linux' && !process.env.BUILD_WIN_LEGACY) || process.env.FORCE) return
+  const isCrossBuild = electronPlatformName !== process.platform
+  if ((!isCrossBuild && electronPlatformName !== 'linux' && !process.env.BUILD_WIN_LEGACY) || process.env.FORCE) return
   switch (arch) {
     case Arch.x64:
     case Arch.ia32:
