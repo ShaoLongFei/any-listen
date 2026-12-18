@@ -523,8 +523,6 @@
   "settings.basic.play_bar_style_mini": "迷你進度列",
   "settings.common.enable_debug": "啟用除錯記錄",
   "settings.common.enable_debug_desc": "啟用後會記錄除錯資訊；僅在排查問題時開啟，完成後建議關閉。",
-  "settings.common.enable_trash": "刪除檔案或資料夾時，將其移至系統資源回收筒（macOS 為垃圾桶）",
-  "settings.common.enable_trash_desc": "關閉後將永久刪除檔案或資料夾。",
   "settings.common.transparent_window": "主視窗使用內建圓角與陰影",
   "settings.common.transparent_window_desc": "關閉後將使用系統視窗圓角與陰影，重新啟動後生效。",
   "settings.dataSync": "資料同步",

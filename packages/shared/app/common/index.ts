@@ -7,7 +7,6 @@ let platformEnv: {
   showMessageBox: (key: string, options: AnyListen.IPCCommon.MessageDialogOptions) => Promise<number>
   translate: (key: keyof Message, val?: TranslateValues) => string
   logger: AnyListen.Logger
-  trashItem?: (filePath: string) => Promise<void>
 }
 
 export const initCommon = (options: typeof platformEnv) => {
@@ -42,11 +41,5 @@ export const logger: AnyListen.Logger = {
 }
 
 export const deleteFile = async (filePath: string) => {
-  if (import.meta.env.VITE_IS_DESKTOP) {
-    if (getSettings()['common.enableTrash']) {
-      await platformEnv.trashItem!(filePath)
-      return
-    }
-  }
   await removeFile(filePath)
 }

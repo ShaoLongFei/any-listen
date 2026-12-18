@@ -523,8 +523,6 @@
   "settings.basic.play_bar_style_mini": "迷你进度条",
   "settings.common.enable_debug": "启用调试日志",
   "settings.common.enable_debug_desc": "启用后会记录调试日志；仅在排查问题时开启，完成后建议关闭。",
-  "settings.common.enable_trash": "删除文件或文件夹时，将其移至系统回收站（macOS 为废纸篓）",
-  "settings.common.enable_trash_desc": "关闭后将永久删除文件或文件夹。",
   "settings.common.transparent_window": "主窗口使用内置圆角与阴影",
   "settings.common.transparent_window_desc": "关闭后将使用系统窗口圆角与阴影，重启后生效。",
   "settings.dataSync": "数据同步",

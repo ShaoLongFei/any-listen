@@ -69,11 +69,6 @@ declare global {
       'common.showChangeLog': boolean
 
       /**
-       * 是否启用回收站功能
-       */
-      'common.enableTrash': boolean
-
-      /**
        * 是否启用调试日志
        */
       'common.enableDebug': boolean

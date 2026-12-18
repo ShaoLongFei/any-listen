@@ -13,7 +13,6 @@ const defaultSetting: AnyListen.AppSetting = {
   'common.tryAutoUpdate': false,
   'common.allowPreRelease': false,
   'common.showChangeLog': true,
-  'common.enableTrash': true,
   'common.enableDebug': false,
 
   'player.startupAutoPlay': false,

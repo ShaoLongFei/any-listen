@@ -305,14 +305,6 @@ export const settings: SettingListSection[] = [
       // t('settings.tray.theme_id_auto')
       import.meta.env.VITE_IS_DESKTOP
         ? {
-            field: 'common.enableTrash',
-            name: 'settings.common.enable_trash',
-            description: 'settings.common.enable_trash_desc',
-            type: 'boolean',
-          }
-        : null,
-      import.meta.env.VITE_IS_DESKTOP
-        ? {
             field: 'tray.themeId',
             name: 'settings.tray.theme_id',
             type: 'radio',

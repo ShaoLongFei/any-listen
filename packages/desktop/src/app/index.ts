@@ -12,7 +12,7 @@ import { app, nativeTheme, screen, shell, webContents } from 'electron'
 
 import { i18n } from '@/i18n'
 import { rendererIPC } from '@/renderer/winMain/rendererEvent'
-import { buildElectronProxyConfig, trashItem } from '@/shared/electron'
+import { buildElectronProxyConfig } from '@/shared/electron'
 import { log, logger } from '@/shared/log'
 import { setProxyByHost } from '@/shared/request'
 
@@ -278,7 +278,6 @@ export const initAppEnv = async () => {
       return rendererIPC.showMessageBox(key, '', options)
     },
     translate: (key, val) => i18n.t(key, val),
-    trashItem,
     logger,
   })
 }

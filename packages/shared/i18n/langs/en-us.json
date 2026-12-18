@@ -523,8 +523,6 @@
   "settings.basic.play_bar_style_mini": "Compact progress bar",
   "settings.common.enable_debug": "Enable debug logging",
   "settings.common.enable_debug_desc": "Record debug logs when enabled. Turn this on only while debugging and turn it off afterward.",
-  "settings.common.enable_trash": "Move deleted files or folders to the Recycle Bin / Trash",
-  "settings.common.enable_trash_desc": "When disabled, files or folders are permanently deleted instead of moved to trash.",
   "settings.common.transparent_window": "Use built-in rounded corners and shadows for the main window",
   "settings.common.transparent_window_desc": "When disabled, uses system window rounded corners and shadows after restarting the app.",
   "settings.dataSync": "Data sync",
