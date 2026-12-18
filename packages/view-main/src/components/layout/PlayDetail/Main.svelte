@@ -23,6 +23,7 @@
     position: relative;
     z-index: 2;
     pointer-events: none;
+    box-sizing: border-box;
     display: grid;
     grid-template-columns: minmax(260px, 40%) minmax(0, 1fr);
     flex: 1 1 auto;

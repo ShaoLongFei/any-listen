@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Any Listen</string>
+    <string name="notif_channel_name">音乐播放与本地引擎</string>
+    <string name="notif_channel_desc">保持 Any Listen 本地音源引擎与后台播放运行</string>
+    <string name="notif_idle_title">Any Listen</string>
+    <string name="notif_idle_text">本地音乐引擎运行中</string>
+    <string name="splash_status">正在启动本地音乐引擎…</string>
+</resources>

@@ -1,4 +1,5 @@
 import path from 'node:path'
+import nodeProcess from 'node:process'
 
 import { startDBServiceWorker as _startDBServiceWorker, workers } from '@any-listen/app/modules/worker'
 import { DB_NAME } from '@any-listen/common/constants'
@@ -11,8 +12,11 @@ import { appLog } from '@/shared/log4js'
 import { appState } from '../app'
 
 const initServices = async (dataPath: string) => {
-  let nativeBindingPath = `../native/${getNativeName()}/better_sqlite3.node`
-  if (import.meta.env.DEV) nativeBindingPath = '../node_modules/better-sqlite3/build/Release/better_sqlite3.node'
+  const overrideBinding = nodeProcess.env.ANY_LISTEN_NATIVE_BINDING
+  let nativeBindingPath = overrideBinding || `../native/${getNativeName()}/better_sqlite3.node`
+  if (import.meta.env.DEV && !overrideBinding) {
+    nativeBindingPath = '../node_modules/better-sqlite3/build/Release/better_sqlite3.node'
+  }
 
   let dbFileExists = await workers.dbService.init(dataPath, nativeBindingPath, appState.machineId)
   if (dbFileExists === null) {

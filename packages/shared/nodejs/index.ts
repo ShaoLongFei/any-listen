@@ -22,7 +22,7 @@ export const isAbsolute = (p: string) => path.isAbsolute(p)
 export const randomBytes = (size: number) => crypto.randomBytes(size)
 export const sep = path.sep
 
-export const tmpdir = () => os.tmpdir()
+export const tmpdir = () => nodeProcess.env.TMPDIR || os.tmpdir()
 
 export const encodePath = (path: string) => pathToFileURL(path).href
 

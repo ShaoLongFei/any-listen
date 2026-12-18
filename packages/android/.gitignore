@@ -1,0 +1,14 @@
+.cache/
+.cxx/
+app/.cxx/
+.gradle/
+.idea/
+local.properties
+app/build/
+build/
+app/src/main/jniLibs/
+app/src/main/assets/nodejs-project.zip
+app/src/main/assets/nodejs-project.version
+*.apk
+*.aab
+*.iml

@@ -28,6 +28,19 @@ let initMachineId = ''
 const dbContext = new AsyncLocalStorage<Database.Database>()
 const accountDbMap = new Map<string, Database.Database>()
 const dbStateStores = new WeakMap<Database.Database, Map<symbol, unknown>>()
+const loadedSoBindings = new Map<string, unknown>()
+
+const resolveNativeBindingOption = (nativeBindingPath: string): string => {
+  if (!nativeBindingPath.endsWith('.so')) return nativeBindingPath
+  let cached = loadedSoBindings.get(nativeBindingPath)
+  if (!cached) {
+    const mod = { exports: {} }
+    process.dlopen(mod, nativeBindingPath)
+    cached = mod.exports
+    loadedSoBindings.set(nativeBindingPath, cached)
+  }
+  return cached as string
+}
 
 const initTables = (database: Database.Database) => {
   const now = Date.now()
@@ -48,15 +61,16 @@ const initTables = (database: Database.Database) => {
 const openDatabase = (databasePath: string, nativeBinding: string, machineId: string): { database: Database.Database; existed: boolean } => {
   let dbFileExists = true
   let database: Database.Database
+  const bindingOpt = resolveNativeBindingOption(nativeBinding)
   try {
     database = new Database(databasePath, {
       fileMustExist: true,
-      nativeBinding,
+      nativeBinding: bindingOpt,
     })
   } catch (error) {
     console.log(error)
     database = new Database(databasePath, {
-      nativeBinding,
+      nativeBinding: bindingOpt,
     })
     initTables(database)
     dbFileExists = false
@@ -114,8 +128,8 @@ export const runWithAccount = async <T>(accountId: string, fn: () => T | Promise
 
 export const backupDB = async (dataPath: string, nativeBindingPath: string, backupPath: string) => {
   const databasePath = path.join(dataPath, DB_NAME)
-  const nativeBinding = path.join(__dirname, nativeBindingPath)
-  const targetDb = new Database(databasePath, { nativeBinding })
+  const nativeBinding = path.isAbsolute(nativeBindingPath) ? nativeBindingPath : path.join(__dirname, nativeBindingPath)
+  const targetDb = new Database(databasePath, { nativeBinding: resolveNativeBindingOption(nativeBinding) })
   await targetDb.backup(backupPath)
   targetDb.close()
   await removeDB(dataPath)
@@ -129,7 +143,7 @@ export const init = async (
   backupPath?: string
 ): Promise<boolean | null> => {
   initDataPath = dataPath
-  initNativeBinding = path.join(__dirname, nativeBindingPath)
+  initNativeBinding = path.isAbsolute(nativeBindingPath) ? nativeBindingPath : path.join(__dirname, nativeBindingPath)
   initMachineId = machineId
   const databasePath = path.join(dataPath, DB_NAME)
   const { database, existed: dbFileExists } = openDatabase(databasePath, initNativeBinding, machineId)

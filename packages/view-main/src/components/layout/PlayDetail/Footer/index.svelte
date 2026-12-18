@@ -36,6 +36,7 @@
 
   .footer-content {
     position: relative;
+    box-sizing: border-box;
     display: flex;
     flex-flow: column nowrap;
     gap: 6px;

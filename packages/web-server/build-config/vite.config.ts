@@ -7,6 +7,7 @@ import type { UserConfig } from 'vite'
 export { buildConfig as buildPreloadConfig } from './vite.config.web'
 
 const isProd = process.env.NODE_ENV == 'production'
+const isAndroid = process.env.ANY_LISTEN_ANDROID === '1'
 const rootPath = path.join(__dirname, '../../../')
 const projectPath = path.join(rootPath, 'packages/web-server')
 
@@ -80,10 +81,45 @@ export const buildConfig = (mode: string): UserConfig => {
       alias: {
         '@': path.join(projectPath, 'src'),
         'node:sqlite': path.join(projectPath, 'build-config/sqlite.js'),
+        ...(isAndroid
+          ? {
+              '@any-listen/nodejs/request': path.join(rootPath, 'packages/shared/nodejs/request.node18.ts'),
+              'better-sqlite3': path.join(rootPath, 'packages/android/.cache/better-sqlite3-src/lib/index.js'),
+            }
+          : {}),
       },
       conditions: ['module', 'node', 'default', 'development|production'],
       mainFields: ['module', 'jsnext:main', 'jsnext'],
     },
+    plugins: isAndroid
+      ? [
+          {
+            name: 'any-listen-android-node18-compat',
+            enforce: 'pre',
+            async resolveId(source, importer, options) {
+              if (source === './request' || source === '../request') {
+                const resolved = await this.resolve(source, importer, { ...options, skipSelf: true })
+                if (resolved?.id.endsWith(path.join('packages/shared/nodejs/request.ts'))) {
+                  return path.join(rootPath, 'packages/shared/nodejs/request.node18.ts')
+                }
+              }
+              return null
+            },
+            renderChunk(code) {
+              // nodejs-mobile v18 is built with --with-intl=none (no ICU), so \p{...} regexes throw SyntaxError.
+              const patched = code
+                .replace('/^[$_\\p{ID_Start}]$/u', '/^[$_a-zA-Z\\u00C0-\\uFFFF]$/')
+                .replace('/^[$\\u200c\\u200d\\p{ID_Continue}]$/u', '/^[$\\u200c\\u200d_a-zA-Z0-9\\u00C0-\\uFFFF]$/')
+                .replace('/^\\p{L}$/u', '/^[a-zA-Z\\u00C0-\\u024F\\u0370-\\u1FFF\\u2C00-\\uD7FF\\uF900-\\uFFFF]$/')
+                .replace('/^\\p{M}$/u', '/^[\\u0300-\\u036F\\u1AB0-\\u1AFF\\u1DC0-\\u1DFF\\u20D0-\\u20FF\\uFE20-\\uFE2F]$/')
+                .replace('/^\\p{Zs}$/u', '/^[ \\u00A0\\u1680\\u2000-\\u200A\\u202F\\u205F\\u3000]$/')
+                .replace('/^\\p{C}$/u', '/^[\\u0000-\\u001F\\u007F-\\u009F\\u200B-\\u200F\\u2028-\\u202E\\uFEFF]$/')
+                .replace('/^[\\p{C}\\p{Z}]$/u', '/^[\\u0000-\\u0020\\u007F-\\u00A0\\u1680\\u2000-\\u200F\\u2028-\\u202F\\u205F\\u3000\\uFEFF]$/')
+              return patched === code ? null : { code: patched, map: null }
+            },
+          },
+        ]
+      : [],
     build: {
       target: 'node16',
       // lib: {
@@ -111,6 +147,7 @@ export const buildConfig = (mode: string): UserConfig => {
         external: [
           // /node_modules/,
           // 'better-sqlite3',
+          ...(isAndroid ? ['bindings'] : []),
           ...builtinModules.flatMap((m) => [m, `node:${m}`]).filter((m) => m != 'node:sqlite'),
         ],
         input: {
@@ -123,6 +160,11 @@ export const buildConfig = (mode: string): UserConfig => {
           entryFileNames: '[name].js',
           chunkFileNames: '[name].js',
           format: 'cjs',
+          ...(isAndroid
+            ? {
+                banner: `if(!Array.prototype.toReversed)Object.defineProperty(Array.prototype,"toReversed",{value:function(){return this.slice().reverse()},configurable:true,writable:true});if(!Array.prototype.toSorted)Object.defineProperty(Array.prototype,"toSorted",{value:function(c){return this.slice().sort(c)},configurable:true,writable:true});if(!Array.prototype.toSpliced)Object.defineProperty(Array.prototype,"toSpliced",{value:function(s,d,...a){const r=this.slice();r.splice(s,d,...a);return r},configurable:true,writable:true});if(!Array.prototype.with)Object.defineProperty(Array.prototype,"with",{value:function(i,v){const r=this.slice();const k=i<0?r.length+i:i;if(k<0||k>=r.length)throw new RangeError("Invalid index");r[k]=v;return r},configurable:true,writable:true});if(!Promise.withResolvers)Promise.withResolvers=function(){let resolve,reject;const promise=new Promise((res,rej)=>{resolve=res;reject=rej});return{promise,resolve,reject}};if(!Object.groupBy)Object.groupBy=function(items,fn){const o=Object.create(null);let i=0;for(const x of items){const k=fn(x,i++);(o[k]||(o[k]=[])).push(x)}return o};if(typeof AbortSignal!=="undefined"&&!AbortSignal.any)AbortSignal.any=function(signals){const c=new AbortController();for(const s of signals){if(!s)continue;if(s.aborted){c.abort(s.reason);return c.signal}s.addEventListener("abort",()=>c.abort(s.reason),{once:true})}return c.signal};`,
+              }
+            : {}),
           // manualChunks(id, info) {
           // //   return 'main'
           // },

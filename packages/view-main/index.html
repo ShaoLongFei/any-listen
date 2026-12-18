@@ -9,6 +9,148 @@
     <div id="root" style="display: none"></div>
     <script>
       {
+        if (!Array.prototype.at) {
+          const atFn = function (n) {
+            const len = this.length >>> 0
+            let k = Math.trunc(n) || 0
+            if (k < 0) k += len
+            return k < 0 || k >= len ? undefined : this[k]
+          }
+          Object.defineProperty(Array.prototype, 'at', { value: atFn, configurable: true, writable: true })
+          Object.defineProperty(String.prototype, 'at', { value: atFn, configurable: true, writable: true })
+          const TypedArrayProto = Object.getPrototypeOf(Uint8Array.prototype)
+          if (TypedArrayProto && !TypedArrayProto.at) {
+            Object.defineProperty(TypedArrayProto, 'at', { value: atFn, configurable: true, writable: true })
+          }
+        }
+        if (!Object.hasOwn) {
+          Object.hasOwn = (obj, prop) => Object.prototype.hasOwnProperty.call(Object(obj), prop)
+        }
+        if (!Array.prototype.findLast) {
+          Object.defineProperty(Array.prototype, 'findLast', {
+            value: function (fn, thisArg) {
+              for (let i = this.length - 1; i >= 0; i--) {
+                if (fn.call(thisArg, this[i], i, this)) return this[i]
+              }
+              return undefined
+            },
+            configurable: true,
+            writable: true,
+          })
+        }
+        if (!Array.prototype.findLastIndex) {
+          Object.defineProperty(Array.prototype, 'findLastIndex', {
+            value: function (fn, thisArg) {
+              for (let i = this.length - 1; i >= 0; i--) {
+                if (fn.call(thisArg, this[i], i, this)) return i
+              }
+              return -1
+            },
+            configurable: true,
+            writable: true,
+          })
+        }
+        if (!Array.prototype.toReversed) {
+          Object.defineProperty(Array.prototype, 'toReversed', {
+            value: function () { return this.slice().reverse() },
+            configurable: true,
+            writable: true,
+          })
+        }
+        if (!Array.prototype.toSorted) {
+          Object.defineProperty(Array.prototype, 'toSorted', {
+            value: function (cmp) { return this.slice().sort(cmp) },
+            configurable: true,
+            writable: true,
+          })
+        }
+        if (!Array.prototype.toSpliced) {
+          Object.defineProperty(Array.prototype, 'toSpliced', {
+            value: function (start, del, ...items) {
+              const copy = this.slice()
+              copy.splice(start, del, ...items)
+              return copy
+            },
+            configurable: true,
+            writable: true,
+          })
+        }
+        if (!Promise.withResolvers) {
+          Promise.withResolvers = function () {
+            let resolve, reject
+            const promise = new Promise((res, rej) => { resolve = res; reject = rej })
+            return { promise, resolve, reject }
+          }
+        }
+        if (typeof crypto !== 'undefined' && !crypto.randomUUID) {
+          crypto.randomUUID = () =>
+            '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (c) =>
+              (Number(c) ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (Number(c) / 4)))).toString(16)
+            )
+        }
+        if (typeof HTMLMediaElement !== 'undefined' && !HTMLMediaElement.prototype.setSinkId) {
+          HTMLMediaElement.prototype.setSinkId = () => Promise.resolve()
+        }
+        if (typeof window.MediaMetadata === 'undefined') {
+          window.MediaMetadata = class MediaMetadata {
+            constructor(init = {}) {
+              this.title = init.title || ''
+              this.artist = init.artist || ''
+              this.album = init.album || ''
+              this.artwork = Array.isArray(init.artwork) ? init.artwork : []
+            }
+          }
+        }
+        if (typeof navigator !== 'undefined' && !navigator.mediaSession) {
+          const msHandlers = Object.create(null)
+          let msMetadata = null
+          let msPlaybackState = 'none'
+          const pushAndroidMedia = () => {
+            const bridge = window.__AnyListenAndroid__
+            if (!bridge || typeof bridge.updateMediaState !== 'function') return
+            const artList = msMetadata && Array.isArray(msMetadata.artwork) ? msMetadata.artwork : []
+            const artSrc = artList.length ? String(artList[artList.length - 1]?.src || '') : ''
+            try {
+              bridge.updateMediaState(
+                String(msMetadata?.title || ''),
+                String(msMetadata?.artist || ''),
+                String(msMetadata?.album || ''),
+                artSrc,
+                msPlaybackState === 'playing'
+              )
+            } catch {}
+          }
+          const polyfillSession = {
+            get metadata() { return msMetadata },
+            set metadata(val) { msMetadata = val; pushAndroidMedia() },
+            get playbackState() { return msPlaybackState },
+            set playbackState(val) { msPlaybackState = val || 'none'; pushAndroidMedia() },
+            setActionHandler(action, handler) {
+              if (handler) msHandlers[action] = handler
+              else delete msHandlers[action]
+            },
+            setPositionState() {},
+          }
+          try {
+            Object.defineProperty(navigator, 'mediaSession', {
+              value: polyfillSession,
+              configurable: true,
+              writable: true,
+            })
+          } catch {}
+          window.__AnyListenAndroidDispatch__ = (action) => {
+            const fn = msHandlers[action]
+            if (typeof fn === 'function') {
+              try { fn({ action }); return true } catch {}
+            }
+            const audio = document.querySelector('audio')
+            if (audio) {
+              if (action === 'play') { audio.play().catch(() => {}); return true }
+              if (action === 'pause') { audio.pause(); return true }
+            }
+            return false
+          }
+        }
         const formatLang = (lang = 'en') => {
           if (lang === 'zh-cn') return 'zh-Hans'
           if (lang === 'zh-tw') return 'zh-Hant'

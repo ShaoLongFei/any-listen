@@ -1,5 +1,7 @@
+import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import nodeProcess from 'node:process'
 
 import { NATIVE_VERSION } from '@any-listen/common/constants'
 import {
@@ -15,7 +17,7 @@ import { simpleDownload } from '@any-listen/nodejs/download'
 
 const nativeName = getNativeName()
 const nativeLibPath = path.join(__dirname, `../native/${nativeName}`)
-const tempDir = path.join(os.tmpdir(), `any_listen_native_lib`)
+const tempDir = path.join(nodeProcess.env.TMPDIR || os.tmpdir(), `any_listen_native_lib`)
 
 const downloadNativeLib = async (filePath: string) => {
   if (await checkFile(filePath)) return
@@ -53,6 +55,8 @@ const unpackNativeLib = async (filePath: string) => {
 }
 
 export const envPrepare = async () => {
+  const overrideBinding = nodeProcess.env.ANY_LISTEN_NATIVE_BINDING
+  if (overrideBinding && fs.existsSync(overrideBinding)) return
   if (await checkFile(nativeLibPath)) return
   console.log('Native lib not found, will download it')
 
