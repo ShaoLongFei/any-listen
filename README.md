@@ -18,8 +18,8 @@
 
 <p>
   <img src="https://img.shields.io/badge/Style-%E6%B8%A9%E7%BA%B8%E5%A2%A8%E8%89%B2%E5%94%B1%E7%89%87%E6%9C%88%E5%88%8A-883449?style=flat-square" alt="温纸墨色唱片月刊" />
-  <img src="https://img.shields.io/badge/Targets-Desktop%20%26%20Web-322d29?style=flat-square" alt="Desktop & Web" />
-  <img src="https://img.shields.io/badge/Stack-Svelte%205%20%C2%B7%20Electron%20%C2%B7%20Node.js-71645c?style=flat-square" alt="Tech Stack" />
+  <img src="https://img.shields.io/badge/Targets-Desktop%20%C2%B7%20Web%20%C2%B7%20Android-322d29?style=flat-square" alt="Desktop · Web · Android" />
+  <img src="https://img.shields.io/badge/Stack-Svelte%205%20%C2%B7%20Electron%20%C2%B7%20Node.js%20%C2%B7%20Android-71645c?style=flat-square" alt="Tech Stack" />
   <img src="https://img.shields.io/badge/License-AGPL%20v3.0%20(Non--Commercial)-52684d?style=flat-square" alt="License" />
 </p>
 
@@ -37,7 +37,7 @@
 
 ---
 
-> **项目说明**：本仓库基于开源项目 [**any-listen/any-listen**](https://github.com/any-listen/any-listen) 深度重构与二次开发，在保留 Desktop + Web 双端架构的基础上，围绕个人与家庭自托管听歌场景进行了全面视觉重塑、底层缓存/预加载重构与原生音源融合。向原项目作者与开源社区致以诚挚敬意。
+> **项目说明**：本仓库基于开源项目 [**any-listen/any-listen**](https://github.com/any-listen/any-listen) 深度重构与二次开发，在保留 Desktop + Web 双端架构的基础上，进一步扩展了**完全独立运行的 Android ARM64 客户端**，并围绕个人与家庭听歌场景进行了全面视觉重塑、底层缓存/预加载重构、多源竞速评分升级与原生音源融合。向原项目作者与开源社区致以诚挚敬意。
 
 ---
 
@@ -62,13 +62,14 @@
 ## 核心特性
 
 ### 1. 温纸墨色杂志感界面
-- **纸本刊物视觉美学**：采用温纸（`#faf6ed`）、温墨（`#322d29`）与酒红点缀（`#883449`）搭配衬线标题排版，首帧内联样式 Token，无换肤闪烁与视觉割裂。
-- **清爽无冗余**：Web 默认全屏布局，精简扩展管理、网络代理、自动更新、同步/备份与访客页等用户无感知入口，保留纯粹的听歌与歌单管理体验。
+- **纸本刊物视觉美学**：采用温纸（`#faf6ed`）、温墨（`#322d29`）与酒红点缀（`#883449`）搭配衬线标题排版、统一线稿图标与细微棉纸纹理，首帧内联样式 Token，无换肤闪烁与视觉割裂。
+- **黑胶唱盘与歌词诗笺**：播放详情页默认采用带唱臂的旋转黑胶唱盘视图（可在设置中切换回唱片封套样式），并内置「歌词诗笺」生成器，支持挑选歌词段落一键导出 2× 高清 PNG 卡片。
+- **清爽无冗余**：Web 默认全屏布局，精简扩展管理、网络代理、自动更新、同步/备份、回收站与访客页等用户无感知入口，保留纯粹的听歌与歌单管理体验。
 - **居中进度条**：底栏播放条采用「当前时间 — 居中进度条 — 总时长」布局，操作直观平衡。
 
 ### 2. 秒开播放、多源竞速与全链路预缓存
-- **原生融合目录与音源引擎**：将原 `.alix` 压缩包扩展融合为进程内原生模块（`BuiltInCatalog` 与 `node:vm` 沙箱化的 `BuiltInSourceEngine` + SHA-256 校验），覆盖多平台搜索、榜单、歌单、封面、歌词与热评，零外置安装门槛。
-- **多源并行竞速与动态评分**：基于历史延迟与成功率评分调度可用音源，自动淘汰失效链接与残缺音频。
+- **原生融合目录与音源引擎**：将原 `.alix` 压缩包扩展融合为进程内原生模块（`BuiltInCatalog` v0.4.13 与 `node:vm` 沙箱化的 `BuiltInSourceEngine` + SHA-256 校验），覆盖多平台搜索、榜单、歌单、封面、歌词与热评，零外置安装门槛。
+- **系统级双时间尺度评分与紧急度感知对冲竞速**：采用 7 天慢记忆 + 30 分钟快健康窗口、连续失败指数退避（`30s → 2m → 10m → 30m → 2h`）与跨音质平台先验评分；前台切歌/临近尾声的紧急模式自动启用「3 路目标高音质 + 1.5s 延迟 2 路降质对冲」，后台预加载稳态取高音质，同一曲目高音质落盘自动去重淘汰低音质缓存。
 - **4 级预加载 + 进度无缝续播**：支持播放队列下一曲、歌单/榜单首曲自动预热；点击进入正在预缓存的歌曲时直接承接已有下载流，避免从头重新拉取。
 - **单曲统一资源包（Track Bundle）**：全局共享最高 **5 GiB** 音频 LRU 缓存，关联管理同一首歌的音频、播放链接、封面、歌词与热评第 1 页；支持 **30 天 TTL** 自动过期与单曲/全局原子清理，并可在「设置 → 资源缓存」中按完备度（`音频`/`封面`/`歌词`/`热评`）可视化检索与清理。
 
@@ -79,8 +80,9 @@
 - **双 `<audio>` 等功率交叉淡入淡出**：支持在设置中配置 `关闭 / 2s / 4s / 6s` 等功率正余弦曲线无缝切歌，消除切歌空档与中段音量凹陷。
 - **月度听歌专栏**：发现页自动汇总本设备当月听歌时长、播放次数、最常听艺人及 Top 10 曲目，支持「一键播放整榜」。
 
-### 4. 无账号、免密按设备隔离
-- 无需注册、无需密码，按设备自动生成隔离的本地 SQLite 数据库（歌单、播放历史与月度听歌统计互不干扰），同时全局共享音频与元数据缓存以最大化命中率。
+### 4. 全平台独立运行（Desktop · Web · Android）
+- **无账号、免密按设备隔离**：无需注册、无需密码，按设备自动生成隔离的本地 SQLite 数据库（歌单、播放历史与月度听歌统计互不干扰），同时全局共享音频与元数据缓存以最大化命中率。
+- **独立运行 Android ARM64 客户端**：不依赖外部自建服务器，通过 JNI 内嵌 Node.js 运行时与交叉编译的原生 SQLite，在手机本地完整复用音源竞速、预加载与 5 GiB 缓存引擎；内置前台播放保活、通知栏/锁屏 `MediaSession` 联动、进程级 WebView 复用秒开与窄屏/音效弹窗适配。
 
 ---
 
@@ -89,7 +91,7 @@
 ```mermaid
 flowchart LR
   UI["view-main & view-lyric<br/>(Svelte 5 · 温纸墨色界面)"]
-  Host["Desktop (Electron) / Web Server (Node.js)"]
+  Host["Desktop (Electron) / Web Server / Android (Embedded Node)"]
   Catalog["BuiltInCatalog<br/>(搜索 / 榜单 / 歌单 / 封面 / 歌词 / 热评)"]
   Sources["BuiltInSourceEngine<br/>(node:vm 沙箱 · 多源竞速与评分)"]
   Prefetch["TrackPrefetch + PrepareHost<br/>(4 级预热 · 跨平台歌词兜底)"]
@@ -112,9 +114,10 @@ flowchart LR
 ```text
 .
 ├── packages/
-│   ├── desktop/        # Electron 桌面端主进程、Preload 与窗口管理
+│   ├── desktop/        # Electron 桌面端主进程、Preload 与窗口管理（macOS / Windows / Linux）
 │   ├── web-server/     # Node.js 自托管 Web 服务端（HTTP / WebSocket / 免密设备配对）
-│   ├── view-main/      # Svelte 5 主界面（温纸墨色排版、乐评墙、双轨 Crossfade、月度专栏）
+│   ├── android/        # 独立离线 Android 客户端（JNI 内嵌 Node.js、前台保活、MediaSession 与复用 WebView）
+│   ├── view-main/      # Svelte 5 主界面（温纸墨色排版、黑胶唱盘、乐评墙、歌词诗笺、双轨 Crossfade）
 │   ├── view-lyric/     # 独立歌词视图
 │   └── shared/
 │       ├── app/        # 核心业务：catalog、sources、cache、proxyServer、resources、dbService
@@ -165,9 +168,20 @@ pnpm check:types
 # 同时构建 Desktop 与 Web Server 产物
 pnpm build:all
 
+# 打包 macOS Apple Silicon (arm64) DMG
+pnpm -F @shared/scripts build:desktop:mac
+
+# 打包 Windows x64 安装包
+pnpm -F @shared/scripts build:desktop:win
+
+# 打包独立运行 Android ARM64 APK（需配置 ANDROID_HOME 与 NDK 27+）
+pnpm build:android
+
 # 构建 Web 产物并执行隔离 Canary 端到端健康检查与主题 Token 审计
 pnpm test:canary
 ```
+
+也可直接前往 [**Releases**](https://github.com/ShaoLongFei/any-listen/releases) 下载已编译好的 macOS、Windows 与 Android 安装包。
 
 ---
 
