@@ -52,7 +52,7 @@ test('defaultSetting never activates holiday happy_new_year skin even in January
     assert.equal(mod.default['theme.id'], 'journal_b1')
     assert.notEqual(mod.default['theme.id'], 'happy_new_year')
     assert.equal(mod.default['playDetail.isDynamicBackground'], false)
-    assert.equal(mod.default['playDetail.coverStyle'], 'square')
+    assert.equal(mod.default['playDetail.coverStyle'], 'cd')
   } finally {
     Date.prototype.getMonth = origGetMonth
   }

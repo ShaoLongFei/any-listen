@@ -144,11 +144,6 @@ declare global {
       'player.isSwapLyricTranslationAndRoma': boolean
 
       /**
-       * 是否将歌词从简体转换为繁体
-       */
-      'player.isS2t': boolean
-
-      /**
        * 是否播放卡拉OK歌词
        */
       'player.isPlayAwlrc': boolean
@@ -291,11 +286,6 @@ declare global {
        * 是否将歌词显示在媒体控制界面
        */
       'player.isShowMediaSessionLyric': boolean
-
-      /**
-       * 忽略本地歌曲的歌词（同名LRC及歌曲内嵌的歌词）
-       */
-      'player.ignoreLocalLyrics': boolean
 
       /**
        * 播放详情页-是否缩放当前播放的歌词行

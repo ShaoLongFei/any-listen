@@ -1,6 +1,5 @@
 import { existTimeExp } from '@any-listen/app/modules/music/utils'
 
-import { appState } from '@/app'
 import { checkAndCreateDir, joinPath, tmpdir } from '@/shared/utils'
 import { workers } from '@/worker'
 
@@ -24,8 +23,5 @@ export const saveLyricInfo = async (musicInfo: AnyListen.Music.MusicInfo, info: 
 }
 
 export const buildLyricInfo = async (lyricInfo: AnyListen.Music.LyricInfo): Promise<AnyListen.Music.LyricInfo> => {
-  if (appState.appSetting['player.isS2t']) {
-    return workers.utilService.lyricS2T(lyricInfo)
-  }
   return lyricInfo
 }

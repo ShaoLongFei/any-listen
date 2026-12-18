@@ -124,16 +124,6 @@ export const settings: SettingListSection[] = [
           }
         : null,
       {
-        field: 'player.sourceRacing',
-        name: 'settings.player.source_racing',
-        type: 'boolean',
-      },
-      {
-        field: 'player.audioPrefetch',
-        name: 'settings.player.audio_prefetch',
-        type: 'boolean',
-      },
-      {
         field: 'player.crossfadeSeconds',
         name: 'settings.player.crossfade',
         type: 'radio',
@@ -172,27 +162,6 @@ export const settings: SettingListSection[] = [
       {
         field: 'player.isPlayAwlrc',
         name: 'settings.player.play_awlrc',
-        type: 'boolean',
-      },
-      {
-        field: 'player.isShowTitleLyric',
-        name: 'settings.player.title_lyric',
-        type: 'boolean',
-      },
-      {
-        field: 'player.isShowMediaSessionLyric',
-        name: 'settings.player.media_session_lyric',
-        type: 'boolean',
-      },
-      // t('settings.player.s2t')
-      {
-        field: 'player.isS2t',
-        name: 'settings.player.s2t',
-        type: 'boolean',
-      },
-      {
-        field: 'player.ignoreLocalLyrics',
-        name: 'settings.player.ignore_local_lyrics',
         type: 'boolean',
       },
       {
@@ -237,6 +206,15 @@ export const settings: SettingListSection[] = [
     id: 'playDetail',
     name: 'settings.play_detail',
     list: [
+      {
+        field: 'playDetail.coverStyle',
+        name: 'settings.play_detail.cover_style',
+        type: 'radio',
+        enum: [
+          { value: 'cd', name: 'settings.play_detail.cover_style_cd' },
+          { value: 'square', name: 'settings.play_detail.cover_style_square' },
+        ] satisfies Array<{ value: AnyListen.AppSetting['playDetail.coverStyle']; name: keyof Message }>,
+      },
       {
         field: 'playDetail.isDelayScroll',
         name: 'settings.play_detail.delay_scroll',

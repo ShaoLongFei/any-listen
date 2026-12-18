@@ -29,7 +29,6 @@ const defaultSetting: AnyListen.AppSetting = {
   'player.isShowLyricTranslation': false,
   'player.isShowLyricRoma': false,
   'player.isSwapLyricTranslationAndRoma': false,
-  'player.isS2t': false,
   'player.isPlayAwlrc': true,
   'player.isSavePlayTime': true,
   'player.audioVisualization': false,
@@ -42,7 +41,7 @@ const defaultSetting: AnyListen.AppSetting = {
   'player.isAutoCleanPlayedList': false,
   'player.isShowStatusBarLyric': false,
   'player.isShowTitleLyric': false,
-  'player.isShowMediaSessionLyric': false,
+  'player.isShowMediaSessionLyric': true,
   'player.soundEffect.convolution.fileName': '',
   'player.soundEffect.convolution.mainGain': 10,
   'player.soundEffect.convolution.sendGain': 0,
@@ -60,7 +59,6 @@ const defaultSetting: AnyListen.AppSetting = {
   'player.soundEffect.panner.soundR': 5,
   'player.soundEffect.panner.speed': 50,
   'player.soundEffect.pitchShifter.playbackRate': 1,
-  'player.ignoreLocalLyrics': false,
 
   'playDetail.isZoomActiveLrc': true,
   'playDetail.style.fontSize': 80,
@@ -68,7 +66,7 @@ const defaultSetting: AnyListen.AppSetting = {
   'playDetail.style.fontWeight': false,
   'playDetail.isDelayScroll': false,
   'playDetail.isDynamicBackground': false,
-  'playDetail.coverStyle': 'square',
+  'playDetail.coverStyle': 'cd',
 
   'list.isShowActionBtn': true,
   'list.addMusicLocationType': 'top',

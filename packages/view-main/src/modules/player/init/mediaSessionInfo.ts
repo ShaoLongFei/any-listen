@@ -162,20 +162,10 @@ export const initMediaSessionInfo = () => {
       })
       unregistered.add(
         lyricEvent.on('titleLyricChanged', (text) => {
-          if (!settingState.setting['player.isShowMediaSessionLyric']) return
           if (text == null) {
             updateMediaSessionInfo()
           } else {
             updateMediaSessionInfo(text)
-          }
-        })
-      )
-      unregistered.add(
-        settingEvent.on('updated', (keys, settings) => {
-          if (keys.includes('player.isShowMediaSessionLyric')) {
-            if (!settings['player.isShowMediaSessionLyric']) {
-              updateMediaSessionInfo()
-            }
           }
         })
       )

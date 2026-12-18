@@ -27,9 +27,8 @@ export const initTitleLyric = () => {
   if (settingState.setting['player.isShowTitleLyric']) {
     setDisabledAutoPause(true, 'titleLyric')
   }
-  if (settingState.setting['player.isShowMediaSessionLyric']) {
-    setDisabledAutoPause(true, 'mediaSessionLyric')
-  }
+  // System media-control lyrics are always enabled
+  setDisabledAutoPause(true, 'mediaSessionLyric')
   enabled = getDisabledAutoPause()
 
   const unsub = settingEvent.on('updated', (keys, settings) => {
@@ -37,10 +36,6 @@ export const initTitleLyric = () => {
     if (keys.includes('player.isShowTitleLyric')) {
       updated ||= true
       setDisabledAutoPause(settings['player.isShowTitleLyric']!, 'titleLyric')
-    }
-    if (keys.includes('player.isShowMediaSessionLyric')) {
-      updated ||= true
-      setDisabledAutoPause(settings['player.isShowMediaSessionLyric']!, 'mediaSessionLyric')
     }
     if (updated) {
       enabled = getDisabledAutoPause()

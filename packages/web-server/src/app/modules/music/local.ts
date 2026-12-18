@@ -111,9 +111,7 @@ export const getLyricInfo = async ({
   if (!isRefresh) {
     const [lyricInfo, fileLyricInfo] = await Promise.all([
       getCachedLyricInfo(musicInfo),
-      appState.appSetting['player.ignoreLocalLyrics']
-        ? Promise.resolve(null)
-        : workers.utilService.getMusicFileLyric(musicInfo.meta.filePath),
+      workers.utilService.getMusicFileLyric(musicInfo.meta.filePath),
     ])
     if (lyricInfo?.lyric && lyricInfo.rawlrcInfo) {
       // 存在已编辑歌词
