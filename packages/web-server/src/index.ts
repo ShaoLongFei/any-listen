@@ -232,27 +232,20 @@ server.on('listening', async () => {
  */
 server.listen(port, bindIP)
 
-process.on('SIGINT', () => {
-  startupLog.info('Received SIGINT. Shutting down gracefully...')
+const gracefulShutdown = (signal: string) => {
+  startupLog.info(`Received ${signal}. Shutting down gracefully...`)
   destroySockets()
   server.close(() => {
     startupLog.info('Server shut down successfully.')
     process.exit(0)
   })
+  server.closeIdleConnections?.()
+  server.closeAllConnections?.()
   setTimeout(() => {
-    startupLog.error('Server shutdown timed out. Forcing exit...')
-    process.exit(1)
-  }, 2000)
-})
-process.on('SIGTERM', () => {
-  startupLog.info('Received SIGTERM. Shutting down gracefully...')
-  destroySockets()
-  server.close(() => {
-    startupLog.info('Server shut down successfully.')
+    startupLog.warn('Server shutdown timed out. Forcing exit...')
     process.exit(0)
-  })
-  setTimeout(() => {
-    startupLog.error('Server shutdown timed out. Forcing exit...')
-    process.exit(1)
-  }, 2000)
-})
+  }, 2000).unref()
+}
+
+process.on('SIGINT', () => gracefulShutdown('SIGINT'))
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'))

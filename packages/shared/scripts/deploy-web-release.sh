@@ -7,7 +7,7 @@ umask 077
 
 die() { printf 'deploy: %s\n' "$*" >&2; exit 1; }
 prop() { systemctl show "$unit" -p "$1" --value; }
-stop() { systemctl stop "$unit" && [[ $(prop ActiveState) == inactive && $(prop MainPID) == 0 ]]; }
+stop() { systemctl stop "$unit" && [[ $(prop ActiveState) =~ ^(inactive|failed)$ && $(prop MainPID) == 0 ]]; }
 start() { systemctl start "$unit"; }
 healthy() {
   local i pid
