@@ -72,11 +72,11 @@ test('restart removes abandoned parts and enforces quota on completed files', as
   assert.equal(hit.entry.size, 4)
 })
 
-test('default shared audio cache quota is 5 GiB', async (t) => {
+test('default shared audio cache quota is 20 GiB', async (t) => {
   const dir = await fs.mkdtemp(join(tmpdir(), 'cache-quota-'))
   t.after(() => fs.rm(dir, { recursive: true, force: true }))
   const cache = new SharedDownloadCache({ dir })
-  assert.equal((cache as unknown as { quotaBytes: number }).quotaBytes, 5 * 1024 * 1024 * 1024)
+  assert.equal((cache as unknown as { quotaBytes: number }).quotaBytes, 20 * 1024 * 1024 * 1024)
 })
 
 test('persists metadata index, reports total size/entries, deletes inactive items, and prunes duplicate small stubs on recover', async (t) => {

@@ -71,6 +71,8 @@ const parseMetaFromKey = (key: string): SharedCacheMeta => {
   return {}
 }
 
+export const DEFAULT_SHARED_AUDIO_QUOTA_BYTES = 20 * 1024 * 1024 * 1024
+
 export class SharedDownloadCache {
   readonly entries = new Map<string, SharedCacheEntry>()
   private readonly pending = new WeakMap<SharedCacheEntry, { promise: Promise<void>; resolve: () => void; reject: (reason: Error) => void }>()
@@ -81,7 +83,7 @@ export class SharedDownloadCache {
   private persistTimer: ReturnType<typeof setTimeout> | null = null
   constructor(options: CacheOptions) {
     this.options = options
-    this.quotaBytes = options.quotaBytes ?? 5 * 1024 * 1024 * 1024
+    this.quotaBytes = options.quotaBytes ?? DEFAULT_SHARED_AUDIO_QUOTA_BYTES
   }
   private run<T>(fn: () => Promise<T>) {
     const result = this.mutation.then(fn)

@@ -11,7 +11,7 @@
 
   let detail = $state<AnyListen.ResourceCacheDetail>({
     totalSize: 0,
-    quotaBytes: 5 * 1024 * 1024 * 1024,
+    quotaBytes: 20 * 1024 * 1024 * 1024,
     audioSize: 0,
     audioCount: 0,
     legacySize: 0,
