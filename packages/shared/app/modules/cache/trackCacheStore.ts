@@ -17,6 +17,7 @@ export interface TrackCacheBundle {
   coverUrl?: string
   hasLyric: boolean
   hotComments?: AnyListen.IPCResource.MusicCommentResult
+  hotCommentsAggregated?: boolean
   createdAt: number
   lastAccess: number
 }
@@ -188,7 +189,8 @@ export class UnifiedTrackCacheStore {
   recordHotComments(
     musicInfo: AnyListen.Music.MusicInfo,
     comments: AnyListen.IPCResource.MusicCommentResult,
-    now = Date.now()
+    now = Date.now(),
+    aggregated = false
   ): TrackCacheBundle {
     const bundle = this.ensureBundle(musicInfo, now)
     bundle.hotComments = {
@@ -197,6 +199,7 @@ export class UnifiedTrackCacheStore {
       limit: comments.limit ?? 20,
       page: comments.page ?? 1,
     }
+    if (aggregated) bundle.hotCommentsAggregated = true
     this.schedulePersist()
     return bundle
   }
@@ -218,9 +221,15 @@ export class UnifiedTrackCacheStore {
     return bundle?.coverUrl || null
   }
 
-  getHotComments(musicInfo: AnyListen.Music.MusicInfo, now = Date.now()): AnyListen.IPCResource.MusicCommentResult | null {
+  getHotComments(
+    musicInfo: AnyListen.Music.MusicInfo,
+    now = Date.now(),
+    options?: { requireAggregated?: boolean }
+  ): AnyListen.IPCResource.MusicCommentResult | null {
     const bundle = this.getBundle(buildTrackBundleKey(musicInfo), now)
-    return bundle?.hotComments ?? null
+    if (!bundle?.hotComments) return null
+    if (options?.requireAggregated && !bundle.hotCommentsAggregated) return null
+    return bundle.hotComments
   }
 
   hasCompleteAssets(musicInfo: AnyListen.Music.MusicInfo, now = Date.now()): {
@@ -239,7 +248,7 @@ export class UnifiedTrackCacheStore {
     return {
       cover: Boolean(bundle.coverUrl || (!musicInfo.isLocal && musicInfo.meta.picUrl)),
       lyric: bundle.hasLyric,
-      comments: Boolean(bundle.hotComments),
+      comments: Boolean(bundle.hotComments && bundle.hotCommentsAggregated),
     }
   }
 

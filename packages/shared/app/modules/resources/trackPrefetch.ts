@@ -45,12 +45,11 @@ const defaultDeps: Required<TrackAssetPrefetchDeps> = {
   },
   async fetchHotComments(musicInfo) {
     const { getExtSource } = await import('./utils')
-    const commentSource = getExtSource('musicComment', [], musicInfo.meta.source)
-    if (!commentSource) return null
+    if (!getExtSource('musicComment', [])) return null
     const { musicComment } = await import('./comment')
     return musicComment({
-      extensionId: commentSource.extensionId || CATALOG_EXTENSION_ID,
-      source: commentSource.id,
+      extensionId: CATALOG_EXTENSION_ID,
+      source: 'all',
       musicInfo,
       type: 'hot',
       page: 1,
@@ -96,11 +95,13 @@ export const prefetchTrackAssetsNow = async (
     )
   }
 
-  // 3. Hot Comments (page 1)
+  // 3. Hot Comments (multi-platform top 10 each -> top 20 by likes)
   if (!status.comments) {
     tasks.push(
       d.fetchHotComments(musicInfo).then((comments) => {
-        if (comments) trackCacheStore.recordHotComments(musicInfo, comments)
+        if (comments && comments.list.length > 0) {
+          trackCacheStore.recordHotComments(musicInfo, comments, Date.now(), true)
+        }
       })
     )
   }

@@ -45,7 +45,7 @@ export const usePlayDetailHotComments = () => {
       state = { trackId: musicInfo?.id ?? '', loading: false, comments: [], musicInfo }
       return
     }
-    const cacheKey = `${musicInfo.meta.source}:${musicInfo.meta.musicId || musicInfo.id}`
+    const cacheKey = `all:${musicInfo.meta.source}:${musicInfo.meta.musicId || musicInfo.id}`
     const cached = memoryCache.get(cacheKey)
     if (cached) {
       state = { trackId: musicInfo.id, loading: false, comments: cached, musicInfo }
@@ -57,7 +57,7 @@ export const usePlayDetailHotComments = () => {
     try {
       const res = await musicComment({
         extensionId: 'online-metadata',
-        source: musicInfo.meta.source,
+        source: 'all',
         musicInfo,
         type: 'hot',
         page: 1,

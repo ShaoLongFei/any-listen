@@ -1,6 +1,71 @@
 /* eslint-disable @typescript-eslint/no-unnecessary-condition */
-import { trackCacheStore } from '../cache/trackCacheStore'
-import { services } from '../resources/shared'
+import { buildTrackBundleKey, trackCacheStore } from '../cache/trackCacheStore'
+import {
+  AGGREGATED_HOT_LIMIT,
+  fetchAggregatedHotComments,
+  PER_PLATFORM_HOT_LIMIT,
+} from './commentAggregate'
+import { findMusic as findMusicByExt } from './search/music'
+import { resourceState, services } from './shared'
+
+const inFlightAggregated = new Map<string, Promise<AnyListen.IPCResource.MusicCommentResult>>()
+
+const fetchMultiPlatformHotComments = async (
+  musicInfo: AnyListen.Music.MusicInfoOnline,
+  limit?: number
+): Promise<AnyListen.IPCResource.MusicCommentResult> => {
+  const cached = trackCacheStore.getHotComments(musicInfo, Date.now(), { requireAggregated: true })
+  if (cached) return cached
+
+  const key = buildTrackBundleKey(musicInfo)
+  const existing = inFlightAggregated.get(key)
+  if (existing) return existing
+
+  const task = (async () => {
+    const commentSources = resourceState.resources.musicComment ?? []
+    const searchSources = resourceState.resources.musicSearch ?? []
+    const searchById = new Map(searchSources.map((s) => [s.id, s]))
+
+    const aggregated = await fetchAggregatedHotComments(musicInfo, {
+      sources: commentSources.map((s) => ({ extensionId: s.extensionId, id: s.id })),
+      perPlatformLimit: PER_PLATFORM_HOT_LIMIT,
+      maxTotal: limit ?? AGGREGATED_HOT_LIMIT,
+      findOnPlatform: async (platform, info) => {
+        const searchSrc = searchById.get(platform.id)
+        if (!searchSrc) return null
+        return findMusicByExt({
+          extensionId: searchSrc.extensionId,
+          source: searchSrc.id,
+          name: info.name,
+          singer: info.singer,
+          albumName: info.meta.albumName,
+          interval: info.interval,
+        }).catch(() => null)
+      },
+      fetchPlatformHotComments: async (platform, targetMusic, perLimit) => {
+        const res = await services.extensionSerive.resourceAction('musicComment', {
+          extensionId: platform.extensionId,
+          source: platform.id,
+          musicInfo: targetMusic,
+          type: 'hot',
+          page: 1,
+          limit: perLimit,
+        })
+        return res?.list ?? []
+      },
+    })
+
+    if (aggregated.list.length > 0) {
+      trackCacheStore.recordHotComments(musicInfo, aggregated, Date.now(), true)
+    }
+    return aggregated
+  })().finally(() => {
+    inFlightAggregated.delete(key)
+  })
+
+  inFlightAggregated.set(key, task)
+  return task
+}
 
 export const musicComment = async ({
   extensionId,
@@ -19,10 +84,10 @@ export const musicComment = async ({
   page: number
   limit?: number
 }): Promise<AnyListen.IPCResource.MusicCommentResult> => {
-  if (type === 'hot' && page === 1 && !id) {
-    const cached = trackCacheStore.getHotComments(musicInfo)
-    if (cached) return cached
+  if (source === 'all' && type === 'hot' && page === 1 && !id) {
+    return fetchMultiPlatformHotComments(musicInfo, limit)
   }
+
   const result = await services.extensionSerive.resourceAction('musicComment', {
     extensionId,
     source,
@@ -32,14 +97,10 @@ export const musicComment = async ({
     page,
     id,
   })
-  const normalized: AnyListen.IPCResource.MusicCommentResult = {
+  return {
     list: result.list ?? [],
     total: result.total,
     limit: result.limit ?? 30,
     page: result.page ?? 1,
   }
-  if (type === 'hot' && page === 1 && !id) {
-    trackCacheStore.recordHotComments(musicInfo, normalized)
-  }
-  return normalized
 }
