@@ -22,8 +22,8 @@
   } = $props()
 
   let wallEl: HTMLElement | null = $state(null)
-  let stageWidth = $state(1280)
-  let stageHeight = $state(680)
+  let stageWidth = $state(typeof window !== 'undefined' && window.innerWidth > 0 ? window.innerWidth : 1280)
+  let stageHeight = $state(typeof window !== 'undefined' && window.innerHeight > 140 ? window.innerHeight - 140 : 680)
   let activeKey = $state<string | null>(null)
   let prefersReducedMotion = $state(false)
 
@@ -161,6 +161,26 @@
   }
 
   $effect(() => {
+    const el = wallEl
+    if (!el) return
+    const syncSize = (w: number, h: number) => {
+      if (w > 0) stageWidth = w
+      if (h > 0) stageHeight = h
+    }
+    const rect = el.getBoundingClientRect()
+    syncSize(rect.width, rect.height)
+    const resizeObserver = new ResizeObserver((entries) => {
+      const box = entries[0]?.contentRect
+      if (!box) return
+      syncSize(box.width, box.height)
+    })
+    resizeObserver.observe(el)
+    return () => {
+      resizeObserver.disconnect()
+    }
+  })
+
+  $effect(() => {
     // Repaint immediately whenever comment set or container dimensions change
     void layout.slots
     paintSlots()
@@ -173,20 +193,6 @@
       prefersReducedMotion = e.matches
     }
     mediaQuery.addEventListener('change', handleMotionChange)
-
-    let resizeObserver: ResizeObserver | null = null
-    if (wallEl) {
-      const rect = wallEl.getBoundingClientRect()
-      if (rect.width > 0) stageWidth = rect.width
-      if (rect.height > 0) stageHeight = rect.height
-      resizeObserver = new ResizeObserver((entries) => {
-        const box = entries[0]?.contentRect
-        if (!box) return
-        if (box.width > 0) stageWidth = box.width
-        if (box.height > 0) stageHeight = box.height
-      })
-      resizeObserver.observe(wallEl)
-    }
 
     const handlePointerMove = (e: PointerEvent) => {
       if (e.pointerType !== 'mouse' && e.pointerType !== 'pen') return
@@ -246,7 +252,6 @@
 
     return () => {
       cancelAnimationFrame(rafId)
-      resizeObserver?.disconnect()
       mediaQuery.removeEventListener('change', handleMotionChange)
       window.removeEventListener('pointermove', handlePointerMove)
       window.removeEventListener('pointerdown', handlePointerDown)

@@ -40,7 +40,7 @@ export const DEFAULT_LEAVE_GRACE_MS = 160
 const COL_STEP = 360
 const ROW_STEP = 205
 const PAD_X = 270
-const PAD_Y = 195
+const PAD_Y = 220
 
 /** Deterministic lightweight pseudo-random offset in [-1, 1] for organic editorial rhythm. */
 const jitterUnit = (seed: number): number => {

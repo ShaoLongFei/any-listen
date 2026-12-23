@@ -552,17 +552,3 @@ if (import.meta.env.VITE_IS_DESKTOP) {
     ],
   })
 }
-
-if (import.meta.env.VITE_IS_WEB) {
-  settings.splice(settings.length - 2, 0, {
-    id: 'security',
-    name: 'settings__security',
-    list: [
-      {
-        name: 'settings__security_login_devices',
-        type: 'component',
-        component: async () => import('./LoginDevices.svelte'),
-      },
-    ],
-  })
-}

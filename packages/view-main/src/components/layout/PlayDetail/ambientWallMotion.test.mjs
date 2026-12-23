@@ -91,6 +91,13 @@ test('buildWallLayout and computeWrappedPosition wrap cards cleanly across virtu
   const fullLayout = buildWallLayout(fiftyComments, 1280, 720)
   const uniqueIds = new Set(fullLayout.slots.map((s) => s.comment.id))
   assert.equal(uniqueIds.size, 50)
+
+  // Wide viewport: horizontal & vertical wrap boundaries must clear all viewport edges
+  const wideLayout = buildWallLayout(fiftyComments, 2560, 1440)
+  assert.ok(wideLayout.fieldW - wideLayout.padX >= 2560)
+  assert.ok(wideLayout.fieldH - wideLayout.padY >= 1440)
+  assert.ok(wideLayout.padX >= 224)
+  assert.ok(wideLayout.padY >= 200)
 })
 
 test('createDwellController ignores fast mouse sweeps, pauses after dwell, and resumes after leave grace', () => {
