@@ -120,7 +120,7 @@ const contrastRatio = (hex1, hex2) => {
   return (bright + 0.05) / (dark + 0.05)
 }
 
-test('SKIN_LIST exposes all 16 curated skins (7 style + 9 ip) with journal_b1 fallback', async () => {
+test('SKIN_LIST exposes all 15 curated skins (7 style + 8 ip) with journal_b1 fallback', async () => {
   const { SKIN_LIST, SKIN_MAP, VALID_SKIN_IDS, resolveSkinMeta } = await import('./skins-meta.js')
   const { resolveSkinThemeSetting } = await import('./journal.js')
 
@@ -142,15 +142,14 @@ test('SKIN_LIST exposes all 16 curated skins (7 style + 9 ip) with journal_b1 fa
     'ip_pokemon',
     'ip_star_rail',
     'ip_one_piece',
-    'ip_cyberpunk',
   ]
 
-  assert.equal(SKIN_LIST.length, 16)
+  assert.equal(SKIN_LIST.length, 15)
   assert.equal(SKIN_LIST[0].id, 'journal_b1')
   assert.deepEqual(SKIN_LIST.filter((s) => s.group === 'style').map((s) => s.id), expectedStyle)
   assert.deepEqual(SKIN_LIST.filter((s) => s.group === 'ip').map((s) => s.id), expectedIp)
   assert.deepEqual(VALID_SKIN_IDS, [...expectedStyle, ...expectedIp])
-  assert.equal(Object.keys(SKIN_MAP).length, 16)
+  assert.equal(Object.keys(SKIN_MAP).length, 15)
 
   assert.equal(resolveSkinMeta(null).id, 'journal_b1')
   assert.equal(resolveSkinMeta('nonexistent_deleted_skin').id, 'journal_b1')
@@ -162,7 +161,7 @@ test('SKIN_LIST exposes all 16 curated skins (7 style + 9 ip) with journal_b1 fa
   assert.equal(resolveSkinThemeSetting('deleted_id').id, 'journal_b1')
 })
 
-test('skins-tokens.css defines all 16 skins with required tokens and WCAG AA contrast >= 4.5', async () => {
+test('skins-tokens.css defines all 15 skins with required tokens and WCAG AA contrast >= 4.5', async () => {
   const { SKIN_LIST } = await import('./skins-meta.js')
   const css = await readFile(new URL('./skins-tokens.css', import.meta.url), 'utf8')
 
@@ -202,5 +201,21 @@ test('skins-tokens.css defines all 16 skins with required tokens and WCAG AA con
         `${skin.id} WCAG AA contrast failed for ink (${skin.ink}) on ${bgKey} (${skin[bgKey]}): ${ratio.toFixed(2)}`
       )
     }
+  }
+})
+
+test('all IP skins have landscape WebP + thumb assets on disk within size budget', async () => {
+  const { stat } = await import('node:fs/promises')
+  const { SKIN_LIST } = await import('./skins-meta.js')
+  const ipSkins = SKIN_LIST.filter((s) => s.group === 'ip')
+  assert.equal(ipSkins.length, 8)
+
+  for (const skin of ipSkins) {
+    const fullUrl = new URL(`./skins/assets/${skin.backdropFile}`, import.meta.url)
+    const thumbUrl = new URL(`./skins/assets/${skin.thumbFile}`, import.meta.url)
+    const fullStat = await stat(fullUrl)
+    const thumbStat = await stat(thumbUrl)
+    assert.ok(fullStat.size > 5_000 && fullStat.size <= 450_000, `${skin.id} full WebP out of budget: ${fullStat.size}B`)
+    assert.ok(thumbStat.size > 1_000 && thumbStat.size <= 60_000, `${skin.id} thumb WebP out of budget: ${thumbStat.size}B`)
   }
 })

@@ -212,21 +212,6 @@ export const SKIN_LIST = Object.freeze([
     "hasBackdrop": true,
     "backdropFile": "ip_one_piece.webp",
     "thumbFile": "ip_one_piece.thumb.webp"
-  },
-  {
-    "id": "ip_cyberpunk",
-    "name": "夜之城霓虹",
-    "group": "ip",
-    "isDark": true,
-    "paper": "#120d1c",
-    "side": "#191228",
-    "surface": "#211834",
-    "ink": "#f3eefc",
-    "accent": "#f7e043",
-    "previewGradient": "linear-gradient(135deg, #120d1c 0%, #3a1c52 55%, #8a7319 100%)",
-    "hasBackdrop": true,
-    "backdropFile": "ip_cyberpunk.webp",
-    "thumbFile": "ip_cyberpunk.thumb.webp"
   }
 ].map((item) => Object.freeze(item)))
 
@@ -234,7 +219,7 @@ export const SKIN_MAP = Object.freeze(Object.fromEntries(SKIN_LIST.map((item) =>
 
 export const VALID_SKIN_IDS = Object.freeze(SKIN_LIST.map((item) => item.id))
 
-export const SKIN_BOOTSTRAP_MAP = Object.freeze({"journal_b1":{"k":"style","d":0,"c":"#faf6ed"},"midnight_vinyl":{"k":"style","d":1,"c":"#121110"},"morning_mist":{"k":"style","d":0,"c":"#f6f8fb"},"neon_night":{"k":"style","d":1,"c":"#0c1021"},"forest_sage":{"k":"style","d":0,"c":"#f2f5f0"},"ink_xuan":{"k":"style","d":0,"c":"#f7f5f0"},"retro_tape":{"k":"style","d":1,"c":"#1d1714"},"ip_spongebob":{"k":"ip","d":0,"c":"#edf8fe"},"ip_doraemon":{"k":"ip","d":0,"c":"#eef7ff"},"ip_hok":{"k":"ip","d":1,"c":"#0d1324"},"ip_fanren":{"k":"ip","d":1,"c":"#0d191a"},"ip_ghibli_summer":{"k":"ip","d":0,"c":"#f4faf6"},"ip_pokemon":{"k":"ip","d":0,"c":"#fffbef"},"ip_star_rail":{"k":"ip","d":1,"c":"#0f1224"},"ip_one_piece":{"k":"ip","d":0,"c":"#fbf6eb"},"ip_cyberpunk":{"k":"ip","d":1,"c":"#120d1c"}})
+export const SKIN_BOOTSTRAP_MAP = Object.freeze({"journal_b1":{"k":"style","d":0,"c":"#faf6ed"},"midnight_vinyl":{"k":"style","d":1,"c":"#121110"},"morning_mist":{"k":"style","d":0,"c":"#f6f8fb"},"neon_night":{"k":"style","d":1,"c":"#0c1021"},"forest_sage":{"k":"style","d":0,"c":"#f2f5f0"},"ink_xuan":{"k":"style","d":0,"c":"#f7f5f0"},"retro_tape":{"k":"style","d":1,"c":"#1d1714"},"ip_spongebob":{"k":"ip","d":0,"c":"#edf8fe"},"ip_doraemon":{"k":"ip","d":0,"c":"#eef7ff"},"ip_hok":{"k":"ip","d":1,"c":"#0d1324"},"ip_fanren":{"k":"ip","d":1,"c":"#0d191a"},"ip_ghibli_summer":{"k":"ip","d":0,"c":"#f4faf6"},"ip_pokemon":{"k":"ip","d":0,"c":"#fffbef"},"ip_star_rail":{"k":"ip","d":1,"c":"#0f1224"},"ip_one_piece":{"k":"ip","d":0,"c":"#fbf6eb"}})
 
 export const resolveSkinMeta = (skinId) => {
   if (typeof skinId === 'string' && Object.prototype.hasOwnProperty.call(SKIN_MAP, skinId)) {
