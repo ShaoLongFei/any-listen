@@ -102,7 +102,7 @@ export const SKIN_LIST = Object.freeze([
     "side": "#e0f3fc",
     "surface": "#f8fdff",
     "ink": "#16324a",
-    "accent": "#c97a00",
+    "accent": "#9e5a00",
     "previewGradient": "linear-gradient(135deg, #bfe9ff 0%, #edf8fe 50%, #ffe680 100%)",
     "hasBackdrop": true,
     "backdropFile": "ip_spongebob.webp",

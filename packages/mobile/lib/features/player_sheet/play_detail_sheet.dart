@@ -48,8 +48,12 @@ class _PlayDetailSheetState extends ConsumerState<PlayDetailSheet> {
     final track = snap?.currentTrack;
 
     if (snap == null || track == null) {
-      return const Scaffold(
-        body: Center(child: Text('暂无正在播放的曲目')),
+      return const SkinBackgroundShell(
+        isPlayDetail: true,
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          body: Center(child: Text('暂无正在播放的曲目')),
+        ),
       );
     }
 

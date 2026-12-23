@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/app_providers.dart';
 import '../../core/models/music_models.dart';
 import '../../theme/journal_theme.dart';
+import '../../theme/skin_background_shell.dart';
 import '../widgets/collection_detail_page.dart';
 import '../widgets/cover_art_image.dart';
 import '../widgets/mobile_top_header.dart';
@@ -488,8 +489,10 @@ class _PlaylistDetailPageState extends ConsumerState<_PlaylistDetailPage> {
     final services = _services;
     final tracks = services.db.getPlaylistTracks(playlist.id);
 
-    return Scaffold(
-      appBar: AppBar(
+    return SkinBackgroundShell(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
         title: Text(playlist.id == 'love' ? '我喜欢的音乐' : playlist.name),
         actions: [
           if (tracks.isNotEmpty)
@@ -551,6 +554,7 @@ class _PlaylistDetailPageState extends ConsumerState<_PlaylistDetailPage> {
                 ),
               ),
             ),
+      ),
     );
   }
 }

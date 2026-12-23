@@ -257,7 +257,7 @@
     line-height: 1.3;
     color: var(--journal-accent-ink);
     user-select: none;
-    background-color: rgba(50, 45, 41, 0.72);
+    background-color: color-mix(in srgb, var(--journal-accent) 84%, transparent);
     border-top-left-radius: var(--journal-radius-xs);
   }
 

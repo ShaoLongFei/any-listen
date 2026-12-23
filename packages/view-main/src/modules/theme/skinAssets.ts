@@ -1,7 +1,10 @@
-const fullModules = import.meta.glob<string>('../../../../shared/theme/skins/assets/!(*.thumb).webp', {
-  query: '?url',
-  import: 'default',
-})
+const fullModules = import.meta.glob<string>(
+  ['../../../../shared/theme/skins/assets/*.webp', '!../../../../shared/theme/skins/assets/*.thumb.webp'],
+  {
+    query: '?url',
+    import: 'default',
+  }
+)
 
 const thumbModules = import.meta.glob<string>('../../../../shared/theme/skins/assets/*.thumb.webp', {
   eager: true,

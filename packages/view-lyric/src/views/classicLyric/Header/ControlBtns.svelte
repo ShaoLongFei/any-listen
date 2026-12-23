@@ -28,7 +28,7 @@
         min-width: 34px;
         min-height: 32px;
         padding: 0 8px;
-        color: var(--journal-accent-ink);
+        color: var(--journal-ink);
         cursor: pointer;
         outline: none;
         background: transparent;
@@ -40,10 +40,11 @@
 
         &:hover {
           background-color: var(--journal-accent);
+          color: var(--journal-accent-ink);
         }
 
         &:focus-visible {
-          outline: 2px solid var(--journal-accent-ink);
+          outline: 2px solid var(--journal-focus);
           outline-offset: -2px;
         }
       }

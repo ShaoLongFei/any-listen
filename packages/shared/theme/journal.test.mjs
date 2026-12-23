@@ -252,3 +252,81 @@ test('i18n locales and settings.ts register appearance skin gallery as first cha
   const basicIdx = settingsSrc.indexOf("id: 'basic'")
   assert.ok(appearanceIdx !== -1 && basicIdx !== -1 && appearanceIdx < basicIdx, 'appearance must be first settings chapter before basic')
 })
+
+test('built web bundle emits all 8 full-size IP backdrop WebPs and not only thumbs', async () => {
+  const { SKIN_LIST } = await import('./skins-meta.js')
+  const ipSkins = SKIN_LIST.filter((s) => s.group === 'ip')
+  const builtFiles = await readdir(new URL('../../../build/public', import.meta.url))
+  for (const skin of ipSkins) {
+    const hasFull = builtFiles.some((f) => f.startsWith(`${skin.id}-`) && f.endsWith('.webp') && !f.includes('.thumb'))
+    const hasThumb = builtFiles.some((f) => f.startsWith(`${skin.id}.thumb-`) && f.endsWith('.webp'))
+    assert.ok(hasFull, `Missing full IP backdrop WebP in build/public for ${skin.id}`)
+    assert.ok(hasThumb, `Missing IP thumb WebP in build/public for ${skin.id}`)
+  }
+})
+
+test('all 15 skins satisfy WCAG AA >= 4.5 for accentInk on accent', async () => {
+  const { SKIN_DEFINITIONS } = await import('./skins/definitions.mjs')
+  for (const skin of SKIN_DEFINITIONS) {
+    const ratio = contrastRatio(skin.accentInk, skin.accent)
+    assert.ok(
+      ratio >= 4.5,
+      `${skin.id} WCAG AA contrast failed for accentInk (${skin.accentInk}) on accent (${skin.accent}): ${ratio.toFixed(2)}`
+    )
+  }
+})
+
+test('dark-skin contrast and desktop transparent clipping regression checks pass across view-main & view-lyric', async () => {
+  const ambientWall = await readFile(
+    new URL('../../view-main/src/components/layout/PlayDetail/AmbientCommentWall.svelte', import.meta.url),
+    'utf8'
+  )
+  assert.ok(!ambientWall.includes('rgba(250, 246, 237'), 'AmbientCommentWall must not hardcode light cream rgba(250, 246, 237, ...)')
+
+  for (const rel of [
+    '../../view-lyric/src/views/classicLyric/Header/Header.svelte',
+    '../../view-lyric/src/views/multiLineLyric/Header/Header.svelte',
+  ]) {
+    const hdr = await readFile(new URL(rel, import.meta.url), 'utf8')
+    assert.ok(!hdr.includes('rgba(50, 45, 41'), `${rel} must use semantic surface tokens instead of hardcoded charcoal`)
+  }
+  for (const rel of [
+    '../../view-lyric/src/views/classicLyric/Header/ControlBtns.svelte',
+    '../../view-lyric/src/views/multiLineLyric/Header/ControlBtns.svelte',
+  ]) {
+    const btns = await readFile(new URL(rel, import.meta.url), 'utf8')
+    assert.ok(btns.includes('color: var(--journal-ink)'), `${rel} idle buttons should use --journal-ink`)
+  }
+
+  for (const rel of [
+    '../../view-main/src/views/Discover/RoamRadio.svelte',
+    '../../view-main/src/views/Discover/index.svelte',
+    '../../view-main/src/views/Online/Songlist/list/ListItem.svelte',
+    '../../view-main/src/views/Online/TopSongs/list/ListItem.svelte',
+  ]) {
+    const src = await readFile(new URL(rel, import.meta.url), 'utf8')
+    assert.ok(!src.includes('color: #fff;'), `${rel} must use var(--journal-accent-ink) instead of hardcoded color: #fff`)
+  }
+
+  const roamSrc = await readFile(new URL('../../view-main/src/views/Discover/RoamRadio.svelte', import.meta.url), 'utf8')
+  assert.ok(!roamSrc.includes('rgba(136, 52, 73'), 'RoamRadio must not hardcode burgundy rgba(136, 52, 73, ...)')
+  assert.ok(!roamSrc.includes('rgba(50, 45, 41'), 'RoamRadio must not hardcode rgba(50, 45, 41, ...)')
+
+  const musicItem = await readFile(
+    new URL('../../view-main/src/components/common/MusicList/List/ListItem.svelte', import.meta.url),
+    'utf8'
+  )
+  assert.ok(!musicItem.includes('rgba(50, 45, 41, 0.72)'), 'MusicList ListItem overlay must not pair --journal-accent-ink with hardcoded dark charcoal')
+
+  const playlistItem = await readFile(
+    new URL('../../view-main/src/components/common/PlaylistBtn/ListItem.svelte', import.meta.url),
+    'utf8'
+  )
+  assert.ok(!playlistItem.includes('rgba(136, 52, 73, 0.72)'), 'PlaylistBtn ListItem play-icon must use --journal-accent mix')
+
+  const appSvelte = await readFile(new URL('../../view-main/src/App.svelte', import.meta.url), 'utf8')
+  assert.ok(
+    appSvelte.includes('.skin-backdrop {\n    position: absolute;'),
+    'App.svelte .skin-backdrop must use position: absolute inside #root so Electron transparent corners clip cleanly'
+  )
+})

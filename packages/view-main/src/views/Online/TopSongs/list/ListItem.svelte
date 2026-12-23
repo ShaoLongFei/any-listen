@@ -94,7 +94,7 @@
     &:hover:not(:disabled) {
       background: var(--journal-accent);
       border-color: var(--journal-accent);
-      color: #fff;
+      color: var(--journal-accent-ink);
     }
 
     &:disabled {

@@ -12,8 +12,10 @@ import 'package:any_listen_mobile/core/sources/lx_source_sandbox.dart';
 import 'package:any_listen_mobile/core/sources/source_racer.dart';
 import 'package:any_listen_mobile/core/sources/source_scorer.dart';
 import 'package:any_listen_mobile/core/storage/mobile_database.dart';
+import 'package:any_listen_mobile/features/library/library_screen.dart';
 import 'package:any_listen_mobile/features/settings/settings_screen.dart';
 import 'package:any_listen_mobile/theme/app_skin.dart';
+import 'package:any_listen_mobile/theme/skin_background_shell.dart';
 import 'package:any_listen_mobile/theme/skin_registry.dart';
 import 'package:any_listen_mobile/theme/skin_theme_builder.dart';
 import 'package:flutter/material.dart';
@@ -79,6 +81,7 @@ void main() {
 
       final paperContrast = _contrastRatio(skin.ink, skin.paper);
       final surfaceContrast = _contrastRatio(skin.ink, skin.surface);
+      final accentContrast = _contrastRatio(skin.accentInk, skin.accent);
       expect(
         paperContrast,
         greaterThanOrEqualTo(4.5),
@@ -88,6 +91,11 @@ void main() {
         surfaceContrast,
         greaterThanOrEqualTo(4.5),
         reason: '${skin.id} ink-on-surface contrast too low: ${surfaceContrast.toStringAsFixed(2)}',
+      );
+      expect(
+        accentContrast,
+        greaterThanOrEqualTo(4.5),
+        reason: '${skin.id} accentInk-on-accent contrast too low: ${accentContrast.toStringAsFixed(2)}',
       );
 
       final overlay = SkinThemeBuilder.overlayStyle(skin);
@@ -203,5 +211,34 @@ void main() {
     final ipScaffoldCtx = tester.element(find.byType(SettingsScreen));
     expect(Theme.of(ipScaffoldCtx).brightness, Brightness.light);
     expect(ipScaffoldCtx.skinTokens.hasBackdrop, isTrue);
+  });
+
+  testWidgets('Library playlist detail route wraps Scaffold in SkinBackgroundShell under IP skins', (tester) async {
+    final tmpDir = Directory.systemTemp.createTempSync('any_listen_playlist_skin_');
+    addTearDown(() => tmpDir.deleteSync(recursive: true));
+
+    final db = MobileDatabase.open(':memory:');
+    addTearDown(db.close);
+    db.setSetting('skin_id', 'ip_spongebob');
+
+    final services = _createTestServices(db, tmpDir);
+    final ipSkin = SkinRegistry.resolve('ip_spongebob');
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [mobileServicesProvider.overrideWithValue(services)],
+        child: MaterialApp(
+          theme: SkinThemeBuilder.buildTheme(ipSkin),
+          home: const SkinBackgroundShell(child: LibraryScreen()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('我喜欢的音乐'));
+    await tester.pumpAndSettle();
+
+    // The pushed playlist detail page must wrap its Scaffold in its own SkinBackgroundShell
+    expect(find.byType(SkinBackgroundShell), findsOneWidget);
   });
 }

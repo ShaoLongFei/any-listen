@@ -317,10 +317,10 @@
     will-change: transform;
     color: var(--journal-ink);
     opacity: 0.56;
-    background: rgba(250, 246, 237, 0.54);
-    border: 1px solid rgba(50, 45, 41, 0.12);
+    background: color-mix(in srgb, var(--journal-paper) 64%, transparent);
+    border: 1px solid var(--journal-line);
     border-radius: var(--journal-radius-md);
-    box-shadow: 0 2px 10px rgba(50, 45, 41, 0.04);
+    box-shadow: var(--journal-shadow-sm);
     transition:
       opacity 0.28s ease,
       background-color 0.28s ease,
@@ -332,11 +332,9 @@
       pointer-events: auto;
       opacity: 1;
       cursor: pointer;
-      background: rgba(250, 246, 237, 0.97);
-      border-color: rgba(136, 52, 73, 0.36);
-      box-shadow:
-        0 12px 30px rgba(50, 45, 41, 0.14),
-        0 2px 6px rgba(50, 45, 41, 0.08);
+      background: color-mix(in srgb, var(--journal-surface) 96%, transparent);
+      border-color: color-mix(in srgb, var(--journal-accent) 44%, transparent);
+      box-shadow: var(--journal-shadow-md);
 
       .quote-text {
         -webkit-line-clamp: 8;
@@ -402,13 +400,25 @@
     z-index: 1;
     pointer-events: none;
     background:
-      linear-gradient(to bottom, rgba(250, 246, 237, 0.72) 0%, rgba(250, 246, 237, 0) 32px, rgba(250, 246, 237, 0) calc(100% - 32px), rgba(250, 246, 237, 0.72) 100%),
-      linear-gradient(to right, rgba(250, 246, 237, 0.65) 0%, rgba(250, 246, 237, 0) 32px, rgba(250, 246, 237, 0) calc(100% - 32px), rgba(250, 246, 237, 0.65) 100%),
+      linear-gradient(
+        to bottom,
+        color-mix(in srgb, var(--journal-paper) 72%, transparent) 0%,
+        transparent 32px,
+        transparent calc(100% - 32px),
+        color-mix(in srgb, var(--journal-paper) 72%, transparent) 100%
+      ),
+      linear-gradient(
+        to right,
+        color-mix(in srgb, var(--journal-paper) 65%, transparent) 0%,
+        transparent 32px,
+        transparent calc(100% - 32px),
+        color-mix(in srgb, var(--journal-paper) 65%, transparent) 100%
+      ),
       radial-gradient(
         ellipse 62% 58% at 52% 50%,
-        rgba(250, 246, 237, 0.34) 0%,
-        rgba(250, 246, 237, 0.14) 55%,
-        rgba(250, 246, 237, 0) 100%
+        color-mix(in srgb, var(--journal-paper) 34%, transparent) 0%,
+        color-mix(in srgb, var(--journal-paper) 14%, transparent) 55%,
+        transparent 100%
       );
     transition: opacity 0.28s ease;
 

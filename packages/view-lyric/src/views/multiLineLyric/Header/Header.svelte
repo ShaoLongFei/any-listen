@@ -22,8 +22,8 @@
     flex: none;
     flex-flow: row nowrap;
     width: 100%;
-    background-color: rgba(50, 45, 41, 0.88);
-    border-bottom: 1px solid rgba(255, 251, 244, 0.16);
+    background-color: color-mix(in srgb, var(--journal-side) 92%, transparent);
+    border-bottom: 1px solid var(--journal-line);
     border-radius: var(--journal-radius-md) var(--journal-radius-md) 0 0;
   }
 </style>

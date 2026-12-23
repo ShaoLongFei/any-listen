@@ -57,7 +57,7 @@
 
 <style lang="less">
   .skin-backdrop {
-    position: fixed;
+    position: absolute;
     inset: 0;
     z-index: 0;
     overflow: hidden;

@@ -513,7 +513,7 @@
     font-weight: 600;
     padding: 2px 8px;
     border-radius: 999px;
-    background: rgba(136, 52, 73, 0.1);
+    background: var(--journal-wash);
     color: var(--journal-accent, #883449);
     white-space: nowrap;
   }
@@ -547,7 +547,7 @@
     border-radius: 999px;
     border: none;
     background: var(--journal-accent, #883449);
-    color: #fff;
+    color: var(--journal-accent-ink);
     font-size: 13px;
     font-weight: 650;
     cursor: pointer;
@@ -587,18 +587,18 @@
     }
 
     &:hover:not(:disabled) {
-      background: rgba(50, 45, 41, 0.06);
+      background: var(--journal-wash-soft);
     }
 
     &.liked {
       color: var(--journal-accent, #883449);
-      border-color: rgba(136, 52, 73, 0.4);
+      border-color: color-mix(in srgb, var(--journal-accent) 45%, transparent);
     }
 
     &.danger:hover:not(:disabled) {
-      color: #a63434;
-      border-color: rgba(166, 52, 52, 0.4);
-      background: rgba(166, 52, 52, 0.08);
+      color: var(--journal-error);
+      border-color: color-mix(in srgb, var(--journal-error) 45%, transparent);
+      background: var(--journal-error-wash);
     }
 
     &:disabled {
@@ -633,7 +633,7 @@
     }
 
     &:hover:not(:disabled) {
-      background: rgba(50, 45, 41, 0.06);
+      background: var(--journal-wash-soft);
     }
 
     &:disabled {
@@ -713,7 +713,7 @@
     flex-shrink: 0;
     font-size: 11px;
     color: var(--journal-subtle, #8c7f76);
-    background: rgba(50, 45, 41, 0.05);
+    background: var(--journal-wash-soft);
     padding: 1px 6px;
     border-radius: 4px;
   }
@@ -755,7 +755,7 @@
     &.selected {
       background: var(--journal-accent, #883449);
       border-color: var(--journal-accent, #883449);
-      color: #fff;
+      color: var(--journal-accent-ink);
     }
   }
 

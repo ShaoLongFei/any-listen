@@ -230,7 +230,7 @@
     justify-content: center;
     padding: 7px;
     color: var(--journal-accent-ink);
-    background-color: rgba(136, 52, 73, 0.72);
+    background-color: color-mix(in srgb, var(--journal-accent) 82%, transparent);
   }
 
   .name-info {

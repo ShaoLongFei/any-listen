@@ -38,6 +38,12 @@ const validateSkin = (skin) => {
       )
     }
   }
+  const accentRatio = contrastRatio(skin.accentInk, skin.accent)
+  if (accentRatio < 4.5) {
+    throw new Error(
+      `Skin "${skin.id}" failed WCAG AA contrast (${accentRatio.toFixed(2)} < 4.5) for accentInk ${skin.accentInk} on accent ${skin.accent}`
+    )
+  }
 }
 
 const renderSkinCssBlock = (skin) => {
