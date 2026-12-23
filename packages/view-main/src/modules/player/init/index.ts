@@ -14,6 +14,7 @@ import { initProgress } from './progress'
 import { initSoundEffect } from './soundEffect'
 import { initVolume } from './volume'
 import { initWatchList } from './watchList'
+import { initRoamPlayerBridge } from '@/modules/roam/index.svelte'
 
 export const initPlayer = () => {
   createAudio()
@@ -31,6 +32,7 @@ export const initPlayer = () => {
   initProgress()
   initPreloadNextMusic()
   initWatchList()
+  initRoamPlayerBridge()
 
   // const initPlayStatus1 = usePlayStatus()
 

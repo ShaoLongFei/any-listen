@@ -19,6 +19,7 @@
   import { playOnlineList } from '@/modules/player/store/actions'
   import { showNotify } from '@/components/apis/notify'
   import MonthlyColumn from './MonthlyColumn.svelte'
+  import RoamRadio from './RoamRadio.svelte'
 
   const services = useResourceList('songlist')
   const rankings = useResourceList('topSongs')
@@ -144,6 +145,7 @@
       <span class="masthead-note">{$t(mastheadKey)}</span>
       <span class="masthead-date">{mastheadDate}</span>
     </header>
+    <RoamRadio />
     <section class="feature">
       {#if lists}
         {#await lists}

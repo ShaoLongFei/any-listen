@@ -1,5 +1,6 @@
 import { logs } from '@any-listen/app/modules/logs'
 import { onPlayHistoryListAction, onPlayListAction } from '@any-listen/app/modules/player'
+import { roamFeedback, roamGetProfile, roamNextBatch, roamStart } from '@any-listen/app/modules/roam'
 
 import { getPlayInfo, playerEvent } from '@/app/modules/player'
 import { workers } from '@/app/worker'
@@ -66,6 +67,18 @@ export const createExposePlayer = () => {
     },
     async getMonthlyReport(event, month) {
       return workers.dbService.getMonthlyReport(month)
+    },
+    async roamStart(event, req) {
+      return roamStart(req)
+    },
+    async roamNextBatch(event, req) {
+      return roamNextBatch(req)
+    },
+    async roamFeedback(event, req) {
+      return roamFeedback(req)
+    },
+    async roamGetProfile(event) {
+      return roamGetProfile()
     },
   } satisfies Partial<ExposeClientFunctions>
 }

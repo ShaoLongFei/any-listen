@@ -20,6 +20,7 @@ const tsxTests = [
   'packages/shared/app/modules/resources/sourceDiagnostics.test.ts',
   'packages/shared/app/modules/resources/sourceScore.test.ts',
   'packages/shared/app/modules/resources/winnerCache.test.mjs',
+  'packages/shared/app/modules/roam/roam.test.ts',
   'packages/shared/app/modules/worker/extensionService/loaderPool.test.cjs',
 ]
 

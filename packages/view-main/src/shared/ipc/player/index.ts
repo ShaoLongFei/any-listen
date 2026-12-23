@@ -21,3 +21,19 @@ export const recordPlayStat: AnyListen.IPC.ServerIPC['recordPlayStat'] = async (
 export const getMonthlyReport: AnyListen.IPC.ServerIPC['getMonthlyReport'] = async (month) => {
   return ipc.getMonthlyReport(month)
 }
+
+export const roamStart: AnyListen.IPC.ServerIPC['roamStart'] = async (req) => {
+  return ipc.roamStart(req)
+}
+
+export const roamNextBatch: AnyListen.IPC.ServerIPC['roamNextBatch'] = async (req) => {
+  return ipc.roamNextBatch(req)
+}
+
+export const roamFeedback: AnyListen.IPC.ServerIPC['roamFeedback'] = async (req) => {
+  return ipc.roamFeedback(req)
+}
+
+export const roamGetProfile: AnyListen.IPC.ServerIPC['roamGetProfile'] = async () => {
+  return ipc.roamGetProfile()
+}

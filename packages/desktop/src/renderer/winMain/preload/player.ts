@@ -36,5 +36,17 @@ export const createClientPlayer = (main: MainCall) => {
     async getMonthlyReport(month) {
       return main.getMonthlyReport(month)
     },
+    async roamStart(req) {
+      return main.roamStart(req)
+    },
+    async roamNextBatch(req) {
+      return main.roamNextBatch(req)
+    },
+    async roamFeedback(req) {
+      return main.roamFeedback(req)
+    },
+    async roamGetProfile() {
+      return main.roamGetProfile()
+    },
   } satisfies Partial<AnyListen.IPC.ServerIPC>
 }

@@ -38,5 +38,17 @@ export const createClientPlayer = (ipcSocket: IPCSocket) => {
     async getMonthlyReport(month) {
       return ipcSocket.remoteQueuePlayer.getMonthlyReport(month)
     },
+    async roamStart(req) {
+      return ipcSocket.remoteQueuePlayer.roamStart(req)
+    },
+    async roamNextBatch(req) {
+      return ipcSocket.remoteQueuePlayer.roamNextBatch(req)
+    },
+    async roamFeedback(req) {
+      return ipcSocket.remoteQueuePlayer.roamFeedback(req)
+    },
+    async roamGetProfile() {
+      return ipcSocket.remoteQueuePlayer.roamGetProfile()
+    },
   } satisfies Partial<AnyListen.IPC.ServerIPC>
 }
