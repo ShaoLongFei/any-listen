@@ -175,10 +175,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
             const RoamRadioCard(),
 
             if (_loading && _recommendedSonglists.isEmpty && _featuredCharts.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 48),
-                child: Center(child: CircularProgressIndicator(color: JournalColors.accent)),
-              )
+              const _DiscoverLoadingSkeleton()
             else if (_error != null && _recommendedSonglists.isEmpty && _featuredCharts.isEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 16),
@@ -315,6 +312,97 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _DiscoverLoadingSkeleton extends StatelessWidget {
+  const _DiscoverLoadingSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final boxColor = cs.surfaceContainerHigh;
+    final subtleColor = cs.surfaceContainer;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 20),
+        Container(
+          width: 84,
+          height: 20,
+          decoration: BoxDecoration(
+            color: boxColor,
+            borderRadius: BorderRadius.circular(8),
+          ),
+        ),
+        const SizedBox(height: 12),
+        GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: 6,
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 3,
+            mainAxisSpacing: 14,
+            crossAxisSpacing: 11,
+            childAspectRatio: 0.72,
+          ),
+          itemBuilder: (_, _) => Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              AspectRatio(
+                aspectRatio: 1,
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: boxColor,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Container(
+                height: 12,
+                width: double.infinity,
+                decoration: BoxDecoration(
+                  color: subtleColor,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+              ),
+              const SizedBox(height: 5),
+              Container(
+                height: 12,
+                width: 64,
+                decoration: BoxDecoration(
+                  color: subtleColor,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 22),
+        Container(
+          width: 84,
+          height: 20,
+          decoration: BoxDecoration(
+            color: boxColor,
+            borderRadius: BorderRadius.circular(8),
+          ),
+        ),
+        const SizedBox(height: 12),
+        for (var i = 0; i < 2; i++)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Container(
+              height: 108,
+              decoration: BoxDecoration(
+                color: subtleColor,
+                borderRadius: BorderRadius.circular(20),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

@@ -57,8 +57,15 @@ class MobileAppServices {
   final String? tempDirPath;
 
   static Future<MobileAppServices> bootstrap() async {
-    final appDir = await getApplicationSupportDirectory();
-    final cacheDir = await getTemporaryDirectory();
+    // Run independent platform directory & bundle asset reads in parallel for fast cold start
+    final initIO = await Future.wait<dynamic>([
+      getApplicationSupportDirectory(),
+      getTemporaryDirectory(),
+      rootBundle.loadString('assets/engine/providerBundle.js'),
+    ]);
+    final appDir = initIO[0] as Directory;
+    final cacheDir = initIO[1] as Directory;
+    final bundleCode = initIO[2] as String;
 
     final dbPath = p.join(appDir.path, 'any_listen_mobile.sqlite');
     final db = MobileDatabase.open(dbPath);
@@ -70,18 +77,12 @@ class MobileAppServices {
       cacheDirPath: p.join(cacheDir.path, 'audio_cache'),
       maxCacheBytes: fixedMaxCacheBytes,
     );
-    await cacheProxy.ensureRunning();
-
-    final bundleCode = await rootBundle.loadString('assets/engine/providerBundle.js');
     final catalog = CatalogEngine(bundleCode: bundleCode, onLog: logFn);
-    await catalog.init();
 
     final sourcePool = LxSourcePool(
       loadAsset: (rel) => rootBundle.loadString('assets/engine/$rel'),
       onLog: logFn,
     );
-    // Warm up LX source sandboxes in the background so cold start stays instant
-    unawaited(sourcePool.init());
 
     final scorer = SourceScorer(db: db);
     final racer = SourceRacer();
@@ -98,28 +99,42 @@ class MobileAppServices {
     );
 
     final soundEffects = SoundEffectController(db: db);
-    AnyListenAudioHandler audioHandler;
-    if (Platform.isAndroid || Platform.isIOS) {
-      audioHandler = await AudioService.init(
-        builder: () => AnyListenAudioHandler(
-          db: db,
-          resolver: resolver,
-          soundEffects: soundEffects,
+
+    // Boot cache proxy, catalog engine, and OS AudioService concurrently so the Home UI
+    // mounts in minimum time without waiting for 17 QuickJS audio scripts first.
+    final bootTasks = await Future.wait<dynamic>([
+      cacheProxy.ensureRunning(),
+      catalog.init(),
+      if (Platform.isAndroid || Platform.isIOS)
+        AudioService.init(
+          builder: () => AnyListenAudioHandler(
+            db: db,
+            resolver: resolver,
+            soundEffects: soundEffects,
+          ),
+          config: const AudioServiceConfig(
+            androidNotificationChannelId: 'com.anylisten.android.playback',
+            androidNotificationChannelName: 'Any Listen 播放控制',
+            androidNotificationOngoing: true,
+            androidStopForegroundOnPause: true,
+          ),
+        )
+      else
+        Future.value(
+          AnyListenAudioHandler(
+            db: db,
+            resolver: resolver,
+            soundEffects: soundEffects,
+          ),
         ),
-        config: const AudioServiceConfig(
-          androidNotificationChannelId: 'com.anylisten.android.playback',
-          androidNotificationChannelName: 'Any Listen 播放控制',
-          androidNotificationOngoing: true,
-          androidStopForegroundOnPause: true,
-        ),
-      );
-    } else {
-      audioHandler = AnyListenAudioHandler(
-        db: db,
-        resolver: resolver,
-        soundEffects: soundEffects,
-      );
-    }
+    ]);
+    final audioHandler = bootTasks[2] as AnyListenAudioHandler;
+
+    // Defer LX source sandbox compilation by 1 frame after Home mounts so Discover
+    // renders & fires its first catalog requests immediately with zero main-thread jank.
+    Timer(const Duration(milliseconds: 50), () {
+      unawaited(sourcePool.init());
+    });
 
     final wyGraphClient = WyGraphClient(catalog: catalog);
     final roamEngine = RoamEngine(db: db, graphClient: wyGraphClient);

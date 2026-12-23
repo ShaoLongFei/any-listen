@@ -156,11 +156,13 @@ class RoamController extends Notifier<RoamUiState> {
       _prewarmedKey = key;
       _prewarmedAt = DateTime.now();
 
-      // Immediately claim top 6 Roam tracks in the 6-way priority prefetch scheduler
+      // Prewarm top 2 Roam tracks while idle so tapping "开始漫游" starts instantly
+      // without starving Home recommended songlist heads on first launch (once Roam starts,
+      // prefetchUpcoming expands immediately to 15 tracks).
       services.resolver.claimPagePrefetch(
         'roam',
         resp.tracks.map((e) => e.track).toList(),
-        limit: 6,
+        limit: 2,
       );
     } catch (_) {
       // Silent background prewarm

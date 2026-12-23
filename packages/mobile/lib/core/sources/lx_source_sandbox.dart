@@ -572,9 +572,40 @@ class LxSourcePool {
           .where((e) => onlySourceIds == null || onlySourceIds.contains(e.id))
           .toList();
 
-      // Load all LX source sandboxes concurrently (aligned with desktop `Promise.allSettled`)
-      await Future.wait(
-        rawSources.map((entry) async {
+      // Order high-hit fast sources first and pace synchronous QuickJS evaluations
+      // with tiny frame-yielding gaps so Flutter keeps smooth 60fps during first launch.
+      const preferredOrder = <String>[
+        'helloworld',
+        'fish',
+        'qingliang',
+        'feichangdao',
+        'huibq',
+        'xinglan',
+        'qdy',
+        'yuningxi',
+        'xinghai',
+        'hyw',
+        'jiexiang',
+        'changqing',
+        'juhe',
+      ];
+      int rankOf(String id) {
+        final idx = preferredOrder.indexOf(id);
+        return idx >= 0 ? idx : preferredOrder.length;
+      }
+
+      rawSources.sort((a, b) => rankOf(a.id).compareTo(rankOf(b.id)));
+
+      final pendingInits = <Future<void>>[];
+      for (var i = 0; i < rawSources.length; i++) {
+        if (_disposed) return;
+        final entry = rawSources[i];
+        // Yield a frame between script compiles so UI animations & touch events never freeze
+        if (i > 0) {
+          await Future<void>.delayed(const Duration(milliseconds: 14));
+          if (_disposed) return;
+        }
+        pendingInits.add(() async {
           LxSourceSandbox? sandbox;
           try {
             if (_disposed) return;
@@ -624,8 +655,9 @@ class LxSourcePool {
             sandbox?.dispose();
             _onLog?.call('warn', '[LxSourcePool] Failed loading ${entry.id}: $e');
           }
-        }),
-      );
+        }());
+      }
+      await Future.wait(pendingInits);
       if (_disposed) return;
       _initialized = true;
       if (!_sandboxLoadedController.isClosed) {
