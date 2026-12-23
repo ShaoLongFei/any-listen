@@ -7,7 +7,6 @@ import '../../app/app_providers.dart';
 import '../../core/models/music_models.dart';
 import '../../core/player/track_resolver.dart';
 import '../../theme/journal_theme.dart';
-import '../player_sheet/mini_player_bar.dart';
 import 'cover_art_image.dart';
 import 'track_tile.dart';
 
@@ -274,7 +273,6 @@ class _CollectionDetailPageState extends ConsumerState<CollectionDetailPage> {
                     const SliverToBoxAdapter(child: SizedBox(height: 24)),
                   ],
                 ),
-      bottomNavigationBar: const SafeArea(top: false, child: MiniPlayerBar()),
     );
   }
 }

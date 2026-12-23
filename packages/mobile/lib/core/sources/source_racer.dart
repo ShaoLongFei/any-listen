@@ -113,8 +113,8 @@ class SourceRacer {
       : _dio = dio ??
             Dio(
               BaseOptions(
-                connectTimeout: const Duration(seconds: 10),
-                receiveTimeout: const Duration(seconds: 15),
+                connectTimeout: const Duration(seconds: 5),
+                receiveTimeout: const Duration(seconds: 10),
                 validateStatus: (_) => true,
                 headers: const {
                   'User-Agent':
@@ -285,7 +285,7 @@ class SourceRacer {
     try {
       while (prefixBuf.length < 12) {
         if (cancelToken.isCancelled) throw Exception('Canceled');
-        final hasNext = await iterator.moveNext().timeout(const Duration(seconds: 8));
+        final hasNext = await iterator.moveNext().timeout(const Duration(milliseconds: 4500));
         if (!hasNext) break;
         final chunk = iterator.current;
         if (chunk.isEmpty) continue;

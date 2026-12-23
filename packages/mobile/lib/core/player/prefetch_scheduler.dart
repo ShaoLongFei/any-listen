@@ -32,7 +32,21 @@ class PrefetchScheduler {
   final Set<String> _assetQueuedOrDone = {};
   int _activeAssets = 0;
 
+  int _urgentHoldCount = 0;
   bool _disposed = false;
+
+  /// Temporarily holds launching new background audio prefetches while a foreground
+  /// user-initiated track resolution is racing on QuickJS / network.
+  void beginUrgentPlayback() {
+    _urgentHoldCount++;
+  }
+
+  void endUrgentPlayback() {
+    if (_urgentHoldCount > 0) _urgentHoldCount--;
+    if (_urgentHoldCount == 0) {
+      _pumpAudio();
+    }
+  }
 
   static int ownerPriority(String owner) {
     if (owner == 'queue') return 0;
@@ -123,8 +137,8 @@ class PrefetchScheduler {
   }
 
   void _pumpAudio() {
-    if (_disposed) return;
-    while (_activeAudio < maxConcurrentAudio) {
+    if (_disposed || _urgentHoldCount > 0) return;
+    while (_activeAudio < maxConcurrentAudio && _urgentHoldCount == 0) {
       final next = _pickNextPendingAudio();
       if (next == null) break;
       _audioInFlight.add(next.id);

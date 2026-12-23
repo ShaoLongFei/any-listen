@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/app_providers.dart';
 import '../../core/models/music_models.dart';
 import '../../theme/journal_theme.dart';
-import '../player_sheet/mini_player_bar.dart';
 import '../widgets/collection_detail_page.dart';
 import '../widgets/cover_art_image.dart';
 import '../widgets/mobile_top_header.dart';
@@ -552,7 +551,6 @@ class _PlaylistDetailPageState extends ConsumerState<_PlaylistDetailPage> {
                 ),
               ),
             ),
-      bottomNavigationBar: const SafeArea(top: false, child: MiniPlayerBar()),
     );
   }
 }

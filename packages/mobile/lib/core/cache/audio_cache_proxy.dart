@@ -158,7 +158,6 @@ class AudioCacheProxy {
       return null;
     }
     entry.lastAccessMs = DateTime.now().millisecondsSinceEpoch;
-    _persistIndex();
     return f;
   }
 

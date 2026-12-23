@@ -79,6 +79,27 @@ void main() {
     scheduler.dispose();
   });
 
+  test('PrefetchScheduler yields launching new audio prefetches during urgent foreground playback',
+      () async {
+    final started = <String>[];
+    final scheduler = PrefetchScheduler(
+      maxConcurrentAudio: 3,
+      prefetchAudio: (track) async {
+        started.add(track.id);
+      },
+    );
+
+    scheduler.beginUrgentPlayback();
+    scheduler.claim('queue', [_t('u1'), _t('u2')]);
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    expect(started, isEmpty);
+
+    scheduler.endUrgentPlayback();
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    expect(started, ['u1', 'u2']);
+    scheduler.dispose();
+  });
+
   test('MobileDatabase defaults preferred_quality to 128k at db_version 5', () {
     final db = MobileDatabase.open(':memory:');
     expect(db.getSetting('preferred_quality'), '128k');

@@ -49,7 +49,7 @@ class MobileTopHeader extends ConsumerWidget implements PreferredSizeWidget {
             ),
             icon: const Icon(Icons.tune_rounded, size: 20),
             tooltip: '设置',
-            onPressed: () => Navigator.of(context).push(
+            onPressed: () => Navigator.of(context, rootNavigator: true).push(
               PageRouteBuilder<void>(
                 transitionDuration: const Duration(milliseconds: 260),
                 reverseTransitionDuration: const Duration(milliseconds: 220),
