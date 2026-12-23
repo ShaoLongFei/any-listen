@@ -13,6 +13,7 @@ import 'package:any_listen_mobile/core/sources/source_racer.dart';
 import 'package:any_listen_mobile/core/sources/source_scorer.dart';
 import 'package:any_listen_mobile/core/storage/mobile_database.dart';
 import 'package:any_listen_mobile/features/library/library_screen.dart';
+import 'package:any_listen_mobile/features/player_sheet/netease_lyrics_view.dart';
 import 'package:any_listen_mobile/features/settings/settings_screen.dart';
 import 'package:any_listen_mobile/features/widgets/cover_art_image.dart';
 import 'package:any_listen_mobile/theme/journal_theme.dart';
@@ -108,7 +109,76 @@ void main() {
 
     expect(find.text('设置'), findsOneWidget);
     expect(find.text('本地缓存统计（上限 5 GB）'), findsOneWidget);
-    expect(find.text('极高 320k'), findsOneWidget);
+    expect(find.text('标准 128k'), findsOneWidget);
     expect(find.textContaining('LX 音源'), findsNothing);
+  });
+
+  testWidgets('NetEaseLyricsView centers active line, shows seek guide on scroll, and toggles cover on tap',
+      (tester) async {
+    Duration? soughtTo;
+    var backgroundTapped = 0;
+
+    final lyric = LyricData(
+      lyric: '',
+      lines: [
+        for (var i = 0; i < 20; i++)
+          LyricLine(
+            time: Duration(seconds: i * 10),
+            text: '第 ${i + 1} 行测试歌词内容',
+          ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: JournalTheme.light(),
+        home: Scaffold(
+          body: SizedBox(
+            width: 390,
+            height: 460,
+            child: NetEaseLyricsView(
+              lyric: lyric,
+              position: const Duration(seconds: 50), // line index 5 ("第 6 行测试歌词内容")
+              onSeekAndPlay: (d) async => soughtTo = d,
+              onTapBackground: () => backgroundTapped += 1,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Active line #6 should be centered near viewport midpoint (~230)
+    final activeCenterY = tester.getCenter(find.text('第 6 行测试歌词内容')).dy;
+    expect(activeCenterY, closeTo(230.0, 20.0));
+
+    // Dragging lyrics upward reveals the scroll-to-seek guide & play button
+    await tester.drag(find.byType(SingleChildScrollView), const Offset(0, -180));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.byIcon(Icons.play_arrow_rounded), findsOneWidget);
+
+    // Tapping the right play button seeks to the focused line without switching back to cover
+    await tester.tap(find.byIcon(Icons.play_arrow_rounded));
+    await tester.pumpAndSettle();
+    expect(soughtTo, isNotNull);
+    expect(soughtTo!.inSeconds, greaterThan(50));
+    expect(backgroundTapped, 0);
+
+    // Tapping on the lyrics canvas switches back to cover
+    await tester.tapAt(const Offset(195, 230));
+    await tester.pump();
+    expect(backgroundTapped, 1);
+
+    // Drag again, then tap the center lyrics area (NOT the play button) while guide is visible -> switches back to cover
+    await tester.drag(find.byType(SingleChildScrollView), const Offset(0, -140));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byIcon(Icons.play_arrow_rounded), findsOneWidget);
+    await tester.tapAt(const Offset(195, 230));
+    await tester.pump();
+    expect(backgroundTapped, 2);
+
+    // Dispose cleanly
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
   });
 }

@@ -8,7 +8,12 @@ import '../../core/models/music_models.dart';
 import '../../theme/journal_theme.dart';
 import '../widgets/add_to_playlist_sheet.dart';
 import '../widgets/cover_art_image.dart';
+import 'hot_comments_view.dart';
+import 'netease_lyrics_view.dart';
 import 'queue_drawer.dart';
+import 'sound_effect_sheet.dart';
+
+enum _PlayDetailTab { cover, lyrics, comments }
 
 class PlayDetailSheet extends ConsumerStatefulWidget {
   const PlayDetailSheet({super.key});
@@ -29,16 +34,8 @@ class PlayDetailSheet extends ConsumerStatefulWidget {
 }
 
 class _PlayDetailSheetState extends ConsumerState<PlayDetailSheet> {
-  bool _showLyrics = false;
+  _PlayDetailTab _activeTab = _PlayDetailTab.cover;
   double? _draggingSeconds;
-  final ScrollController _lyricScrollController = ScrollController();
-  int _lastScrolledLine = -1;
-
-  @override
-  void dispose() {
-    _lyricScrollController.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -55,6 +52,7 @@ class _PlayDetailSheetState extends ConsumerState<PlayDetailSheet> {
     }
 
     final isLoved = services.db.isTrackInPlaylist('love', track.id);
+    final fxState = ref.watch(soundEffectStateProvider).asData?.value ?? services.soundEffects.state;
     final totalSec = snap.duration.inMilliseconds / 1000.0;
     final curSec = _draggingSeconds ?? (snap.position.inMilliseconds / 1000.0);
     final safeMax = totalSec > 0 ? totalSec : 1.0;
@@ -86,7 +84,7 @@ class _PlayDetailSheetState extends ConsumerState<PlayDetailSheet> {
           padding: EdgeInsets.fromLTRB(20, topInset + 10, 20, bottomInset + 10),
           child: Column(
               children: [
-                // Top bar: down chevron + M3 SegmentedButton ("封面 | 歌词") + queue
+                // Top bar: down chevron + M3 SegmentedButton ("封面 | 歌词 | 评论") + queue
                 Row(
                   children: [
                     IconButton.filledTonal(
@@ -99,14 +97,28 @@ class _PlayDetailSheetState extends ConsumerState<PlayDetailSheet> {
                     ),
                     Expanded(
                       child: Center(
-                        child: SegmentedButton<bool>(
+                        child: SegmentedButton<_PlayDetailTab>(
                           showSelectedIcon: false,
+                          style: SegmentedButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(horizontal: 13),
+                          ),
                           segments: const [
-                            ButtonSegment<bool>(value: false, label: Text('封面')),
-                            ButtonSegment<bool>(value: true, label: Text('歌词')),
+                            ButtonSegment<_PlayDetailTab>(
+                              value: _PlayDetailTab.cover,
+                              label: Text('封面', maxLines: 1, softWrap: false),
+                            ),
+                            ButtonSegment<_PlayDetailTab>(
+                              value: _PlayDetailTab.lyrics,
+                              label: Text('歌词', maxLines: 1, softWrap: false),
+                            ),
+                            ButtonSegment<_PlayDetailTab>(
+                              value: _PlayDetailTab.comments,
+                              label: Text('评论', maxLines: 1, softWrap: false),
+                            ),
                           ],
-                          selected: {_showLyrics},
-                          onSelectionChanged: (s) => setState(() => _showLyrics = s.first),
+                          selected: {_activeTab},
+                          onSelectionChanged: (s) => setState(() => _activeTab = s.first),
                         ),
                       ),
                     ),
@@ -121,16 +133,36 @@ class _PlayDetailSheetState extends ConsumerState<PlayDetailSheet> {
                   ],
                 ),
 
-                // Main visual area: Vinyl/Editorial Cover Art OR Synchronized Lyrics
+                // Main visual area: Cover Art | NetEase-style Lyrics | Multi-Platform Top 50 Comments
                 Expanded(
-                  child: GestureDetector(
-                    onTap: () => setState(() => _showLyrics = !_showLyrics),
-                    child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 220),
-                      child: _showLyrics
-                          ? _buildLyricsPanel(snap.lyric, snap.position, handler.seek)
-                          : _buildCoverPanel(track, snap.isPlaying),
-                    ),
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 220),
+                    child: switch (_activeTab) {
+                      _PlayDetailTab.cover => GestureDetector(
+                          key: const ValueKey('cover_tap'),
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => setState(() => _activeTab = _PlayDetailTab.lyrics),
+                          child: _buildCoverPanel(track, snap.isPlaying),
+                        ),
+                      _PlayDetailTab.lyrics => NetEaseLyricsView(
+                          key: const ValueKey('lyrics'),
+                          lyric: snap.lyric,
+                          position: snap.position,
+                          onSeekAndPlay: (target) async {
+                            await handler.seek(target);
+                            if (!snap.isPlaying) {
+                              await handler.play();
+                            }
+                          },
+                          onTapBackground: () =>
+                              setState(() => _activeTab = _PlayDetailTab.cover),
+                        ),
+                      _PlayDetailTab.comments => HotCommentsView(
+                          key: const ValueKey('comments'),
+                          track: track,
+                          aggregator: services.commentAggregator,
+                        ),
+                    },
                   ),
                 ),
 
@@ -160,6 +192,15 @@ class _PlayDetailSheetState extends ConsumerState<PlayDetailSheet> {
                           ),
                         ],
                       ),
+                    ),
+                    IconButton(
+                      iconSize: 24,
+                      tooltip: '音效设置',
+                      icon: Icon(
+                        Icons.equalizer_rounded,
+                        color: fxState.hasAnyActiveEffect ? cs.primary : JournalColors.ink,
+                      ),
+                      onPressed: () => SoundEffectSheet.open(context),
                     ),
                     IconButton(
                       iconSize: 25,
@@ -381,97 +422,6 @@ class _PlayDetailSheetState extends ConsumerState<PlayDetailSheet> {
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildLyricsPanel(
-    LyricData? lyric,
-    Duration position,
-    Future<void> Function(Duration) onSeek,
-  ) {
-    if (lyric == null || lyric.lines.isEmpty) {
-      return const Center(
-        key: ValueKey('lyrics_empty'),
-        child: Text(
-          '暂无同步歌词\n轻点切换回唱片视图',
-          textAlign: TextAlign.center,
-          style: TextStyle(color: JournalColors.muted, height: 1.8),
-        ),
-      );
-    }
-
-    var activeIndex = 0;
-    for (var i = 0; i < lyric.lines.length; i++) {
-      if (position >= lyric.lines[i].time) {
-        activeIndex = i;
-      } else {
-        break;
-      }
-    }
-
-    if (activeIndex != _lastScrolledLine && _lyricScrollController.hasClients) {
-      _lastScrolledLine = activeIndex;
-      final targetOffset = (activeIndex * 54.0 - 140.0).clamp(
-        0.0,
-        _lyricScrollController.position.maxScrollExtent,
-      );
-      _lyricScrollController.animateTo(
-        targetOffset,
-        duration: const Duration(milliseconds: 280),
-        curve: Curves.easeOutCubic,
-      );
-    }
-
-    return ShaderMask(
-      key: const ValueKey('lyrics_list'),
-      shaderCallback: (rect) => const LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [Colors.transparent, Colors.black, Colors.black, Colors.transparent],
-        stops: [0.0, 0.12, 0.88, 1.0],
-      ).createShader(rect),
-      blendMode: BlendMode.dstIn,
-      child: ListView.builder(
-        controller: _lyricScrollController,
-        padding: const EdgeInsets.symmetric(vertical: 56),
-        itemCount: lyric.lines.length,
-        itemBuilder: (context, idx) {
-          final line = lyric.lines[idx];
-          final isActive = idx == activeIndex;
-          return InkWell(
-            onTap: () => onSeek(line.time),
-            borderRadius: BorderRadius.circular(8),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
-              child: Column(
-                children: [
-                  Text(
-                    line.text,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: isActive ? 18 : 14.5,
-                      fontWeight: isActive ? FontWeight.w700 : FontWeight.w400,
-                      color: isActive ? JournalColors.accent : JournalColors.muted,
-                      height: 1.4,
-                    ),
-                  ),
-                  if (line.translation != null && line.translation!.isNotEmpty) ...[
-                    const SizedBox(height: 3),
-                    Text(
-                      line.translation!,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: isActive ? JournalColors.ink : JournalColors.subtle,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          );
-        },
       ),
     );
   }

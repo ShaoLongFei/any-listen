@@ -363,3 +363,124 @@ class PlaybackResolveStatus {
   final bool fromCache;
   final String? error;
 }
+
+class MusicCommentItem {
+  const MusicCommentItem({
+    required this.id,
+    required this.source,
+    required this.text,
+    required this.userName,
+    this.avatar,
+    this.userId,
+    this.timeMs,
+    this.location,
+    this.likedCount = 0,
+    this.images = const [],
+    this.replies = const [],
+  });
+
+  final String id;
+  final String source;
+  final String text;
+  final String userName;
+  final String? avatar;
+  final String? userId;
+  final int? timeMs;
+  final String? location;
+  final int likedCount;
+  final List<String> images;
+  final List<MusicCommentItem> replies;
+
+  MusicCommentItem copyWith({
+    String? id,
+    String? source,
+    String? text,
+    int? likedCount,
+  }) {
+    return MusicCommentItem(
+      id: id ?? this.id,
+      source: source ?? this.source,
+      text: text ?? this.text,
+      userName: userName,
+      avatar: avatar,
+      userId: userId,
+      timeMs: timeMs,
+      location: location,
+      likedCount: likedCount ?? this.likedCount,
+      images: images,
+      replies: replies,
+    );
+  }
+
+  static MusicCommentItem? fromCatalogJson(
+    Map<String, dynamic> json,
+    String source,
+  ) {
+    final text = json['text']?.toString().trim() ?? '';
+    if (text.isEmpty) return null;
+
+    int? parseInt(dynamic raw) {
+      if (raw is int) return raw;
+      if (raw is num) return raw.toInt();
+      if (raw is String) return int.tryParse(raw.trim());
+      return null;
+    }
+
+    final rawTime = parseInt(json['time']);
+    final timeMs = (rawTime != null && rawTime > 0)
+        ? (rawTime < 100000000000 ? rawTime * 1000 : rawTime)
+        : null;
+    final liked = (parseInt(json['likedCount']) ?? 0);
+    final safeLiked = liked < 0 ? 0 : liked;
+
+    final rawImages = json['images'];
+    final images = rawImages is List
+        ? rawImages
+            .map((e) => e?.toString().trim() ?? '')
+            .where((u) => u.startsWith('http'))
+            .toList()
+        : const <String>[];
+
+    final rawReplies = json['reply'];
+    final replies = <MusicCommentItem>[];
+    if (rawReplies is List) {
+      for (final r in rawReplies) {
+        if (r is Map) {
+          final parsed = fromCatalogJson(Map<String, dynamic>.from(r), source);
+          if (parsed != null) replies.add(parsed);
+        }
+      }
+    }
+
+    final avatarRaw = json['avatar']?.toString().trim();
+    final locationRaw = json['location']?.toString().trim();
+    final userNameRaw = json['userName']?.toString().trim();
+
+    return MusicCommentItem(
+      id: json['id']?.toString().trim() ?? '',
+      source: source,
+      text: text,
+      userName: (userNameRaw != null && userNameRaw.isNotEmpty) ? userNameRaw : '匿名乐迷',
+      avatar: (avatarRaw != null && avatarRaw.startsWith('http')) ? avatarRaw : null,
+      userId: json['userId']?.toString(),
+      timeMs: timeMs,
+      location: (locationRaw != null && locationRaw.isNotEmpty) ? locationRaw : null,
+      likedCount: safeLiked,
+      images: images,
+      replies: replies,
+    );
+  }
+}
+
+class AggregatedCommentsResult {
+  const AggregatedCommentsResult({
+    required this.list,
+    required this.platformCounts,
+    required this.fetchedAtMs,
+  });
+
+  final List<MusicCommentItem> list;
+  /// Map of platform id (`wy`, `tx`, `kg`, `kw`, `mg`) -> count of raw hot comments fetched (up to 20).
+  final Map<String, int> platformCounts;
+  final int fetchedAtMs;
+}

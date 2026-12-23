@@ -138,8 +138,8 @@ class MobileDatabase {
         '{"playCount":0,"playTime":0,"createTime":$now,"updateTime":0,"posTime":0}';
     _db.execute('''
       INSERT OR IGNORE INTO metadata (field_name, field_value) VALUES
-        ('db_version', '4'),
-        ('preferred_quality', '320k'),
+        ('db_version', '5'),
+        ('preferred_quality', '128k'),
         ('max_cache_mb', '5120'),
         ('loop_mode', 'listLoop');
       INSERT OR IGNORE INTO my_list (id, name, type, parent_id, meta, position) VALUES
@@ -147,6 +147,15 @@ class MobileDatabase {
         ('love', '我的收藏', 'default', NULL, '$defaultMeta', 1),
         ('last_played', '最近播放', 'default', NULL, '$defaultMeta', 2);
     ''');
+
+    // One-time v4 -> v5 migration: align legacy default 320k to desktop default 128k
+    final currentVersion = int.tryParse(getSetting('db_version') ?? '0') ?? 0;
+    if (currentVersion < 5) {
+      if ((getSetting('preferred_quality') ?? '320k') == '320k') {
+        setSetting('preferred_quality', '128k');
+      }
+      setSetting('db_version', '5');
+    }
   }
 
   void pruneExpiredCache() {

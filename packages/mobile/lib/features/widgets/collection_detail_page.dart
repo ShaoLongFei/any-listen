@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/app_providers.dart';
 import '../../core/models/music_models.dart';
+import '../../core/player/track_resolver.dart';
 import '../../theme/journal_theme.dart';
 import '../player_sheet/mini_player_bar.dart';
 import 'cover_art_image.dart';
@@ -43,10 +44,21 @@ class _CollectionDetailPageState extends ConsumerState<CollectionDetailPage> {
   String? _error;
   List<MusicTrack> _tracks = const [];
 
+  late final String _prefetchOwner;
+  late final TrackResolver _resolver;
+
   @override
   void initState() {
     super.initState();
+    _prefetchOwner = 'collection:${widget.title}';
+    _resolver = ref.read(mobileServicesProvider).resolver;
     _load();
+  }
+
+  @override
+  void dispose() {
+    _resolver.releasePagePrefetch(_prefetchOwner);
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -61,9 +73,13 @@ class _CollectionDetailPageState extends ConsumerState<CollectionDetailPage> {
         _tracks = list;
         _loading = false;
       });
-      // Desktop-aligned prefetch: warm up first track so tapping "Play All" starts instantly
+      // Desktop-aligned aggressive prefetch: warm up top 10 tracks of opened playlist/chart
       if (list.isNotEmpty) {
-        unawaited(ref.read(mobileServicesProvider).resolver.prefetchTrack(list.first));
+        ref.read(mobileServicesProvider).resolver.claimPagePrefetch(
+              _prefetchOwner,
+              list,
+              limit: 10,
+            );
       }
     } catch (e) {
       if (!mounted) return;

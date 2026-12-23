@@ -58,6 +58,13 @@ const defaultSetting: AnyListen.AppSetting = {
   'player.soundEffect.panner.soundR': 5,
   'player.soundEffect.panner.speed': 50,
   'player.soundEffect.pitchShifter.playbackRate': 1,
+  'player.soundEffect.jamesdsp.enable': false,
+  'player.soundEffect.jamesdsp.bassGainDb': 0,
+  'player.soundEffect.jamesdsp.stereoLevel': 0,
+  'player.soundEffect.jamesdsp.crossfeedMode': -1,
+  'player.soundEffect.jamesdsp.reverbPreset': -1,
+  'player.soundEffect.jamesdsp.tubeDriveDb': 0,
+  'player.soundEffect.jamesdsp.postGainDb': 0,
 
   'playDetail.isZoomActiveLrc': true,
   'playDetail.style.fontSize': 80,

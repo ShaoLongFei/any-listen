@@ -44,6 +44,7 @@ const nodeTests = [
   'packages/view-main/src/modules/player/trace.test.mjs',
   'packages/view-main/src/modules/resource/search/history.test.mjs',
   'packages/view-main/src/plugins/player/crossfade.test.mjs',
+  'packages/view-main/src/plugins/player/jamesdsp/jamesdsp.test.mjs',
   'packages/view-main/src/views/Online/catalog-route.test.mjs',
   'packages/view-main/src/views/Online/catalog.test.mjs',
 ]

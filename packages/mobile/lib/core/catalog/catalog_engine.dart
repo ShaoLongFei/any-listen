@@ -742,6 +742,37 @@ class CatalogEngine {
     }
   }
 
+  Future<List<MusicCommentItem>> getMusicHotComments(
+    MusicTrack track, {
+    int page = 1,
+    int limit = 20,
+  }) async {
+    try {
+      final raw = await invokeRaw('musicComment', {
+        'source': track.source,
+        'musicInfo': track.toJson(),
+        'type': 'hot',
+        'page': page,
+        'limit': limit,
+      });
+      if (raw is! Map || raw['list'] is! List) return const [];
+      final out = <MusicCommentItem>[];
+      for (final item in raw['list'] as List) {
+        if (item is Map) {
+          final parsed = MusicCommentItem.fromCatalogJson(
+            Map<String, dynamic>.from(item),
+            track.source,
+          );
+          if (parsed != null) out.add(parsed);
+        }
+      }
+      return out;
+    } catch (e) {
+      _onLog?.call('warn', '[catalog] getMusicHotComments failed (${track.source}:${track.id}): $e');
+      return const [];
+    }
+  }
+
   String get locale => _locale;
 
   void dispose() {

@@ -258,6 +258,41 @@ declare global {
       'player.soundEffect.pitchShifter.playbackRate': number
 
       /**
+       * JamesDSP 音效总开关
+       */
+      'player.soundEffect.jamesdsp.enable': boolean
+
+      /**
+       * JamesDSP 动态低音增强 (0..15 dB)
+       */
+      'player.soundEffect.jamesdsp.bassGainDb': number
+
+      /**
+       * JamesDSP 立体声场展宽 (0..100%)
+       */
+      'player.soundEffect.jamesdsp.stereoLevel': number
+
+      /**
+       * JamesDSP 耳机交叉馈送 / HRTF 3D 模式 (-1 关闭, 0..5)
+       */
+      'player.soundEffect.jamesdsp.crossfeedMode': number
+
+      /**
+       * JamesDSP Progenitor2 录音室混响预设 (-1 关闭, 0..18)
+       */
+      'player.soundEffect.jamesdsp.reverbPreset': number
+
+      /**
+       * JamesDSP 真空电子管暖声驱动 (0..12 dB)
+       */
+      'player.soundEffect.jamesdsp.tubeDriveDb': number
+
+      /**
+       * JamesDSP 输出增益 (0..12 dB)
+       */
+      'player.soundEffect.jamesdsp.postGainDb': number
+
+      /**
        * 是否启用音频加载失败时自动切歌
        */
       'player.autoSkipOnError': boolean

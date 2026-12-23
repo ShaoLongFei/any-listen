@@ -1,14 +1,41 @@
 package com.anylisten.any_listen_mobile
 
+import android.content.Context
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.media3.common.util.UnstableApi
 import com.ryanheise.audioservice.AudioServiceActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
+import io.flutter.plugin.common.MethodChannel
 
+/**
+ * Process-scoped holder so background audio playback through [JamesDspExoPlayer] survives
+ * Activity recreation / screen-off seamlessly under AudioService.
+ */
+@UnstableApi
+object JamesDspPlayerHolder {
+    @Volatile
+    private var instance: JamesDspExoPlayer? = null
+
+    fun getOrCreate(context: Context): JamesDspExoPlayer {
+        return instance ?: synchronized(this) {
+            instance ?: JamesDspExoPlayer(context.applicationContext).also { instance = it }
+        }
+    }
+}
+
+@UnstableApi
 class MainActivity : AudioServiceActivity() {
+    companion object {
+        private const val JDSP_PLAYER_CHANNEL = "com.anylisten.android/jdsp_player"
+        private const val JDSP_PLAYER_EVENTS = "com.anylisten.android/jdsp_player_events"
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -28,5 +55,26 @@ class MainActivity : AudioServiceActivity() {
             isAppearanceLightStatusBars = true
             isAppearanceLightNavigationBars = true
         }
+    }
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        val player = JamesDspPlayerHolder.getOrCreate(applicationContext)
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, JDSP_PLAYER_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                player.handleMethodCall(call, result)
+            }
+
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, JDSP_PLAYER_EVENTS)
+            .setStreamHandler(object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    player.attachEventSink(events)
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    player.attachEventSink(null)
+                }
+            })
     }
 }

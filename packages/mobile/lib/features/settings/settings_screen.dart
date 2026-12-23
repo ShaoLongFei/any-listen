@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/app_providers.dart';
 import '../../core/models/music_models.dart';
 import '../../theme/journal_theme.dart';
+import '../player_sheet/sound_effect_sheet.dart';
 
 class _StorageBreakdown {
   const _StorageBreakdown({
@@ -120,7 +121,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Widget build(BuildContext context) {
     ref.watch(settingsRevisionProvider);
     final services = ref.read(mobileServicesProvider);
-    final preferredQuality = services.db.getSetting('preferred_quality') ?? '320k';
+    final preferredQuality = services.db.getSetting('preferred_quality') ?? '128k';
+    final fxState = ref.watch(soundEffectStateProvider).asData?.value ?? services.soundEffects.state;
 
     final breakdown = _breakdown ??
         _StorageBreakdown(
@@ -147,6 +149,31 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   return _QualityChip(quality: q, selectedQuality: preferredQuality);
                 }).toList(),
               ),
+            ),
+          ),
+
+          const SizedBox(height: 20),
+          const _SectionHeader('音效设置'),
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: ListTile(
+              leading: Icon(
+                Icons.equalizer_rounded,
+                color: fxState.hasAnyActiveEffect
+                    ? Theme.of(context).colorScheme.primary
+                    : Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+              title: const Text('JamesDSP 音效与均衡器'),
+              subtitle: Text(
+                fxState.hasAnyActiveEffect
+                    ? '已开启 · 倍速 ${fxState.speed.toStringAsFixed(2)}x / 混响 ${fxState.reverb.label}'
+                    : '均衡器、动态重低音、电子管、立体声拓宽、3D HRTF 与混响',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 12),
+              ),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => SoundEffectSheet.open(context),
             ),
           ),
 
@@ -442,7 +469,9 @@ class _QualityChip extends ConsumerWidget {
       label: Text(kQualityLabels[quality] ?? quality),
       selected: quality == selectedQuality,
       onSelected: (_) {
-        ref.read(mobileServicesProvider).db.setSetting('preferred_quality', quality);
+        final services = ref.read(mobileServicesProvider);
+        services.db.setSetting('preferred_quality', quality);
+        services.resolver.notifyQualityChanged();
         ref.read(settingsRevisionProvider.notifier).bump();
       },
     );

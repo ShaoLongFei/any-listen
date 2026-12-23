@@ -1,17 +1,52 @@
 <script lang="ts">
+  import Btn from '@/components/base/Btn.svelte'
+  import Checkbox from '@/components/base/Checkbox.svelte'
   import Modal from '@/components/material/Modal.svelte'
+  import { useSettingValue } from '@/modules/setting/reactive.svelte'
+  import { updateSetting } from '@/modules/setting/store/action'
   import { t } from '@/plugins/i18n'
+  import { freqs } from '@/plugins/player'
   import AudioConvolution from './AudioConvolution.svelte'
   import BiquadFilter from './BiquadFilter.svelte'
+  import JamesDspEnhance from './JamesDspEnhance.svelte'
   import PitchShifter from './PitchShifter.svelte'
-  import AudioPanner from './AudioPanner.svelte'
+
   let { teleport }: { teleport?: 'string' } = $props()
   let visible = $state(false)
+
+  const masterEnabled = useSettingValue('player.soundEffect.jamesdsp.enable')
+
+  const handleToggleMaster = (checked: boolean) => {
+    void updateSetting({
+      'player.soundEffect.jamesdsp.enable': checked,
+    })
+  }
+
+  const handleResetAll = () => {
+    const patch: Partial<AnyListen.AppSetting> = {
+      'player.soundEffect.jamesdsp.enable': false,
+      'player.soundEffect.jamesdsp.bassGainDb': 0,
+      'player.soundEffect.jamesdsp.stereoLevel': 0,
+      'player.soundEffect.jamesdsp.crossfeedMode': -1,
+      'player.soundEffect.jamesdsp.reverbPreset': -1,
+      'player.soundEffect.jamesdsp.tubeDriveDb': 0,
+      'player.soundEffect.jamesdsp.postGainDb': 0,
+      'player.soundEffect.convolution.fileName': '',
+      'player.soundEffect.convolution.mainGain': 10,
+      'player.soundEffect.convolution.sendGain': 0,
+      'player.soundEffect.pitchShifter.playbackRate': 1,
+    }
+    for (const hz of freqs) {
+      patch[`player.soundEffect.biquadFilter.hz${hz}`] = 0
+    }
+    void updateSetting(patch)
+  }
 </script>
 
 <button
   type="button"
   class="btn"
+  class:active={masterEnabled.val}
   aria-label={$t('player__sound_effect')}
   title={$t('player__sound_effect')}
   onclick={() => {
@@ -23,19 +58,35 @@
   </svg>
 </button>
 <Modal bind:visible bgclose {teleport}>
-  <!-- <main class="main"> -->
-  <!-- <h2 class="title">{{ $t('theme_edit_modal__title') }}</h2> -->
-  <div class="content">
-    <div class="scroll row">
-      <AudioConvolution />
-      <PitchShifter />
-      <AudioPanner />
+  <div class="wrapper">
+    <div class="topbar">
+      <div class="title-group">
+        <h2 class="title">{$t('player__sound_effect')}</h2>
+        <span class="badge">{$t('player__sound_effect_jamesdsp_badge')}</span>
+      </div>
+      <div class="actions">
+        <Checkbox
+          id="player__sound_effect_jamesdsp_master"
+          label={$t('player__sound_effect_jamesdsp_master')}
+          checked={masterEnabled.val}
+          onchange={handleToggleMaster}
+        />
+        <Btn min onclick={handleResetAll}>{$t('player__sound_effect_jamesdsp_reset_all')}</Btn>
+      </div>
     </div>
-    <div class="scroll row">
-      <BiquadFilter />
+    <div class="content" class:bypassed={!masterEnabled.val}>
+      <div class="scroll row">
+        <JamesDspEnhance />
+        <PitchShifter />
+      </div>
+      <div class="scroll row">
+        <BiquadFilter />
+        <div class="conv-divider">
+          <AudioConvolution />
+        </div>
+      </div>
     </div>
   </div>
-  <!-- </main> -->
 </Modal>
 
 <style lang="less">
@@ -56,6 +107,10 @@
       color 0.16s ease,
       background-color 0.16s ease;
 
+    &.active {
+      color: var(--color-primary);
+    }
+
     &:hover {
       color: var(--journal-ink);
       background: var(--journal-wash-soft);
@@ -67,31 +122,70 @@
     }
   }
 
-  // .main {
-  //   min-width: 300px;
-  //   // max-height: 100%;
-  //   // overflow: hidden;
-  //   display: flex;
-  //   flex-flow: column nowrap;
-  //   justify-content: center;
-  //   min-height: 0;
-  // }
-  // .title {
-  //   flex: none;
-  //   font-size: 16px;
-  //   color: var(--color-font);
-  //   line-height: 1.3;
-  //   text-align: center;
-  //   padding: 10px;
-  // }
+  .wrapper {
+    display: flex;
+    flex-flow: column nowrap;
+    min-height: 0;
+    max-height: 82vh;
+  }
+
+  .topbar {
+    display: flex;
+    flex: none;
+    flex-flow: row wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 12px 16px 10px;
+    border-bottom: 1px dashed var(--color-primary-light-100-alpha-700);
+  }
+
+  .title-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .title {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--color-font);
+  }
+
+  .badge {
+    padding: 2px 7px;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--color-primary);
+    background: var(--color-primary-light-400-alpha-700);
+    border: 1px solid var(--color-primary-light-200-alpha-700);
+    border-radius: 999px;
+  }
+
+  .actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+
+    :global(.checkbox) {
+      font-size: 13px;
+    }
+  }
+
   .content {
     position: relative;
     display: flex;
+    flex: auto;
     flex-flow: row nowrap;
     gap: 10px;
     min-height: 0;
     padding: 0 5px;
-    margin: 15px 0;
+    margin: 12px 0;
+    transition: opacity @transition-normal;
+
+    &.bypassed {
+      opacity: 0.72;
+    }
 
     &::before {
       .mixin-after();
@@ -101,15 +195,10 @@
       height: 100%;
       border-left: 1px dashed var(--color-primary-light-100-alpha-700);
     }
-    // width: 400px;
 
     :global {
-      // .player__sound_effect_contnet {
-      //   display: flex;
-      // }
       .player-sound-effect-title {
-        padding-bottom: 8px;
-        // margin-bottom: 10px;
+        padding-bottom: 6px;
         font-size: 14px;
       }
     }
@@ -118,9 +207,22 @@
   .row {
     display: flex;
     flex-flow: column nowrap;
-    gap: 15px;
+    gap: 14px;
     width: 50%;
-    padding: 0 10px;
+    padding: 0 12px;
+  }
+
+  .conv-divider {
+    position: relative;
+    padding-top: 14px;
+    &::before {
+      .mixin-after();
+      position: absolute;
+      top: 0;
+      width: 100%;
+      height: 1px;
+      border-top: 1px dashed var(--color-primary-light-100-alpha-700);
+    }
   }
 
   @media (max-width: 720px) {
@@ -144,12 +246,4 @@
       overflow: visible;
     }
   }
-
-  // .tip {
-  //   padding: 0 15px 15px;
-  //   margin-top: 5px;
-  //   font-size: 12px;
-  //   line-height: 1.25;
-  //   color: var(--color-font);
-  // }
 </style>

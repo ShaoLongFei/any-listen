@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/app_providers.dart';
 import '../../core/models/music_models.dart';
+import '../../core/player/track_resolver.dart';
 import '../../theme/journal_theme.dart';
 import '../player_sheet/mini_player_bar.dart';
 import '../widgets/track_tile.dart';
@@ -20,6 +21,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   final TextEditingController _controller = TextEditingController();
   Timer? _tipDebounce;
   late MusicPlatform _platform;
+  late final TrackResolver _resolver;
 
   int _searchSeq = 0;
   int _page = 1;
@@ -36,12 +38,14 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   void initState() {
     super.initState();
     _platform = ref.read(selectedPlatformProvider);
+    _resolver = ref.read(mobileServicesProvider).resolver;
     _loadHotSearch();
   }
 
   @override
   void dispose() {
     _tipDebounce?.cancel();
+    _resolver.releasePagePrefetch('search');
     _controller.dispose();
     super.dispose();
   }
@@ -112,6 +116,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         _hasMore = tracks.length >= 20;
         _searching = false;
       });
+      if (tracks.isNotEmpty) {
+        _resolver.claimPagePrefetch('search', tracks, limit: 6);
+      }
     } catch (e) {
       if (!mounted || seq != _searchSeq) return;
       setState(() {

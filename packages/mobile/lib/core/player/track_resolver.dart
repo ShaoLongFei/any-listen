@@ -5,11 +5,13 @@ import 'package:dio/dio.dart';
 
 import '../cache/audio_cache_proxy.dart';
 import '../catalog/catalog_engine.dart';
+import '../comments/comment_aggregator.dart';
 import '../models/music_models.dart';
 import '../sources/lx_source_sandbox.dart';
 import '../sources/source_racer.dart';
 import '../sources/source_scorer.dart';
 import '../storage/mobile_database.dart';
+import 'prefetch_scheduler.dart';
 
 class ResolvedPlayableMedia {
   const ResolvedPlayableMedia({
@@ -40,12 +42,19 @@ class TrackResolver {
     required this.scorer,
     required this.racer,
     required this.cacheProxy,
+    this.commentAggregator,
     this.onLog,
-  });
+  }) {
+    scheduler = PrefetchScheduler(
+      prefetchAudio: prefetchTrack,
+      prefetchAssets: _prefetchTrackAssets,
+    );
+  }
 
   static const int urgentPrimaryLimit = 3;
   static const int urgentHedgeLimit = 2;
-  static const Duration urgentHedgeDelay = Duration(milliseconds: 1200);
+  static const Duration urgentHedgeDelay = Duration(milliseconds: 800);
+  static const int queuePrefetchLookahead = 15;
 
   final MobileDatabase db;
   final CatalogEngine catalog;
@@ -53,11 +62,14 @@ class TrackResolver {
   final SourceScorer scorer;
   final SourceRacer racer;
   final AudioCacheProxy cacheProxy;
+  final CommentAggregator? commentAggregator;
   final void Function(String level, String message)? onLog;
+  late final PrefetchScheduler scheduler;
 
   final Set<String> _prefetchInFlight = {};
+  final Map<String, Future<ResolvedPlayableMedia>> _inFlightAudio = {};
 
-  String get preferredQuality => db.getSetting('preferred_quality') ?? '320k';
+  String get preferredQuality => db.getSetting('preferred_quality') ?? '128k';
 
   List<String> _fallbackTiersFor(String requested) {
     final idx = kQualityOrder.indexOf(requested);
@@ -108,6 +120,23 @@ class TrackResolver {
           fromCache: true,
           sourceName: '预取缓存',
         );
+      }
+    }
+
+    // 1b. If a background prefetch race is already resolving this exact track+quality,
+    //     join it directly instead of launching duplicate requests!
+    final joinKey = AudioCacheProxy.cacheKey(track.id, requestedQuality);
+    final pendingPrefetch = _inFlightAudio[joinKey];
+    if (pendingPrefetch != null) {
+      try {
+        final joined = await pendingPrefetch;
+        if (cancelToken?.isCancelled != true) {
+          cacheProxy.setPinnedKey(joined.cacheKey);
+          onLog?.call('info', '[resolver] joined in-flight prefetch ${track.name} (${joined.quality})');
+          return joined;
+        }
+      } catch (_) {
+        // Fall through to full urgent multi-wave race if the background race failed
       }
     }
 
@@ -307,17 +336,70 @@ class TrackResolver {
     return specs;
   }
 
-  /// Background prefetch for upcoming queue tracks (`N+1`, `N+2`, `N+3`) aligned with desktop.
+  /// Desktop-aligned background prefetch:
+  /// - Claims up to 15 upcoming queue tracks (`N+1..N+15`, wrapping in list order) at highest priority (6-way concurrent)
+  /// - Schedules bundled asset prefetch (cover + synced lyric + Top 50 hot comments) for current + next 3 tracks
   void prefetchUpcoming(List<MusicTrack> queue, int currentIndex) {
-    for (final offset in const [1, 2, 3]) {
-      final idx = currentIndex + offset;
-      if (idx >= 0 && idx < queue.length) {
-        unawaited(prefetchTrack(queue[idx]));
+    if (queue.isEmpty) {
+      scheduler.release('queue');
+      return;
+    }
+    final upcoming = <MusicTrack>[];
+    final seen = <String>{};
+    final count = queue.length;
+    final start = currentIndex < 0 ? 0 : currentIndex;
+
+    // Schedule full assets (lyric + cover + hot comments) for current track & immediate successors
+    if (start >= 0 && start < count) {
+      scheduler.scheduleAssets(queue[start], includeComments: true);
+    }
+
+    for (var offset = 1; offset <= queuePrefetchLookahead && offset < count; offset++) {
+      final idx = (start + offset) % count;
+      final t = queue[idx];
+      if (seen.add(t.id)) {
+        upcoming.add(t);
+        if (offset <= 3) {
+          scheduler.scheduleAssets(t, includeComments: true);
+        } else if (offset <= 6) {
+          scheduler.scheduleAssets(t, includeComments: false);
+        }
       }
+    }
+    scheduler.claim('queue', upcoming, limit: queuePrefetchLookahead);
+  }
+
+  /// Claims a page/owner's top tracks for background audio prefetch (e.g. playlist, chart, search, discover).
+  void claimPagePrefetch(String owner, List<MusicTrack> tracks, {int limit = 10}) {
+    scheduler.claim(owner, tracks, limit: limit);
+    for (final t in tracks.take(3)) {
+      scheduler.scheduleAssets(t, includeComments: false);
     }
   }
 
-  /// Prefetches a single track (e.g. Roam prewarm batch[0..1], or opened playlist/chart first track).
+  void releasePagePrefetch(String owner) {
+    scheduler.release(owner);
+  }
+
+  void notifyQualityChanged() {
+    scheduler.resetQualityCache();
+  }
+
+  Future<void> _prefetchTrackAssets(
+    MusicTrack track, {
+    required bool includeComments,
+  }) async {
+    final tasks = <Future<void>>[
+      resolveLyric(track).then((_) {}).catchError((_) {}),
+      if (track.picUrl == null || !track.picUrl!.startsWith('http'))
+        resolveCoverUrl(track).then((_) {}).catchError((_) {}),
+      if (includeComments && commentAggregator != null)
+        commentAggregator!.fetchAggregatedHotComments(track).then((_) {}).catchError((_) {}),
+    ];
+    await Future.wait(tasks);
+  }
+
+  /// Prefetches a single track into local audio cache (shared with foreground playback via [_inFlightAudio]).
   Future<void> prefetchTrack(MusicTrack track) async {
     final quality = preferredQuality;
     final tiers = _fallbackTiersFor(quality);
@@ -331,6 +413,9 @@ class TrackResolver {
     }
     final flightKey = AudioCacheProxy.cacheKey(track.id, quality);
     _prefetchInFlight.add(flightKey);
+    final completer = Completer<ResolvedPlayableMedia>();
+    completer.future.ignore();
+    _inFlightAudio[flightKey] = completer.future;
     try {
       await sourcePool.waitUntilPlayable(track.source);
       var eligible = sourcePool.eligibleSourcesFor(track.source, quality);
@@ -338,7 +423,10 @@ class TrackResolver {
         await sourcePool.init();
         eligible = sourcePool.eligibleSourcesFor(track.source, quality);
       }
-      if (eligible.isEmpty) return;
+      if (eligible.isEmpty) {
+        if (!completer.isCompleted) completer.completeError(Exception('No eligible sources'));
+        return;
+      }
 
       final specs = _buildWaveSpecs(
         track: track,
@@ -348,7 +436,10 @@ class TrackResolver {
         triedComposite: <String>{},
         wave: 0,
       );
-      if (specs.isEmpty) return;
+      if (specs.isEmpty) {
+        if (!completer.isCompleted) completer.completeError(Exception('No wave specs'));
+        return;
+      }
 
       final winner = await racer.race(
         candidates: specs,
@@ -372,12 +463,25 @@ class TrackResolver {
       final winnerSource = winnerParts.first;
       final winnerQuality = winnerParts.length > 1 ? winnerParts[1] : quality;
       final cacheKey = AudioCacheProxy.cacheKey(track.id, winnerQuality);
-      await cacheProxy.startCachingStream(cacheKey, winner);
+      final proxyUri = await cacheProxy.startCachingStream(cacheKey, winner);
+      if (!completer.isCompleted) {
+        completer.complete(
+          ResolvedPlayableMedia(
+            uri: proxyUri,
+            cacheKey: cacheKey,
+            quality: winnerQuality,
+            fromCache: true,
+            sourceName: winnerSource,
+          ),
+        );
+      }
       onLog?.call('info', '[prefetch] cached ${track.name} via $winnerSource ($winnerQuality)');
-    } catch (_) {
+    } catch (e) {
+      if (!completer.isCompleted) completer.completeError(e);
       // Prefetch failures are silent
     } finally {
       _prefetchInFlight.remove(flightKey);
+      _inFlightAudio.remove(flightKey);
     }
   }
 

@@ -9,8 +9,10 @@ import 'package:path_provider/path_provider.dart';
 
 import '../core/cache/audio_cache_proxy.dart';
 import '../core/catalog/catalog_engine.dart';
+import '../core/comments/comment_aggregator.dart';
 import '../core/models/music_models.dart';
 import '../core/player/any_listen_audio_handler.dart';
+import '../core/player/sound_effect_controller.dart';
 import '../core/player/track_resolver.dart';
 import '../core/roam/roam_engine.dart';
 import '../core/roam/wy_graph_client.dart';
@@ -31,9 +33,12 @@ class MobileAppServices {
     required this.resolver,
     required this.audioHandler,
     required this.roamEngine,
+    CommentAggregator? commentAggregator,
+    SoundEffectController? soundEffects,
     this.dbFilePath,
     this.tempDirPath,
-  });
+  })  : commentAggregator = commentAggregator ?? CommentAggregator(catalog: catalog),
+        soundEffects = soundEffects ?? audioHandler.soundEffects;
 
   static const int fixedMaxCacheBytes = 5 * 1024 * 1024 * 1024; // 5 GiB
 
@@ -46,6 +51,8 @@ class MobileAppServices {
   final TrackResolver resolver;
   final AnyListenAudioHandler audioHandler;
   final RoamEngine roamEngine;
+  final CommentAggregator commentAggregator;
+  final SoundEffectController soundEffects;
   final String? dbFilePath;
   final String? tempDirPath;
 
@@ -78,6 +85,7 @@ class MobileAppServices {
 
     final scorer = SourceScorer(db: db);
     final racer = SourceRacer();
+    final commentAggregator = CommentAggregator(catalog: catalog);
     final resolver = TrackResolver(
       db: db,
       catalog: catalog,
@@ -85,13 +93,19 @@ class MobileAppServices {
       scorer: scorer,
       racer: racer,
       cacheProxy: cacheProxy,
+      commentAggregator: commentAggregator,
       onLog: logFn,
     );
 
+    final soundEffects = SoundEffectController(db: db);
     AnyListenAudioHandler audioHandler;
     if (Platform.isAndroid || Platform.isIOS) {
       audioHandler = await AudioService.init(
-        builder: () => AnyListenAudioHandler(db: db, resolver: resolver),
+        builder: () => AnyListenAudioHandler(
+          db: db,
+          resolver: resolver,
+          soundEffects: soundEffects,
+        ),
         config: const AudioServiceConfig(
           androidNotificationChannelId: 'com.anylisten.android.playback',
           androidNotificationChannelName: 'Any Listen 播放控制',
@@ -100,7 +114,11 @@ class MobileAppServices {
         ),
       );
     } else {
-      audioHandler = AnyListenAudioHandler(db: db, resolver: resolver);
+      audioHandler = AnyListenAudioHandler(
+        db: db,
+        resolver: resolver,
+        soundEffects: soundEffects,
+      );
     }
 
     final wyGraphClient = WyGraphClient(catalog: catalog);
@@ -118,6 +136,8 @@ class MobileAppServices {
       resolver: resolver,
       audioHandler: audioHandler,
       roamEngine: roamEngine,
+      commentAggregator: commentAggregator,
+      soundEffects: soundEffects,
       dbFilePath: dbPath,
       tempDirPath: cacheDir.path,
     );
@@ -134,6 +154,12 @@ final playerSnapshotProvider = StreamProvider<PlayerSnapshot>((ref) async* {
   yield* handler.snapshotStream;
 });
 
+final soundEffectStateProvider = StreamProvider<SoundEffectState>((ref) async* {
+  final fx = ref.watch(mobileServicesProvider).soundEffects;
+  yield fx.state;
+  yield* fx.stream;
+});
+
 /// Simple counter to trigger reactive UI refreshes when playlists/settings mutate in SQLite.
 class RevisionNotifier extends Notifier<int> {
   @override
@@ -147,7 +173,7 @@ final settingsRevisionProvider = NotifierProvider<RevisionNotifier, int>(Revisio
 
 class SelectedPlatformNotifier extends Notifier<MusicPlatform> {
   @override
-  MusicPlatform build() => MusicPlatform.wy;
+  MusicPlatform build() => MusicPlatform.kg;
 
   void select(MusicPlatform platform) => state = platform;
 }

@@ -19,6 +19,9 @@
     const setting: Partial<AnyListen.AppSetting> = {
       'player.soundEffect.convolution.fileName': val,
     }
+    if (val) {
+      setting['player.soundEffect.jamesdsp.enable'] = true
+    }
     const target = convolutions.find((c) => c.source == val)
     if (target) {
       setting['player.soundEffect.convolution.mainGain'] = target.mainGain * 10
@@ -36,6 +39,7 @@
 
   const handleSetPreset = (item: AnyListen.SoundEffect.ConvolutionPreset) => {
     void updateSetting({
+      'player.soundEffect.jamesdsp.enable': true,
       'player.soundEffect.convolution.fileName': item.source,
       'player.soundEffect.convolution.mainGain': item.mainGain,
       'player.soundEffect.convolution.sendGain': item.sendGain,

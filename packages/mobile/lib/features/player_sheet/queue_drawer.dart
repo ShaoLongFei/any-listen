@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/app_providers.dart';
 import '../../theme/journal_theme.dart';
+import '../widgets/cover_art_image.dart';
 
 class QueueDrawer extends ConsumerWidget {
   const QueueDrawer({super.key});
@@ -63,6 +64,7 @@ class QueueDrawer extends ConsumerWidget {
                     child: Material(
                       type: MaterialType.transparency,
                       child: ReorderableListView.builder(
+                        buildDefaultDragHandles: false,
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                         itemCount: queue.length,
                         onReorder: handler.reorderQueue,
@@ -80,10 +82,36 @@ class QueueDrawer extends ConsumerWidget {
                               clipBehavior: Clip.antiAlias,
                               child: ListTile(
                                 dense: false,
-                                contentPadding: const EdgeInsets.only(left: 12, right: 4),
-                                leading: Icon(
-                                  isCurrent ? Icons.graphic_eq_rounded : Icons.drag_handle_rounded,
-                                  color: isCurrent ? cs.primary : cs.onSurfaceVariant,
+                                contentPadding: const EdgeInsets.only(left: 10, right: 4),
+                                leading: SizedBox(
+                                  width: 44,
+                                  height: 44,
+                                  child: Stack(
+                                    fit: StackFit.expand,
+                                    children: [
+                                      CoverArtImage(
+                                        url: track.picUrl,
+                                        width: 44,
+                                        height: 44,
+                                        borderRadius: 11,
+                                        iconSize: 20,
+                                        thumbnailSize: 120,
+                                      ),
+                                      if (isCurrent)
+                                        Container(
+                                          decoration: BoxDecoration(
+                                            color: Colors.black.withValues(alpha: 0.36),
+                                            borderRadius: BorderRadius.circular(11),
+                                          ),
+                                          alignment: Alignment.center,
+                                          child: const Icon(
+                                            Icons.graphic_eq_rounded,
+                                            size: 20,
+                                            color: Colors.white,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
                                 ),
                                 title: Text(
                                   track.name,
@@ -95,18 +123,38 @@ class QueueDrawer extends ConsumerWidget {
                                   ),
                                 ),
                                 subtitle: Text(
-                                  track.singer,
+                                  [
+                                    track.singer,
+                                    if (track.albumName.isNotEmpty) track.albumName,
+                                  ].join(' · '),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
                                 ),
-                                trailing: IconButton(
-                                  icon: Icon(
-                                    Icons.close_rounded,
-                                    size: 18,
-                                    color: cs.onSurfaceVariant,
-                                  ),
-                                  onPressed: () => handler.removeFromQueue(idx),
+                                trailing: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    ReorderableDragStartListener(
+                                      index: idx,
+                                      child: Padding(
+                                        padding: const EdgeInsets.all(6),
+                                        child: Icon(
+                                          Icons.drag_handle_rounded,
+                                          size: 19,
+                                          color: cs.onSurfaceVariant.withValues(alpha: 0.72),
+                                        ),
+                                      ),
+                                    ),
+                                    IconButton(
+                                      visualDensity: VisualDensity.compact,
+                                      icon: Icon(
+                                        Icons.close_rounded,
+                                        size: 18,
+                                        color: cs.onSurfaceVariant,
+                                      ),
+                                      onPressed: () => handler.removeFromQueue(idx),
+                                    ),
+                                  ],
                                 ),
                                 onTap: () => handler.skipToQueueItem(idx),
                               ),

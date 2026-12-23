@@ -6,6 +6,25 @@ import { appState } from '@/modules/app/store/state'
 import { settingState } from '@/modules/setting/store/state'
 
 import { equalPowerGains } from './crossfade'
+import {
+  DEFAULT_JAMESDSP_CONFIG,
+  hasActiveJamesDspEffect,
+  interpolate10To15Bands,
+  JAMESDSP_CROSSFEED_MODES,
+  JAMESDSP_EQ_FREQS_15,
+  JAMESDSP_REVERB_PRESETS,
+  type JamesDspConfig,
+} from './jamesdsp/constants'
+import { buildMixedIrBuffer, loadJamesDspWasmModule } from './jamesdsp/loader'
+
+export {
+  DEFAULT_JAMESDSP_CONFIG,
+  interpolate10To15Bands,
+  JAMESDSP_CROSSFEED_MODES,
+  JAMESDSP_EQ_FREQS_15,
+  JAMESDSP_REVERB_PRESETS,
+  type JamesDspConfig,
+}
 
 interface ChromeAudioContext extends AudioContext {
   setSinkId?: (sinkId: string) => Promise<void>
@@ -44,8 +63,6 @@ export const cancelCrossfade = (resetStandby = true) => {
 // https://developer.mozilla.org/en-US/docs/Web/API/BaseAudioContext
 // https://benzleung.gitbooks.io/web-audio-api-mini-guide/content/chapter5-1.html
 export const freqs = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000] as const
-type Freqs = (typeof freqs)[number]
-let biquads: Map<`hz${Freqs}`, BiquadFilterNode> | null = null
 export const freqsPreset = [
   { name: 'pop', hz31: 6, hz62: 5, hz125: -3, hz250: -2, hz500: 5, hz1000: 4, hz2000: -4, hz4000: -3, hz8000: 6, hz16000: 4 },
   { name: 'dance', hz31: 4, hz62: 3, hz125: -4, hz250: -6, hz500: 0, hz1000: 0, hz2000: 3, hz4000: 4, hz8000: 4, hz16000: 5 },
@@ -104,18 +121,22 @@ export const convolutions = [
 // 半音
 // export const semitones = [-1.5, -1, -0.5, 0.5, 1, 1.5, 2, 2.5, 3, 3.5] as const
 
-let convolver: ConvolverNode | null = null
-let convolverSourceGainNode: GainNode | null = null
-let convolverOutputGainNode: GainNode | null = null
-let convolverDynamicsCompressor: DynamicsCompressorNode | null = null
 let gainNode: GainNode | null = null
-let panner: PannerNode | null = null
+let jamesDspNode: AudioWorkletNode | null = null
+let jamesDspLoadStatus: 'none' | 'loading' | 'connected' = 'none'
+let jamesDspWorkletAdded = false
+let jamesDspCurrentConfig: JamesDspConfig = { ...DEFAULT_JAMESDSP_CONFIG }
+let jamesDspPendingIr: {
+  buffer: AudioBuffer
+  mainGain: number
+  sendGain: number
+} | null = null
+let jamesDspIrDebounceTimer: ReturnType<typeof setTimeout> | null = null
 let pitchShifterNode: AudioWorkletNode | null = null
 let pitchShifterNodePitchFactor: AudioParam | null = null
 let audioDestination: MediaStreamAudioDestinationNode | null = null
 let pitchShifterNodeLoadStatus: 'none' | 'loading' | 'unconnect' | 'connected' = 'none'
 let pitchShifterNodeTempValue = 1
-export const soundR = 0.5
 
 let audioOutput: HTMLAudioElement | null = null
 
@@ -166,25 +187,26 @@ export const releasePlayer = async () => {
   // eslint-disable-next-line require-atomic-updates
   audioContext = null
 
+  if (jamesDspIrDebounceTimer) {
+    clearTimeout(jamesDspIrDebounceTimer)
+    jamesDspIrDebounceTimer = null
+  }
+  jamesDspPendingIr = null
+
   if (gainNode) {
-    convolver!.disconnect()
-    convolver = null
-    convolverSourceGainNode!.disconnect()
-    convolverSourceGainNode = null
-    convolverOutputGainNode!.disconnect()
-    convolverOutputGainNode = null
-    convolverDynamicsCompressor!.disconnect()
-    convolverDynamicsCompressor = null
+    if (jamesDspNode) {
+      try {
+        jamesDspNode.port.postMessage({ type: 'dispose' })
+      } catch {}
+      jamesDspNode.disconnect()
+      jamesDspNode = null
+    }
+    jamesDspLoadStatus = 'none'
+    jamesDspWorkletAdded = false
     gainNode.disconnect()
     gainNode = null
-    panner!.disconnect()
-    panner = null
     pitchShifterNode?.disconnect()
     pitchShifterNode = null
-    for (const filter of biquads!.values()) {
-      filter.disconnect()
-    }
-    biquads = null
     pitchShifterNodePitchFactor = null
     pitchShifterNodeLoadStatus = 'none'
     pitchShifterNodeTempValue = 1
@@ -201,38 +223,6 @@ const initAnalyser = () => {
   analyser.fftSize = 256
 }
 
-const initBiquadFilter = () => {
-  biquads = new Map()
-  let i
-
-  for (const item of freqs) {
-    const filter = audioContext!.createBiquadFilter()
-    biquads.set(`hz${item}`, filter)
-    filter.type = 'peaking'
-    filter.frequency.value = item
-    filter.Q.value = 1.4
-    filter.gain.value = 0
-  }
-
-  for (i = 1; i < freqs.length; i++) {
-    biquads.get(`hz${freqs[i - 1]}`)!.connect(biquads.get(`hz${freqs[i]}`)!)
-  }
-}
-
-const initConvolver = () => {
-  convolverSourceGainNode = audioContext!.createGain()
-  convolverOutputGainNode = audioContext!.createGain()
-  convolverDynamicsCompressor = audioContext!.createDynamicsCompressor()
-  convolver = audioContext!.createConvolver()
-  convolver.connect(convolverOutputGainNode)
-  convolverSourceGainNode.connect(convolverDynamicsCompressor)
-  convolverOutputGainNode.connect(convolverDynamicsCompressor)
-}
-
-const initPanner = () => {
-  panner = audioContext!.createPanner()
-}
-
 const initGain = () => {
   gainNode = audioContext!.createGain()
 }
@@ -244,29 +234,44 @@ const connectAudioOutput = () => {
   gainNode.connect(audioDestination)
   return true
 }
+
+let isConnected = true
+
+const rewireEffectChain = () => {
+  if (!analyser || !gainNode) return
+  analyser.disconnect()
+  pitchShifterNode?.disconnect()
+  jamesDspNode?.disconnect()
+
+  if (!isConnected) return
+
+  let tail: AudioNode = analyser
+  if (pitchShifterNode && pitchShifterNodeLoadStatus === 'connected') {
+    tail.connect(pitchShifterNode)
+    tail = pitchShifterNode
+  }
+  if (jamesDspNode && jamesDspLoadStatus === 'connected') {
+    tail.connect(jamesDspNode)
+    tail = jamesDspNode
+  }
+  tail.connect(gainNode)
+}
+
 const initAdvancedAudioFeatures = () => {
   if (gainNode) return
   if (!decks) throw new Error('audio not defined')
-  console.log('init advanced audio features')
+  console.log('init advanced audio features (JamesDSP WASM)')
 
   initAnalyser()
-  initBiquadFilter()
-  initConvolver()
-  initPanner()
   initGain()
-  // source -> analyser -> biquadFilter -> pitchShifter -> [(convolver & convolverSource)->convolverDynamicsCompressor] -> panner -> gain
+  // source -> analyser -> [pitchShifter] -> [jamesDspNode] -> gain
   mediaSources = [
     audioContext!.createMediaElementSource(decks[0]),
     audioContext!.createMediaElementSource(decks[1]),
   ]
   mediaSources[0].connect(analyser!)
   mediaSources[1].connect(analyser!)
-  analyser!.connect(biquads!.get(`hz${freqs[0]}`)!)
-  const lastBiquadFilter = biquads!.get(`hz${freqs.at(-1)!}`)!
-  lastBiquadFilter.connect(convolverSourceGainNode!)
-  lastBiquadFilter.connect(convolver!)
-  convolverDynamicsCompressor!.connect(panner!)
-  panner!.connect(gainNode!)
+  rewireEffectChain()
   if (!connectAudioOutput()) {
     gainNode!.connect(audioContext!.destination)
   }
@@ -314,112 +319,168 @@ export const getAnalyser = (): AnalyserNode | null => {
   return analyser
 }
 
-export const getBiquadFilter = () => {
-  initAdvancedAudioFeatures()
-  return biquads
+const postIrToJamesDsp = (
+  buffer: AudioBuffer,
+  mainGain: number,
+  sendGain: number,
+  enabled: boolean
+) => {
+  if (!jamesDspNode || jamesDspLoadStatus !== 'connected') return
+  const mixed = buildMixedIrBuffer(buffer, mainGain, sendGain)
+  jamesDspNode.port.postMessage(
+    {
+      type: 'loadIr',
+      interleaved: mixed.interleaved,
+      channels: mixed.channels,
+      frames: mixed.frames,
+      enabled,
+    },
+    [mixed.interleaved.buffer]
+  )
 }
 
-// let isConvolverConnected = false
-export const setConvolver = (buffer: AudioBuffer | null, mainGain: number, sendGain: number) => {
+const loadJamesDspNode = () => {
+  if (jamesDspLoadStatus !== 'none' || !decks) return
   initAdvancedAudioFeatures()
-  convolver!.buffer = buffer
-  // console.log(mainGain, sendGain)
-  if (buffer) {
-    convolverSourceGainNode!.gain.value = mainGain
-    convolverOutputGainNode!.gain.value = sendGain
-  } else {
-    convolverSourceGainNode!.gain.value = 1
-    convolverOutputGainNode!.gain.value = 0
+  if (!audioContext?.audioWorklet) {
+    console.warn('AudioWorklet is unavailable in this environment; JamesDSP disabled')
+    return
   }
+  jamesDspLoadStatus = 'loading'
+  const ctxAtStart = audioContext
+
+  void Promise.all([
+    loadJamesDspWasmModule(),
+    jamesDspWorkletAdded
+      ? Promise.resolve()
+      : import('./jamesdsp/jamesdsp-worklet?worker&url').then(async ({ default: url }) => {
+          await ctxAtStart.audioWorklet.addModule(url)
+          jamesDspWorkletAdded = true
+        }),
+  ])
+    .then(([wasmModule]) => {
+      if (audioContext !== ctxAtStart || !gainNode) {
+        jamesDspLoadStatus = 'none'
+        return
+      }
+      jamesDspNode = new AudioWorkletNode(ctxAtStart, 'jamesdsp-processor', {
+        numberOfInputs: 1,
+        numberOfOutputs: 1,
+        outputChannelCount: [2],
+        processorOptions: {
+          wasmModule,
+          initialState: jamesDspCurrentConfig,
+        },
+      })
+      jamesDspNode.port.onmessage = (event) => {
+        const msg = event.data as { type?: string; message?: string } | null
+        if (msg?.type === 'error') {
+          console.error('JamesDSP worklet runtime error:', msg.message)
+        }
+      }
+      jamesDspLoadStatus = 'connected'
+      rewireEffectChain()
+      // Push latest config & IR in case settings changed while loading
+      jamesDspNode.port.postMessage({ type: 'config', config: jamesDspCurrentConfig })
+      if (jamesDspPendingIr) {
+        postIrToJamesDsp(
+          jamesDspPendingIr.buffer,
+          jamesDspPendingIr.mainGain,
+          jamesDspPendingIr.sendGain,
+          jamesDspCurrentConfig.convolverEnabled
+        )
+      }
+      console.log('JamesDSP WASM AudioWorklet connected')
+    })
+    .catch((err) => {
+      console.error('Failed to load JamesDSP WASM AudioWorklet:', err)
+      jamesDspLoadStatus = 'none'
+    })
+}
+
+export const setJamesDspConfig = (config: JamesDspConfig) => {
+  jamesDspCurrentConfig = {
+    ...config,
+    eqGains15: [...config.eqGains15],
+  }
+  if (jamesDspLoadStatus === 'connected' && jamesDspNode) {
+    jamesDspNode.port.postMessage({ type: 'config', config: jamesDspCurrentConfig })
+    return
+  }
+  if (jamesDspLoadStatus === 'none' && hasActiveJamesDspEffect(jamesDspCurrentConfig)) {
+    loadJamesDspNode()
+  }
+}
+
+export const setConvolver = (buffer: AudioBuffer | null, mainGain: number, sendGain: number) => {
+  if (jamesDspIrDebounceTimer) {
+    clearTimeout(jamesDspIrDebounceTimer)
+    jamesDspIrDebounceTimer = null
+  }
+  if (!buffer) {
+    jamesDspPendingIr = null
+    jamesDspCurrentConfig = { ...jamesDspCurrentConfig, convolverEnabled: false }
+    if (jamesDspLoadStatus === 'connected' && jamesDspNode) {
+      jamesDspNode.port.postMessage({ type: 'clearIr' })
+    }
+    return
+  }
+
+  jamesDspPendingIr = { buffer, mainGain, sendGain }
+  jamesDspCurrentConfig = { ...jamesDspCurrentConfig, convolverEnabled: true }
+  if (jamesDspLoadStatus === 'connected' && jamesDspNode) {
+    postIrToJamesDsp(buffer, mainGain, sendGain, true)
+  } else if (jamesDspLoadStatus === 'none' && jamesDspCurrentConfig.enabled) {
+    loadJamesDspNode()
+  }
+}
+
+const scheduleIrReload = () => {
+  if (!jamesDspPendingIr) return
+  if (jamesDspIrDebounceTimer) clearTimeout(jamesDspIrDebounceTimer)
+  jamesDspIrDebounceTimer = setTimeout(() => {
+    jamesDspIrDebounceTimer = null
+    if (!jamesDspPendingIr) return
+    postIrToJamesDsp(
+      jamesDspPendingIr.buffer,
+      jamesDspPendingIr.mainGain,
+      jamesDspPendingIr.sendGain,
+      jamesDspCurrentConfig.convolverEnabled
+    )
+  }, 80)
 }
 
 export const setConvolverMainGain = (gain: number) => {
-  if (!convolverSourceGainNode || convolverSourceGainNode.gain.value == gain) return
-  // console.log(gain)
-  convolverSourceGainNode.gain.value = gain
+  if (!jamesDspPendingIr || jamesDspPendingIr.mainGain === gain) return
+  jamesDspPendingIr = { ...jamesDspPendingIr, mainGain: gain }
+  scheduleIrReload()
 }
 
 export const setConvolverSendGain = (gain: number) => {
-  if (!convolverSourceGainNode || convolverOutputGainNode!.gain.value == gain) return
-  // console.log(gain)
-  convolverOutputGainNode!.gain.value = gain
+  if (!jamesDspPendingIr || jamesDspPendingIr.sendGain === gain) return
+  jamesDspPendingIr = { ...jamesDspPendingIr, sendGain: gain }
+  scheduleIrReload()
 }
 
-export const MAX_SPEED = 101
-let pannerInfo = {
-  x: 0,
-  y: 0,
-  z: 0,
-  soundR: 0.5,
-  rad: 0,
-  speed: 1,
-  intv: null as number | null,
-}
-const setPannerXYZ = (nx: number, ny: number, nz: number) => {
-  pannerInfo.x = nx
-  pannerInfo.y = ny
-  pannerInfo.z = nz
-  // console.log(pannerInfo)
-  panner!.positionX.value = nx * pannerInfo.soundR
-  panner!.positionY.value = ny * pannerInfo.soundR
-  panner!.positionZ.value = nz * pannerInfo.soundR
-}
-export const setPannerSoundR = (r: number) => {
-  pannerInfo.soundR = r
-}
-
-export const setPannerSpeed = (speed: number) => {
-  pannerInfo.speed = MAX_SPEED - speed
-  if (pannerInfo.speed < 1) pannerInfo.speed = 1
-  if (pannerInfo.intv != null) startPanner()
-}
-export const stopPanner = () => {
-  if (pannerInfo.intv) {
-    clearInterval(pannerInfo.intv)
-    pannerInfo.intv = null
-    pannerInfo.rad = 0
-  }
-  panner!.positionX.value = 0
-  panner!.positionY.value = 0
-  panner!.positionZ.value = 0
-}
-
-export const startPanner = () => {
-  initAdvancedAudioFeatures()
-  if (pannerInfo.intv) {
-    clearInterval(pannerInfo.intv)
-    pannerInfo.intv = null
-    pannerInfo.rad = 0
-  }
-  pannerInfo.intv = setInterval(() => {
-    pannerInfo.rad += 1
-    if (pannerInfo.rad > 360) pannerInfo.rad -= 360
-    setPannerXYZ(
-      Math.sin((pannerInfo.rad * Math.PI) / 180),
-      Math.cos((pannerInfo.rad * Math.PI) / 180),
-      Math.cos((pannerInfo.rad * Math.PI) / 180)
-    )
-  }, pannerInfo.speed)
-}
-
-let isConnected = true
 const connectNode = () => {
   if (isConnected) return
   console.log('connect Node')
-  analyser?.connect(biquads!.get(`hz${freqs[0]}`)!)
   isConnected = true
   if (pitchShifterNodeTempValue == 1 && pitchShifterNodeLoadStatus == 'connected') {
     disconnectPitchShifterNode()
+    return
   }
+  rewireEffectChain()
 }
 const disconnectNode = () => {
   if (!isConnected) return
   console.log('disconnect Node')
-  analyser?.disconnect()
   isConnected = false
   if (pitchShifterNodeTempValue == 1 && pitchShifterNodeLoadStatus == 'connected') {
     disconnectPitchShifterNode()
+    return
   }
+  rewireEffectChain()
 }
 let removePitchDeckListeners: (() => void) | null = null
 const connectPitchShifterNode = () => {
@@ -434,36 +495,25 @@ const connectPitchShifterNode = () => {
     offWaiting()
     offEmptied()
   }
-  if (activeAudio()?.paused) disconnectNode()
+  if (activeAudio()?.paused) isConnected = false
 
-  const lastBiquadFilter = biquads!.get(`hz${freqs.at(-1)!}`)!
-  lastBiquadFilter.disconnect()
-  lastBiquadFilter.connect(pitchShifterNode!)
-
-  pitchShifterNode!.connect(convolver!)
-  pitchShifterNode!.connect(convolverSourceGainNode!)
-  // convolverDynamicsCompressor.disconnect(panner)
-  // convolverDynamicsCompressor.connect(pitchShifterNode)
-  // pitchShifterNode.connect(panner)
   pitchShifterNodeLoadStatus = 'connected'
   pitchShifterNodePitchFactor!.value = pitchShifterNodeTempValue
+  rewireEffectChain()
 }
 const disconnectPitchShifterNode = () => {
   console.log('disconnect Pitch Shifter Node')
-  const lastBiquadFilter = biquads!.get(`hz${freqs.at(-1)!}`)!
-  lastBiquadFilter.disconnect()
-  lastBiquadFilter.connect(convolver!)
-  lastBiquadFilter.connect(convolverSourceGainNode!)
   pitchShifterNodeLoadStatus = 'unconnect'
 
   removePitchDeckListeners?.()
   removePitchDeckListeners = null
-  connectNode()
+  isConnected = true
+  rewireEffectChain()
 }
 const loadPitchShifterNode = () => {
   pitchShifterNodeLoadStatus = 'loading'
   initAdvancedAudioFeatures()
-  // source -> analyser -> biquadFilter -> audioWorklet(pitch shifter) -> [(convolver & convolverSource)->convolverDynamicsCompressor] -> panner -> gain
+  // source -> analyser -> audioWorklet(pitch shifter) -> [jamesDspNode] -> gain
   void import('./pitch-shifter/phase-vocoder?worker&url')
     .then(async ({ default: url }) => {
       return audioContext!.audioWorklet?.addModule(url).then(() => {

@@ -4,15 +4,13 @@ import { settingState } from '@/modules/setting/store/state'
 import {
   freqs,
   getAudioContext,
-  getBiquadFilter,
+  interpolate10To15Bands,
   setConvolver,
   setConvolverMainGain,
   setConvolverSendGain,
-  setPannerSoundR,
-  setPannerSpeed,
+  setJamesDspConfig,
   setPitchShifter,
-  startPanner,
-  stopPanner,
+  type JamesDspConfig,
 } from '@/plugins/player'
 import { createUnsubscriptionSet } from '@/shared'
 
@@ -27,20 +25,19 @@ const loadBuffer = async (name: string) => {
       resolve(cache.get(path)!)
       return
     }
-    // Load buffer asynchronously
-    let request = new XMLHttpRequest()
+    const request = new XMLHttpRequest()
     request.open('GET', path, true)
     request.responseType = 'arraybuffer'
 
     request.onload = function () {
-      // Asynchronously decode the audio file data in request.response
-      void getAudioContext()?.decodeAudioData(
+      const ctx = getAudioContext()
+      if (!ctx) {
+        reject(new Error('AudioContext not initialized'))
+        return
+      }
+      void ctx.decodeAudioData(
         request.response as ArrayBuffer,
         (buffer) => {
-          // if (!buffer) {
-          //   reject(new Error(`error decoding file data: ${path}`))
-          //   return
-          // }
           cache.set(path, buffer)
           resolve(buffer)
         },
@@ -59,128 +56,96 @@ const loadBuffer = async (name: string) => {
   })
 }
 
-const init = () => {
-  if (settingState.setting['player.soundEffect.panner.enable']) startPanner()
-  setPannerSoundR(settingState.setting['player.soundEffect.panner.soundR'] / 10)
-  setPannerSpeed(settingState.setting['player.soundEffect.panner.speed'])
-  if (freqs.some((v) => settingState.setting[`player.soundEffect.biquadFilter.hz${v}`] != 0)) {
-    const bfs = getBiquadFilter()
-    for (const item of freqs) {
-      bfs!.get(`hz${item}`)!.gain.value = settingState.setting[`player.soundEffect.biquadFilter.hz${item}`]
-    }
+const buildJamesDspConfig = (): JamesDspConfig => {
+  const s = settingState.setting
+  const bands10 = freqs.map((hz) => s[`player.soundEffect.biquadFilter.hz${hz}`] ?? 0)
+  const eqEnabled = bands10.some((v) => Math.abs(v) > 0.05)
+
+  return {
+    enabled: Boolean(s['player.soundEffect.jamesdsp.enable']),
+    eqEnabled,
+    eqGains15: interpolate10To15Bands(bands10),
+    bassGainDb: Number(s['player.soundEffect.jamesdsp.bassGainDb']) || 0,
+    stereoLevel: Number(s['player.soundEffect.jamesdsp.stereoLevel']) || 0,
+    crossfeedMode: typeof s['player.soundEffect.jamesdsp.crossfeedMode'] === 'number'
+      ? s['player.soundEffect.jamesdsp.crossfeedMode']
+      : -1,
+    reverbPreset: typeof s['player.soundEffect.jamesdsp.reverbPreset'] === 'number'
+      ? s['player.soundEffect.jamesdsp.reverbPreset']
+      : -1,
+    tubeDriveDb: Number(s['player.soundEffect.jamesdsp.tubeDriveDb']) || 0,
+    postGainDb: Math.max(0, Number(s['player.soundEffect.jamesdsp.postGainDb']) || 0),
+    convolverEnabled: Boolean(s['player.soundEffect.convolution.fileName']),
   }
+}
+
+const syncJamesDsp = () => {
+  setJamesDspConfig(buildJamesDspConfig())
+}
+
+const syncConvolverFile = (fileName: string | null) => {
+  if (fileName) {
+    void loadBuffer(fileName)
+      .then((buffer) => {
+        setConvolver(
+          buffer,
+          settingState.setting['player.soundEffect.convolution.mainGain'] / 10,
+          settingState.setting['player.soundEffect.convolution.sendGain'] / 10
+        )
+      })
+      .catch((err) => {
+        console.error('Failed to load convolution IR:', err)
+      })
+  } else {
+    setConvolver(null, 0, 0)
+  }
+}
+
+const init = () => {
+  syncJamesDsp()
   if (settingState.setting['player.soundEffect.convolution.fileName']) {
-    void loadBuffer(settingState.setting['player.soundEffect.convolution.fileName']).then((buffer) => {
-      setConvolver(
-        buffer,
-        settingState.setting['player.soundEffect.convolution.mainGain'] / 10,
-        settingState.setting['player.soundEffect.convolution.sendGain'] / 10
-      )
-    })
+    syncConvolverFile(settingState.setting['player.soundEffect.convolution.fileName'])
   }
   if (settingState.setting['player.soundEffect.pitchShifter.playbackRate'] != 1) {
     setPitchShifter(settingState.setting['player.soundEffect.pitchShifter.playbackRate'])
   }
 }
-type SEType = {
-  [K in keyof AnyListen.AppSetting as K extends `player.soundEffect.${string}` ? K : never]: (
-    val: AnyListen.AppSetting[K]
-  ) => void
-}
-const applySettings: SEType = {
-  'player.soundEffect.convolution.fileName'(fileName) {
-    setTimeout(() => {
-      if (fileName) {
-        void loadBuffer(fileName).then((buffer) => {
-          setConvolver(
-            buffer,
-            settingState.setting['player.soundEffect.convolution.mainGain'] / 10,
-            settingState.setting['player.soundEffect.convolution.sendGain'] / 10
-          )
-        })
-      } else {
-        setConvolver(null, 0, 0)
-      }
-    })
-  },
-  'player.soundEffect.convolution.mainGain'(mainGain) {
-    if (!settingState.setting['player.soundEffect.convolution.fileName']) return
-    setConvolverMainGain(mainGain / 10)
-  },
-  'player.soundEffect.convolution.sendGain'(sendGain) {
-    if (!settingState.setting['player.soundEffect.convolution.fileName']) return
-    setConvolverSendGain(sendGain / 10)
-  },
-  'player.soundEffect.biquadFilter.hz31'(hz31) {
-    const bfs = getBiquadFilter()
-    bfs!.get('hz31')!.gain.value = hz31
-  },
-  'player.soundEffect.biquadFilter.hz62'(hz62) {
-    const bfs = getBiquadFilter()
-    bfs!.get('hz62')!.gain.value = hz62
-  },
-  'player.soundEffect.biquadFilter.hz125'(hz125) {
-    const bfs = getBiquadFilter()
-    bfs!.get('hz125')!.gain.value = hz125
-  },
-  'player.soundEffect.biquadFilter.hz250'(hz250) {
-    const bfs = getBiquadFilter()
-    bfs!.get('hz250')!.gain.value = hz250
-  },
-  'player.soundEffect.biquadFilter.hz500'(hz500) {
-    const bfs = getBiquadFilter()
-    bfs!.get('hz500')!.gain.value = hz500
-  },
-  'player.soundEffect.biquadFilter.hz1000'(hz1000) {
-    const bfs = getBiquadFilter()
-    bfs!.get('hz1000')!.gain.value = hz1000
-  },
-  'player.soundEffect.biquadFilter.hz2000'(hz2000) {
-    const bfs = getBiquadFilter()
-    bfs!.get('hz2000')!.gain.value = hz2000
-  },
-  'player.soundEffect.biquadFilter.hz4000'(hz4000) {
-    const bfs = getBiquadFilter()
-    bfs!.get('hz4000')!.gain.value = hz4000
-  },
-  'player.soundEffect.biquadFilter.hz8000'(hz8000) {
-    const bfs = getBiquadFilter()
-    bfs!.get('hz8000')!.gain.value = hz8000
-  },
-  'player.soundEffect.biquadFilter.hz16000'(hz16000) {
-    const bfs = getBiquadFilter()
-    bfs!.get('hz16000')!.gain.value = hz16000
-  },
-  'player.soundEffect.panner.enable'(enable) {
-    if (enable) {
-      startPanner()
-    } else {
-      stopPanner()
-    }
-  },
-  'player.soundEffect.panner.soundR'(soundR) {
-    setPannerSoundR(soundR / 10)
-  },
-  'player.soundEffect.panner.speed'(speed) {
-    setPannerSpeed(speed)
-  },
-  'player.soundEffect.pitchShifter.playbackRate'(playbackRate) {
-    setPitchShifter(playbackRate)
-  },
-}
 
-let unregistered = createUnsubscriptionSet()
+const unregistered = createUnsubscriptionSet()
 export const initSoundEffect = () => {
   onRelease(unregistered.clear.bind(unregistered))
   onPlayerCreated(() => {
     unregistered.register((unregistered) => {
       unregistered.add(
-        settingEvent.on('updated', (keys, settings) => {
+        settingEvent.on('updated', (keys) => {
+          let needsDspSync = false
           for (const key of keys) {
-            if (key.startsWith('player.soundEffect.')) {
-              // @ts-expect-error
-              applySettings[key as keyof SEType](settings[key])
+            if (!key.startsWith('player.soundEffect.')) continue
+            if (key === 'player.soundEffect.convolution.fileName') {
+              const fileName = settingState.setting['player.soundEffect.convolution.fileName']
+              setTimeout(() => {
+                syncConvolverFile(fileName)
+              })
+              needsDspSync = true
+            } else if (key === 'player.soundEffect.convolution.mainGain') {
+              if (settingState.setting['player.soundEffect.convolution.fileName']) {
+                setConvolverMainGain(settingState.setting['player.soundEffect.convolution.mainGain'] / 10)
+              }
+            } else if (key === 'player.soundEffect.convolution.sendGain') {
+              if (settingState.setting['player.soundEffect.convolution.fileName']) {
+                setConvolverSendGain(settingState.setting['player.soundEffect.convolution.sendGain'] / 10)
+              }
+            } else if (key === 'player.soundEffect.pitchShifter.playbackRate') {
+              setPitchShifter(settingState.setting['player.soundEffect.pitchShifter.playbackRate'])
+            } else if (
+              key.startsWith('player.soundEffect.jamesdsp.') ||
+              key.startsWith('player.soundEffect.biquadFilter.')
+            ) {
+              needsDspSync = true
             }
+          }
+          if (needsDspSync) {
+            syncJamesDsp()
           }
         })
       )

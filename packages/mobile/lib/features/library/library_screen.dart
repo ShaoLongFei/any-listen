@@ -451,16 +451,42 @@ class _QuickCollectionTile extends StatelessWidget {
   }
 }
 
-class _PlaylistDetailPage extends ConsumerWidget {
+class _PlaylistDetailPage extends ConsumerStatefulWidget {
   const _PlaylistDetailPage({required this.playlist});
 
   final UserPlaylist playlist;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_PlaylistDetailPage> createState() => _PlaylistDetailPageState();
+}
+
+class _PlaylistDetailPageState extends ConsumerState<_PlaylistDetailPage> {
+  late final String _owner;
+  late final MobileAppServices _services;
+
+  @override
+  void initState() {
+    super.initState();
+    _owner = 'library:${widget.playlist.id}';
+    _services = ref.read(mobileServicesProvider);
+    final tracks = _services.db.getPlaylistTracks(widget.playlist.id);
+    if (tracks.isNotEmpty) {
+      _services.resolver.claimPagePrefetch(_owner, tracks, limit: 10);
+    }
+  }
+
+  @override
+  void dispose() {
+    _services.resolver.releasePagePrefetch(_owner);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final playlist = widget.playlist;
     ref.watch(libraryRevisionProvider);
     final snap = ref.watch(playerSnapshotProvider).asData?.value;
-    final services = ref.read(mobileServicesProvider);
+    final services = _services;
     final tracks = services.db.getPlaylistTracks(playlist.id);
 
     return Scaffold(

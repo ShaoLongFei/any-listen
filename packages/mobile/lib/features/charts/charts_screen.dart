@@ -51,9 +51,22 @@ class _ChartsScreenState extends ConsumerState<ChartsScreen> {
         _charts = list;
         _loading = false;
       });
-      // Only fetch the #1 chart preview in background to avoid flooding bandwidth
-      if (list.isNotEmpty && !_previews.containsKey(list.first.id)) {
-        unawaited(_loadPreview(platform, list.first));
+      // Warm up top 3 official chart previews concurrently & claim their #1 tracks for instant start
+      final heads = <MusicTrack>[];
+      for (final board in list.take(3)) {
+        final existing = _previews[board.id];
+        if (existing != null && existing.isNotEmpty) {
+          heads.add(existing.first);
+        } else {
+          unawaited(_loadPreview(platform, board));
+        }
+      }
+      if (heads.isNotEmpty) {
+        ref.read(mobileServicesProvider).resolver.claimPagePrefetch(
+              'charts:${platform.id}',
+              heads,
+              limit: 6,
+            );
       }
     } catch (e) {
       if (!mounted || _loadedPlatform != platform) return;
@@ -75,6 +88,18 @@ class _ChartsScreenState extends ConsumerState<ChartsScreen> {
       setState(() {
         _previews[board.id] = tracks.take(3).toList();
       });
+      final heads = _charts
+          .take(5)
+          .map((b) => _previews[b.id]?.firstOrNull)
+          .whereType<MusicTrack>()
+          .toList();
+      if (heads.isNotEmpty) {
+        ref.read(mobileServicesProvider).resolver.claimPagePrefetch(
+              'charts:${platform.id}',
+              heads,
+              limit: 6,
+            );
+      }
     } catch (_) {}
   }
 

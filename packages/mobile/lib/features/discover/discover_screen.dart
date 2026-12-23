@@ -72,10 +72,22 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
         _loading = false;
       });
 
-      // Only warm up the #1 hero chart preview so Discover stays fast and does not
-      // flood QuickJS/network with 4x 1000-track NetEase detail payloads.
-      if (charts.isNotEmpty && !_chartPreviews.containsKey(charts.first.id)) {
-        unawaited(_loadChartPreview(platform, charts.first));
+      // Warm up top 3 chart previews concurrently & claim their #1 tracks for instant audio start
+      final previewHeads = <MusicTrack>[];
+      for (final board in charts.take(3)) {
+        final existing = _chartPreviews[board.id];
+        if (existing != null && existing.isNotEmpty) {
+          previewHeads.add(existing.first);
+        } else {
+          unawaited(_loadChartPreview(platform, board));
+        }
+      }
+      if (previewHeads.isNotEmpty) {
+        ref.read(mobileServicesProvider).resolver.claimPagePrefetch(
+              'discover:${platform.id}',
+              previewHeads,
+              limit: 6,
+            );
       }
     } catch (e) {
       if (!mounted || _loadedPlatform != platform) return;
@@ -97,6 +109,17 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
       setState(() {
         _chartPreviews[board.id] = tracks.take(3).toList();
       });
+      final heads = _featuredCharts
+          .map((b) => _chartPreviews[b.id]?.firstOrNull)
+          .whereType<MusicTrack>()
+          .toList();
+      if (heads.isNotEmpty) {
+        ref.read(mobileServicesProvider).resolver.claimPagePrefetch(
+              'discover:${platform.id}',
+              heads,
+              limit: 6,
+            );
+      }
     } catch (_) {}
   }
 

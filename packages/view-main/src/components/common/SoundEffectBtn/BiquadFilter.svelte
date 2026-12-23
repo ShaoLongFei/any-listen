@@ -27,8 +27,8 @@
 
   const handleUpdate = async (key: (typeof freqs)[number], value: number) => {
     value = Math.round(value)
-    // values[index] = value
     void updateSetting({
+      'player.soundEffect.jamesdsp.enable': true,
       [`player.soundEffect.biquadFilter.hz${key}`]: value,
     })
   }
@@ -43,6 +43,7 @@
 
   const handleSetPreset = (item: Omit<AnyListen.SoundEffect.EQPreset, 'id'>) => {
     void updateSetting({
+      'player.soundEffect.jamesdsp.enable': true,
       'player.soundEffect.biquadFilter.hz31': item.hz31,
       'player.soundEffect.biquadFilter.hz62': item.hz62,
       'player.soundEffect.biquadFilter.hz125': item.hz125,

@@ -156,11 +156,12 @@ class RoamController extends Notifier<RoamUiState> {
       _prewarmedKey = key;
       _prewarmedAt = DateTime.now();
 
-      // Immediately prefetch first 2 tracks into local audio cache for instant playback
-      unawaited(services.resolver.prefetchTrack(resp.tracks[0].track));
-      if (resp.tracks.length > 1) {
-        unawaited(services.resolver.prefetchTrack(resp.tracks[1].track));
-      }
+      // Immediately claim top 6 Roam tracks in the 6-way priority prefetch scheduler
+      services.resolver.claimPagePrefetch(
+        'roam',
+        resp.tracks.map((e) => e.track).toList(),
+        limit: 6,
+      );
     } catch (_) {
       // Silent background prewarm
     } finally {
