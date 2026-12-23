@@ -8,6 +8,7 @@ import '../features/discover/discover_screen.dart';
 import '../features/library/library_screen.dart';
 import '../features/player_sheet/mini_player_bar.dart';
 import '../features/songlists/songlists_screen.dart';
+import '../theme/app_skin.dart';
 import '../theme/skin_background_shell.dart';
 import '../theme/skin_theme_builder.dart';
 import 'app_providers.dart';
@@ -98,6 +99,7 @@ class _MobileShellScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final navIcons = context.skinTokens.navIcons;
     return SkinBackgroundShell(
       child: Scaffold(
         backgroundColor: Colors.transparent,
@@ -114,30 +116,99 @@ class _MobileShellScaffold extends StatelessWidget {
                   initialLocation: index == navigationShell.currentIndex,
                 );
               },
-              destinations: const [
+              destinations: [
                 NavigationDestination(
-                  icon: Icon(Icons.explore_outlined),
-                  selectedIcon: Icon(Icons.explore_rounded),
+                  icon: _SkinNavIcon(
+                    assetPath: navIcons?.discover,
+                    fallback: Icons.explore_outlined,
+                    selected: false,
+                  ),
+                  selectedIcon: _SkinNavIcon(
+                    assetPath: navIcons?.discover,
+                    fallback: Icons.explore_rounded,
+                    selected: true,
+                  ),
                   label: '发现',
                 ),
                 NavigationDestination(
-                  icon: Icon(Icons.leaderboard_outlined),
-                  selectedIcon: Icon(Icons.leaderboard_rounded),
+                  icon: _SkinNavIcon(
+                    assetPath: navIcons?.charts,
+                    fallback: Icons.leaderboard_outlined,
+                    selected: false,
+                  ),
+                  selectedIcon: _SkinNavIcon(
+                    assetPath: navIcons?.charts,
+                    fallback: Icons.leaderboard_rounded,
+                    selected: true,
+                  ),
                   label: '榜单',
                 ),
                 NavigationDestination(
-                  icon: Icon(Icons.queue_music_outlined),
-                  selectedIcon: Icon(Icons.queue_music_rounded),
+                  icon: _SkinNavIcon(
+                    assetPath: navIcons?.songlists,
+                    fallback: Icons.queue_music_outlined,
+                    selected: false,
+                  ),
+                  selectedIcon: _SkinNavIcon(
+                    assetPath: navIcons?.songlists,
+                    fallback: Icons.queue_music_rounded,
+                    selected: true,
+                  ),
                   label: '歌单',
                 ),
                 NavigationDestination(
-                  icon: Icon(Icons.favorite_outline_rounded),
-                  selectedIcon: Icon(Icons.favorite_rounded),
+                  icon: _SkinNavIcon(
+                    assetPath: navIcons?.favorites,
+                    fallback: Icons.favorite_outline_rounded,
+                    selected: false,
+                  ),
+                  selectedIcon: _SkinNavIcon(
+                    assetPath: navIcons?.favorites,
+                    fallback: Icons.favorite_rounded,
+                    selected: true,
+                  ),
                   label: '收藏',
                 ),
               ],
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SkinNavIcon extends StatelessWidget {
+  const _SkinNavIcon({
+    required this.assetPath,
+    required this.fallback,
+    required this.selected,
+  });
+
+  final String? assetPath;
+  final IconData fallback;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final path = assetPath;
+    if (path == null) {
+      return Icon(fallback);
+    }
+    return AnimatedScale(
+      scale: selected ? 1.12 : 0.94,
+      duration: const Duration(milliseconds: 180),
+      curve: Curves.easeOutBack,
+      child: AnimatedOpacity(
+        opacity: selected ? 1.0 : 0.78,
+        duration: const Duration(milliseconds: 160),
+        child: Image.asset(
+          path,
+          width: 28,
+          height: 28,
+          fit: BoxFit.contain,
+          filterQuality: FilterQuality.medium,
+          gaplessPlayback: true,
         ),
       ),
     );

@@ -330,3 +330,18 @@ test('dark-skin contrast and desktop transparent clipping regression checks pass
     'App.svelte .skin-backdrop must use position: absolute inside #root so Electron transparent corners clip cleanly'
   )
 })
+
+test('ip_spongebob provides all 4 transparent WebP nav icons on disk and in built web bundle', async () => {
+  const { stat } = await import('node:fs/promises')
+  const navKeys = ['discover', 'charts', 'songlists', 'favorites']
+  for (const key of navKeys) {
+    const fileUrl = new URL(`./skins/assets/nav/ip_spongebob/${key}.webp`, import.meta.url)
+    const info = await stat(fileUrl)
+    assert.ok(info.size > 1_000 && info.size <= 40_000, `ip_spongebob nav icon ${key}.webp out of budget: ${info.size}B`)
+  }
+  const builtFiles = await readdir(new URL('../../../build/public', import.meta.url))
+  for (const key of navKeys) {
+    const emitted = builtFiles.some((f) => f.startsWith(`${key}-`) && f.endsWith('.webp'))
+    assert.ok(emitted, `Missing built Web nav icon asset for ip_spongebob/${key}.webp`)
+  }
+})

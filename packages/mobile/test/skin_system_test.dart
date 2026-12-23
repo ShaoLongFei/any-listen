@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:any_listen_mobile/app/app_providers.dart';
+import 'package:any_listen_mobile/app/mobile_app.dart';
 import 'package:any_listen_mobile/core/cache/audio_cache_proxy.dart';
 import 'package:any_listen_mobile/core/catalog/catalog_engine.dart';
 import 'package:any_listen_mobile/core/player/any_listen_audio_handler.dart';
@@ -111,7 +112,13 @@ void main() {
         expect(File(skin.backdropAsset!).existsSync(), isTrue, reason: 'Missing ${skin.backdropAsset}');
         expect(File(skin.thumbAsset!).existsSync(), isTrue, reason: 'Missing ${skin.thumbAsset}');
       }
+      if (skin.navIcons != null) {
+        for (final iconPath in skin.navIcons!.allPaths) {
+          expect(File(iconPath).existsSync(), isTrue, reason: 'Missing nav icon $iconPath');
+        }
+      }
     }
+    expect(SkinRegistry.resolve('ip_spongebob').navIcons, isNotNull);
   });
 
   test('ActiveSkinNotifier restores from SQLite, falls back on deleted ID, and persists selection', () {
@@ -240,5 +247,39 @@ void main() {
 
     // The pushed playlist detail page must wrap its Scaffold in its own SkinBackgroundShell
     expect(find.byType(SkinBackgroundShell), findsOneWidget);
+  });
+
+  testWidgets('Bottom NavigationBar renders IP sticker icons for SpongeBob and Material icons for default skin', (tester) async {
+    final tmpDir = Directory.systemTemp.createTempSync('any_listen_nav_icons_');
+    addTearDown(() => tmpDir.deleteSync(recursive: true));
+
+    final db = MobileDatabase.open(':memory:');
+    addTearDown(db.close);
+    db.setSetting('skin_id', 'ip_spongebob');
+
+    final services = _createTestServices(db, tmpDir);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [mobileServicesProvider.overrideWithValue(services)],
+        child: const AnyListenMobileApp(),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+
+    final navBarFinder = find.byType(NavigationBar);
+    expect(navBarFinder, findsOneWidget);
+    // All 4 tabs render Image.asset stickers under ip_spongebob
+    expect(find.descendant(of: navBarFinder, matching: find.byType(Image)), findsNWidgets(4));
+
+    // Switch back to default journal_b1 -> restores standard Material Icons
+    final ctx = tester.element(navBarFinder);
+    ProviderScope.containerOf(ctx).read(activeSkinIdProvider.notifier).select('journal_b1');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+
+    expect(find.descendant(of: navBarFinder, matching: find.byType(Image)), findsNothing);
+    expect(find.descendant(of: navBarFinder, matching: find.byType(Icon)), findsNWidgets(4));
   });
 }

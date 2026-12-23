@@ -4,6 +4,22 @@ import 'package:flutter/material.dart';
 
 enum AppSkinGroup { style, ip }
 
+class SkinNavIcons {
+  const SkinNavIcons({
+    required this.discover,
+    required this.charts,
+    required this.songlists,
+    required this.favorites,
+  });
+
+  final String discover;
+  final String charts;
+  final String songlists;
+  final String favorites;
+
+  List<String> get allPaths => [discover, charts, songlists, favorites];
+}
+
 class AppSkinSpec {
   const AppSkinSpec({
     required this.id,
@@ -41,6 +57,7 @@ class AppSkinSpec {
     this.barOpacity = 1.0,
     this.backdropAsset,
     this.thumbAsset,
+    this.navIcons,
     this.previewColors = const [],
     this.backdropScrimTop,
     this.backdropScrimBottom,
@@ -83,6 +100,7 @@ class AppSkinSpec {
   final double barOpacity;
   final String? backdropAsset;
   final String? thumbAsset;
+  final SkinNavIcons? navIcons;
   final List<Color> previewColors;
   final Color? backdropScrimTop;
   final Color? backdropScrimBottom;
@@ -128,6 +146,7 @@ class AppSkinTokens extends ThemeExtension<AppSkinTokens> {
     required this.barOpacity,
     required this.backdropAsset,
     required this.thumbAsset,
+    this.navIcons,
     required this.previewColors,
     required this.backdropScrimTop,
     required this.backdropScrimBottom,
@@ -170,6 +189,7 @@ class AppSkinTokens extends ThemeExtension<AppSkinTokens> {
       barOpacity: spec.barOpacity,
       backdropAsset: spec.backdropAsset,
       thumbAsset: spec.thumbAsset,
+      navIcons: spec.navIcons,
       previewColors: spec.previewColors.isNotEmpty
           ? spec.previewColors
           : [spec.paper, spec.side, spec.wash],
@@ -213,6 +233,7 @@ class AppSkinTokens extends ThemeExtension<AppSkinTokens> {
   final double barOpacity;
   final String? backdropAsset;
   final String? thumbAsset;
+  final SkinNavIcons? navIcons;
   final List<Color> previewColors;
   final Color backdropScrimTop;
   final Color backdropScrimBottom;
@@ -264,6 +285,7 @@ class AppSkinTokens extends ThemeExtension<AppSkinTokens> {
     double? barOpacity,
     String? backdropAsset,
     String? thumbAsset,
+    SkinNavIcons? navIcons,
     List<Color>? previewColors,
     Color? backdropScrimTop,
     Color? backdropScrimBottom,
@@ -304,6 +326,7 @@ class AppSkinTokens extends ThemeExtension<AppSkinTokens> {
       barOpacity: barOpacity ?? this.barOpacity,
       backdropAsset: backdropAsset ?? this.backdropAsset,
       thumbAsset: thumbAsset ?? this.thumbAsset,
+      navIcons: navIcons ?? this.navIcons,
       previewColors: previewColors ?? this.previewColors,
       backdropScrimTop: backdropScrimTop ?? this.backdropScrimTop,
       backdropScrimBottom: backdropScrimBottom ?? this.backdropScrimBottom,
@@ -349,6 +372,7 @@ class AppSkinTokens extends ThemeExtension<AppSkinTokens> {
       barOpacity: lerpDouble(barOpacity, other.barOpacity, t) ?? other.barOpacity,
       backdropAsset: t < 0.5 ? backdropAsset : other.backdropAsset,
       thumbAsset: t < 0.5 ? thumbAsset : other.thumbAsset,
+      navIcons: t < 0.5 ? navIcons : other.navIcons,
       previewColors: t < 0.5 ? previewColors : other.previewColors,
       backdropScrimTop: Color.lerp(backdropScrimTop, other.backdropScrimTop, t) ?? other.backdropScrimTop,
       backdropScrimBottom: Color.lerp(backdropScrimBottom, other.backdropScrimBottom, t) ?? other.backdropScrimBottom,

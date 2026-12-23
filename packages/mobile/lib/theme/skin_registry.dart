@@ -280,6 +280,12 @@ class SkinRegistry {
       barOpacity: 0.88,
       backdropAsset: 'assets/skins/ip_spongebob.webp',
       thumbAsset: 'assets/skins/ip_spongebob_thumb.webp',
+      navIcons: SkinNavIcons(
+        discover: 'assets/skins/nav/ip_spongebob/discover.webp',
+        charts: 'assets/skins/nav/ip_spongebob/charts.webp',
+        songlists: 'assets/skins/nav/ip_spongebob/songlists.webp',
+        favorites: 'assets/skins/nav/ip_spongebob/favorites.webp',
+      ),
       previewColors: [Color(0xFFBFE9FF), Color(0xFFEDF8FE), Color(0xFFFFE680)],
       backdropScrimTop: Color(0xB8EDF8FE),
       backdropScrimBottom: Color(0x78EDF8FE),

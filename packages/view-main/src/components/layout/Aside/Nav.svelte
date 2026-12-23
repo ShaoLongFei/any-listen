@@ -6,6 +6,8 @@
   import { playMusicInfo } from '@/modules/player/reactive.svelte'
   import type { Position } from '@/components/base/Menu.svelte'
   import SvgIcon from '@/components/base/SvgIcon.svelte'
+  import { getSkinNavIconUrl, type SkinNavIconKey } from '@/modules/theme/skinAssets'
+  import { skinState } from '@/modules/theme/skinController.svelte'
 
   let {
     activeMenuListId = null,
@@ -15,10 +17,10 @@
     onopenmenu?: (item: AnyListen.List.MyListInfo, position: Position) => void
   } = $props()
 
-  const discoverItems = $derived([
-    { url: '/', name: $t('journal.discover'), icon: 'home' },
-    { url: '/online?t=topSongs', name: $t('online__type_topSongs'), icon: 'increase' },
-    { url: '/online?t=songlist', name: $t('online__type_songlist'), icon: 'music_library' },
+  const discoverItems = $derived<Array<{ url: string; name: string; icon: string; navIconKey: SkinNavIconKey }>>([
+    { url: '/', name: $t('journal.discover'), icon: 'home', navIconKey: 'discover' },
+    { url: '/online?t=topSongs', name: $t('online__type_topSongs'), icon: 'increase', navIconKey: 'charts' },
+    { url: '/online?t=songlist', name: $t('online__type_songlist'), icon: 'music_library', navIconKey: 'songlists' },
   ])
 
   const loveInfo = $derived($defaultLists.find((l) => l.id === LIST_IDS.LOVE))
@@ -29,6 +31,7 @@
       url: `/library?id=${LIST_IDS.LOVE}`,
       name: loveInfo?.name || $t('list_name__love'),
       icon: 'love',
+      navIconKey: 'favorites' as SkinNavIconKey | undefined,
       count: loveInfo?.meta.songCount,
       listInfo: loveInfo,
     },
@@ -37,6 +40,7 @@
       url: `/library?id=${LIST_IDS.LAST_PLAYED}`,
       name: $t('list_name__last_play'),
       icon: 'memories',
+      navIconKey: undefined as SkinNavIconKey | undefined,
       count: undefined as number | undefined,
       listInfo: undefined as AnyListen.List.MyListInfo | undefined,
     },
@@ -61,6 +65,7 @@
   <section class="nav-group">
     <h2>{$t('journal.nav.discover')}</h2>
     {#each discoverItems as item (item.url)}
+      {@const skinNavIcon = getSkinNavIconUrl(skinState.id, item.navIconKey)}
       <a
         href={item.url}
         {@attach link()}
@@ -68,7 +73,11 @@
         class:active={selected === item.url}
         aria-current={selected === item.url ? 'page' : undefined}
       >
-        <SvgIcon name={item.icon} />
+        {#if skinNavIcon}
+          <img class="nav-ip-icon" src={skinNavIcon} alt="" aria-hidden="true" draggable="false" />
+        {:else}
+          <SvgIcon name={item.icon} />
+        {/if}
         <span class="label">{item.name}</span>
       </a>
     {/each}
@@ -79,6 +88,7 @@
     {#each myMusicItems as item (item.id)}
       {@const isCurrent = selected === item.url}
       {@const isPlaying = $playMusicInfo?.listId === item.id}
+      {@const skinNavIcon = item.navIconKey ? getSkinNavIconUrl(skinState.id, item.navIconKey) : null}
       <div
         class="nav-row-wrap"
         role="group"
@@ -98,7 +108,11 @@
           class:active={isCurrent || activeMenuListId === item.id}
           aria-current={isCurrent ? 'page' : undefined}
         >
-          <SvgIcon name={item.icon} />
+          {#if skinNavIcon}
+            <img class="nav-ip-icon" src={skinNavIcon} alt="" aria-hidden="true" draggable="false" />
+          {:else}
+            <SvgIcon name={item.icon} />
+          {/if}
           <span class="label">{item.name}</span>
           {#if isPlaying}
             <span class="playing-dot" aria-hidden="true"></span>
@@ -194,6 +208,24 @@
       width: 17px;
       height: 17px;
       color: inherit;
+    }
+
+    .nav-ip-icon {
+      flex: none;
+      width: 22px;
+      height: 22px;
+      object-fit: contain;
+      opacity: 0.88;
+      transform: scale(0.96);
+      transition:
+        transform 0.16s ease,
+        opacity 0.16s ease;
+    }
+
+    &:hover .nav-ip-icon,
+    &.active .nav-ip-icon {
+      opacity: 1;
+      transform: scale(1.1);
     }
   }
 
