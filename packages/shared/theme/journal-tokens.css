@@ -3,7 +3,6 @@
  *   1. Device Web (packages/view-main/index.html)
  *   2. Electron Main Window (packages/view-main/index.html)
  *   3. Independent Lyric Window (packages/view-lyric/index.html)
- *   4. Guest Page (packages/web-server/src/server.ts -> /guest/player.css)
  */
 :root {
   color-scheme: light;
@@ -78,6 +77,25 @@
   --journal-focus-ring: 2px solid var(--journal-accent);
   --journal-focus-offset: 2px;
   --journal-disabled-opacity: 0.45;
+
+  /* Skin System Primitives (defaults for journal_b1) */
+  --journal-surface-glass: var(--journal-surface);
+  --journal-side-glass: var(--journal-side);
+  --journal-toolbar-glass: var(--journal-paper);
+  --journal-playbar-glass: var(--journal-surface);
+  --journal-modal-glass: var(--journal-surface);
+  --journal-glass-blur: 0px;
+  --journal-paper-texture:
+    radial-gradient(rgb(50 45 41 / 2.8%) 0.75px, transparent 0.75px),
+    radial-gradient(rgb(136 52 73 / 1.8%) 0.75px, transparent 0.75px);
+  --journal-paper-texture-size: 26px 26px, 41px 41px;
+  --journal-paper-texture-position: 0 0, 13px 17px;
+  --journal-backdrop-scrim: none;
+  --journal-playdetail-scrim: none;
+  --journal-font-heading: var(--journal-serif);
+  --journal-font-body: var(--journal-sans);
+  --journal-overlay-scrim: rgb(50 45 41 / 32%);
+  --journal-window-shadow: rgb(50 45 41 / 18%);
 
   /* Transitional UI aliases */
   --ui-space-1: var(--journal-space-1);
@@ -400,11 +418,9 @@
 /* Tactile warm cotton-paper micro-grain (pure CSS, CSP-safe) */
 body {
   background-color: var(--journal-paper);
-  background-image:
-    radial-gradient(rgba(50, 45, 41, 0.028) 0.75px, transparent 0.75px),
-    radial-gradient(rgba(136, 52, 73, 0.018) 0.75px, transparent 0.75px);
-  background-size: 26px 26px, 41px 41px;
-  background-position: 0 0, 13px 17px;
+  background-image: var(--journal-paper-texture);
+  background-size: var(--journal-paper-texture-size);
+  background-position: var(--journal-paper-texture-position);
 }
 
 @media (prefers-reduced-motion: reduce) {

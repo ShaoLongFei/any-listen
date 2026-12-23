@@ -94,3 +94,113 @@ test('every --journal-* custom property referenced in UI sources is defined in j
   for (const root of roots) await walk(root)
   assert.deepEqual([...undefinedRefs.entries()], [], 'Undefined --journal-* CSS custom properties found')
 })
+
+const hexToRgb = (hex) => {
+  const clean = hex.trim().replace(/^#/, '')
+  assert.match(clean, /^[0-9a-fA-F]{6}$/, `Expected 6-digit hex color, got ${hex}`)
+  return [
+    parseInt(clean.slice(0, 2), 16),
+    parseInt(clean.slice(2, 4), 16),
+    parseInt(clean.slice(4, 6), 16),
+  ]
+}
+
+const relativeLuminance = (hex) => {
+  const [r, g, b] = hexToRgb(hex).map((v) => {
+    const s = v / 255
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+const contrastRatio = (hex1, hex2) => {
+  const l1 = relativeLuminance(hex1)
+  const l2 = relativeLuminance(hex2)
+  const [bright, dark] = l1 > l2 ? [l1, l2] : [l2, l1]
+  return (bright + 0.05) / (dark + 0.05)
+}
+
+test('SKIN_LIST exposes all 16 curated skins (7 style + 9 ip) with journal_b1 fallback', async () => {
+  const { SKIN_LIST, SKIN_MAP, VALID_SKIN_IDS, resolveSkinMeta } = await import('./skins-meta.js')
+  const { resolveSkinThemeSetting } = await import('./journal.js')
+
+  const expectedStyle = [
+    'journal_b1',
+    'midnight_vinyl',
+    'morning_mist',
+    'neon_night',
+    'forest_sage',
+    'ink_xuan',
+    'retro_tape',
+  ]
+  const expectedIp = [
+    'ip_spongebob',
+    'ip_doraemon',
+    'ip_hok',
+    'ip_fanren',
+    'ip_ghibli_summer',
+    'ip_pokemon',
+    'ip_star_rail',
+    'ip_one_piece',
+    'ip_cyberpunk',
+  ]
+
+  assert.equal(SKIN_LIST.length, 16)
+  assert.equal(SKIN_LIST[0].id, 'journal_b1')
+  assert.deepEqual(SKIN_LIST.filter((s) => s.group === 'style').map((s) => s.id), expectedStyle)
+  assert.deepEqual(SKIN_LIST.filter((s) => s.group === 'ip').map((s) => s.id), expectedIp)
+  assert.deepEqual(VALID_SKIN_IDS, [...expectedStyle, ...expectedIp])
+  assert.equal(Object.keys(SKIN_MAP).length, 16)
+
+  assert.equal(resolveSkinMeta(null).id, 'journal_b1')
+  assert.equal(resolveSkinMeta('nonexistent_deleted_skin').id, 'journal_b1')
+
+  const darkTheme = resolveSkinThemeSetting('midnight_vinyl')
+  assert.equal(darkTheme.id, 'midnight_vinyl')
+  assert.equal(darkTheme.isDark, true)
+  assert.equal(darkTheme.colors['--color-primary-light-1000'], '#121110')
+  assert.equal(resolveSkinThemeSetting('deleted_id').id, 'journal_b1')
+})
+
+test('skins-tokens.css defines all 16 skins with required tokens and WCAG AA contrast >= 4.5', async () => {
+  const { SKIN_LIST } = await import('./skins-meta.js')
+  const css = await readFile(new URL('./skins-tokens.css', import.meta.url), 'utf8')
+
+  for (const skin of SKIN_LIST) {
+    const header = `:root[data-skin="${skin.id}"]`
+    const idx = css.indexOf(header)
+    assert.ok(idx !== -1, `Missing CSS block ${header}`)
+    const endIdx = css.indexOf('}', idx)
+    const block = css.slice(idx, endIdx + 1)
+
+    assert.ok(
+      block.includes(`color-scheme: ${skin.isDark ? 'dark' : 'light'}`),
+      `${skin.id} missing matching color-scheme`
+    )
+    for (const token of [
+      '--journal-surface-glass:',
+      '--journal-side-glass:',
+      '--journal-toolbar-glass:',
+      '--journal-playbar-glass:',
+      '--journal-glass-blur:',
+      '--journal-paper-texture:',
+      '--journal-backdrop-scrim:',
+      '--journal-playdetail-scrim:',
+      '--journal-font-heading:',
+      '--journal-font-body:',
+      '--color-primary:',
+      '--color-000:',
+      '--color-1000:',
+    ]) {
+      assert.ok(block.includes(token), `${skin.id} missing ${token}`)
+    }
+
+    for (const bgKey of ['paper', 'surface', 'side']) {
+      const ratio = contrastRatio(skin.ink, skin[bgKey])
+      assert.ok(
+        ratio >= 4.5,
+        `${skin.id} WCAG AA contrast failed for ink (${skin.ink}) on ${bgKey} (${skin[bgKey]}): ${ratio.toFixed(2)}`
+      )
+    }
+  }
+})

@@ -14,3 +14,9 @@ export declare function getJournalThemeSetting(): {
   isDark: false
   colors: Record<string, string>
 }
+export declare function resolveSkinThemeSetting(skinId?: string | null): {
+  id: string
+  name: string
+  isDark: boolean
+  colors: Record<string, string>
+}

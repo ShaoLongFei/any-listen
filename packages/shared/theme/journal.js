@@ -1,3 +1,7 @@
+import { buildLegacyColors } from './skins/colorBuilder.mjs'
+import { SKIN_DEFINITIONS } from './skins/definitions.mjs'
+import { resolveSkinMeta } from './skins-meta.js'
+
 export const JOURNAL_THEME_ID = 'journal_b1'
 export const JOURNAL_THEME_NAME = '唱片月刊'
 
@@ -144,3 +148,22 @@ export const getJournalThemeSetting = () => ({
   isDark: false,
   colors: { ...JOURNAL_LEGACY_THEME_COLORS },
 })
+
+const SKIN_DEF_MAP = Object.fromEntries(SKIN_DEFINITIONS.map((skin) => [skin.id, skin]))
+
+export const resolveSkinThemeSetting = (skinId) => {
+  const meta = resolveSkinMeta(skinId)
+  if (meta.id === JOURNAL_THEME_ID) {
+    return getJournalThemeSetting()
+  }
+  const def = SKIN_DEF_MAP[meta.id]
+  if (!def) {
+    return getJournalThemeSetting()
+  }
+  return {
+    id: def.id,
+    name: def.name,
+    isDark: def.isDark,
+    colors: buildLegacyColors(def),
+  }
+}

@@ -2,7 +2,8 @@
   "name": "@shared/theme",
   "type": "module",
   "scripts": {
-    "build:theme": "node createThemes.js"
+    "build:theme": "node createThemes.js",
+    "build:skins": "node skins/generateSkins.mjs"
   },
   "devDependencies": {
     "@any-listen/eslint": "workspace:@shared/eslint@*"

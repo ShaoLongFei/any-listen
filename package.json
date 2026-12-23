@@ -10,6 +10,7 @@
     "build:android": "bash packages/mobile/scripts/build-android.sh",
     "build:desktop": "pnpm -F @shared/scripts build:desktop:win",
     "build:dir": "pnpm -F @shared/scripts build:desktop:dir",
+    "build:skins": "pnpm -F @shared/theme build:skins",
     "build:theme": "pnpm -F @shared/theme build:theme",
     "build:web": "pnpm -F @shared/scripts build:web",
     "check:types": "pnpm -F view-main check --threshold error && pnpm -F view-lyric check --threshold error",
