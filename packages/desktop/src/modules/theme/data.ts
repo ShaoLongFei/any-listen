@@ -1,5 +1,9 @@
-import { getJournalThemeSetting } from '@any-listen/theme/journal.js'
+import { appState } from '@/app'
 
-export const getTheme = (): AnyListen.ThemeSetting => {
-  return getJournalThemeSetting()
+import { resolveDesktopTheme, type DesktopResolvedTheme } from './resolveDesktopTheme'
+
+export { resolveDesktopTheme, type DesktopResolvedTheme }
+
+export const getTheme = (skinId?: string | null): AnyListen.ThemeSetting => {
+  return resolveDesktopTheme(skinId ?? appState.appSetting['theme.id']).theme
 }

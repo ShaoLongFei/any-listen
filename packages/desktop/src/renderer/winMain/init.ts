@@ -12,6 +12,7 @@ import { extensionEvent } from '@/modules/extension'
 import { hotKeyEvent } from '@/modules/hotKey'
 import { playerEvent } from '@/modules/player'
 import { initMainWindowHandler as initMainWindowHandlerTray } from '@/modules/tray'
+import { refreshTheme } from '@/modules/theme'
 import { exitApp } from '@/shared/electron'
 
 import { winMainEvent } from './event'
@@ -24,6 +25,7 @@ import {
   isShowWindow,
   minimize,
   setFullScreen,
+  setWindowBackgroundColor,
   setWindowBounds,
   showWindow,
   toggleHide,
@@ -45,6 +47,11 @@ export const initWinMain = () => {
 
   appEvent.on('updated_config', (keys, setting) => {
     void rendererIPC.settingChanged(keys, setting)
+
+    if (keys.includes('theme.id')) {
+      const nextTheme = refreshTheme(setting['theme.id'])
+      setWindowBackgroundColor(nextTheme.colors['--color-primary-light-1000'] || '#faf6ed')
+    }
 
     if (keys.includes('common.windowSizeId') && !winMainState.isFullScreen) {
       const windowSizeInfo = getWindowSizeInfo(setting['common.windowSizeId']!)

@@ -162,7 +162,7 @@ export const createWindow = () => {
     ? `http://localhost:${DEV_SERVER_PORTS['view-main']}`
     : `file://${path.join(encodePath(__dirname), '../view-main/index.html')}`
   void browserWindow.loadURL(
-    `${winURL}?os=${getPlatform()}&osver=${encodeURIComponent(getOSVersion())}&dt=${appState.envParams.cmdParams.dt}`
+    `${winURL}?os=${getPlatform()}&osver=${encodeURIComponent(getOSVersion())}&dt=${appState.envParams.cmdParams.dt}&skin=${encodeURIComponent(theme.id)}`
   )
 
   winEvent()
@@ -173,6 +173,10 @@ export const createWindow = () => {
 }
 
 export const isExistWindow = (): boolean => !!browserWindow
+export const setWindowBackgroundColor = (color: string) => {
+  if (!browserWindow || !appState.envParams.cmdParams.dt) return
+  browserWindow.setBackgroundColor(color)
+}
 export const isShowWindow = (): boolean => {
   if (!browserWindow) return false
   return import.meta.env.VITE_IS_WINDOWS ? browserWindow.isVisible() : browserWindow.isVisible() && browserWindow.isFocused()

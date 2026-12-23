@@ -1,9 +1,19 @@
 import { themeState } from '@any-listen/app/modules/theme'
+import { nativeTheme } from 'electron'
 
-import { getTheme } from './data'
+import { appState } from '@/app'
+
+import { resolveDesktopTheme } from './data'
+
+export const refreshTheme = (skinId?: string | null): AnyListen.ThemeSetting => {
+  const resolved = resolveDesktopTheme(skinId ?? appState.appSetting['theme.id'])
+  Object.assign(themeState, resolved.theme)
+  nativeTheme.themeSource = resolved.nativeThemeSource
+  return themeState
+}
 
 export const initTheme = async () => {
-  Object.assign(themeState, getTheme())
+  refreshTheme()
 }
 
 export const getThemeSetting = () => {

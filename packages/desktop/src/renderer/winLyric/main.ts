@@ -5,6 +5,7 @@ import { getPlatform, isLinux } from '@any-listen/nodejs/index'
 import { BrowserWindow, session } from 'electron'
 
 import { appState, updateSetting } from '@/app'
+import { getThemeSetting } from '@/modules/theme'
 import { encodePath } from '@/shared/electron'
 import { debounce } from '@/shared/utils'
 
@@ -194,7 +195,10 @@ export const createWindow = () => {
   const winURL = import.meta.env.DEV
     ? `http://localhost:${DEV_SERVER_PORTS['view-lyric']}`
     : `file://${path.join(encodePath(__dirname), '../view-lyric/index.html')}`
-  void browserWindow.loadURL(`${winURL}?os=${getPlatform()}&dt=${appState.envParams.cmdParams.dt}`)
+  const skinId = getThemeSetting().id || 'journal_b1'
+  void browserWindow.loadURL(
+    `${winURL}?os=${getPlatform()}&dt=${appState.envParams.cmdParams.dt}&skin=${encodeURIComponent(skinId)}`
+  )
 
   winEvent()
   winLyricEvent.created(browserWindow)
