@@ -569,30 +569,30 @@ class _RoamCoverBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (track == null) {
+      final tokens = context.skinTokens;
+      final baseStart = Color.lerp(tokens.accent, tokens.paper, tokens.isDark ? 0.28 : 0.08)!;
+      final baseMid = tokens.accentActive;
+      final baseEnd = Color.lerp(tokens.accentActive, Colors.black, 0.36)!;
       return Container(
         width: 74,
         height: 74,
         decoration: BoxDecoration(
-          gradient: const LinearGradient(
+          gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [
-              Color(0xFFA24259),
-              Color(0xFF7B2B3F),
-              Color(0xFF531A29),
-            ],
-            stops: [0.0, 0.55, 1.0],
+            colors: [baseStart, baseMid, baseEnd],
+            stops: const [0.0, 0.55, 1.0],
           ),
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: const Color(0x33FFF5EA),
+            color: tokens.line.withValues(alpha: 0.45),
             width: 0.9,
           ),
-          boxShadow: const [
+          boxShadow: [
             BoxShadow(
-              color: Color(0x307B2B3F),
+              color: tokens.accent.withValues(alpha: 0.24),
               blurRadius: 12,
-              offset: Offset(0, 5),
+              offset: const Offset(0, 5),
             ),
           ],
         ),

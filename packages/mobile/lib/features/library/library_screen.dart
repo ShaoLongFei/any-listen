@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/app_providers.dart';
 import '../../core/models/music_models.dart';
+import '../../theme/app_skin.dart';
 import '../../theme/journal_theme.dart';
 import '../../theme/skin_background_shell.dart';
 import '../widgets/collection_detail_page.dart';
@@ -72,16 +73,19 @@ class LibraryScreen extends ConsumerWidget {
                         width: 62,
                         height: 62,
                         decoration: BoxDecoration(
-                          gradient: const LinearGradient(
-                            colors: [Color(0xFFA24259), Color(0xFF702437)],
+                          gradient: LinearGradient(
+                            colors: [
+                              context.skinTokens.accentHover,
+                              context.skinTokens.accentActive,
+                            ],
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
                           ),
                           borderRadius: BorderRadius.circular(18),
                         ),
-                        child: const Icon(
+                        child: Icon(
                           Icons.favorite_rounded,
-                          color: Colors.white,
+                          color: context.skinTokens.accentInk,
                           size: 28,
                         ),
                       ),
