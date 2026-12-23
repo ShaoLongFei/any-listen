@@ -23,7 +23,8 @@
     height: 84px;
     flex: none;
     border-top: 2px solid var(--journal-accent);
-    background: var(--journal-side);
+    background: var(--journal-playbar-glass);
+    backdrop-filter: blur(var(--journal-glass-blur));
     color: var(--journal-ink);
     contain: size layout style;
 

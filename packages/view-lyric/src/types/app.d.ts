@@ -37,7 +37,8 @@ declare interface Window {
   __anylisten_ipc_init__?: AnyListen.IPC_Lyric.ConnectIPCSrivice
   __anylisten_node_env__?: AnyListen.IPC_Lyric.NodeEnv
 
-  setTheme: (colors: Record<string, string>) => void
+  applySkin?: (skinId?: string | null) => string
+  setTheme: (theme: { id?: string } | Record<string, string>) => void
   setLang: (lang?: string) => void
 }
 

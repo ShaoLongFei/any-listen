@@ -32,7 +32,8 @@
     height: @height-toolbar;
     padding: 0 8px 0 clamp(14px, 2vw, 28px);
     color: var(--journal-ink);
-    background: var(--journal-paper);
+    background: var(--journal-toolbar-glass);
+    backdrop-filter: blur(var(--journal-glass-blur));
     border-bottom: 1px solid var(--journal-line);
   }
   .search-tools {

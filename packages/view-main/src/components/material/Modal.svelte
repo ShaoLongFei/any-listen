@@ -184,7 +184,7 @@
     display: grid;
     place-items: center center;
     padding: 16px;
-    background-color: rgba(50, 45, 41, 0.34);
+    background-color: var(--journal-overlay-scrim);
     contain: strict;
   }
 
@@ -198,7 +198,8 @@
     overflow: hidden;
     color: var(--journal-ink);
     outline: none;
-    background-color: var(--journal-surface);
+    background-color: var(--journal-modal-glass);
+    backdrop-filter: blur(var(--journal-glass-blur));
     border: 1px solid var(--journal-line);
     border-radius: var(--journal-radius-lg);
     box-shadow: var(--journal-shadow-lg);

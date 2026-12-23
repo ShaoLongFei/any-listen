@@ -12,6 +12,7 @@
   import { tick, untrack } from 'svelte'
   import { MODAL_CLASSNAMES } from '@/shared/constants'
   import { t } from '@/plugins/i18n'
+  import { skinState } from '@/modules/theme/skinController.svelte'
 
   let introend = $state(playDetailState.isShowPlayDetail)
   const hotComments = usePlayDetailHotComments()
@@ -62,6 +63,26 @@
       introend = false
     }}
   >
+    {#if skinState.meta.hasBackdrop}
+      <div
+        class="play-detail-backdrop"
+        aria-hidden="true"
+        style:background={skinState.meta.previewGradient}
+      >
+        {#if skinState.backdropUrl && !skinState.backdropFailed}
+          <img
+            class="play-detail-backdrop-img"
+            src={skinState.backdropUrl}
+            alt=""
+            decoding="async"
+            onerror={() => {
+              skinState.backdropFailed = true
+            }}
+          />
+        {/if}
+        <div class="play-detail-backdrop-scrim"></div>
+      </div>
+    {/if}
     <AmbientCommentWall comments={hotComments.val.comments} musicInfo={hotComments.val.musicInfo} />
     <Header />
     <Main {introend} comments={hotComments.val.comments} musicInfo={hotComments.val.musicInfo} />
@@ -81,6 +102,40 @@
     contain: strict;
     color: var(--journal-ink);
     background-color: var(--journal-paper);
+    background-image: var(--journal-paper-texture);
+    background-size: var(--journal-paper-texture-size);
+    background-position: var(--journal-paper-texture-position);
     outline: none;
+    overflow: hidden;
+
+    > :global(:not(.play-detail-backdrop)) {
+      position: relative;
+      z-index: 1;
+    }
+  }
+
+  .play-detail-backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    overflow: hidden;
+  }
+
+  .play-detail-backdrop-img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: right center;
+    filter: blur(4px);
+    transform: scale(1.03);
+  }
+
+  .play-detail-backdrop-scrim {
+    position: absolute;
+    inset: 0;
+    background: var(--journal-playdetail-scrim);
   }
 </style>

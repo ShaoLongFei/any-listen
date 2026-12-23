@@ -109,7 +109,8 @@
     flex-direction: column;
     flex: none;
     min-height: 0;
-    background: var(--journal-side);
+    background: var(--journal-side-glass);
+    backdrop-filter: blur(var(--journal-glass-blur));
     color: var(--journal-ink);
     border-right: 1px solid var(--journal-line);
   }
@@ -143,7 +144,7 @@
     flex: none;
     padding: 8px 12px 10px;
     border-top: 1px solid var(--journal-line);
-    background: var(--journal-side);
+    background: var(--journal-side-glass);
   }
 
   .manage-section {
@@ -252,7 +253,7 @@
       display: block;
       pointer-events: auto;
       border: none;
-      background: rgba(50, 45, 41, 0.32);
+      background: var(--journal-overlay-scrim);
       cursor: default;
     }
 

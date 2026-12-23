@@ -23,7 +23,8 @@
     "rootDir": "./",
     "outDir": "../../dist",
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "@any-listen/theme/*": ["../shared/theme/*"]
     },
     "types": ["@any-listen/types"]
   },

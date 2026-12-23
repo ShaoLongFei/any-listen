@@ -47,6 +47,7 @@ export const buildConfig = (target, port = 9200, ipcScript) => {
     resolve: {
       alias: {
         '@': path.join(projectPath, 'src'),
+        '@any-listen/theme': path.join(rootPath, 'packages/shared/theme'),
         sortablejs: path.join(projectPath, 'node_modules/sortablejs/modular/sortable.core.esm.js'),
       },
       conditions: [...defaultClientConditions],
@@ -61,8 +62,13 @@ export const buildConfig = (target, port = 9200, ipcScript) => {
         scriptCSPHash: true,
         inject: {
           data: {
-            journalTokens: fs
-              .readFileSync(path.join(rootPath, 'packages/shared/theme/journal-tokens.css'), 'utf8'),
+            journalTokens: [
+              fs.readFileSync(path.join(rootPath, 'packages/shared/theme/journal-tokens.css'), 'utf8'),
+              fs.readFileSync(path.join(rootPath, 'packages/shared/theme/skins-tokens.css'), 'utf8'),
+            ].join('\n'),
+            skinBootstrapMap: fs
+              .readFileSync(path.join(rootPath, 'packages/shared/theme/skins-meta.js'), 'utf8')
+              .match(/export const SKIN_BOOTSTRAP_MAP = Object\.freeze\((.*)\)/)?.[1] ?? '{}',
             envScript: fs
               .readFileSync(path.join(import.meta.dirname, 'build-config', target == 'web' ? 'web.js' : 'desktop.js'))
               .toString(),

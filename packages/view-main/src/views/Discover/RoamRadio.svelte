@@ -147,7 +147,7 @@
               <path d="M47.4 53.6 A19.1 19.1 0 0 1 34.4 60.4" stroke="#FFEAD5" stroke-opacity="0.24" stroke-width="2.6" stroke-linecap="round" />
               <!-- Champagne-ivory center label -->
               <circle cx="32.6" cy="41.4" r="10.6" fill="url(#roamLabelGrad)" />
-              <circle cx="32.6" cy="41.4" r="7.8" stroke="#883449" stroke-opacity="0.6" stroke-width="1" />
+              <circle cx="32.6" cy="41.4" r="7.8" stroke="var(--journal-accent)" stroke-opacity="0.6" stroke-width="1" />
               <circle cx="32.6" cy="41.4" r="2.6" fill="#471825" />
               <!-- Minimalist champagne-gold tonearm -->
               <circle cx="59.2" cy="17" r="4.8" fill="#FFF2E2" fill-opacity="0.24" />
@@ -380,7 +380,7 @@
     gap: 4px;
     padding: 3px;
     border-radius: 8px;
-    background: rgba(50, 45, 41, 0.06);
+    background: var(--journal-wash-soft);
   }
 
   .mode-btn {
@@ -419,8 +419,8 @@
     padding: 8px 12px;
     border-radius: 8px;
     font-size: 12.5px;
-    color: #9f2d2d;
-    background: rgba(159, 45, 45, 0.08);
+    color: var(--journal-error);
+    background: var(--journal-error-wash);
   }
 
   .retry-inline {
@@ -452,9 +452,9 @@
     flex-shrink: 0;
     border-radius: 14px;
     overflow: hidden;
-    background: rgba(50, 45, 41, 0.08);
-    border: 1px solid rgba(255, 245, 234, 0.22);
-    box-shadow: 0 5px 12px rgba(123, 43, 63, 0.18);
+    background: var(--journal-wash-soft);
+    border: 1px solid var(--journal-line);
+    box-shadow: var(--journal-shadow-sm);
     display: flex;
     align-items: center;
     justify-content: center;

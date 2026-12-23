@@ -3,8 +3,10 @@ import { ipc } from '@/shared/ipcMain/ipc'
 
 import * as commit from './commit'
 
-export const applyTheme = (_colors: AnyListen.ThemeSetting['colors']) => {
-  // B1 "唱片月刊" tokens are fixed in index.html; ignore runtime theme overrides.
+export const applyTheme = (theme?: Pick<AnyListen.ThemeSetting, 'id'> | null) => {
+  if (typeof window !== 'undefined' && typeof window.applySkin === 'function') {
+    window.applySkin(theme?.id)
+  }
 }
 
 export const setThemePreview = (_preview: boolean) => {
@@ -18,6 +20,7 @@ export const themePreview = (_colors: AnyListen.ThemeSetting['colors'] | null) =
 export const registerRemoteThemeAction = () => {
   return themeChangedEvent.on((theme) => {
     commit.updateTheme(theme)
+    applyTheme(theme)
   })
 }
 

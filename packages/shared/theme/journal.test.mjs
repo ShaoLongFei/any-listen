@@ -58,13 +58,24 @@ test('defaultSetting never activates holiday happy_new_year skin even in January
   }
 })
 
-test('built view-main and view-lyric HTML inline B1 tokens at first frame without dom_style injection', async () => {
+test('built view-main and view-lyric HTML inline B1 + all skin tokens at first frame without dom_style injection', async () => {
   for (const rel of ['../../../build/public/index.html', '../../../build/public/lyric/index.html']) {
     const html = await readFile(new URL(rel, import.meta.url), 'utf8')
     assert.ok(html.includes('id="journal-theme-tokens"') || html.includes('id=journal-theme-tokens'), `${rel} missing #journal-theme-tokens`)
     assert.ok(html.includes('--journal-paper:#faf6ed') || html.includes('--journal-paper: #faf6ed'), `${rel} missing B1 paper token`)
+    assert.ok(html.includes('data-skin=midnight_vinyl') || html.includes('data-skin="midnight_vinyl"'), `${rel} missing midnight_vinyl skin CSS`)
+    assert.ok(html.includes('data-skin=ip_spongebob') || html.includes('data-skin="ip_spongebob"'), `${rel} missing ip_spongebob skin CSS`)
+    assert.ok(html.includes('any-listen.skin-id'), `${rel} missing localStorage bootstrap key`)
+    assert.ok(html.includes('Content-Security-Policy'), `${rel} missing CSP header`)
     assert.ok(!html.includes('dom_style'), `${rel} should not dynamically inject dom_style theme overrides`)
   }
+})
+
+test('view-lyric theme action syncs data-skin without clobbering user lyric colors', async () => {
+  const src = await readFile(new URL('../../view-lyric/src/modules/theme/store/action.ts', import.meta.url), 'utf8')
+  assert.ok(src.includes('applySkin'), 'view-lyric theme action should call applySkin')
+  assert.ok(!src.includes('--color-lyric-played'), 'view-lyric theme action must not overwrite --color-lyric-played')
+  assert.ok(!src.includes('--color-lyric-unplay'), 'view-lyric theme action must not overwrite --color-lyric-unplay')
 })
 
 test('every --journal-* custom property referenced in UI sources is defined in journal-tokens.css', async () => {

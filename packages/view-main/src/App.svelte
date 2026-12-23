@@ -4,6 +4,7 @@
   import Loading from '@/components/layout/Loading.svelte'
   import Login from '@/views/Login/index.svelte'
   import { useAppAeady, useShowLogin } from '@/modules/app/reactive.svelte'
+  import { skinState } from '@/modules/theme/skinController.svelte'
   import { onMount } from 'svelte'
 
   const appReady = useAppAeady()
@@ -13,6 +14,27 @@
     document.getElementById('root')!.style.display = 'block'
   })
 </script>
+
+{#if skinState.meta.hasBackdrop}
+  <div
+    class="skin-backdrop"
+    aria-hidden="true"
+    style:background={skinState.meta.previewGradient}
+  >
+    {#if skinState.backdropUrl && !skinState.backdropFailed}
+      <img
+        class="skin-backdrop-img"
+        src={skinState.backdropUrl}
+        alt=""
+        decoding="async"
+        onerror={() => {
+          skinState.backdropFailed = true
+        }}
+      />
+    {/if}
+    <div class="skin-backdrop-scrim"></div>
+  </div>
+{/if}
 
 <div id="container" class="view-container">
   <Icons />
@@ -31,13 +53,29 @@
       <Login />
     {/if}
   {/if}
-  <!-- <layout-view id="view" />
-  <layout-play-bar id="player" />
-  <layout-icons />
-  <layout-change-log-modal />
-  <layout-update-modal />
-  <layout-pact-modal />
-  <layout-sync-mode-modal />
-  <layout-sync-auth-code-modal />
-  <layout-play-detail /> -->
 </div>
+
+<style lang="less">
+  .skin-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  .skin-backdrop-img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: right center;
+  }
+
+  .skin-backdrop-scrim {
+    position: absolute;
+    inset: 0;
+    background: var(--journal-backdrop-scrim);
+  }
+</style>

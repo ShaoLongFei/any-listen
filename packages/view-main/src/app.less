@@ -72,7 +72,7 @@ html {
       }
       #root {
         border-radius: @radius-border;
-        box-shadow: 0 0 @shadow-app rgb(50 45 41 / 18%);
+        box-shadow: 0 0 @shadow-app var(--journal-window-shadow);
       }
     }
     &.fullscreen {
@@ -113,7 +113,19 @@ body {
   height: 100%;
   overflow: hidden;
   color: var(--journal-ink);
+  font-family: var(--journal-font-body);
   background-color: var(--journal-paper);
+}
+
+html[data-skin-kind='ip'] {
+  #root {
+    background-color: transparent;
+  }
+
+  #view {
+    background-color: var(--journal-surface-glass);
+    backdrop-filter: blur(var(--journal-glass-blur));
+  }
 }
 
 // #container {
@@ -130,6 +142,7 @@ body {
 // }
 #container {
   position: relative;
+  z-index: 1;
   // flex: auto;
   display: flex;
   flex-flow: column nowrap;

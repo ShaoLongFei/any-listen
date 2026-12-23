@@ -1,12 +1,13 @@
 import { onWinMainIPCDisconnected, onWinMainIPCConnected } from '@/modules/app/shared'
 import { createUnsubscriptionSet } from '@/shared'
 
-import { getThemeSetting, registerRemoteThemeAction } from './store/action'
+import { applyTheme, getThemeSetting, registerRemoteThemeAction } from './store/action'
 import { updateTheme } from './store/commit'
 
 const init = async () => {
   const theme = await getThemeSetting()
   updateTheme(theme)
+  applyTheme(theme)
 }
 
 const unregistered = createUnsubscriptionSet()

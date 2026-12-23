@@ -1,15 +1,11 @@
 import { onConnected } from '@/modules/app/shared'
 
-import { getThemeSetting } from './store/action'
-import { updateTheme } from './store/commit'
-
-const init = async () => {
-  const theme = await getThemeSetting()
-  updateTheme(theme)
-}
+import { applySkinToDom, initSkinRuntime } from './skinController.svelte'
 
 export const initTheme = () => {
+  // Immediately hydrate backdrop image for the initial frame-0 DOM skin before IPC connects.
+  applySkinToDom(document.documentElement.dataset.skin)
   onConnected(() => {
-    void init()
+    void initSkinRuntime()
   })
 }
