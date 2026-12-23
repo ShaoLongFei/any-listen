@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/app_providers.dart';
 import '../../core/models/music_models.dart';
 import '../../theme/journal_theme.dart';
+import '../player_sheet/mini_player_bar.dart';
 import '../widgets/collection_detail_page.dart';
 import '../widgets/cover_art_image.dart';
 import '../widgets/mobile_top_header.dart';
@@ -253,7 +254,7 @@ class LibraryScreen extends ConsumerWidget {
                   Icon(Icons.bookmark_border_rounded, size: 30, color: cs.onSurfaceVariant),
                   const SizedBox(height: 8),
                   Text(
-                    '在「发现」或「歌单」详情页点击「收藏歌单」即可保存平台歌单',
+                    '在歌单详情页点击「收藏歌单」即可保存',
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
                   ),
@@ -485,41 +486,47 @@ class _PlaylistDetailPage extends ConsumerWidget {
                 ),
               ),
             )
-          : ReorderableListView.builder(
-              itemCount: tracks.length,
-              onReorder: (oldIndex, newIndex) {
-                if (oldIndex < newIndex) newIndex -= 1;
-                final copy = List<MusicTrack>.from(tracks);
-                final moved = copy.removeAt(oldIndex);
-                copy.insert(newIndex, moved);
-                services.db.reorderPlaylistTracks(playlist.id, copy);
-                ref.read(libraryRevisionProvider.notifier).bump();
-              },
-              itemBuilder: (ctx, idx) {
-                final track = tracks[idx];
-                return KeyedSubtree(
-                  key: ValueKey('${playlist.id}_${track.id}'),
-                  child: TrackTile(
-                    track: track,
-                    index: idx,
-                    isActive: snap?.currentTrack?.id == track.id,
-                    onTap: () => services.audioHandler.playTracks(tracks, startIndex: idx),
-                    trailingAction: IconButton(
-                      visualDensity: VisualDensity.compact,
-                      icon: const Icon(
-                        Icons.remove_circle_outline,
-                        size: 19,
-                        color: JournalColors.subtle,
+          : ClipRect(
+              child: Material(
+                type: MaterialType.transparency,
+                child: ReorderableListView.builder(
+                  itemCount: tracks.length,
+                  onReorder: (oldIndex, newIndex) {
+                    if (oldIndex < newIndex) newIndex -= 1;
+                    final copy = List<MusicTrack>.from(tracks);
+                    final moved = copy.removeAt(oldIndex);
+                    copy.insert(newIndex, moved);
+                    services.db.reorderPlaylistTracks(playlist.id, copy);
+                    ref.read(libraryRevisionProvider.notifier).bump();
+                  },
+                  itemBuilder: (ctx, idx) {
+                    final track = tracks[idx];
+                    return KeyedSubtree(
+                      key: ValueKey('${playlist.id}_${track.id}'),
+                      child: TrackTile(
+                        track: track,
+                        index: idx,
+                        isActive: snap?.currentTrack?.id == track.id,
+                        onTap: () => services.audioHandler.playTracks(tracks, startIndex: idx),
+                        trailingAction: IconButton(
+                          visualDensity: VisualDensity.compact,
+                          icon: const Icon(
+                            Icons.remove_circle_outline,
+                            size: 19,
+                            color: JournalColors.subtle,
+                          ),
+                          onPressed: () {
+                            services.db.removeTrackFromPlaylist(playlist.id, track.id);
+                            ref.read(libraryRevisionProvider.notifier).bump();
+                          },
+                        ),
                       ),
-                      onPressed: () {
-                        services.db.removeTrackFromPlaylist(playlist.id, track.id);
-                        ref.read(libraryRevisionProvider.notifier).bump();
-                      },
-                    ),
-                  ),
-                );
-              },
+                    );
+                  },
+                ),
+              ),
             ),
+      bottomNavigationBar: const SafeArea(top: false, child: MiniPlayerBar()),
     );
   }
 }

@@ -11,10 +11,6 @@ class QueueDrawer extends ConsumerWidget {
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: JournalColors.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-      ),
       builder: (_) => const FractionallySizedBox(
         heightFactor: 0.68,
         child: QueueDrawer(),
@@ -28,17 +24,19 @@ class QueueDrawer extends ConsumerWidget {
     final handler = ref.read(mobileServicesProvider).audioHandler;
     final queue = snap?.queue ?? const [];
     final currentIndex = snap?.currentIndex ?? -1;
+    final cs = Theme.of(context).colorScheme;
 
     return SafeArea(
+      top: false,
       child: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 8, 8),
+            padding: const EdgeInsets.fromLTRB(18, 2, 10, 10),
             child: Row(
               children: [
                 Text(
                   '当前队列 (${queue.length})',
-                  style: JournalTheme.displaySerif(fontSize: 18),
+                  style: JournalTheme.displaySerif(fontSize: 18.5),
                 ),
                 const Spacer(),
                 if (queue.isNotEmpty)
@@ -47,7 +45,7 @@ class QueueDrawer extends ConsumerWidget {
                       handler.clearQueue();
                       Navigator.of(context).pop();
                     },
-                    icon: const Icon(Icons.delete_outline, size: 18),
+                    icon: const Icon(Icons.delete_outline_rounded, size: 18),
                     label: const Text('清空'),
                   ),
               ],
@@ -56,45 +54,67 @@ class QueueDrawer extends ConsumerWidget {
           const Divider(),
           Expanded(
             child: queue.isEmpty
-                ? const Center(
-                    child: Text('播放队列为空', style: TextStyle(color: JournalColors.muted)),
+                ? Center(
+                    child: Text('播放队列为空', style: TextStyle(color: cs.onSurfaceVariant)),
                   )
-                : ReorderableListView.builder(
-                    itemCount: queue.length,
-                    onReorder: handler.reorderQueue,
-                    itemBuilder: (context, idx) {
-                      final track = queue[idx];
-                      final isCurrent = idx == currentIndex;
-                      return ListTile(
-                        key: ValueKey('queue_${track.id}_$idx'),
-                        selected: isCurrent,
-                        selectedTileColor: JournalColors.washSoft,
-                        leading: Icon(
-                          isCurrent ? Icons.graphic_eq_rounded : Icons.drag_handle_rounded,
-                          color: isCurrent ? JournalColors.accent : JournalColors.subtle,
-                        ),
-                        title: Text(
-                          track.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontWeight: isCurrent ? FontWeight.w700 : FontWeight.w500,
-                            color: isCurrent ? JournalColors.accent : JournalColors.ink,
-                          ),
-                        ),
-                        subtitle: Text(
-                          track.singer,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 12, color: JournalColors.muted),
-                        ),
-                        trailing: IconButton(
-                          icon: const Icon(Icons.close, size: 18, color: JournalColors.subtle),
-                          onPressed: () => handler.removeFromQueue(idx),
-                        ),
-                        onTap: () => handler.playTracks(queue, startIndex: idx),
-                      );
-                    },
+                // ClipRect + nested Material prevents ListTile ink/background from bleeding
+                // onto the BottomSheet's ancestor Material above the scroll viewport.
+                : ClipRect(
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: ReorderableListView.builder(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        itemCount: queue.length,
+                        onReorder: handler.reorderQueue,
+                        itemBuilder: (context, idx) {
+                          final track = queue[idx];
+                          final isCurrent = idx == currentIndex;
+                          return Padding(
+                            key: ValueKey('queue_${track.id}_$idx'),
+                            padding: const EdgeInsets.symmetric(vertical: 2),
+                            child: Material(
+                              color: isCurrent
+                                  ? cs.secondaryContainer.withValues(alpha: 0.65)
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(14),
+                              clipBehavior: Clip.antiAlias,
+                              child: ListTile(
+                                dense: false,
+                                contentPadding: const EdgeInsets.only(left: 12, right: 4),
+                                leading: Icon(
+                                  isCurrent ? Icons.graphic_eq_rounded : Icons.drag_handle_rounded,
+                                  color: isCurrent ? cs.primary : cs.onSurfaceVariant,
+                                ),
+                                title: Text(
+                                  track.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontWeight: isCurrent ? FontWeight.w700 : FontWeight.w500,
+                                    color: isCurrent ? cs.primary : cs.onSurface,
+                                  ),
+                                ),
+                                subtitle: Text(
+                                  track.singer,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                                ),
+                                trailing: IconButton(
+                                  icon: Icon(
+                                    Icons.close_rounded,
+                                    size: 18,
+                                    color: cs.onSurfaceVariant,
+                                  ),
+                                  onPressed: () => handler.removeFromQueue(idx),
+                                ),
+                                onTap: () => handler.skipToQueueItem(idx),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
                   ),
           ),
         ],

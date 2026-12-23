@@ -98,24 +98,58 @@ const excludeHeaders = [
   'x-forwarded-proto',
   'x-real-ip',
 
-  // optional
+  // optional / credentials
   'cookie',
+  'authorization',
 ]
 const excludeResponseHeaders = [...hopByHopHeaders, 'set-cookie']
-const removeExcludeHeaders = (headers?: IncomingHttpHeaders, excludeList: string[] = excludeHeaders) => {
-  if (headers) {
-    for (const header of excludeList) {
-      if (header in headers) {
-        // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
-        delete headers[header]
-      }
-    }
+const cloneFilteredHeaders = (
+  headers?: IncomingHttpHeaders,
+  excludeList: string[] = excludeHeaders
+): Record<string, string | string[]> => {
+  const result: Record<string, string | string[]> = {}
+  if (!headers) return result
+  const excluded = new Set(excludeList)
+  for (const [k, v] of Object.entries(headers)) {
+    if (v === undefined || excluded.has(k.toLowerCase())) continue
+    result[k] = v
+  }
+  return result
+}
+
+const isPrivateOrLocalHostname = (rawHost: string): boolean => {
+  const host = rawHost.replace(/^\[|\]$/g, '').toLowerCase()
+  if (!host || host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local')) {
+    return true
+  }
+  if (host === '::1' || host === '::' || host.startsWith('fe80:') || host.startsWith('fc') || host.startsWith('fd')) {
+    return true
+  }
+  const ipv4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host)
+  if (ipv4) {
+    const [a, b] = [Number(ipv4[1]), Number(ipv4[2])]
+    if (a === 0 || a === 10 || a === 127) return true
+    if (a === 169 && b === 254) return true
+    if (a === 172 && b >= 16 && b <= 31) return true
+    if (a === 192 && b === 168) return true
+    if (a === 100 && b >= 64 && b <= 127) return true
+  }
+  return false
+}
+
+const isSafeExternalProxyUrl = (rawUrl: string): boolean => {
+  try {
+    const parsed = new URL(rawUrl)
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false
+    if (isPrivateOrLocalHostname(parsed.hostname)) return false
+    return true
+  } catch {
+    return false
   }
 }
 
 const filterResponseHeaders = (headers: Record<string, string | string[]>) => {
-  const newHeaders = { ...headers }
-  removeExcludeHeaders(newHeaders, excludeResponseHeaders)
+  const newHeaders = cloneFilteredHeaders(headers, excludeResponseHeaders)
   if (newHeaders['content-disposition']) {
     const value = newHeaders['content-disposition'] as string
     const match = /filename\*=UTF-8''[^;]+/i.exec(value)
@@ -166,12 +200,12 @@ export const proxyRequest = async (name: string, rawHeaders?: IncomingHttpHeader
   const proxyInfo = proxyServerState.proxyMap.get(name)
   if (!proxyInfo) return null
 
-  removeExcludeHeaders(rawHeaders)
+  const forwardHeaders = cloneFilteredHeaders(rawHeaders)
 
   const resp = await request<ReadStream>(proxyInfo.url, {
     ...proxyInfo.requestOptions,
     headers: {
-      ...((rawHeaders ?? {}) as Record<string, string | string[]>),
+      ...forwardHeaders,
       ...(proxyInfo.requestOptions.headers ?? {}),
     },
     needBody: true,
@@ -226,8 +260,8 @@ export const proxyRequest = async (name: string, rawHeaders?: IncomingHttpHeader
 }
 
 export const proxyRequestByUrl = async (url: string, rawHeaders?: IncomingHttpHeaders): Promise<Result | null> => {
-  if (url.length > 4096 || !isUrl(url)) {
-    logs.ProxyService.logcat.warn(`Invalid URL: ${url}`)
+  if (url.length > 4096 || !isUrl(url) || !isSafeExternalProxyUrl(url)) {
+    logs.ProxyService.logcat.warn(`Blocked or invalid proxy URL: ${url}`)
     return null
   }
 
@@ -237,15 +271,15 @@ export const proxyRequestByUrl = async (url: string, rawHeaders?: IncomingHttpHe
     return null
   }
 
-  removeExcludeHeaders(rawHeaders)
+  const forwardHeaders = cloneFilteredHeaders(rawHeaders)
 
   const resp = await request<ReadStream>(url, {
-    headers: rawHeaders as Record<string, string | string[]>,
+    headers: forwardHeaders,
     needBody: true,
   })
 
   if (!resp.statusCode || resp.statusCode < 200 || (resp.statusCode >= 300 && resp.statusCode !== 304)) {
-    logs.ProxyService.logcat.warn(`Proxy request failed: ${resp.statusCode}, url: ${url}, headers: ${JSON.stringify(rawHeaders)}`)
+    logs.ProxyService.logcat.warn(`Proxy request failed: ${resp.statusCode}, url: ${url}, headers: ${JSON.stringify(forwardHeaders)}`)
     console.log(`Proxy request failed: ${resp.statusCode}`)
     return null
   }

@@ -100,7 +100,7 @@
 
   <div class="roam-body">
     <div class="roam-main">
-      <div class="roam-cover" class:spinning={isRoamPlaying}>
+      <div class="roam-cover">
         {#if currentPic}
           <Image src={currentPic} alt={currentTrack?.name ?? '私人漫游'} />
         {:else}

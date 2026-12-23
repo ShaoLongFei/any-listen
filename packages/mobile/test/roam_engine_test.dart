@@ -298,5 +298,9 @@ void main() {
     await tester.tap(find.text('民谣'));
     await tester.pump();
     expect(find.text('民谣'), findsOneWidget);
+
+    // Unmount cleanly so background prewarm timer is cancelled on dispose
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
   });
 }

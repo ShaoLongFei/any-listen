@@ -188,7 +188,8 @@ wss.on('connection', (socket, request) => {
   socket.onClose = function (handler: (typeof closeEvents)[number]) {
     closeEvents.push(handler)
     return () => {
-      closeEvents.splice(closeEvents.indexOf(handler), 1)
+      const idx = closeEvents.indexOf(handler)
+      if (idx !== -1) closeEvents.splice(idx, 1)
     }
   }
   socket.broadcast = function (handler) {
@@ -200,9 +201,11 @@ wss.on('connection', (socket, request) => {
 
 socketEvent.on('remove_session', (id) => {
   removeClientInfo(id)
-  const socket = Array.from(wss.clients).find((s) => s.keyInfo.clientId == id)
-  if (!socket || socket.readyState == socket.CLOSED) return
-  socket.close(IPC_CLOSE_CODE.logout)
+  for (const socket of wss.clients) {
+    if (socket.keyInfo.clientId == id && socket.readyState != socket.CLOSED) {
+      socket.close(IPC_CLOSE_CODE.logout)
+    }
+  }
 })
 
 const interval = setInterval(() => {

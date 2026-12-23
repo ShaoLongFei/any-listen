@@ -216,49 +216,54 @@ class _SonglistsScreenState extends ConsumerState<SonglistsScreen> {
                             style: TextStyle(color: JournalColors.muted),
                           ),
                         )
-                      : ListView.builder(
-                          padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
-                          itemCount: allGroups.length,
-                          itemBuilder: (_, gIdx) {
-                            final group = allGroups[gIdx];
-                            return Padding(
-                              padding: const EdgeInsets.only(bottom: 18),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    group.name,
-                                    style: const TextStyle(
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: JournalColors.ink,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 10),
-                                  Wrap(
-                                    spacing: 8,
-                                    runSpacing: 8,
-                                    children: group.list.map((tag) {
-                                      final selected = tag.id == _selectedTagId;
-                                      return ChoiceChip(
-                                        label: Text(tag.name),
-                                        selected: selected,
-                                        onSelected: (_) {
-                                          Navigator.pop(ctx);
-                                          _reloadList(
-                                            platform,
-                                            sortId: _selectedSortId,
-                                            tagId: selected ? '' : tag.id,
-                                            tagName: selected ? '' : tag.name,
+                      : ClipRect(
+                          child: Material(
+                            type: MaterialType.transparency,
+                            child: ListView.builder(
+                              padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
+                              itemCount: allGroups.length,
+                              itemBuilder: (_, gIdx) {
+                                final group = allGroups[gIdx];
+                                return Padding(
+                                  padding: const EdgeInsets.only(bottom: 18),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        group.name,
+                                        style: const TextStyle(
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: JournalColors.ink,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 10),
+                                      Wrap(
+                                        spacing: 8,
+                                        runSpacing: 8,
+                                        children: group.list.map((tag) {
+                                          final selected = tag.id == _selectedTagId;
+                                          return ChoiceChip(
+                                            label: Text(tag.name),
+                                            selected: selected,
+                                            onSelected: (_) {
+                                              Navigator.pop(ctx);
+                                              _reloadList(
+                                                platform,
+                                                sortId: _selectedSortId,
+                                                tagId: selected ? '' : tag.id,
+                                                tagName: selected ? '' : tag.name,
+                                              );
+                                            },
                                           );
-                                        },
-                                      );
-                                    }).toList(),
+                                        }).toList(),
+                                      ),
+                                    ],
                                   ),
-                                ],
-                              ),
-                            );
-                          },
+                                );
+                              },
+                            ),
+                          ),
                         ),
                 ),
               ],

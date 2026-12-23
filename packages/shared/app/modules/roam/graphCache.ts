@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 
 export interface CachedWyMapping {
@@ -174,8 +174,13 @@ export const createFileRoamGraphCache = async (filePath: string): Promise<RoamGr
   const save = async (next: RoamGraphCacheData) => {
     const temp = join(dirname(filePath), `.${basename(filePath)}.${randomUUID()}.tmp`)
     await mkdir(dirname(filePath), { recursive: true })
-    await writeFile(temp, JSON.stringify(next), 'utf8')
-    await rename(temp, filePath)
+    try {
+      await writeFile(temp, JSON.stringify(next), 'utf8')
+      await rename(temp, filePath)
+    } catch (err) {
+      await unlink(temp).catch(() => {})
+      throw err
+    }
   }
   return new RoamGraphCache(parsed, save)
 }

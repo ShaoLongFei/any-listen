@@ -65,13 +65,16 @@
     onchange(domInput.value.trim())
   }
 
-  if (autofocus) {
-    onMount(() => {
-      void tick().then(() => {
-        domInput.focus()
-      })
+  onMount(() => {
+    if (!autofocus) return
+    let active = true
+    void tick().then(() => {
+      if (active) domInput?.focus()
     })
-  }
+    return () => {
+      active = false
+    }
+  })
 </script>
 
 <textarea

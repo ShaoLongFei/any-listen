@@ -246,12 +246,12 @@ class RoamRadioCard extends ConsumerWidget {
                       ),
                       const SizedBox(height: 4),
                       const Text(
-                        '基于你的收藏与听歌口味，本地实时编排无限电台',
-                        maxLines: 2,
+                        '按你的听歌品味，实时编排无限电台',
+                        maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 12,
-                          height: 1.35,
+                          fontSize: 12.5,
+                          height: 1.3,
                           color: JournalColors.muted,
                         ),
                       ),
@@ -264,13 +264,14 @@ class RoamRadioCard extends ConsumerWidget {
 
           const SizedBox(height: 12),
 
-          // ---- Controls Row (M3 FilledButton + FilledButton.tonal + IconButton.filledTonal) ----
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
+          // ---- Controls Row (always 1 clean horizontal row, zero orphan wraps) ----
+          Row(
             children: [
               FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  minimumSize: const Size(0, 40),
+                ),
                 onPressed: roam.loading ? null : controller.toggleRoamPlay,
                 icon: roam.loading
                     ? SizedBox(
@@ -295,23 +296,29 @@ class RoamRadioCard extends ConsumerWidget {
                           : '开始漫游'),
                 ),
               ),
-
+              const SizedBox(width: 8),
               if (isRoamActive) ...[
                 IconButton.filledTonal(
                   tooltip: '下一首',
                   style: IconButton.styleFrom(
-                    backgroundColor: cs.surfaceContainerLowest.withValues(alpha: 0.85),
+                    backgroundColor: cs.surfaceContainerLowest.withValues(alpha: 0.88),
                     foregroundColor: cs.onSurface,
+                    minimumSize: const Size(38, 38),
+                    padding: EdgeInsets.zero,
                   ),
                   icon: const Icon(Icons.skip_next_rounded, size: 20),
                   onPressed: controller.roamNext,
                 ),
+                const SizedBox(width: 6),
                 IconButton.filledTonal(
                   tooltip: isLoved ? '已喜欢' : '红心喜欢',
                   style: IconButton.styleFrom(
-                    backgroundColor:
-                        isLoved ? cs.primaryContainer : cs.surfaceContainerLowest.withValues(alpha: 0.85),
+                    backgroundColor: isLoved
+                        ? cs.primaryContainer
+                        : cs.surfaceContainerLowest.withValues(alpha: 0.88),
                     foregroundColor: isLoved ? cs.primary : cs.onSurface,
+                    minimumSize: const Size(38, 38),
+                    padding: EdgeInsets.zero,
                   ),
                   icon: Icon(
                     isLoved ? Icons.favorite_rounded : Icons.favorite_border_rounded,
@@ -319,37 +326,47 @@ class RoamRadioCard extends ConsumerWidget {
                   ),
                   onPressed: controller.roamLikeCurrent,
                 ),
+                const SizedBox(width: 6),
                 IconButton.filledTonal(
                   tooltip: '不再推荐',
                   style: IconButton.styleFrom(
-                    backgroundColor: cs.surfaceContainerLowest.withValues(alpha: 0.85),
+                    backgroundColor: cs.surfaceContainerLowest.withValues(alpha: 0.88),
                     foregroundColor: cs.onSurfaceVariant,
+                    minimumSize: const Size(38, 38),
+                    padding: EdgeInsets.zero,
                   ),
                   icon: const Icon(Icons.thumb_down_alt_outlined, size: 18),
                   onPressed: controller.roamDislikeCurrent,
                 ),
-                FilledButton.tonalIcon(
-                  style: FilledButton.styleFrom(
+                const SizedBox(width: 6),
+                IconButton.filledTonal(
+                  tooltip: '换一批',
+                  style: IconButton.styleFrom(
                     backgroundColor: cs.surfaceContainerLowest.withValues(alpha: 0.88),
-                    foregroundColor: cs.onSurface,
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    foregroundColor: cs.primary,
+                    minimumSize: const Size(38, 38),
+                    padding: EdgeInsets.zero,
                   ),
-                  onPressed: roam.loading ? null : () => controller.startRoam(),
-                  icon: Icon(Icons.refresh_rounded, size: 17, color: cs.primary),
-                  label: const Text('换一批', style: TextStyle(fontSize: 13)),
+                  icon: const Icon(Icons.refresh_rounded, size: 19),
+                  onPressed: roam.loading ? null : () => controller.startRoam(forceFresh: true),
                 ),
               ] else if (currentTrack != null) ...[
-                FilledButton.tonalIcon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: cs.surfaceContainerLowest.withValues(alpha: 0.9),
-                    foregroundColor: cs.onSurface,
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  ),
-                  onPressed: roam.loading ? null : controller.roamFromCurrentTrack,
-                  icon: Icon(Icons.radar_rounded, size: 17, color: cs.primary),
-                  label: Text(
-                    '从《${_truncate(currentTrack.name, 8)}》漫游',
-                    style: const TextStyle(fontSize: 13),
+                Flexible(
+                  child: FilledButton.tonalIcon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: cs.surfaceContainerLowest.withValues(alpha: 0.9),
+                      foregroundColor: cs.onSurface,
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      minimumSize: const Size(0, 40),
+                    ),
+                    onPressed: roam.loading ? null : controller.roamFromCurrentTrack,
+                    icon: Icon(Icons.radar_rounded, size: 17, color: cs.primary),
+                    label: Text(
+                      '从《${currentTrack.name}》漫游',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 13),
+                    ),
                   ),
                 ),
               ],
@@ -421,17 +438,22 @@ class RoamRadioCard extends ConsumerWidget {
                             ),
                             if (reason != null) ...[
                               const SizedBox(width: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: cs.surfaceContainerHigh,
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: Text(
-                                  reason.label,
-                                  style: TextStyle(
-                                    fontSize: 10.5,
-                                    color: cs.onSurfaceVariant,
+                              ConstrainedBox(
+                                constraints: const BoxConstraints(maxWidth: 112),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: cs.surfaceContainerHigh,
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Text(
+                                    reason.label,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      color: cs.onSurfaceVariant,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -485,11 +507,6 @@ class RoamRadioCard extends ConsumerWidget {
         ],
       ),
     );
-  }
-
-  static String _truncate(String input, int maxChars) {
-    if (input.length <= maxChars) return input;
-    return '${input.substring(0, maxChars)}…';
   }
 }
 

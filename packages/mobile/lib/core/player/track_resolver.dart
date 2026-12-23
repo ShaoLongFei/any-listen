@@ -29,9 +29,9 @@ class ResolvedPlayableMedia {
   final String? sourceName;
 }
 
-/// Coordinates local cache lookup, desktop-aligned hedged multi-tier source racing
-/// (3 primary concurrent + 2 hedged fallback-quality lanes after 1500ms),
-/// local Range caching proxy, lyrics lookup, and queue/collection prefetch.
+/// Coordinates local cache lookup, desktop-aligned multi-wave hedged source racing
+/// (Wave 1: 3 primary + 2 hedged fallback; Wave 2 & 3: full pool exhaustion across remaining sources),
+/// local Range caching proxy, lyrics lookup, and eager queue/Roam prefetch.
 class TrackResolver {
   TrackResolver({
     required this.db,
@@ -45,7 +45,7 @@ class TrackResolver {
 
   static const int urgentPrimaryLimit = 3;
   static const int urgentHedgeLimit = 2;
-  static const Duration urgentHedgeDelay = Duration(milliseconds: 1500);
+  static const Duration urgentHedgeDelay = Duration(milliseconds: 1200);
 
   final MobileDatabase db;
   final CatalogEngine catalog;
@@ -81,7 +81,7 @@ class TrackResolver {
     final requestedQuality = desiredQuality ?? preferredQuality;
     final tiers = _fallbackTiersFor(requestedQuality);
 
-    // 1. Offline-first direct file hit across requested or fallback cached qualities
+    // 1. Offline-first direct file or in-flight prefetch stream hit across requested/fallback tiers
     for (final q in tiers) {
       final key = AudioCacheProxy.cacheKey(track.id, q);
       final completeFile = cacheProxy.getCompleteFile(key);
@@ -111,113 +111,200 @@ class TrackResolver {
       }
     }
 
-    // 2. Wait only until >=3 parallel sources are ready (never block on slow scripts)
+    // 2. Wait until >=5 sources supporting track.source are ready
     await sourcePool.waitUntilPlayable(track.source);
-    final eligible = sourcePool.eligibleSourcesFor(track.source, requestedQuality);
-    if (eligible.isEmpty) {
+    var poolSources = sourcePool.eligibleSourcesFor(track.source, requestedQuality);
+    if (poolSources.isEmpty) {
       await sourcePool.init();
+      poolSources = sourcePool.eligibleSourcesFor(track.source, requestedQuality);
     }
-    final poolSources = sourcePool.eligibleSourcesFor(track.source, requestedQuality);
     if (poolSources.isEmpty) {
       throw Exception('暂无可用音源支持平台 ${track.source}');
     }
 
-    // 3. Desktop-aligned urgent wave: 3 primary concurrent + 2 hedged fallback-quality lanes
-    final primaryPicked = scorer.selectCandidates(
-      candidateSourceIds: poolSources,
-      platform: track.source,
-      quality: requestedQuality,
-      limit: urgentPrimaryLimit,
-      urgent: true,
-      allowCooldownEscape: true,
-    );
+    final triedComposite = <String>{};
+    Object? lastError;
 
-    final waveSpecs = <RaceCandidateSpec>[
-      for (final s in primaryPicked)
-        RaceCandidateSpec(
-          sourceId: '${s.sourceId}@$requestedQuality',
-          delay: Duration.zero,
-          resolveUrl: (_) => sourcePool.getMusicUrl(
-            sourceId: s.sourceId,
-            track: track,
-            quality: requestedQuality,
-          ),
-        ),
-    ];
+    // Multi-wave fallback:
+    // Wave 0: fast 3 primary + 2 hedged fallback-tier lanes
+    // Wave 1: wait for full 17-source pool, try up to 5 untried primary + 3 hedged 128k lanes
+    // Wave 2: try any remaining untried sources at 128k before giving up
+    for (var wave = 0; wave < 3; wave++) {
+      if (cancelToken?.isCancelled == true) {
+        throw Exception('Race canceled');
+      }
+      if (wave > 0) {
+        await sourcePool.init();
+        poolSources = sourcePool.eligibleSourcesFor(track.source, requestedQuality);
+      }
 
-    if (tiers.length >= 2) {
-      final hedgeTier = tiers[1];
-      final primaryIds = primaryPicked.map((e) => e.sourceId).toSet();
-      final otherSources = poolSources.where((id) => !primaryIds.contains(id)).toList();
-      final hedgePool = otherSources.length >= urgentHedgeLimit ? otherSources : poolSources;
-      final hedgePicked = scorer.selectCandidates(
-        candidateSourceIds: hedgePool,
+      final waveSpecs = _buildWaveSpecs(
+        track: track,
+        poolSources: poolSources,
+        requestedQuality: requestedQuality,
+        tiers: tiers,
+        triedComposite: triedComposite,
+        wave: wave,
+      );
+      if (waveSpecs.isEmpty) break;
+
+      for (final spec in waveSpecs) {
+        triedComposite.add(spec.sourceId);
+      }
+
+      onLog?.call(
+        'info',
+        '[resolver] wave ${wave + 1} racing ${waveSpecs.map((e) => e.sourceId).join(", ")} for ${track.name}',
+      );
+
+      try {
+        final winner = await racer.race(
+          candidates: waveSpecs,
+          trackInterval: track.interval,
+          maxConcurrency: waveSpecs.length,
+          outerCancel: cancelToken,
+          onAttempt: (compositeId, outcome, latencyMs, err) {
+            final parts = compositeId.split('@');
+            final rawSourceId = parts.first;
+            final tier = parts.length > 1 ? parts[1] : requestedQuality;
+            scorer.recordAttempt(
+              sourceId: rawSourceId,
+              platform: track.source,
+              quality: tier,
+              outcome: outcome,
+              latencyMs: latencyMs,
+            );
+            if (err != null) {
+              onLog?.call('warn', '[resolver] $compositeId failed ($latencyMs ms): $err');
+            }
+          },
+        );
+
+        final winnerParts = winner.sourceId.split('@');
+        final winnerSource = winnerParts.first;
+        final winnerQuality = winnerParts.length > 1 ? winnerParts[1] : requestedQuality;
+        final cacheKey = AudioCacheProxy.cacheKey(track.id, winnerQuality);
+
+        final proxyUri = await cacheProxy.startCachingStream(cacheKey, winner);
+        cacheProxy.setPinnedKey(cacheKey);
+        onLog?.call(
+          'info',
+          '[resolver] winner=$winnerSource ($winnerQuality/${winner.fileType}, ${winner.latencyMs} ms)',
+        );
+        return ResolvedPlayableMedia(
+          uri: proxyUri,
+          cacheKey: cacheKey,
+          quality: winnerQuality,
+          fromCache: false,
+          sourceName: winnerSource,
+        );
+      } catch (e) {
+        if (cancelToken?.isCancelled == true) rethrow;
+        lastError = e;
+        onLog?.call('warn', '[resolver] wave ${wave + 1} exhausted for ${track.name}: $e');
+      }
+    }
+
+    throw lastError ?? Exception('所有音源均未能解析 ${track.name}');
+  }
+
+  List<RaceCandidateSpec> _buildWaveSpecs({
+    required MusicTrack track,
+    required List<String> poolSources,
+    required String requestedQuality,
+    required List<String> tiers,
+    required Set<String> triedComposite,
+    required int wave,
+  }) {
+    final specs = <RaceCandidateSpec>[];
+    final hedgeTier = tiers.length >= 2 ? tiers.last : null;
+
+    if (wave == 0 || wave == 1) {
+      final primaryLimit = wave == 0 ? urgentPrimaryLimit : 5;
+      final hedgeLimit = wave == 0 ? urgentHedgeLimit : 3;
+      final untriedPrimary =
+          poolSources.where((id) => !triedComposite.contains('$id@$requestedQuality')).toList();
+
+      final primaryPicked = scorer.selectCandidates(
+        candidateSourceIds: untriedPrimary,
         platform: track.source,
-        quality: hedgeTier,
-        limit: urgentHedgeLimit,
+        quality: requestedQuality,
+        limit: primaryLimit,
         urgent: true,
         allowCooldownEscape: true,
       );
-      for (final s in hedgePicked) {
-        waveSpecs.add(
+
+      for (final s in primaryPicked) {
+        specs.add(
           RaceCandidateSpec(
-            sourceId: '${s.sourceId}@$hedgeTier',
-            delay: urgentHedgeDelay,
+            sourceId: '${s.sourceId}@$requestedQuality',
+            delay: Duration.zero,
             resolveUrl: (_) => sourcePool.getMusicUrl(
               sourceId: s.sourceId,
               track: track,
-              quality: hedgeTier,
+              quality: requestedQuality,
             ),
           ),
         );
       }
+
+      if (hedgeTier != null) {
+        final primaryIds = primaryPicked.map((e) => e.sourceId).toSet();
+        final untriedHedge = poolSources
+            .where((id) => !triedComposite.contains('$id@$hedgeTier') && !primaryIds.contains(id))
+            .toList();
+        final hedgePool = untriedHedge.isNotEmpty
+            ? untriedHedge
+            : poolSources.where((id) => !triedComposite.contains('$id@$hedgeTier')).toList();
+        final hedgePicked = scorer.selectCandidates(
+          candidateSourceIds: hedgePool,
+          platform: track.source,
+          quality: hedgeTier,
+          limit: hedgeLimit,
+          urgent: true,
+          allowCooldownEscape: true,
+        );
+        for (final s in hedgePicked) {
+          specs.add(
+            RaceCandidateSpec(
+              sourceId: '${s.sourceId}@$hedgeTier',
+              delay: specs.isEmpty ? Duration.zero : urgentHedgeDelay,
+              resolveUrl: (_) => sourcePool.getMusicUrl(
+                sourceId: s.sourceId,
+                track: track,
+                quality: hedgeTier,
+              ),
+            ),
+          );
+        }
+      }
+      return specs;
     }
 
-    onLog?.call(
-      'info',
-      '[resolver] racing ${waveSpecs.map((e) => e.sourceId).join(", ")} for ${track.name}',
-    );
-
-    final winner = await racer.race(
-      candidates: waveSpecs,
-      trackInterval: track.interval,
-      maxConcurrency: waveSpecs.length,
-      outerCancel: cancelToken,
-      onAttempt: (compositeId, outcome, latencyMs, err) {
-        final parts = compositeId.split('@');
-        final rawSourceId = parts.first;
-        final tier = parts.length > 1 ? parts[1] : requestedQuality;
-        scorer.recordAttempt(
-          sourceId: rawSourceId,
-          platform: track.source,
-          quality: tier,
-          outcome: outcome,
-          latencyMs: latencyMs,
-        );
-        if (err != null) {
-          onLog?.call('warn', '[resolver] $compositeId failed ($latencyMs ms): $err');
-        }
-      },
-    );
-
-    final winnerParts = winner.sourceId.split('@');
-    final winnerSource = winnerParts.first;
-    final winnerQuality = winnerParts.length > 1 ? winnerParts[1] : requestedQuality;
-    final cacheKey = AudioCacheProxy.cacheKey(track.id, winnerQuality);
-
-    final proxyUri = await cacheProxy.startCachingStream(cacheKey, winner);
-    cacheProxy.setPinnedKey(cacheKey);
-    onLog?.call(
-      'info',
-      '[resolver] winner=$winnerSource ($winnerQuality/${winner.fileType}, ${winner.latencyMs} ms)',
-    );
-    return ResolvedPlayableMedia(
-      uri: proxyUri,
-      cacheKey: cacheKey,
-      quality: winnerQuality,
-      fromCache: false,
-      sourceName: winnerSource,
-    );
+    // Wave 2: exhaust any remaining untried sources at lowest fallback tier (128k)
+    final fallbackQ = hedgeTier ?? requestedQuality;
+    final remaining = poolSources
+        .where(
+          (id) =>
+              !triedComposite.contains('$id@$fallbackQ') &&
+              !triedComposite.contains('$id@$requestedQuality'),
+        )
+        .take(6)
+        .toList();
+    for (final id in remaining) {
+      specs.add(
+        RaceCandidateSpec(
+          sourceId: '$id@$fallbackQ',
+          delay: Duration.zero,
+          resolveUrl: (_) => sourcePool.getMusicUrl(
+            sourceId: id,
+            track: track,
+            quality: fallbackQ,
+          ),
+        ),
+      );
+    }
+    return specs;
   }
 
   /// Background prefetch for upcoming queue tracks (`N+1`, `N+2`, `N+3`) aligned with desktop.
@@ -230,58 +317,67 @@ class TrackResolver {
     }
   }
 
-  /// Prefetches a single track (e.g. first track of an opened playlist/chart detail).
+  /// Prefetches a single track (e.g. Roam prewarm batch[0..1], or opened playlist/chart first track).
   Future<void> prefetchTrack(MusicTrack track) async {
     final quality = preferredQuality;
-    final key = AudioCacheProxy.cacheKey(track.id, quality);
-    if (cacheProxy.getCompleteFile(key) != null ||
-        cacheProxy.isDownloading(key) ||
-        _prefetchInFlight.contains(key)) {
-      return;
+    final tiers = _fallbackTiersFor(quality);
+    for (final q in tiers) {
+      final k = AudioCacheProxy.cacheKey(track.id, q);
+      if (cacheProxy.getCompleteFile(k) != null ||
+          cacheProxy.isDownloading(k) ||
+          _prefetchInFlight.contains(k)) {
+        return;
+      }
     }
-    _prefetchInFlight.add(key);
+    final flightKey = AudioCacheProxy.cacheKey(track.id, quality);
+    _prefetchInFlight.add(flightKey);
     try {
       await sourcePool.waitUntilPlayable(track.source);
-      final eligible = sourcePool.eligibleSourcesFor(track.source, quality);
+      var eligible = sourcePool.eligibleSourcesFor(track.source, quality);
+      if (eligible.isEmpty) {
+        await sourcePool.init();
+        eligible = sourcePool.eligibleSourcesFor(track.source, quality);
+      }
       if (eligible.isEmpty) return;
-      final selected = scorer.selectCandidates(
-        candidateSourceIds: eligible,
-        platform: track.source,
-        quality: quality,
-        limit: 2,
-        urgent: false,
+
+      final specs = _buildWaveSpecs(
+        track: track,
+        poolSources: eligible,
+        requestedQuality: quality,
+        tiers: tiers,
+        triedComposite: <String>{},
+        wave: 0,
       );
-      if (selected.isEmpty) return;
+      if (specs.isEmpty) return;
+
       final winner = await racer.race(
-        candidates: [
-          for (final s in selected)
-            RaceCandidateSpec(
-              sourceId: s.sourceId,
-              resolveUrl: (_) => sourcePool.getMusicUrl(
-                sourceId: s.sourceId,
-                track: track,
-                quality: quality,
-              ),
-            ),
-        ],
+        candidates: specs,
         trackInterval: track.interval,
-        maxConcurrency: 2,
-        onAttempt: (sourceId, outcome, latencyMs, _) {
+        maxConcurrency: specs.length,
+        onAttempt: (compositeId, outcome, latencyMs, _) {
+          final parts = compositeId.split('@');
+          final rawSourceId = parts.first;
+          final tier = parts.length > 1 ? parts[1] : quality;
           scorer.recordAttempt(
-            sourceId: sourceId,
+            sourceId: rawSourceId,
             platform: track.source,
-            quality: quality,
+            quality: tier,
             outcome: outcome,
             latencyMs: latencyMs,
           );
         },
       );
-      await cacheProxy.startCachingStream(key, winner);
-      onLog?.call('info', '[prefetch] cached ${track.name} via ${winner.sourceId}');
+
+      final winnerParts = winner.sourceId.split('@');
+      final winnerSource = winnerParts.first;
+      final winnerQuality = winnerParts.length > 1 ? winnerParts[1] : quality;
+      final cacheKey = AudioCacheProxy.cacheKey(track.id, winnerQuality);
+      await cacheProxy.startCachingStream(cacheKey, winner);
+      onLog?.call('info', '[prefetch] cached ${track.name} via $winnerSource ($winnerQuality)');
     } catch (_) {
       // Prefetch failures are silent
     } finally {
-      _prefetchInFlight.remove(key);
+      _prefetchInFlight.remove(flightKey);
     }
   }
 

@@ -8,7 +8,6 @@
     "build": "pnpm build:desktop",
     "build:all": "pnpm -F @shared/scripts build:desktop && pnpm build:web",
     "build:android": "bash packages/mobile/scripts/build-android.sh",
-    "build:android:legacy": "bash packages/android/scripts/build-apk.sh",
     "build:desktop": "pnpm -F @shared/scripts build:desktop:win",
     "build:dir": "pnpm -F @shared/scripts build:desktop:dir",
     "build:theme": "pnpm -F @shared/theme build:theme",

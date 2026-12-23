@@ -74,6 +74,14 @@ class RoamUiState {
 class RoamController extends Notifier<RoamUiState> {
   StreamSubscription<PlayerSnapshot>? _playerSub;
   Timer? _noticeTimer;
+  Timer? _prewarmTimer;
+
+  // Background prewarmed Roam batch so tapping "开始漫游" starts instantly with prefetched audio
+  RoamBatchResponse? _prewarmedBatch;
+  String? _prewarmedKey;
+  DateTime? _prewarmedAt;
+  bool _prewarmInFlight = false;
+  bool _disposed = false;
 
   // Per-track listening telemetry
   String? _trackedTrackId;
@@ -89,17 +97,75 @@ class RoamController extends Notifier<RoamUiState> {
     final services = ref.watch(mobileServicesProvider);
     final profile = services.roamEngine.getProfileSummary();
 
+    _disposed = false;
     _playerSub?.cancel();
     _playerSub = services.audioHandler.snapshotStream.listen(_onPlayerSnapshot);
     ref.onDispose(() {
+      _disposed = true;
       _playerSub?.cancel();
       _noticeTimer?.cancel();
+      _prewarmTimer?.cancel();
     });
+
+    // Silently prewarm initial Roam batch & prefetch first 2 tracks in background
+    _schedulePrewarm(delay: const Duration(milliseconds: 500));
 
     return RoamUiState(
       profile: profile,
       selectedColdTags: profile.preferredColdTags,
     );
+  }
+
+  String _prewarmKeyFor(RoamMode mode, List<String> coldTags) {
+    final sorted = List<String>.from(coldTags)..sort();
+    return '${mode.id}|${sorted.join(",")}';
+  }
+
+  void _schedulePrewarm({Duration delay = const Duration(milliseconds: 400)}) {
+    _prewarmTimer?.cancel();
+    _prewarmTimer = Timer(delay, () {
+      if (!_disposed) {
+        unawaited(prewarmIfIdle());
+      }
+    });
+  }
+
+  Future<void> prewarmIfIdle() async {
+    if (_disposed || _prewarmInFlight || state.loading) return;
+    final services = ref.read(mobileServicesProvider);
+    if (services.audioHandler.snapshot.isRoamActive) return;
+
+    final targetMode = state.mode == RoamMode.seed ? RoamMode.defaultMode : state.mode;
+    final tags = List<String>.from(state.selectedColdTags);
+    final key = _prewarmKeyFor(targetMode, tags);
+    if (_prewarmedBatch != null &&
+        _prewarmedKey == key &&
+        _prewarmedAt != null &&
+        DateTime.now().difference(_prewarmedAt!) < const Duration(minutes: 15)) {
+      return;
+    }
+
+    _prewarmInFlight = true;
+    try {
+      final resp = await services.roamEngine.start(
+        mode: targetMode,
+        coldStartTags: tags,
+      );
+      if (_disposed || resp.tracks.isEmpty) return;
+      _prewarmedBatch = resp;
+      _prewarmedKey = key;
+      _prewarmedAt = DateTime.now();
+
+      // Immediately prefetch first 2 tracks into local audio cache for instant playback
+      unawaited(services.resolver.prefetchTrack(resp.tracks[0].track));
+      if (resp.tracks.length > 1) {
+        unawaited(services.resolver.prefetchTrack(resp.tracks[1].track));
+      }
+    } catch (_) {
+      // Silent background prewarm
+    } finally {
+      _prewarmInFlight = false;
+    }
   }
 
   void refreshProfile() {
@@ -121,29 +187,47 @@ class RoamController extends Notifier<RoamUiState> {
       current.add(tag);
     }
     state = state.copyWith(selectedColdTags: current);
+    _prewarmedBatch = null;
+    _schedulePrewarm(delay: const Duration(milliseconds: 600));
   }
 
   Future<bool> startRoam({
     RoamMode? mode,
     MusicTrack? seedTrack,
+    bool forceFresh = false,
   }) async {
     if (state.loading) return false;
     final services = ref.read(mobileServicesProvider);
     final targetMode = seedTrack != null ? RoamMode.seed : (mode ?? state.mode);
+    final key = _prewarmKeyFor(targetMode, state.selectedColdTags);
+
+    // Use prewarmed batch (with prefetched audio!) for instant start when available
+    RoamBatchResponse? prewarmed;
+    if (!forceFresh &&
+        seedTrack == null &&
+        _prewarmedBatch != null &&
+        _prewarmedKey == key &&
+        _prewarmedAt != null &&
+        DateTime.now().difference(_prewarmedAt!) < const Duration(minutes: 15)) {
+      prewarmed = _prewarmedBatch;
+      _prewarmedBatch = null;
+      _prewarmedKey = null;
+    }
 
     state = state.copyWith(
-      loading: true,
+      loading: prewarmed == null,
       clearError: true,
       clearPivotedNotice: true,
       mode: targetMode,
     );
 
     try {
-      final resp = await services.roamEngine.start(
-        mode: targetMode,
-        seedTrack: seedTrack,
-        coldStartTags: state.selectedColdTags,
-      );
+      final resp = prewarmed ??
+          await services.roamEngine.start(
+            mode: targetMode,
+            seedTrack: seedTrack,
+            coldStartTags: state.selectedColdTags,
+          );
       if (resp.tracks.isEmpty) {
         state = state.copyWith(
           loading: false,
@@ -156,7 +240,8 @@ class RoamController extends Notifier<RoamUiState> {
         for (final item in resp.tracks) item.track.id: item.reason,
       };
       final tracks = resp.tracks.map((item) => item.track).toList();
-      final contextId = 'roam:${resp.mode.id}:${resp.sessionId.substring(0, resp.sessionId.length.clamp(0, 8))}';
+      final contextId =
+          'roam:${resp.mode.id}:${resp.sessionId.substring(0, resp.sessionId.length.clamp(0, 8))}';
 
       _resetTrackTelemetry();
       state = state.copyWith(
@@ -189,7 +274,10 @@ class RoamController extends Notifier<RoamUiState> {
     final isActive = ref.read(mobileServicesProvider).audioHandler.snapshot.isRoamActive;
     state = state.copyWith(mode: mode);
     if (isActive) {
-      await startRoam(mode: mode);
+      await startRoam(mode: mode, forceFresh: true);
+    } else {
+      _prewarmedBatch = null;
+      _schedulePrewarm(delay: const Duration(milliseconds: 350));
     }
   }
 
@@ -298,6 +386,12 @@ class RoamController extends Notifier<RoamUiState> {
           }
         }
         _lastPositionSec = posSec;
+
+        // Record playError feedback if resolver exhausted all waves on this track
+        if (!_reportedCurrent && snap.resolveStatus.stage == 'error') {
+          _reportFeedback(current, RoamFeedbackType.playError);
+          _reportedCurrent = true;
+        }
 
         // Mark completed once user has listened to >= 80% (or >= 90s when duration unknown)
         if (!_reportedCurrent) {

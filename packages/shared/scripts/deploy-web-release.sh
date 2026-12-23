@@ -106,7 +106,9 @@ PY
   [[ $(git -C "$repo" rev-parse 'FETCH_HEAD^{commit}') == "$sha" ]] || die 'requested SHA is not the fetched main tip'
   batch=$(mktemp -d "/opt/.any-listen-release-${sha:0:12}.XXXXXXXX")
   work=$(mktemp -d /var/tmp/any-listen-build.XXXXXXXX)
+  [[ ! -L $store ]] || die "refusing symlink pnpm store path: $store"
   mkdir -p "$store"
+  [[ ! -L $store && -d $store ]] || die "invalid pnpm store directory: $store"
   chown "$builder" "$work" "$store"
   chmod 700 "$work" "$store"
   printf 'Private build workspace: %s; backup/recovery: %s\n' "$work" "$batch"

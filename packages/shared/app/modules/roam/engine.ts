@@ -65,10 +65,51 @@ export class RoamEngine {
   private readonly sessions = new Map<string, RoamSession>()
   private readonly graphClient: WyGraphClient
   private readonly dataPort: RoamDataPort
+  private profileWriteChain: Promise<void> = Promise.resolve()
 
   constructor(options: { cache: RoamGraphCache; dataPort: RoamDataPort; fetcher?: WyGraphFetcher }) {
     this.graphClient = new WyGraphClient(options.cache, options.fetcher)
     this.dataPort = options.dataPort
+  }
+
+  private enqueueProfileWrite(mutator: (profile: RoamProfileData) => RoamProfileData | null): Promise<void> {
+    const task = this.profileWriteChain
+      .catch(() => {})
+      .then(async () => {
+        const latest = await this.dataPort.getSeedSnapshot()
+        const next = mutator({
+          ...emptyRoamProfile(),
+          ...latest.profile,
+          events: [...(latest.profile.events ?? [])],
+          tagWeights: { ...(latest.profile.tagWeights ?? {}) },
+          artistAffinity: { ...(latest.profile.artistAffinity ?? {}) },
+          recentPlayed: [...(latest.profile.recentPlayed ?? [])],
+        })
+        if (next) {
+          await this.dataPort.saveProfile(next)
+        }
+      })
+    this.profileWriteChain = task.catch(() => {})
+    return task
+  }
+
+  private trimSessionMemory(session: RoamSession): void {
+    const fps = session.affinity.sessionPlayedFingerprints
+    if (fps.size > 500) {
+      const keep = [...fps].slice(-400)
+      fps.clear()
+      for (const fp of keep) fps.add(fp)
+    }
+    if (session.lastBatchPlaylistIds.size > 200) {
+      const entries = [...session.lastBatchPlaylistIds.entries()].slice(-150)
+      session.lastBatchPlaylistIds.clear()
+      for (const [k, v] of entries) session.lastBatchPlaylistIds.set(k, v)
+    }
+    if (session.lastBatchTags.size > 200) {
+      const entries = [...session.lastBatchTags.entries()].slice(-150)
+      session.lastBatchTags.clear()
+      for (const [k, v] of entries) session.lastBatchTags.set(k, v)
+    }
   }
 
   async getProfileSummary(): Promise<RoamProfileSummary> {
@@ -144,13 +185,10 @@ export class RoamEngine {
 
     // Persist user-picked cold-start tags if provided
     if (coldStartTags.length) {
-      const snapshot = await this.dataPort.getSeedSnapshot()
-      const nextProfile: RoamProfileData = {
-        ...emptyRoamProfile(),
-        ...snapshot.profile,
+      await this.enqueueProfileWrite((profile) => ({
+        ...profile,
         preferredColdTags: coldStartTags.slice(0, 5),
-      }
-      await this.dataPort.saveProfile(nextProfile).catch(() => {})
+      })).catch(() => {})
     }
 
     return this.generateBatch(session, DEFAULT_BATCH_SIZE)
@@ -159,7 +197,7 @@ export class RoamEngine {
   async nextBatch(req: RoamNextBatchRequest): Promise<RoamBatchResponse> {
     let session = this.sessions.get(req.sessionId)
     if (!session) {
-      // Recover gracefully if session expired (e.g., server restart)
+      // Recover gracefully if session expired (e.g., server restart), enforcing MAX_SESSIONS
       session = {
         id: req.sessionId || randomUUID(),
         mode: 'default',
@@ -173,6 +211,11 @@ export class RoamEngine {
         updatedAt: Date.now(),
       }
       this.sessions.set(session.id, session)
+      while (this.sessions.size > MAX_SESSIONS) {
+        const oldestKey = this.sessions.keys().next().value
+        if (!oldestKey) break
+        this.sessions.delete(oldestKey)
+      }
     }
 
     for (const fp of req.excludeFingerprints ?? []) {
@@ -261,86 +304,78 @@ export class RoamEngine {
       session.updatedAt = now
     }
 
-    // 2. Persist decayed behavioral signals to per-account profile
+    // 2. Persist decayed behavioral signals to per-account profile (serialized to prevent RMW races)
     if (req.event !== 'play_error') {
       try {
-        const snapshot = await this.dataPort.getSeedSnapshot()
-        const profile: RoamProfileData = {
-          ...emptyRoamProfile(),
-          ...snapshot.profile,
-          events: [...(snapshot.profile.events ?? [])],
-          tagWeights: { ...(snapshot.profile.tagWeights ?? {}) },
-          artistAffinity: { ...(snapshot.profile.artistAffinity ?? {}) },
-          recentPlayed: [...(snapshot.profile.recentPlayed ?? [])],
-        }
-
-        profile.events.push({
-          fingerprint: fp,
-          name: req.musicInfo.name,
-          singer: req.musicInfo.singer,
-          musicId: req.musicInfo.id,
-          source: req.musicInfo.isLocal ? 'local' : req.musicInfo.meta.source,
-          event: req.event,
-          ratio: Number(ratio.toFixed(2)),
-          ts: now,
-          tags: tags.slice(0, 4),
-        })
-        if (profile.events.length > MAX_PROFILE_EVENTS) {
-          profile.events = profile.events.slice(-MAX_PROFILE_EVENTS)
-        }
-
-        // Update recent played cooldown log
-        const filteredRecent = profile.recentPlayed.filter((r) => r.fingerprint !== fp)
-        filteredRecent.push({ fingerprint: fp, ts: now })
-        profile.recentPlayed = filteredRecent.slice(-MAX_RECENT_PLAYED)
-
-        // Update artist affinity
-        if (artist) {
-          const prev = profile.artistAffinity[artist]
-          const decayed = prev ? prev.score * decayWeight(prev.updatedAt, now, 30) : 0
-          const delta =
-            req.event === 'like'
-              ? 1.8
-              : req.event === 'complete'
-                ? 0.8
-                : req.event === 'skip_early'
-                  ? -0.9
-                  : req.event === 'dislike'
-                    ? -2.0
-                    : -0.2
-          profile.artistAffinity[artist] = {
-            score: Math.max(-6, Math.min(8, Number((decayed + delta).toFixed(3)))),
-            updatedAt: now,
-            wyArtistId:
-              (!req.musicInfo.isLocal && typeof req.musicInfo.meta.wyArtistId === 'string'
-                ? req.musicInfo.meta.wyArtistId
-                : prev?.wyArtistId) ?? undefined,
+        await this.enqueueProfileWrite((profile) => {
+          profile.events.push({
+            fingerprint: fp,
+            name: req.musicInfo.name,
+            singer: req.musicInfo.singer,
+            musicId: req.musicInfo.id,
+            source: req.musicInfo.isLocal ? 'local' : req.musicInfo.meta.source,
+            event: req.event,
+            ratio: Number(ratio.toFixed(2)),
+            ts: now,
+            tags: tags.slice(0, 4),
+          })
+          if (profile.events.length > MAX_PROFILE_EVENTS) {
+            profile.events = profile.events.slice(-MAX_PROFILE_EVENTS)
           }
-        }
 
-        // Update learned tag weights
-        const tagDelta =
-          req.event === 'like'
-            ? 1.4
-            : req.event === 'complete'
-              ? 0.7
-              : req.event === 'skip_early'
-                ? -0.4
-                : req.event === 'dislike'
-                  ? -0.9
-                  : 0
-        if (tagDelta !== 0) {
-          for (const tag of tags) {
-            const prev = profile.tagWeights[tag]
+          // Update recent played cooldown log
+          const filteredRecent = profile.recentPlayed.filter((r) => r.fingerprint !== fp)
+          filteredRecent.push({ fingerprint: fp, ts: now })
+          profile.recentPlayed = filteredRecent.slice(-MAX_RECENT_PLAYED)
+
+          // Update artist affinity
+          if (artist) {
+            const prev = profile.artistAffinity[artist]
             const decayed = prev ? prev.score * decayWeight(prev.updatedAt, now, 30) : 0
-            profile.tagWeights[tag] = {
-              score: Math.max(-4, Math.min(10, Number((decayed + tagDelta).toFixed(3)))),
+            const delta =
+              req.event === 'like'
+                ? 1.8
+                : req.event === 'complete'
+                  ? 0.8
+                  : req.event === 'skip_early'
+                    ? -0.9
+                    : req.event === 'dislike'
+                      ? -2.0
+                      : -0.2
+            profile.artistAffinity[artist] = {
+              score: Math.max(-6, Math.min(8, Number((decayed + delta).toFixed(3)))),
               updatedAt: now,
+              wyArtistId:
+                (!req.musicInfo.isLocal && typeof req.musicInfo.meta.wyArtistId === 'string'
+                  ? req.musicInfo.meta.wyArtistId
+                  : prev?.wyArtistId) ?? undefined,
             }
           }
-        }
 
-        await this.dataPort.saveProfile(profile)
+          // Update learned tag weights
+          const tagDelta =
+            req.event === 'like'
+              ? 1.4
+              : req.event === 'complete'
+                ? 0.7
+                : req.event === 'skip_early'
+                  ? -0.4
+                  : req.event === 'dislike'
+                    ? -0.9
+                    : 0
+          if (tagDelta !== 0) {
+            for (const tag of tags) {
+              const prev = profile.tagWeights[tag]
+              const decayed = prev ? prev.score * decayWeight(prev.updatedAt, now, 30) : 0
+              profile.tagWeights[tag] = {
+                score: Math.max(-4, Math.min(10, Number((decayed + tagDelta).toFixed(3)))),
+                updatedAt: now,
+              }
+            }
+          }
+
+          return profile
+        })
       } catch {
         // Persistence errors must never interrupt playback
       }
@@ -594,10 +629,11 @@ export class RoamEngine {
     if (session.affinity.recentPlaylists.length > 20) {
       session.affinity.recentPlaylists = session.affinity.recentPlaylists.slice(-20)
     }
+    this.trimSessionMemory(session)
 
-    // Persist newly discovered tags softly to user profile if we learned any
+    // Persist newly discovered tags softly to latest profile (never overwriting fresher feedback)
     if (learnedTagsFromBatch.size > 0 && weightedSeeds.length >= 3) {
-      void this.persistDiscoveredTags(snapshot.profile, learnedTagsFromBatch, now).catch(() => {})
+      void this.persistDiscoveredTags(learnedTagsFromBatch, now).catch(() => {})
     }
 
     const seedSummary = this.buildSeedSummary(session, anchorSeeds, tagTargets)
@@ -647,23 +683,19 @@ export class RoamEngine {
   }
 
   private async persistDiscoveredTags(
-    profile: RoamProfileData,
     discovered: Map<string, number>,
     now: number
   ): Promise<void> {
-    const nextTags = { ...(profile.tagWeights ?? {}) }
-    for (const [tag, count] of discovered.entries()) {
-      const prev = nextTags[tag]
-      const decayed = prev ? prev.score * decayWeight(prev.updatedAt, now, 30) : 0
-      nextTags[tag] = {
-        score: Math.min(8, Number((decayed + Math.min(1, count * 0.25)).toFixed(3))),
-        updatedAt: now,
+    await this.enqueueProfileWrite((profile) => {
+      for (const [tag, count] of discovered.entries()) {
+        const prev = profile.tagWeights[tag]
+        const decayed = prev ? prev.score * decayWeight(prev.updatedAt, now, 30) : 0
+        profile.tagWeights[tag] = {
+          score: Math.min(8, Number((decayed + Math.min(1, count * 0.25)).toFixed(3))),
+          updatedAt: now,
+        }
       }
-    }
-    await this.dataPort.saveProfile({
-      ...emptyRoamProfile(),
-      ...profile,
-      tagWeights: nextTags,
+      return profile
     })
   }
 

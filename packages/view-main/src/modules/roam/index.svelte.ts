@@ -134,6 +134,10 @@ export const startRoam = async (options?: {
       return false
     }
 
+    // Flush/mark previous track reported BEFORE switching sessionId so old session's skip_early
+    // never pollutes the brand-new session.
+    activeTrackTracker.reported = true
+
     roamState.sessionId = res.sessionId
     roamState.mode = res.mode
     roamState.seedSummary = res.seedSummary
@@ -154,9 +158,13 @@ export const startRoam = async (options?: {
 }
 
 export const switchRoamMode = async (mode: Exclude<AnyListen.IPCPlayer.RoamMode, 'seed'>) => {
+  const prevMode = roamState.mode
   roamState.mode = mode
   if (isRoamListId(playerState.playInfo.listId)) {
-    await startRoam({ mode })
+    const ok = await startRoam({ mode })
+    if (!ok) {
+      roamState.mode = prevMode
+    }
   }
 }
 
@@ -391,6 +399,10 @@ export const initRoamPlayerBridge = () => {
   bridgeInitialized = true
   onRelease(() => {
     unregistered.clear()
+    if (pivotNoticeTimer) {
+      clearTimeout(pivotNoticeTimer)
+      pivotNoticeTimer = null
+    }
     bridgeInitialized = false
   })
   onPlayerCreated(() => {

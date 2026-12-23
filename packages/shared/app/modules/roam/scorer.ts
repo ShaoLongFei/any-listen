@@ -200,21 +200,21 @@ export const pickAnchorSeeds = (
   const usedFp = new Set<string>([primary.fingerprint])
   const usedArtist = new Set<string>([primary.artist])
 
-  // Prefer distinct artists from similar weight tier to maximize cross-playlist co-occurrence signal
+  // Precompute deterministic jittered score before sorting, then prefer distinct artists across all picks
   const remaining = scored
     .filter((x) => !usedFp.has(x.seed.fingerprint))
-    .sort((a, b) => {
-      const aDiffArtist = usedArtist.has(a.seed.artist) ? 0 : 1
-      const bDiffArtist = usedArtist.has(b.seed.artist) ? 0 : 1
-      if (aDiffArtist !== bDiffArtist) return bDiffArtist - aDiffArtist
-      return b.w * (0.75 + rng() * 0.5) - a.w * (0.75 + rng() * 0.5)
-    })
+    .map((x) => ({ ...x, sortScore: x.w * (0.75 + rng() * 0.5) }))
+    .sort((a, b) => b.sortScore - a.sortScore)
 
-  for (const item of remaining) {
-    if (chosen.length >= count) break
-    chosen.push(item.seed)
-    usedFp.add(item.seed.fingerprint)
-    usedArtist.add(item.seed.artist)
+  for (const strictArtist of [true, false]) {
+    for (const item of remaining) {
+      if (chosen.length >= count) break
+      if (usedFp.has(item.seed.fingerprint)) continue
+      if (strictArtist && usedArtist.has(item.seed.artist)) continue
+      chosen.push(item.seed)
+      usedFp.add(item.seed.fingerprint)
+      usedArtist.add(item.seed.artist)
+    }
   }
 
   return chosen

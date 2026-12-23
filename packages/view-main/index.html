@@ -101,56 +101,6 @@
             }
           }
         }
-        if (typeof navigator !== 'undefined' && !navigator.mediaSession) {
-          const msHandlers = Object.create(null)
-          let msMetadata = null
-          let msPlaybackState = 'none'
-          const pushAndroidMedia = () => {
-            const bridge = window.__AnyListenAndroid__
-            if (!bridge || typeof bridge.updateMediaState !== 'function') return
-            const artList = msMetadata && Array.isArray(msMetadata.artwork) ? msMetadata.artwork : []
-            const artSrc = artList.length ? String(artList[artList.length - 1]?.src || '') : ''
-            try {
-              bridge.updateMediaState(
-                String(msMetadata?.title || ''),
-                String(msMetadata?.artist || ''),
-                String(msMetadata?.album || ''),
-                artSrc,
-                msPlaybackState === 'playing'
-              )
-            } catch {}
-          }
-          const polyfillSession = {
-            get metadata() { return msMetadata },
-            set metadata(val) { msMetadata = val; pushAndroidMedia() },
-            get playbackState() { return msPlaybackState },
-            set playbackState(val) { msPlaybackState = val || 'none'; pushAndroidMedia() },
-            setActionHandler(action, handler) {
-              if (handler) msHandlers[action] = handler
-              else delete msHandlers[action]
-            },
-            setPositionState() {},
-          }
-          try {
-            Object.defineProperty(navigator, 'mediaSession', {
-              value: polyfillSession,
-              configurable: true,
-              writable: true,
-            })
-          } catch {}
-          window.__AnyListenAndroidDispatch__ = (action) => {
-            const fn = msHandlers[action]
-            if (typeof fn === 'function') {
-              try { fn({ action }); return true } catch {}
-            }
-            const audio = document.querySelector('audio')
-            if (audio) {
-              if (action === 'play') { audio.play().catch(() => {}); return true }
-              if (action === 'pause') { audio.pause(); return true }
-            }
-            return false
-          }
-        }
         const formatLang = (lang = 'en') => {
           if (lang === 'zh-cn') return 'zh-Hans'
           if (lang === 'zh-tw') return 'zh-Hant'

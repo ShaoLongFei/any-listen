@@ -1,3 +1,4 @@
+const path = require('path')
 const { afterPack, restoreBindingGyp } = require('./deps.cjs')
 
 const fs = require('fs').promises
@@ -90,6 +91,12 @@ const macLanguagesInfoPlistStrings = locales.reduce((acc, locale) => {
 module.exports = async (context) => {
   await afterPack()
   await restoreBindingGyp()
+  const sqliteTarget = path.join(__dirname, '../node_modules/better-sqlite3/build/Release/better_sqlite3.node')
+  const sqliteBackup = `${sqliteTarget}.host-bak`
+  try {
+    await fs.access(sqliteBackup)
+    await fs.rename(sqliteBackup, sqliteTarget)
+  } catch {}
   const { electronPlatformName, appOutDir, packager } = context
   if (electronPlatformName !== 'darwin') return
 

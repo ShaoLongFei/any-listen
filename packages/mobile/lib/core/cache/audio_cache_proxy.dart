@@ -196,11 +196,23 @@ class AudioCacheProxy {
     IOSink? sink;
     try {
       sink = File(dl.partPath).openWrite();
+      var unflushedBytes = 0;
       await for (final chunk in validated.combinedStream()) {
         if (chunk.isEmpty) continue;
         sink.add(chunk);
+        unflushedBytes += chunk.length;
+        // Flush first chunk immediately for fast playback start, then batch every 64 KiB
+        if (dl.writtenBytes == 0 || unflushedBytes >= 64 * 1024) {
+          await sink.flush();
+          dl.writtenBytes += unflushedBytes;
+          unflushedBytes = 0;
+          dl.notifyProgress();
+        }
+      }
+      if (unflushedBytes > 0) {
         await sink.flush();
-        dl.writtenBytes += chunk.length;
+        dl.writtenBytes += unflushedBytes;
+        unflushedBytes = 0;
         dl.notifyProgress();
       }
       await sink.flush();
@@ -357,7 +369,7 @@ class AudioCacheProxy {
       }
 
       if (end != null && cursor > end) break;
-      if (dl.completed) break;
+      if (dl.completed || dl.error != null) break;
 
       await dl.progressStream.first.timeout(
         const Duration(seconds: 2),
@@ -451,6 +463,18 @@ class AudioCacheProxy {
   void _loadIndex() {
     if (_indexLoaded) return;
     _indexLoaded = true;
+    // Remove orphaned .part files left by interrupted downloads from prior sessions
+    if (_cacheDir.existsSync()) {
+      try {
+        for (final entity in _cacheDir.listSync()) {
+          if (entity is File && entity.path.endsWith('.part')) {
+            try {
+              entity.deleteSync();
+            } catch (_) {}
+          }
+        }
+      } catch (_) {}
+    }
     final idxFile = File(p.join(_cacheDir.path, 'index.json'));
     if (!idxFile.existsSync()) return;
     try {

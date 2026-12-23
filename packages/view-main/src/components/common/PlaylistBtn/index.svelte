@@ -84,7 +84,7 @@
         if (e.target === e.currentTarget) closeDrawer()
       }}
     >
-      <aside
+      <div
         id="journal-queue-drawer"
         bind:this={drawerEl}
         class="queue-drawer"
@@ -120,7 +120,7 @@
         <div class="drawer-body">
           <QueueList onlocate={closeDrawer} />
         </div>
-      </aside>
+      </div>
     </div>
   </Portal>
 {/if}

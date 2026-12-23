@@ -18,6 +18,7 @@ class PlayDetailSheet extends ConsumerStatefulWidget {
       context: context,
       isScrollControlled: true,
       useSafeArea: false,
+      showDragHandle: false,
       backgroundColor: JournalColors.paper,
       builder: (_) => const PlayDetailSheet(),
     );
@@ -59,8 +60,11 @@ class _PlayDetailSheetState extends ConsumerState<PlayDetailSheet> {
     final safeMax = totalSec > 0 ? totalSec : 1.0;
 
     final mq = MediaQuery.of(context);
-    final topInset = math.max(mq.padding.top, mq.viewPadding.top);
-    final bottomInset = math.max(mq.padding.bottom, mq.viewPadding.bottom);
+    final view = View.of(context);
+    final hardwareTop = view.padding.top / view.devicePixelRatio;
+    final hardwareBottom = view.padding.bottom / view.devicePixelRatio;
+    final topInset = math.max(hardwareTop, math.max(mq.padding.top, mq.viewPadding.top));
+    final bottomInset = math.max(hardwareBottom, math.max(mq.padding.bottom, mq.viewPadding.bottom));
     final cs = Theme.of(context).colorScheme;
 
     return Container(

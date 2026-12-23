@@ -38,7 +38,13 @@ const replaceSqliteLib = async (platform, arch) => {
   } catch {}
   console.log(filePath)
   const targetPath = path.join(__dirname, '../node_modules/better-sqlite3/build/Release/better_sqlite3.node')
+  const backupPath = `${targetPath}.host-bak`
   await fsPromises.mkdir(path.dirname(targetPath), { recursive: true }).catch((_) => _)
+  try {
+    await fsPromises.access(backupPath)
+  } catch {
+    await fsPromises.copyFile(targetPath, backupPath).catch(() => {})
+  }
   await fsPromises.copyFile(filePath, targetPath)
 }
 

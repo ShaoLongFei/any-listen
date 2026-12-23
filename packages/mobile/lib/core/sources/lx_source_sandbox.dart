@@ -487,7 +487,7 @@ class LxSourcePool {
   final Set<String> _disabledIds = {};
   bool _initialized = false;
   Future<void>? _initFuture;
-  final Completer<void> _firstReadyCompleter = Completer<void>();
+  final StreamController<void> _sandboxLoadedController = StreamController<void>.broadcast();
 
   List<String> get loadedSourceIds => _sandboxes.keys.toList(growable: false);
 
@@ -508,22 +508,33 @@ class LxSourcePool {
     }
   }
 
-  /// Waits only until at least [minReadyCount] sources for [platform] are booted
-  /// (or full parallel init completes), so playback starts immediately without
-  /// waiting on slow/dead scripts.
+  /// Waits until at least [minReadyCount] sources actually supporting [platform]
+  /// are booted (or full parallel init completes / [maxWait] elapses).
   Future<void> waitUntilPlayable(
     String platform, {
-    int minReadyCount = 3,
-    Duration maxWait = const Duration(milliseconds: 2200),
+    int minReadyCount = 5,
+    Duration maxWait = const Duration(milliseconds: 2800),
   }) async {
     if (_initialized) return;
     final initF = init();
     if (eligibleSourcesFor(platform, '128k').length >= minReadyCount) return;
-    await Future.any([
-      initF,
-      _firstReadyCompleter.future,
-      Future<void>.delayed(maxWait),
-    ]);
+
+    final ready = Completer<void>();
+    final sub = _sandboxLoadedController.stream.listen((_) {
+      if (!ready.isCompleted &&
+          (_initialized || eligibleSourcesFor(platform, '128k').length >= minReadyCount)) {
+        ready.complete();
+      }
+    });
+    try {
+      await Future.any([
+        initF,
+        ready.future,
+        Future<void>.delayed(maxWait),
+      ]);
+    } finally {
+      await sub.cancel();
+    }
   }
 
   Future<void> init({
@@ -590,8 +601,8 @@ class LxSourcePool {
             if (caps != null && caps.isNotEmpty) {
               _sandboxes[entry.id] = sandbox;
               _onLog?.call('info', '[LxSourcePool] Loaded ${entry.id} -> ${caps.keys.join(",")}');
-              if (_sandboxes.length >= 3 && !_firstReadyCompleter.isCompleted) {
-                _firstReadyCompleter.complete();
+              if (!_sandboxLoadedController.isClosed) {
+                _sandboxLoadedController.add(null);
               }
             } else {
               sandbox.dispose();
@@ -606,8 +617,8 @@ class LxSourcePool {
         }),
       );
       _initialized = true;
-      if (!_firstReadyCompleter.isCompleted) {
-        _firstReadyCompleter.complete();
+      if (!_sandboxLoadedController.isClosed) {
+        _sandboxLoadedController.add(null);
       }
     } catch (e) {
       _initFuture = null;
@@ -663,5 +674,8 @@ class LxSourcePool {
     }
     _sandboxes.clear();
     _initialized = false;
+    if (!_sandboxLoadedController.isClosed) {
+      _sandboxLoadedController.close();
+    }
   }
 }

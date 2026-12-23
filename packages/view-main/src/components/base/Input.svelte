@@ -86,13 +86,21 @@
     onchange(domInput.value.trim())
   }
 
-  if (autofocus) {
-    onMount(() => {
-      void tick().then(() => {
-        setTimeout(focus, 100)
-      })
+  onMount(() => {
+    if (!autofocus) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let active = true
+    void tick().then(() => {
+      if (!active) return
+      timer = setTimeout(() => {
+        if (active) domInput?.focus()
+      }, 100)
     })
-  }
+    return () => {
+      active = false
+      if (timer) clearTimeout(timer)
+    }
+  })
 </script>
 
 <input

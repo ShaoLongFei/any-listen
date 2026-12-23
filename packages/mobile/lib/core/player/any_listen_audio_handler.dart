@@ -90,6 +90,7 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
   PlayerSnapshot _snapshot = const PlayerSnapshot();
   CancelToken? _activeResolveCancel;
   bool _resumeAfterTransientInterruption = false;
+  int _consecutiveLoadErrors = 0;
   final Random _rng = Random();
 
   PlayerSnapshot get snapshot => _snapshot;
@@ -246,6 +247,9 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
     final nextQueue = [..._snapshot.queue, ...fresh];
     _emit(_snapshot.copyWith(queue: nextQueue));
     db.savePlayQueue(nextQueue, currentIndex: _snapshot.currentIndex < 0 ? 0 : _snapshot.currentIndex);
+    if (_snapshot.currentIndex >= 0) {
+      resolver.prefetchUpcoming(nextQueue, _snapshot.currentIndex);
+    }
   }
 
   void replaceUpcomingQueue(List<MusicTrack> freshTracks, {String? expectedContextId}) {
@@ -350,8 +354,11 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
     _emit(_snapshot.copyWith(loopMode: next));
   }
 
-  Future<void> _loadAndPlayIndex(int index) async {
+  Future<void> _loadAndPlayIndex(int index, {bool isAutoSkip = false}) async {
     if (index < 0 || index >= _snapshot.queue.length) return;
+    if (!isAutoSkip) {
+      _consecutiveLoadErrors = 0;
+    }
     _activeResolveCancel?.cancel('track switched');
     final cancelToken = CancelToken();
     _activeResolveCancel = cancelToken;
@@ -388,6 +395,15 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
 
     // Fetch lyric & missing cover art concurrently without blocking audio start
     unawaited(_loadMetadataAsync(track, index));
+    // Eagerly prefetch N+1..N+3 after a brief stagger so failover & next-track are instant
+    final snapshotQueue = List<MusicTrack>.from(_snapshot.queue);
+    unawaited(
+      Future<void>.delayed(const Duration(milliseconds: 350), () {
+        if (!cancelToken.isCancelled && _snapshot.currentIndex == index) {
+          resolver.prefetchUpcoming(snapshotQueue, index);
+        }
+      }),
+    );
 
     try {
       final resolved = await resolver.resolveForPlayback(
@@ -414,6 +430,7 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
       await _player.setAudioSource(source);
       if (cancelToken.isCancelled) return;
 
+      _consecutiveLoadErrors = 0;
       _emit(
         _snapshot.copyWith(
           resolveStatus: PlaybackResolveStatus(
@@ -429,6 +446,7 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
       resolver.prefetchUpcoming(_snapshot.queue, index);
     } catch (e) {
       if (cancelToken.isCancelled) return;
+      _consecutiveLoadErrors += 1;
       _emit(
         _snapshot.copyWith(
           resolveStatus: PlaybackResolveStatus(
@@ -437,6 +455,21 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
           ),
         ),
       );
+      // In Roam mode (or multi-track queue), auto-skip unplayable tracks up to 4 times
+      if (_snapshot.isRoamActive &&
+          _snapshot.queue.length > 1 &&
+          _consecutiveLoadErrors < 4) {
+        final nextIdx = (index + 1) % _snapshot.queue.length;
+        if (nextIdx != index) {
+          unawaited(
+            Future<void>.delayed(const Duration(milliseconds: 250), () {
+              if (!cancelToken.isCancelled && _snapshot.currentIndex == index) {
+                unawaited(_loadAndPlayIndex(nextIdx, isAutoSkip: true));
+              }
+            }),
+          );
+        }
+      }
     }
   }
 

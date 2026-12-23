@@ -17,10 +17,6 @@ class AddToPlaylistSheet extends ConsumerWidget {
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: JournalColors.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-      ),
       builder: (_) => FractionallySizedBox(
         heightFactor: 0.62,
         child: AddToPlaylistSheet(track: track),
@@ -85,60 +81,65 @@ class AddToPlaylistSheet extends ConsumerWidget {
           ),
           const Divider(),
           Expanded(
-            child: ListView.builder(
-              itemCount: playlists.length,
-              itemBuilder: (ctx, idx) {
-                final pl = playlists[idx];
-                final alreadyIn = services.db.isTrackInPlaylist(pl.id, track.id);
-                final displayName = pl.id == 'love' ? '我喜欢的音乐' : pl.name;
-                return ListTile(
-                  leading: Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: pl.id == 'love' ? JournalColors.wash : JournalColors.washSoft,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Icon(
-                      pl.id == 'love'
-                          ? Icons.favorite_rounded
-                          : pl.id == 'default'
-                              ? Icons.library_music_rounded
-                              : Icons.queue_music_rounded,
-                      size: 20,
-                      color: pl.id == 'love' ? JournalColors.accent : JournalColors.muted,
-                    ),
-                  ),
-                  title: Text(
-                    displayName,
-                    style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5),
-                  ),
-                  subtitle: Text(
-                    '${pl.trackCount} 首曲目',
-                    style: JournalTheme.monoMeta(fontSize: 11.5),
-                  ),
-                  trailing: Icon(
-                    alreadyIn ? Icons.check_circle_rounded : Icons.add_circle_outline_rounded,
-                    color: alreadyIn ? JournalColors.accent : JournalColors.subtle,
-                  ),
-                  onTap: () {
-                    if (alreadyIn) {
-                      services.db.removeTrackFromPlaylist(pl.id, track.id);
-                      ref.read(libraryRevisionProvider.notifier).bump();
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text('已从「$displayName」移出')),
-                      );
-                    } else {
-                      services.db.addTrackToPlaylist(pl.id, track);
-                      ref.read(libraryRevisionProvider.notifier).bump();
-                      Navigator.of(context).pop();
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text('已添加到「$displayName」')),
-                      );
-                    }
+            child: ClipRect(
+              child: Material(
+                type: MaterialType.transparency,
+                child: ListView.builder(
+                  itemCount: playlists.length,
+                  itemBuilder: (ctx, idx) {
+                    final pl = playlists[idx];
+                    final alreadyIn = services.db.isTrackInPlaylist(pl.id, track.id);
+                    final displayName = pl.id == 'love' ? '我喜欢的音乐' : pl.name;
+                    return ListTile(
+                      leading: Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: pl.id == 'love' ? JournalColors.wash : JournalColors.washSoft,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Icon(
+                          pl.id == 'love'
+                              ? Icons.favorite_rounded
+                              : pl.id == 'default'
+                                  ? Icons.library_music_rounded
+                                  : Icons.queue_music_rounded,
+                          size: 20,
+                          color: pl.id == 'love' ? JournalColors.accent : JournalColors.muted,
+                        ),
+                      ),
+                      title: Text(
+                        displayName,
+                        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5),
+                      ),
+                      subtitle: Text(
+                        '${pl.trackCount} 首曲目',
+                        style: JournalTheme.monoMeta(fontSize: 11.5),
+                      ),
+                      trailing: Icon(
+                        alreadyIn ? Icons.check_circle_rounded : Icons.add_circle_outline_rounded,
+                        color: alreadyIn ? JournalColors.accent : JournalColors.subtle,
+                      ),
+                      onTap: () {
+                        if (alreadyIn) {
+                          services.db.removeTrackFromPlaylist(pl.id, track.id);
+                          ref.read(libraryRevisionProvider.notifier).bump();
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text('已从「$displayName」移出')),
+                          );
+                        } else {
+                          services.db.addTrackToPlaylist(pl.id, track);
+                          ref.read(libraryRevisionProvider.notifier).bump();
+                          Navigator.of(context).pop();
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text('已添加到「$displayName」')),
+                          );
+                        }
+                      },
+                    );
                   },
-                );
-              },
+                ),
+              ),
             ),
           ),
         ],

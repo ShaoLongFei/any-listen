@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/app_providers.dart';
 import '../../core/models/music_models.dart';
 import '../../theme/journal_theme.dart';
+import '../player_sheet/mini_player_bar.dart';
 import 'cover_art_image.dart';
 import 'track_tile.dart';
 
@@ -82,6 +83,7 @@ class _CollectionDetailPageState extends ConsumerState<CollectionDetailPage> {
     final summary = widget.songlistSummary;
     final isSaved = summary != null &&
         services.db.isSonglistSaved(summary.source, summary.id);
+    final cs = Theme.of(context).colorScheme;
 
     return Scaffold(
       appBar: AppBar(
@@ -92,7 +94,7 @@ class _CollectionDetailPageState extends ConsumerState<CollectionDetailPage> {
         ),
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator(color: JournalColors.accent))
+          ? Center(child: CircularProgressIndicator(color: cs.primary))
           : _error != null
               ? Center(
                   child: Padding(
@@ -112,11 +114,14 @@ class _CollectionDetailPageState extends ConsumerState<CollectionDetailPage> {
                     SliverToBoxAdapter(
                       child: Container(
                         padding: const EdgeInsets.fromLTRB(16, 14, 16, 18),
-                        decoration: const BoxDecoration(
+                        decoration: BoxDecoration(
                           gradient: LinearGradient(
                             begin: Alignment.topCenter,
                             end: Alignment.bottomCenter,
-                            colors: [JournalColors.washSoft, JournalColors.paper],
+                            colors: [
+                              cs.primaryContainer.withValues(alpha: 0.32),
+                              cs.surface,
+                            ],
                           ),
                         ),
                         child: Row(
@@ -124,12 +129,12 @@ class _CollectionDetailPageState extends ConsumerState<CollectionDetailPage> {
                           children: [
                             Container(
                               decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(12),
-                                boxShadow: const [
+                                borderRadius: BorderRadius.circular(18),
+                                boxShadow: [
                                   BoxShadow(
-                                    color: Color(0x22322D29),
-                                    blurRadius: 14,
-                                    offset: Offset(0, 6),
+                                    color: cs.primary.withValues(alpha: 0.14),
+                                    blurRadius: 16,
+                                    offset: const Offset(0, 6),
                                   ),
                                 ],
                               ),
@@ -137,7 +142,7 @@ class _CollectionDetailPageState extends ConsumerState<CollectionDetailPage> {
                                 url: widget.coverUrl,
                                 width: 108,
                                 height: 108,
-                                borderRadius: 12,
+                                borderRadius: 18,
                                 iconSize: 36,
                               ),
                             ),
@@ -158,9 +163,9 @@ class _CollectionDetailPageState extends ConsumerState<CollectionDetailPage> {
                                       widget.subtitle!,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 12.5,
-                                        color: JournalColors.muted,
+                                        color: cs.onSurfaceVariant,
                                       ),
                                     ),
                                   ],
@@ -178,9 +183,9 @@ class _CollectionDetailPageState extends ConsumerState<CollectionDetailPage> {
                                       widget.description!.trim(),
                                       maxLines: 2,
                                       overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 12,
-                                        color: JournalColors.subtle,
+                                        color: cs.onSurfaceVariant,
                                         height: 1.35,
                                       ),
                                     ),
@@ -193,70 +198,25 @@ class _CollectionDetailPageState extends ConsumerState<CollectionDetailPage> {
                       ),
                     ),
                     SliverToBoxAdapter(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                        decoration: const BoxDecoration(
-                          color: JournalColors.surface,
-                          border: Border(
-                            top: BorderSide(color: JournalColors.line, width: 0.8),
-                            bottom: BorderSide(color: JournalColors.line, width: 0.8),
-                          ),
-                        ),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 2, 16, 12),
                         child: Row(
                           children: [
-                            InkWell(
-                              onTap: _tracks.isEmpty
+                            FilledButton.icon(
+                              onPressed: _tracks.isEmpty
                                   ? null
                                   : () => handler.playTracks(_tracks, startIndex: 0),
-                              borderRadius: BorderRadius.circular(20),
-                              child: Row(
-                                children: [
-                                  Container(
-                                    width: 28,
-                                    height: 28,
-                                    decoration: const BoxDecoration(
-                                      color: JournalColors.accent,
-                                      shape: BoxShape.circle,
-                                    ),
-                                    child: const Icon(
-                                      Icons.play_arrow_rounded,
-                                      size: 18,
-                                      color: JournalColors.accentInk,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 10),
-                                  const Text(
-                                    '播放全部',
-                                    style: TextStyle(
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w700,
-                                      color: JournalColors.ink,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    '(${_tracks.length})',
-                                    style: JournalTheme.monoMeta(fontSize: 12.5),
-                                  ),
-                                ],
-                              ),
+                              icon: const Icon(Icons.play_arrow_rounded, size: 20),
+                              label: Text('播放全部 (${_tracks.length})'),
                             ),
-                            const Spacer(),
+                            const SizedBox(width: 10),
                             if (summary != null)
-                              OutlinedButton.icon(
-                                style: OutlinedButton.styleFrom(
+                              FilledButton.tonalIcon(
+                                style: FilledButton.styleFrom(
                                   backgroundColor:
-                                      isSaved ? JournalColors.wash : Colors.transparent,
+                                      isSaved ? cs.primaryContainer : cs.surfaceContainerHigh,
                                   foregroundColor:
-                                      isSaved ? JournalColors.accent : JournalColors.ink,
-                                  side: BorderSide(
-                                    color: isSaved ? JournalColors.accent : JournalColors.line,
-                                  ),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 6,
-                                  ),
-                                  visualDensity: VisualDensity.compact,
+                                      isSaved ? cs.onPrimaryContainer : cs.onSurface,
                                 ),
                                 onPressed: () {
                                   if (isSaved) {
@@ -272,13 +232,12 @@ class _CollectionDetailPageState extends ConsumerState<CollectionDetailPage> {
                                   );
                                 },
                                 icon: Icon(
-                                  isSaved ? Icons.bookmark_added_rounded : Icons.bookmark_add_outlined,
-                                  size: 17,
+                                  isSaved
+                                      ? Icons.bookmark_added_rounded
+                                      : Icons.bookmark_add_outlined,
+                                  size: 18,
                                 ),
-                                label: Text(
-                                  isSaved ? '已收藏' : '收藏歌单',
-                                  style: const TextStyle(fontSize: 12.5),
-                                ),
+                                label: Text(isSaved ? '已收藏' : '收藏歌单'),
                               ),
                           ],
                         ),
@@ -299,6 +258,7 @@ class _CollectionDetailPageState extends ConsumerState<CollectionDetailPage> {
                     const SliverToBoxAdapter(child: SizedBox(height: 24)),
                   ],
                 ),
+      bottomNavigationBar: const SafeArea(top: false, child: MiniPlayerBar()),
     );
   }
 }

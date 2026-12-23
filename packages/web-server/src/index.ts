@@ -211,7 +211,7 @@ server.on('listening', async () => {
       })
       .catch((err) => {
         console.log('Failed to prepare environment:', err)
-        process.exit()
+        process.exit(1)
       })
   }
   void import('./app').then(({ initApp }) => {
