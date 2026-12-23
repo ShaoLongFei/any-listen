@@ -12,6 +12,7 @@ import '../../theme/app_skin.dart';
 import '../../theme/journal_theme.dart';
 import '../../theme/skin_background_shell.dart';
 import '../player_sheet/sound_effect_sheet.dart';
+import 'skin_gallery_section.dart';
 
 class _StorageBreakdown {
   const _StorageBreakdown({
@@ -144,6 +145,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
         children: [
+          const SkinGallerySection(),
+          const SizedBox(height: 20),
           const _SectionHeader('播放音质'),
           Card(
             child: Padding(

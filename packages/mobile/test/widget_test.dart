@@ -108,8 +108,11 @@ void main() {
     await tester.pump();
 
     expect(find.text('设置'), findsOneWidget);
-    expect(find.text('本地缓存统计（上限 5 GB）'), findsOneWidget);
+    expect(find.text('外观与皮肤'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('标准 128k'), 260);
     expect(find.text('标准 128k'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('本地缓存统计（上限 5 GB）'), 260);
+    expect(find.text('本地缓存统计（上限 5 GB）'), findsOneWidget);
     expect(find.textContaining('LX 音源'), findsNothing);
   });
 

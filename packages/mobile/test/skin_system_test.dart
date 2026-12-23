@@ -12,6 +12,7 @@ import 'package:any_listen_mobile/core/sources/lx_source_sandbox.dart';
 import 'package:any_listen_mobile/core/sources/source_racer.dart';
 import 'package:any_listen_mobile/core/sources/source_scorer.dart';
 import 'package:any_listen_mobile/core/storage/mobile_database.dart';
+import 'package:any_listen_mobile/features/settings/settings_screen.dart';
 import 'package:any_listen_mobile/theme/app_skin.dart';
 import 'package:any_listen_mobile/theme/skin_registry.dart';
 import 'package:any_listen_mobile/theme/skin_theme_builder.dart';
@@ -144,5 +145,63 @@ void main() {
       }
     }
     expect(offenders, isEmpty, reason: 'Hardcoded JournalColors found in: ${offenders.join(', ')}');
+  });
+
+  testWidgets('SettingsScreen mounts grouped skin gallery at top and switches skins live', (tester) async {
+    final tmpDir = Directory.systemTemp.createTempSync('any_listen_skin_widget_');
+    addTearDown(() => tmpDir.deleteSync(recursive: true));
+
+    final db = MobileDatabase.open(':memory:');
+    addTearDown(db.close);
+
+    final services = _createTestServices(db, tmpDir);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [mobileServicesProvider.overrideWithValue(services)],
+        child: Consumer(
+          builder: (context, ref, _) {
+            final skin = ref.watch(activeSkinProvider);
+            return MaterialApp(
+              theme: SkinThemeBuilder.buildTheme(skin),
+              home: const SettingsScreen(),
+            );
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('外观与皮肤'), findsOneWidget);
+    expect(find.text('质感风格'), findsOneWidget);
+    expect(find.text('IP 联名'), findsOneWidget);
+    expect(find.text('深夜黑胶'), findsOneWidget);
+
+    // Confirm skin gallery is mounted at the top (above 播放音质)
+    expect(find.text('外观与皮肤'), findsOneWidget);
+    expect(find.text('播放音质'), findsNothing);
+    await tester.scrollUntilVisible(find.text('播放音质'), 240);
+    expect(find.text('播放音质'), findsOneWidget);
+
+    // Scroll back up and tap 深夜黑胶 -> switches to dark skin immediately and persists
+    await tester.ensureVisible(find.text('深夜黑胶'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('深夜黑胶'));
+    await tester.pumpAndSettle();
+
+    expect(db.getSetting('skin_id'), 'midnight_vinyl');
+    final darkScaffoldCtx = tester.element(find.byType(SettingsScreen));
+    expect(Theme.of(darkScaffoldCtx).brightness, Brightness.dark);
+
+    // Tap 海绵宝宝 -> switches to light IP skin immediately and persists
+    await tester.ensureVisible(find.text('海绵宝宝'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('海绵宝宝'));
+    await tester.pumpAndSettle();
+
+    expect(db.getSetting('skin_id'), 'ip_spongebob');
+    final ipScaffoldCtx = tester.element(find.byType(SettingsScreen));
+    expect(Theme.of(ipScaffoldCtx).brightness, Brightness.light);
+    expect(ipScaffoldCtx.skinTokens.hasBackdrop, isTrue);
   });
 }
