@@ -155,7 +155,9 @@ JDSP_JNI(jint, nativeLoadIr)(
 ) {
     (void)cls;
     AnyListenJDSP* ctx = (AnyListenJDSP*)(intptr_t)handle;
-    if (!ctx || !irArr || frames <= 0) return -1;
+    if (!ctx || !irArr || frames <= 0 || (channels != 1 && channels != 2 && channels != 4)) return -1;
+    jsize arrLen = (*env)->GetArrayLength(env, irArr);
+    if ((int64_t)frames * (int64_t)channels > (int64_t)arrLen) return -1;
     jfloat* data = (*env)->GetFloatArrayElements(env, irArr, NULL);
     if (!data) return -2;
     int rc = al_jdsp_load_ir(ctx, data, channels, frames);
@@ -185,6 +187,8 @@ JDSP_JNI(void, nativeProcessInt16)(
     (void)cls;
     AnyListenJDSP* ctx = (AnyListenJDSP*)(intptr_t)handle;
     if (!ctx || !pcmArr || frames <= 0) return;
+    jsize arrLen = (*env)->GetArrayLength(env, pcmArr);
+    if ((int64_t)frames * 2 > (int64_t)arrLen) return;
     jshort* pcm = (*env)->GetShortArrayElements(env, pcmArr, NULL);
     if (!pcm) return;
     al_jdsp_process_int16_interleaved(ctx, (int16_t*)pcm, frames);

@@ -47,7 +47,10 @@ class _ActiveDownload {
     required this.finalPath,
     required this.contentType,
     required this.expectedLength,
-  });
+  }) {
+    // Prevent unhandled async errors in root Zone when no caller awaits waitForDownload().
+    doneCompleter.future.ignore();
+  }
 
   final String key;
   final String partPath;
@@ -96,6 +99,7 @@ class AudioCacheProxy {
   int maxCacheBytes;
 
   HttpServer? _server;
+  Future<void>? _ensureRunningFuture;
   String? _pinnedKey;
   final Map<String, CachedTrackEntry> _index = {};
   final Map<String, _ActiveDownload> _active = {};
@@ -105,7 +109,17 @@ class AudioCacheProxy {
   static String cacheKey(String trackId, String quality) =>
       HostCrypto.sha256('$trackId::$quality').substring(0, 32);
 
-  Future<void> ensureRunning() async {
+  Future<void> ensureRunning() {
+    final inFlight = _ensureRunningFuture;
+    if (inFlight != null) return inFlight;
+    final fut = _doEnsureRunning().whenComplete(() {
+      _ensureRunningFuture = null;
+    });
+    _ensureRunningFuture = fut;
+    return fut;
+  }
+
+  Future<void> _doEnsureRunning() async {
     if (!_cacheDir.existsSync()) {
       _cacheDir.createSync(recursive: true);
     }
@@ -345,6 +359,7 @@ class AudioCacheProxy {
     req.response.headers.set(HttpHeaders.contentTypeHeader, dl.contentType);
 
     var cursor = start;
+    var bufferedSinceFlush = 0;
     while (true) {
       final file = File(dl.completed ? dl.finalPath : dl.partPath);
       final available = dl.completed
@@ -354,17 +369,23 @@ class AudioCacheProxy {
 
       if (targetEnd > cursor && file.existsSync()) {
         final raf = file.openSync(mode: FileMode.read);
+        final List<int> chunk;
         try {
           raf.setPositionSync(cursor);
           final toRead = targetEnd - cursor;
-          final chunk = raf.readSync(min(toRead, 64 * 1024));
-          if (chunk.isNotEmpty) {
-            req.response.add(chunk);
-            cursor += chunk.length;
-            continue;
-          }
+          chunk = raf.readSync(min(toRead, 64 * 1024));
         } finally {
           raf.closeSync();
+        }
+        if (chunk.isNotEmpty) {
+          req.response.add(chunk);
+          cursor += chunk.length;
+          bufferedSinceFlush += chunk.length;
+          if (bufferedSinceFlush >= 256 * 1024) {
+            await req.response.flush();
+            bufferedSinceFlush = 0;
+          }
+          continue;
         }
       }
 

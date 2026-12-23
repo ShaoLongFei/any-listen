@@ -117,6 +117,8 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
   bool _resumeAfterTransientInterruption = false;
   int _consecutiveLoadErrors = 0;
   final Random _rng = Random();
+  final List<StreamSubscription<dynamic>> _subs = [];
+  bool _disposed = false;
 
   PlayerSnapshot get snapshot => _snapshot;
   Stream<PlayerSnapshot> get snapshotStream => _stateController.stream;
@@ -169,70 +171,85 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
     try {
       final session = await AudioSession.instance;
       await session.configure(const AudioSessionConfiguration.music());
-      session.interruptionEventStream.listen((event) {
-        if (event.begin) {
-          switch (event.type) {
-            case AudioInterruptionType.duck:
-              _setPlayerVolume(0.35);
-              break;
-            case AudioInterruptionType.pause:
-            case AudioInterruptionType.unknown:
-              _resumeAfterTransientInterruption = _isPlayerPlaying;
-              pause();
-              break;
-          }
-        } else {
-          switch (event.type) {
-            case AudioInterruptionType.duck:
-              _setPlayerVolume(1.0);
-              break;
-            case AudioInterruptionType.pause:
-              if (_resumeAfterTransientInterruption) {
+      _subs.add(
+        session.interruptionEventStream.listen((event) {
+          if (_disposed) return;
+          if (event.begin) {
+            switch (event.type) {
+              case AudioInterruptionType.duck:
+                _setPlayerVolume(0.35);
+                break;
+              case AudioInterruptionType.pause:
+              case AudioInterruptionType.unknown:
+                _resumeAfterTransientInterruption = _isPlayerPlaying;
+                pause();
+                break;
+            }
+          } else {
+            switch (event.type) {
+              case AudioInterruptionType.duck:
+                _setPlayerVolume(1.0);
+                break;
+              case AudioInterruptionType.pause:
+                if (_resumeAfterTransientInterruption) {
+                  _resumeAfterTransientInterruption = false;
+                  play();
+                }
+                break;
+              case AudioInterruptionType.unknown:
                 _resumeAfterTransientInterruption = false;
-                play();
-              }
-              break;
-            case AudioInterruptionType.unknown:
-              _resumeAfterTransientInterruption = false;
-              break;
+                break;
+            }
           }
-        }
-      });
-      session.becomingNoisyEventStream.listen((_) {
-        pause();
-      });
+        }),
+      );
+      _subs.add(
+        session.becomingNoisyEventStream.listen((_) {
+          if (!_disposed) pause();
+        }),
+      );
     } catch (_) {
       // Safe fallback in unit tests without platform audio session plugin
     }
 
     // 3. Mirror active playback engine streams into OS MediaSession & app snapshot
     if (_useJamesDsp) {
-      _jdspBridge.eventStream.listen(_handleJamesDspEvent);
+      _subs.add(_jdspBridge.eventStream.listen(_handleJamesDspEvent));
     } else {
-      _player.playbackEventStream.listen(_broadcastPlaybackState);
-      _player.playingStream.listen((playing) {
-        _emit(_snapshot.copyWith(isPlaying: playing));
-      });
-      _player.positionStream.listen((pos) {
-        _emit(_snapshot.copyWith(position: pos));
-      });
-      _player.bufferedPositionStream.listen((buf) {
-        _emit(_snapshot.copyWith(bufferedPosition: buf));
-      });
-      _player.durationStream.listen((dur) {
-        if (dur != null) {
-          _emit(_snapshot.copyWith(duration: dur));
-          final cur = mediaItem.value;
-          if (cur != null) {
-            mediaItem.add(cur.copyWith(duration: dur));
+      _subs.add(_player.playbackEventStream.listen(_broadcastPlaybackState));
+      _subs.add(
+        _player.playingStream.listen((playing) {
+          _emit(_snapshot.copyWith(isPlaying: playing));
+        }),
+      );
+      _subs.add(
+        _player.positionStream.listen((pos) {
+          _emit(_snapshot.copyWith(position: pos));
+        }),
+      );
+      _subs.add(
+        _player.bufferedPositionStream.listen((buf) {
+          _emit(_snapshot.copyWith(bufferedPosition: buf));
+        }),
+      );
+      _subs.add(
+        _player.durationStream.listen((dur) {
+          if (dur != null) {
+            _emit(_snapshot.copyWith(duration: dur));
+            final cur = mediaItem.value;
+            if (cur != null) {
+              mediaItem.add(cur.copyWith(duration: dur));
+            }
           }
-        }
-      });
-      _player.processingStateStream.listen((state) {
-        if (state == ProcessingState.completed) {
-          unawaited(_handleTrackCompleted());
-        }
-      });
+        }),
+      );
+      _subs.add(
+        _player.processingStateStream.listen((state) {
+          if (state == ProcessingState.completed) {
+            unawaited(_handleTrackCompleted());
+          }
+        }),
+      );
     }
   }
 
@@ -295,6 +312,36 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
         speed: soundEffects.state.speed,
       ),
     );
+
+    if (evt.error != null && evt.error!.isNotEmpty) {
+      _consecutiveLoadErrors += 1;
+      final failedIdx = _snapshot.currentIndex;
+      _emit(
+        _snapshot.copyWith(
+          isPlaying: false,
+          resolveStatus: PlaybackResolveStatus(
+            stage: 'error',
+            error: evt.error,
+          ),
+        ),
+      );
+      if (_snapshot.isRoamActive &&
+          failedIdx >= 0 &&
+          _snapshot.queue.length > 1 &&
+          _consecutiveLoadErrors < 4) {
+        final nextIdx = (failedIdx + 1) % _snapshot.queue.length;
+        if (nextIdx != failedIdx) {
+          unawaited(
+            Future<void>.delayed(const Duration(milliseconds: 250), () {
+              if (!_disposed && _snapshot.currentIndex == failedIdx) {
+                unawaited(_loadAndPlayIndex(nextIdx, isAutoSkip: true));
+              }
+            }),
+          );
+        }
+      }
+      return;
+    }
 
     if (evt.processingState == 'completed' && !_jdspCompletedHandled) {
       _jdspCompletedHandled = true;
@@ -419,6 +466,7 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
     if (index < 0 || index >= _snapshot.queue.length) return;
     final nextQueue = List<MusicTrack>.from(_snapshot.queue)..removeAt(index);
     var nextIdx = _snapshot.currentIndex;
+    var shouldReloadCurrent = false;
     if (nextQueue.isEmpty) {
       nextIdx = -1;
       unawaited(stop());
@@ -426,10 +474,13 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
       nextIdx -= 1;
     } else if (index == nextIdx) {
       nextIdx = nextIdx.clamp(0, nextQueue.length - 1);
-      unawaited(_loadAndPlayIndex(nextIdx));
+      shouldReloadCurrent = true;
     }
     _emit(_snapshot.copyWith(queue: nextQueue, currentIndex: nextIdx));
     db.savePlayQueue(nextQueue, currentIndex: nextIdx < 0 ? 0 : nextIdx);
+    if (shouldReloadCurrent) {
+      unawaited(_loadAndPlayIndex(nextIdx));
+    }
   }
 
   void reorderQueue(int oldIndex, int newIndex) {
@@ -597,15 +648,22 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
   }
 
   Future<void> _loadMetadataAsync(MusicTrack track, int expectedIndex) async {
+    bool matchesCurrent() =>
+        !_disposed &&
+        _snapshot.currentIndex == expectedIndex &&
+        expectedIndex >= 0 &&
+        expectedIndex < _snapshot.queue.length &&
+        _snapshot.queue[expectedIndex].id == track.id;
+
     final lyric = await resolver.resolveLyric(track);
-    if (_snapshot.currentIndex == expectedIndex && lyric != null) {
+    if (lyric != null && matchesCurrent()) {
       _emit(_snapshot.copyWith(lyric: lyric));
     }
     if (track.picUrl == null || !track.picUrl!.startsWith('http')) {
       final pic = await resolver.resolveCoverUrl(track);
-      if (pic != null && _snapshot.currentIndex == expectedIndex) {
+      if (pic != null && matchesCurrent()) {
         final updatedQueue = List<MusicTrack>.from(_snapshot.queue);
-        updatedQueue[expectedIndex] = track.copyWith(picUrl: pic);
+        updatedQueue[expectedIndex] = updatedQueue[expectedIndex].copyWith(picUrl: pic);
         _emit(_snapshot.copyWith(queue: updatedQueue));
         final cur = mediaItem.value;
         if (cur != null && cur.id == track.id) {
@@ -696,7 +754,12 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
   }
 
   Future<void> disposeHandler() async {
+    _disposed = true;
     _activeResolveCancel?.cancel('disposed');
+    for (final sub in _subs) {
+      await sub.cancel();
+    }
+    _subs.clear();
     _jdspBridge.dispose();
     await _player.dispose();
     await _stateController.close();

@@ -98,8 +98,8 @@ class JamesDspAudioProcessor : BaseAudioProcessor() {
                 currentSampleRate = sr
                 val h = nativeHandle
                 if (h != 0L) {
+                    // al_jdsp_set_sample_rate already reapplies all DSP modules atomically
                     JamesDspNative.nativeSetSampleRate(h, sr)
-                    applyConfigToHandle(h, currentConfig)
                 }
             }
             accumCount = 0

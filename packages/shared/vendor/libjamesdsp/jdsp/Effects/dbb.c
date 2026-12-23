@@ -304,7 +304,10 @@ static void DBBParam(DBB *dbb, double fs, float maxG)
 	double targetFS = 500.0;
 	dbb->maxGain = maxG;
 	int factor = (int)round(fs / targetFS);
+	if (factor < 1) factor = 1;
+	if (factor > 960) factor = 960;
 	oversample_makeSmp(&dbb->downsampler, factor);
+	dbb->downsamplerPos = 0;
 	double trueTargetFs = fs / factor;
 	dbb->fs = fs;
 	for (int i = 0; i < 9; i++)
@@ -325,7 +328,7 @@ static void DBBProcess(DBB *dbb, float *x1, float *x2, float *y1, float *y2, siz
 	{
 		dbb->originalBuf[pos] = (x1[framePos] + x2[framePos]) * 0.5f;
 		pos++;
-		if (pos == dbb->downsampler.factor)
+		if (pos >= dbb->downsampler.factor)
 		{
 			dbb->delayLine[15] = dbb->delayLine[14];
 			dbb->delayLine[14] = dbb->delayLine[13];

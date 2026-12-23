@@ -17,9 +17,18 @@ import { createUnsubscriptionSet } from '@/shared'
 import { onPlayerCreated } from '../shared'
 
 const cache = new Map<string, AudioBuffer>()
+let cacheSampleRate = 0
+let convolverReqSeq = 0
+
 const loadBuffer = async (name: string) => {
   // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
   const path = (await import(`../../../assets/medias/filters/${name.replace('.wav', '')}.wav`)).default as string
+  const ctx = getAudioContext()
+  if (!ctx) throw new Error('AudioContext not initialized')
+  if (cacheSampleRate !== ctx.sampleRate) {
+    cache.clear()
+    cacheSampleRate = ctx.sampleRate
+  }
   return new Promise<AudioBuffer>((resolve, reject) => {
     if (cache.has(path)) {
       resolve(cache.get(path)!)
@@ -30,12 +39,12 @@ const loadBuffer = async (name: string) => {
     request.responseType = 'arraybuffer'
 
     request.onload = function () {
-      const ctx = getAudioContext()
-      if (!ctx) {
+      const liveCtx = getAudioContext()
+      if (!liveCtx) {
         reject(new Error('AudioContext not initialized'))
         return
       }
-      void ctx.decodeAudioData(
+      void liveCtx.decodeAudioData(
         request.response as ArrayBuffer,
         (buffer) => {
           cache.set(path, buffer)
@@ -84,9 +93,11 @@ const syncJamesDsp = () => {
 }
 
 const syncConvolverFile = (fileName: string | null) => {
+  const seq = ++convolverReqSeq
   if (fileName) {
     void loadBuffer(fileName)
       .then((buffer) => {
+        if (seq !== convolverReqSeq) return
         setConvolver(
           buffer,
           settingState.setting['player.soundEffect.convolution.mainGain'] / 10,
@@ -94,6 +105,7 @@ const syncConvolverFile = (fileName: string | null) => {
         )
       })
       .catch((err) => {
+        if (seq !== convolverReqSeq) return
         console.error('Failed to load convolution IR:', err)
       })
   } else {
@@ -113,7 +125,12 @@ const init = () => {
 
 const unregistered = createUnsubscriptionSet()
 export const initSoundEffect = () => {
-  onRelease(unregistered.clear.bind(unregistered))
+  onRelease(() => {
+    convolverReqSeq++
+    cache.clear()
+    cacheSampleRate = 0
+    unregistered.clear()
+  })
   onPlayerCreated(() => {
     unregistered.register((unregistered) => {
       unregistered.add(

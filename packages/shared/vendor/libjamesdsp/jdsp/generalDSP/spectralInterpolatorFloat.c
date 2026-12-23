@@ -106,7 +106,7 @@ void InitSpectralInterpolator(char *octaveSmooth, unsigned int fcLen, unsigned i
 	unsigned int i;
 	unsigned int idxLen = fcLen + 1;
 	unsigned int *indexList = (unsigned int*)malloc((idxLen << 1) * sizeof(unsigned int));
-	double *levels = (double*)malloc((idxLen + 3) * sizeof(double));
+	double *levels = (double*)calloc(idxLen + 4, sizeof(double));
 	float *multiplicationPrecompute = (float*)malloc(idxLen * sizeof(float));
 	unsigned int *val = (unsigned int*)(octaveSmooth);
 	*val = arrayLen;
@@ -115,6 +115,7 @@ void InitSpectralInterpolator(char *octaveSmooth, unsigned int fcLen, unsigned i
 	val = (unsigned int*)(octaveSmooth + sizeof(unsigned int) + sizeof(float));
 	*val = idxLen;
 	initInterpolationList(indexList, levels, avgBW, fcLen, arrayLen);
+	levels[idxLen + 3] = levels[idxLen + 2] + 1.0;
 	for (i = 0; i < idxLen; i++)
 		multiplicationPrecompute[i] = (float)(1.0 / (indexList[(i << 1) + 1] - indexList[(i << 1) + 0]));
 	memcpy(octaveSmooth + sizeof(unsigned int) + sizeof(float) + sizeof(unsigned int), indexList, (idxLen << 1) * sizeof(unsigned int));
@@ -124,7 +125,8 @@ void InitSpectralInterpolator(char *octaveSmooth, unsigned int fcLen, unsigned i
 	for (i = 0; i < idxLen + 3; i++)
 	{
 		mLevel_1[i] = (float)levels[i];
-		mLevel_2[i] = (float)(1.0 / (levels[i + 1] - levels[i]));
+		double denom = levels[i + 1] - levels[i];
+		mLevel_2[i] = (denom != 0.0) ? (float)(1.0 / denom) : 0.0f;
 	}
 	free(levels);
 	free(multiplicationPrecompute);

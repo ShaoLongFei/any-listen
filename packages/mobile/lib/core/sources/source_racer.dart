@@ -300,28 +300,50 @@ class SourceRacer {
         throw Exception('Unrecognized media prefix');
       }
 
-      // Convert remaining iterator back to a single-subscription stream
+      // Lazily pump remaining chunks only once subscribed, and tear down immediately on cancel.
       final controller = StreamController<Uint8List>();
-      unawaited(() async {
+      var pumpStarted = false;
+      var iterClosed = false;
+
+      Future<void> closeIterator() async {
+        if (iterClosed) return;
+        iterClosed = true;
         try {
-          while (await iterator.moveNext()) {
-            if (controller.isClosed) {
-              await iterator.cancel();
-              return;
-            }
-            controller.add(iterator.current);
-          }
-          if (!controller.isClosed) await controller.close();
-        } catch (err, st) {
-          if (!controller.isClosed) {
-            controller.addError(err, st);
+          await iterator.cancel();
+        } catch (_) {}
+        if (!controller.isClosed) {
+          try {
             await controller.close();
-          }
+          } catch (_) {}
         }
-      }());
-      controller.onCancel = () async {
-        await iterator.cancel();
+      }
+
+      cancelToken.whenCancel.then((_) {
+        unawaited(closeIterator());
+      });
+
+      controller.onListen = () {
+        if (pumpStarted) return;
+        pumpStarted = true;
+        unawaited(() async {
+          try {
+            while (!iterClosed && !controller.isClosed && await iterator.moveNext()) {
+              if (iterClosed || controller.isClosed) {
+                await closeIterator();
+                return;
+              }
+              controller.add(iterator.current);
+            }
+            await closeIterator();
+          } catch (err, st) {
+            if (!controller.isClosed) {
+              controller.addError(err, st);
+            }
+            await closeIterator();
+          }
+        }());
       };
+      controller.onCancel = closeIterator;
 
       final latency = DateTime.now().millisecondsSinceEpoch - startedAt;
       return ValidatedAudioStream(

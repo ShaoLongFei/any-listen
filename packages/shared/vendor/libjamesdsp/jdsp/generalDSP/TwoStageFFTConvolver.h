@@ -2,7 +2,9 @@
 #define _FFTCONVOLVER_TWOSTAGEFFTCONVOLVER_H
 
 #include "../Effects/eel2/numericSys/FFTConvolver.h"
-#ifndef __EMSCRIPTEN__
+// Single-threaded two-stage convolution avoids cross-thread pthread_cond_wait
+// boss_mtx ownership UB on POSIX/Bionic while completing well within real-time budgets.
+#ifdef JDSP_ENABLE_CONVOLVER_THREAD
 #define THREAD
 #endif
 #ifdef THREAD

@@ -50,7 +50,24 @@ class MobileTopHeader extends ConsumerWidget implements PreferredSizeWidget {
             icon: const Icon(Icons.tune_rounded, size: 20),
             tooltip: '设置',
             onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
+              PageRouteBuilder<void>(
+                transitionDuration: const Duration(milliseconds: 260),
+                reverseTransitionDuration: const Duration(milliseconds: 220),
+                pageBuilder: (_, _, _) => const SettingsScreen(),
+                transitionsBuilder: (_, animation, _, child) {
+                  final slide = Tween<Offset>(
+                    begin: const Offset(-1.0, 0.0),
+                    end: Offset.zero,
+                  ).animate(
+                    CurvedAnimation(
+                      parent: animation,
+                      curve: Curves.easeOutCubic,
+                      reverseCurve: Curves.easeInCubic,
+                    ),
+                  );
+                  return SlideTransition(position: slide, child: child);
+                },
+              ),
             ),
           ),
         ),

@@ -479,7 +479,7 @@ uint32_t RingBuffering(RingBuffer *fifo, const float *buffer, const float *in, u
 	// Then get the rest (if any) from the beginning of the buffer
 	memcpy(out + l_Out, buffer, (lenOut - l_Out) * sizeof(float));
 	fifo->out += lenOut;
-	if (fifo->in > size || fifo->out > size)
+	if (fifo->in >= size && fifo->out >= size)
 	{
 		fifo->in = fifo->in - size;
 		fifo->out = fifo->out - size;
@@ -507,7 +507,7 @@ uint32_t RingBufferingStereo(RingBuffer *fifo[2], const float *buffer1, const fl
 	memcpy(out1 + l_Out, buffer1, (lenOut - l_Out) * sizeof(float));
 	memcpy(out2 + l_Out, buffer2, (lenOut - l_Out) * sizeof(float));
 	fifo[0]->out += lenOut;
-	if (fifo[0]->in > size || fifo[0]->out > size)
+	if (fifo[0]->in >= size && fifo[0]->out >= size)
 	{
 		fifo[0]->in = fifo[0]->in - size;
 		fifo[0]->out = fifo[0]->out - size;
@@ -1104,13 +1104,14 @@ void JamesDSPInit(JamesDSPLib *jdsp, int n, float sample_rate)
 		InitIntegerASRCHandler(&jdsp->asrc[0], (unsigned long long)jdsp->fs, (unsigned long long)jdsp->trueSampleRate, asrc_taps, isminphase, 0, 0);
 		InitIntegerASRCHandler(&jdsp->asrc[1], (unsigned long long)jdsp->fs, (unsigned long long)jdsp->trueSampleRate, asrc_taps, isminphase, &jdsp->asrc[0].polyphaseDecimator, &jdsp->asrc[0].polyphaseInterpolator);
 		double ratio = (double)jdsp->fs / (double)jdsp->trueSampleRate;
-		unsigned int maxDecimatedLength = (unsigned int)ceil(n * ratio);
-		unsigned int maxInterpolatedLength = (unsigned int)ceil(maxDecimatedLength / ratio);
-		jdsp->pw2BlockMemSize = next_pow_2(maxInterpolatedLength);
-		size_t ctMemBlk = jdsp->blockSizeMax * 2 + maxInterpolatedLength * 2 + jdsp->pw2BlockMemSize * 2;
+		unsigned int maxDecimatedLength = (unsigned int)ceil(n * ratio) + 16;
+		unsigned int maxInterpolatedLength = (unsigned int)ceil(maxDecimatedLength / ratio) + 16;
+		size_t chBufLen = (jdsp->blockSizeMax > maxDecimatedLength) ? jdsp->blockSizeMax : maxDecimatedLength;
+		jdsp->pw2BlockMemSize = next_pow_2(maxInterpolatedLength > jdsp->blockSizeMax ? maxInterpolatedLength : jdsp->blockSizeMax);
+		size_t ctMemBlk = chBufLen * 2 + maxInterpolatedLength * 2 + jdsp->pw2BlockMemSize * 2;
 		jdsp->tmpBuffer[0] = (float *)malloc(ctMemBlk * sizeof(float));
-		jdsp->tmpBuffer[1] = jdsp->tmpBuffer[0] + jdsp->blockSizeMax;
-		jdsp->tmpBuffer[2] = jdsp->tmpBuffer[1] + jdsp->blockSizeMax;
+		jdsp->tmpBuffer[1] = jdsp->tmpBuffer[0] + chBufLen;
+		jdsp->tmpBuffer[2] = jdsp->tmpBuffer[1] + chBufLen;
 		jdsp->tmpBuffer[3] = jdsp->tmpBuffer[2] + maxInterpolatedLength;
 		jdsp->tmpBuffer[4] = jdsp->tmpBuffer[3] + maxInterpolatedLength;
 		jdsp->tmpBuffer[5] = jdsp->tmpBuffer[4] + jdsp->pw2BlockMemSize;
@@ -1206,15 +1207,16 @@ void JamesDSPSetSampleRate(JamesDSPLib *jdsp, float new_sample_rate, int forceRe
 		InitIntegerASRCHandler(&jdsp->asrc[0], (unsigned long long)jdsp->fs, (unsigned long long)jdsp->trueSampleRate, asrc_taps, isminphase, 0, 0);
 		InitIntegerASRCHandler(&jdsp->asrc[1], (unsigned long long)jdsp->fs, (unsigned long long)jdsp->trueSampleRate, asrc_taps, isminphase, &jdsp->asrc[0].polyphaseDecimator, &jdsp->asrc[0].polyphaseInterpolator);
 		double ratio = (double)jdsp->fs / (double)jdsp->trueSampleRate;
-		unsigned int maxDecimatedLength = (unsigned int)ceil(jdsp->blockSizeMax * ratio);
-		unsigned int maxInterpolatedLength = (unsigned int)ceil(maxDecimatedLength / ratio);
-		jdsp->pw2BlockMemSize = next_pow_2(maxInterpolatedLength);
+		unsigned int maxDecimatedLength = (unsigned int)ceil(jdsp->blockSizeMax * ratio) + 16;
+		unsigned int maxInterpolatedLength = (unsigned int)ceil(maxDecimatedLength / ratio) + 16;
+		size_t chBufLen = (jdsp->blockSizeMax > maxDecimatedLength) ? jdsp->blockSizeMax : maxDecimatedLength;
+		jdsp->pw2BlockMemSize = next_pow_2(maxInterpolatedLength > jdsp->blockSizeMax ? maxInterpolatedLength : jdsp->blockSizeMax);
 		if (jdsp->tmpBuffer[0])
 			free(jdsp->tmpBuffer[0]);
-		size_t ctMemBlk = jdsp->blockSizeMax * 2 + maxInterpolatedLength * 2 + jdsp->pw2BlockMemSize * 2;
+		size_t ctMemBlk = chBufLen * 2 + maxInterpolatedLength * 2 + jdsp->pw2BlockMemSize * 2;
 		jdsp->tmpBuffer[0] = (float *)malloc(ctMemBlk * sizeof(float));
-		jdsp->tmpBuffer[1] = jdsp->tmpBuffer[0] + jdsp->blockSizeMax;
-		jdsp->tmpBuffer[2] = jdsp->tmpBuffer[1] + jdsp->blockSizeMax;
+		jdsp->tmpBuffer[1] = jdsp->tmpBuffer[0] + chBufLen;
+		jdsp->tmpBuffer[2] = jdsp->tmpBuffer[1] + chBufLen;
 		jdsp->tmpBuffer[3] = jdsp->tmpBuffer[2] + maxInterpolatedLength;
 		jdsp->tmpBuffer[4] = jdsp->tmpBuffer[3] + maxInterpolatedLength;
 		jdsp->tmpBuffer[5] = jdsp->tmpBuffer[4] + jdsp->pw2BlockMemSize;
@@ -1273,12 +1275,15 @@ void JamesDSPFree(JamesDSPLib *jdsp)
 	}
 	if (jdsp->impulseResponseStorage.impulseResponse)
 		free(jdsp->impulseResponseStorage.impulseResponse);
-	if (jdsp->isMutexSuccess)
-		pthread_mutex_destroy(&jdsp->m_in_processing);
 	if (jdsp->enableASRC)
 	{
 		FreeIntegerASRCHandler(&jdsp->asrc[0]);
 		FreeIntegerASRCHandler(&jdsp->asrc[1]);
 	}
 	jdsp_unlock(jdsp);
+	if (jdsp->isMutexSuccess)
+	{
+		pthread_mutex_destroy(&jdsp->m_in_processing);
+		jdsp->isMutexSuccess = 0;
+	}
 }

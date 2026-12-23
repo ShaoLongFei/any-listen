@@ -264,12 +264,15 @@ void al_jdsp_set_crossfeed(AnyListenJDSP* ctx, int enabled, int mode0to5) {
     lock_ctx(ctx);
     if (mode0to5 < 0) mode0to5 = 0;
     if (mode0to5 > 5) mode0to5 = 5;
+    int changed = (!ctx->crossfeed_inited) || (!ctx->crossfeed_enabled && enabled) || (ctx->crossfeed_mode != mode0to5);
     ctx->crossfeed_mode = mode0to5;
     ctx->crossfeed_enabled = enabled ? 1 : 0;
     if (ctx->crossfeed_enabled) {
-        CrossfeedChangeMode(&ctx->lib, ctx->crossfeed_mode);
-        CrossfeedEnable(&ctx->lib, 1);
-        ctx->crossfeed_inited = 1;
+        if (changed) {
+            CrossfeedChangeMode(&ctx->lib, ctx->crossfeed_mode);
+            CrossfeedEnable(&ctx->lib, 1);
+            ctx->crossfeed_inited = 1;
+        }
     } else {
         CrossfeedDisable(&ctx->lib);
     }

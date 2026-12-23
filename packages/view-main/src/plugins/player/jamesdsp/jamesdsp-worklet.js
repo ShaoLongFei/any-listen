@@ -49,22 +49,27 @@ class JamesDspProcessor extends AudioWorkletProcessor {
   }
 
   async _initWasm(wasmModule, wasmBinary) {
+    let instantiateError = null
     try {
-      const mod = await createJamesDspModule({
-        instantiateWasm(imports, receiveInstance) {
-          const promise = wasmModule
-            ? WebAssembly.instantiate(wasmModule, imports).then((inst) => ({ instance: inst, module: wasmModule }))
-            : WebAssembly.instantiate(wasmBinary, imports)
-          promise
-            .then((result) => {
-              receiveInstance(result.instance, result.module)
-            })
-            .catch((err) => {
-              console.error('[JamesDSP Worklet] WebAssembly.instantiate failed:', err)
-            })
-          return {}
-        },
+      const mod = await new Promise((resolve, reject) => {
+        createJamesDspModule({
+          instantiateWasm(imports, receiveInstance) {
+            const promise = wasmModule
+              ? WebAssembly.instantiate(wasmModule, imports).then((inst) => ({ instance: inst, module: wasmModule }))
+              : WebAssembly.instantiate(wasmBinary, imports)
+            promise
+              .then((result) => {
+                receiveInstance(result.instance, result.module)
+              })
+              .catch((err) => {
+                instantiateError = err
+                reject(err)
+              })
+            return {}
+          },
+        }).then(resolve, reject)
       })
+      if (instantiateError) throw instantiateError
 
       if (this.disposed) return
 
@@ -80,6 +85,11 @@ class JamesDspProcessor extends AudioWorkletProcessor {
       this.rightPtr = mod._malloc(BLOCK_SIZE * 4)
       this.freqsPtr = mod._malloc(15 * 8)
       this.gainsPtr = mod._malloc(15 * 8)
+      if (!this.leftPtr || !this.rightPtr || !this.freqsPtr || !this.gainsPtr) {
+        this._dispose()
+        this.port.postMessage({ type: 'error', message: 'WASM heap allocation failed' })
+        return
+      }
 
       mod.HEAPF64.set(EQ_FREQS_15, this.freqsPtr >> 3)
       mod._al_jdsp_set_limiter(this.ctx, -0.5, 80.0)

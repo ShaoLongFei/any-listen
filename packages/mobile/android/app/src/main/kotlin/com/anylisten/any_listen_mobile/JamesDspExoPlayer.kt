@@ -91,12 +91,21 @@ class JamesDspExoPlayer(private val context: Context) {
         if (sink != null) {
             emitState()
             scheduleTickerIfNeeded()
+        } else {
+            mainHandler.removeCallbacks(positionTicker)
+        }
+    }
+
+    fun detachEventSink(sink: EventChannel.EventSink?) {
+        if (sink == null || eventSink === sink) {
+            eventSink = null
+            mainHandler.removeCallbacks(positionTicker)
         }
     }
 
     private fun scheduleTickerIfNeeded() {
         mainHandler.removeCallbacks(positionTicker)
-        if (!disposed && (player.isPlaying || player.playbackState == Player.STATE_BUFFERING)) {
+        if (!disposed && eventSink != null && (player.isPlaying || player.playbackState == Player.STATE_BUFFERING)) {
             mainHandler.postDelayed(positionTicker, 200L)
         }
     }
@@ -194,7 +203,7 @@ class JamesDspExoPlayer(private val context: Context) {
                     reverbPreset = (call.argument<Number>("reverbPreset")?.toInt() ?: 0).coerceIn(0, 18),
                     tubeEnabled = call.argument<Boolean>("tubeEnabled") ?: false,
                     tubeDriveDb = (call.argument<Number>("tubeDriveDb")?.toFloat() ?: 0f).coerceIn(0f, 12f),
-                    postGainDb = (call.argument<Number>("postGainDb")?.toFloat() ?: 0f).coerceIn(-15f, 15f),
+                    postGainDb = (call.argument<Number>("postGainDb")?.toFloat() ?: 0f).coerceIn(0f, 12f),
                     convolverEnabled = call.argument<Boolean>("convolverEnabled") ?: false,
                 )
                 processor.updateConfig(cfg)

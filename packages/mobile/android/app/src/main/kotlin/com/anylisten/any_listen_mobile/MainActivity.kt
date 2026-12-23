@@ -68,12 +68,16 @@ class MainActivity : AudioServiceActivity() {
 
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, JDSP_PLAYER_EVENTS)
             .setStreamHandler(object : EventChannel.StreamHandler {
+                private var boundSink: EventChannel.EventSink? = null
+
                 override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    boundSink = events
                     player.attachEventSink(events)
                 }
 
                 override fun onCancel(arguments: Any?) {
-                    player.attachEventSink(null)
+                    player.detachEventSink(boundSink)
+                    boundSink = null
                 }
             })
     }

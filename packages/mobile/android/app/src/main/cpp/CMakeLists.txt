@@ -31,7 +31,8 @@ target_compile_definitions(jamesdsp_jni PRIVATE
 target_compile_options(jamesdsp_jni PRIVATE
     -std=gnu11
     -O3
-    -ffast-math
+    -fno-math-errno
+    -fno-trapping-math
     -fvisibility=hidden
     -w
 )

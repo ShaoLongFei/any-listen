@@ -28,7 +28,7 @@ SOURCES+=(
 EXPORTED_FUNCTIONS='["_malloc","_free","_al_jdsp_create","_al_jdsp_destroy","_al_jdsp_set_sample_rate","_al_jdsp_set_enabled","_al_jdsp_set_eq","_al_jdsp_set_bass_boost","_al_jdsp_set_stereo_wide","_al_jdsp_set_crossfeed","_al_jdsp_set_reverb","_al_jdsp_set_tube","_al_jdsp_set_post_gain","_al_jdsp_set_limiter","_al_jdsp_load_ir","_al_jdsp_set_convolver_enabled","_al_jdsp_process_float_planar"]'
 
 echo "==> Compiling libjamesdsp to WebAssembly..."
-emcc -std=gnu11 -O3 -ffast-math -w \
+emcc -std=gnu11 -O3 -fno-math-errno -fno-trapping-math -w \
   -DLIBJAMESDSP_PLUGIN \
   -DCUSTOM_CMD \
   -Dprintf=redirected_printf \
@@ -41,7 +41,10 @@ emcc -std=gnu11 -O3 -ffast-math -w \
   -s MODULARIZE=1 \
   -s EXPORT_ES6=0 \
   -s EXPORT_NAME=createJamesDspModule \
-  -s ENVIRONMENT=shell \
+  -s ENVIRONMENT=web,worker,shell \
+  -s MIN_CHROME_VERSION=100 \
+  -s MIN_SAFARI_VERSION=150000 \
+  -s MIN_FIREFOX_VERSION=100 \
   -s ALLOW_MEMORY_GROWTH=1 \
   -s INITIAL_MEMORY=33554432 \
   -s STACK_SIZE=1048576 \

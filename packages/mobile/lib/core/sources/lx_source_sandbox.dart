@@ -203,7 +203,8 @@ class LxSourceSandbox {
         if (_destroyed || args.length < 3) return JSValue.undefined(rt);
         final timerId = args[0].isString ? args[0].asDartString : '';
         final type = args[1].isString ? args[1].asDartString : 'timeout';
-        var delayMs = args[2].isNumber ? args[2].asNumber.toInt() : 0;
+        final rawDelay = args[2].isNumber ? args[2].asNumber : 0.0;
+        var delayMs = rawDelay.isFinite ? rawDelay.toInt() : 0;
         if (delayMs < 0) delayMs = 0;
         if (delayMs > 0x7fffffff) delayMs = 0x7fffffff;
         if (_timers.length >= maxTimersPerSandbox) {
@@ -486,6 +487,7 @@ class LxSourcePool {
   final Map<String, LxSourceSandbox> _sandboxes = {};
   final Set<String> _disabledIds = {};
   bool _initialized = false;
+  bool _disposed = false;
   Future<void>? _initFuture;
   final StreamController<void> _sandboxLoadedController = StreamController<void>.broadcast();
 
@@ -573,8 +575,11 @@ class LxSourcePool {
       // Load all LX source sandboxes concurrently (aligned with desktop `Promise.allSettled`)
       await Future.wait(
         rawSources.map((entry) async {
+          LxSourceSandbox? sandbox;
           try {
+            if (_disposed) return;
             final scriptCode = await _loadAsset('scripts/${entry.id}.js');
+            if (_disposed) return;
             if (entry.sha256.isNotEmpty) {
               final actualHash = HostCrypto.sha256(scriptCode);
               if (actualHash != entry.sha256) {
@@ -585,7 +590,7 @@ class LxSourcePool {
                 return;
               }
             }
-            final sandbox = LxSourceSandbox(
+            sandbox = LxSourceSandbox(
               info: LxScriptInfo(
                 id: entry.id,
                 name: entry.id,
@@ -598,6 +603,10 @@ class LxSourcePool {
               onLog: _onLog,
             );
             final caps = await sandbox.init(initTimeout: perSourceInitTimeout);
+            if (_disposed) {
+              sandbox.dispose();
+              return;
+            }
             if (caps != null && caps.isNotEmpty) {
               _sandboxes[entry.id] = sandbox;
               _onLog?.call('info', '[LxSourcePool] Loaded ${entry.id} -> ${caps.keys.join(",")}');
@@ -612,10 +621,12 @@ class LxSourcePool {
               );
             }
           } catch (e) {
+            sandbox?.dispose();
             _onLog?.call('warn', '[LxSourcePool] Failed loading ${entry.id}: $e');
           }
         }),
       );
+      if (_disposed) return;
       _initialized = true;
       if (!_sandboxLoadedController.isClosed) {
         _sandboxLoadedController.add(null);
@@ -669,6 +680,8 @@ class LxSourcePool {
   }
 
   void dispose() {
+    _disposed = true;
+    _initFuture = null;
     for (final s in _sandboxes.values) {
       s.dispose();
     }

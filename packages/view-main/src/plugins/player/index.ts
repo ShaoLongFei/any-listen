@@ -193,6 +193,10 @@ export const releasePlayer = async () => {
   }
   jamesDspPendingIr = null
 
+  removePitchDeckListeners?.()
+  removePitchDeckListeners = null
+  isConnected = true
+
   if (gainNode) {
     if (jamesDspNode) {
       try {
@@ -203,6 +207,8 @@ export const releasePlayer = async () => {
     }
     jamesDspLoadStatus = 'none'
     jamesDspWorkletAdded = false
+    analyser?.disconnect()
+    analyser = null
     gainNode.disconnect()
     gainNode = null
     pitchShifterNode?.disconnect()
@@ -212,6 +218,7 @@ export const releasePlayer = async () => {
     pitchShifterNodeTempValue = 1
   }
 
+  audioDestination = null
   if (audioOutput) {
     audioOutput.srcObject = null
     audioOutput = null
@@ -376,6 +383,15 @@ const loadJamesDspNode = () => {
         const msg = event.data as { type?: string; message?: string } | null
         if (msg?.type === 'error') {
           console.error('JamesDSP worklet runtime error:', msg.message)
+          if (jamesDspNode) {
+            try {
+              jamesDspNode.port.postMessage({ type: 'dispose' })
+            } catch {}
+            jamesDspNode.disconnect()
+            jamesDspNode = null
+          }
+          jamesDspLoadStatus = 'none'
+          rewireEffectChain()
         }
       }
       jamesDspLoadStatus = 'connected'
@@ -485,6 +501,7 @@ const disconnectNode = () => {
 let removePitchDeckListeners: (() => void) | null = null
 const connectPitchShifterNode = () => {
   console.log('connect Pitch Shifter Node')
+  removePitchDeckListeners?.()
   const offPlaying = onPlaying(connectNode)
   const offPause = onPause(disconnectNode)
   const offWaiting = onWaiting(disconnectNode)
@@ -513,21 +530,32 @@ const disconnectPitchShifterNode = () => {
 const loadPitchShifterNode = () => {
   pitchShifterNodeLoadStatus = 'loading'
   initAdvancedAudioFeatures()
+  const ctxAtStart = audioContext
+  if (!ctxAtStart?.audioWorklet) {
+    pitchShifterNodeLoadStatus = 'none'
+    return
+  }
   // source -> analyser -> audioWorklet(pitch shifter) -> [jamesDspNode] -> gain
   void import('./pitch-shifter/phase-vocoder?worker&url')
     .then(async ({ default: url }) => {
-      return audioContext!.audioWorklet?.addModule(url).then(() => {
-        console.log('pitch shifter audio worklet loaded')
-        // https://github.com/olvb/phaze/issues/26#issuecomment-1574629971
-        pitchShifterNode = new AudioWorkletNode(audioContext!, 'phase-vocoder-processor', { outputChannelCount: [2] })
-        let pitchFactorParam = pitchShifterNode.parameters.get('pitchFactor')
-        if (!pitchFactorParam) return
-        pitchShifterNodePitchFactor = pitchFactorParam
-        pitchShifterNodeLoadStatus = 'unconnect'
-        if (pitchShifterNodeTempValue == 1) return
+      await ctxAtStart.audioWorklet.addModule(url)
+      if (audioContext !== ctxAtStart || !gainNode) {
+        pitchShifterNodeLoadStatus = 'none'
+        return
+      }
+      console.log('pitch shifter audio worklet loaded')
+      // https://github.com/olvb/phaze/issues/26#issuecomment-1574629971
+      pitchShifterNode = new AudioWorkletNode(ctxAtStart, 'phase-vocoder-processor', { outputChannelCount: [2] })
+      const pitchFactorParam = pitchShifterNode.parameters.get('pitchFactor')
+      if (!pitchFactorParam) {
+        pitchShifterNodeLoadStatus = 'none'
+        return
+      }
+      pitchShifterNodePitchFactor = pitchFactorParam
+      pitchShifterNodeLoadStatus = 'unconnect'
+      if (pitchShifterNodeTempValue == 1) return
 
-        connectPitchShifterNode()
-      })
+      connectPitchShifterNode()
     })
     .catch((err) => {
       console.error('load pitch shifter node error:', err)
@@ -542,15 +570,16 @@ export const setPitchShifter = (val: number) => {
     case 'loading':
       break
     case 'none':
-      loadPitchShifterNode()
+      if (val != 1) loadPitchShifterNode()
       break
     case 'connected':
       // a: 1 = 半音
       // value = 2 ** (a / 12)
       pitchShifterNodePitchFactor!.value = val
+      if (val == 1) disconnectPitchShifterNode()
       break
     case 'unconnect':
-      connectPitchShifterNode()
+      if (val != 1) connectPitchShifterNode()
       break
   }
 }
