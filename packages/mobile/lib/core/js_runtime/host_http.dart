@@ -3,13 +3,15 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 
+import '../net/fast_http_client.dart';
 import 'host_crypto.dart';
 
-/// Host HTTP client matching `packages/shared/nodejs/request.ts`.
+/// Host HTTP client matching `packages/shared/nodejs/request.ts`,
+/// backed by [FastHttpPool] (DNS cache + IPv4-first + shared Keep-Alive connections).
 class HostHttp {
-  HostHttp({Dio? dio})
+  HostHttp({Dio? dio, FastHttpPool? pool})
       : _dio = dio ??
-            Dio(
+            (pool ?? FastHttpPool()).createDio(
               BaseOptions(
                 connectTimeout: const Duration(milliseconds: 12000),
                 receiveTimeout: const Duration(milliseconds: 15000),

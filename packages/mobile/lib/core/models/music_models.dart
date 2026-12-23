@@ -247,6 +247,20 @@ class ChartBoard {
   final String name;
   final String source;
   final String? pic;
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'source': source,
+        if (pic != null) 'pic': pic,
+      };
+
+  static ChartBoard fromJson(Map<String, dynamic> j) => ChartBoard(
+        id: j['id']?.toString() ?? '',
+        name: j['name']?.toString() ?? '',
+        source: j['source']?.toString() ?? 'kg',
+        pic: j['pic']?.toString(),
+      );
 }
 
 class SonglistSummary {
@@ -269,6 +283,28 @@ class SonglistSummary {
   final String? playCount;
   final String? desc;
   final int? total;
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'source': source,
+        if (author != null) 'author': author,
+        if (img != null) 'img': img,
+        if (playCount != null) 'playCount': playCount,
+        if (desc != null) 'desc': desc,
+        if (total != null) 'total': total,
+      };
+
+  static SonglistSummary fromJson(Map<String, dynamic> j) => SonglistSummary(
+        id: j['id']?.toString() ?? '',
+        name: j['name']?.toString() ?? '',
+        source: j['source']?.toString() ?? 'kg',
+        author: j['author']?.toString(),
+        img: j['img']?.toString(),
+        playCount: j['playCount']?.toString(),
+        desc: j['desc']?.toString(),
+        total: j['total'] is num ? (j['total'] as num).toInt() : null,
+      );
 }
 
 class LyricLine {

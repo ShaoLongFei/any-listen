@@ -38,6 +38,7 @@ class TrackTile extends ConsumerWidget {
         borderRadius: BorderRadius.circular(14),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
+          onTapDown: (_) => services.resolver.speculativeTouchWarm(track),
           onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),

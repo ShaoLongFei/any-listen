@@ -10,7 +10,9 @@ import 'package:path_provider/path_provider.dart';
 import '../core/cache/audio_cache_proxy.dart';
 import '../core/catalog/catalog_engine.dart';
 import '../core/comments/comment_aggregator.dart';
+import '../core/js_runtime/host_http.dart';
 import '../core/models/music_models.dart';
+import '../core/net/fast_http_client.dart';
 import '../core/player/any_listen_audio_handler.dart';
 import '../core/player/sound_effect_controller.dart';
 import '../core/player/track_resolver.dart';
@@ -59,6 +61,11 @@ class MobileAppServices {
   final String? tempDirPath;
 
   static Future<MobileAppServices> bootstrap() async {
+    // Immediately warm up DNS cache (IPv4-first) + TCP/TLS Keep-Alive sockets at t=0ms
+    // so network handshakes overlap with SQLite & QuickJS initialization!
+    final httpPool = FastHttpPool()..prewarm();
+    final sharedHostHttp = HostHttp(pool: httpPool);
+
     // Run independent platform directory & bundle asset reads in parallel for fast cold start
     final initIO = await Future.wait<dynamic>([
       getApplicationSupportDirectory(),
@@ -79,15 +86,21 @@ class MobileAppServices {
       cacheDirPath: p.join(cacheDir.path, 'audio_cache'),
       maxCacheBytes: fixedMaxCacheBytes,
     );
-    final catalog = CatalogEngine(bundleCode: bundleCode, onLog: logFn);
+    final catalog = CatalogEngine(
+      bundleCode: bundleCode,
+      http: sharedHostHttp,
+      db: db,
+      onLog: logFn,
+    );
 
     final sourcePool = LxSourcePool(
       loadAsset: (rel) => rootBundle.loadString('assets/engine/$rel'),
+      http: sharedHostHttp,
       onLog: logFn,
     );
 
     final scorer = SourceScorer(db: db);
-    final racer = SourceRacer();
+    final racer = SourceRacer(pool: httpPool);
     final commentAggregator = CommentAggregator(catalog: catalog);
     final resolver = TrackResolver(
       db: db,

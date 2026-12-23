@@ -39,16 +39,44 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
       return;
     }
     _loadedPlatform = platform;
+    final catalog = ref.read(mobileServicesProvider).catalog;
+    final sortId = CatalogEngine.defaultSortIdSync(platform.id);
+
+    // Stale-While-Revalidate (0ms warm launch): hydrate immediately from persisted SQLite
+    // snapshots if available, and kick off audio head prefetch before network refresh finishes!
+    final snapCharts = force ? null : catalog.peekTopSongs(platform.id)?.take(4).toList();
+    final snapSonglists =
+        force ? null : catalog.peekSonglists(platform.id, sortId: sortId)?.take(6).toList();
+    final hasSnapshot = (snapCharts != null && snapCharts.isNotEmpty) ||
+        (snapSonglists != null && snapSonglists.isNotEmpty);
+
     setState(() {
-      _loading = true;
+      _loading = !hasSnapshot;
       _error = null;
       _chartPreviews.clear();
       _songlistPreviews.clear();
+      if (hasSnapshot) {
+        _featuredCharts = snapCharts ?? const [];
+        _recommendedSonglists = snapSonglists ?? const [];
+        for (final board in _featuredCharts) {
+          final cached = catalog.peekTopSongsDetail(board.source, board.id);
+          if (cached != null && cached.isNotEmpty) {
+            _chartPreviews[board.id] = cached.take(3).toList();
+          }
+        }
+        for (final sl in _recommendedSonglists.take(4)) {
+          final cached = catalog.peekSonglistDetail(sl.source, sl.id);
+          if (cached != null && cached.isNotEmpty) {
+            _songlistPreviews[sl.id] = cached;
+          }
+        }
+      }
     });
+    if (hasSnapshot) {
+      _claimDiscoverHeads(platform);
+    }
 
-    final catalog = ref.read(mobileServicesProvider).catalog;
     try {
-      final sortId = CatalogEngine.defaultSortIdSync(platform.id);
       final results = await Future.wait([
         catalog.getTopSongs(platform.id, forceRefresh: force),
         catalog.getSonglists(
@@ -74,31 +102,30 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
         _loading = false;
       });
 
-      // Warm up top 4 recommended songlists (track lists + #1 audio heads) so opening
+      // Warm up top 4 recommended songlists (track lists + #1/#2 audio heads) so opening
       // any featured playlist from Home renders instantly and starts playing immediately.
       for (final sl in songlists.take(4)) {
         final cachedTracks = catalog.peekSonglistDetail(sl.source, sl.id);
         if (cachedTracks != null && cachedTracks.isNotEmpty) {
           _songlistPreviews[sl.id] = cachedTracks;
-        } else {
-          unawaited(_warmSonglistPreview(platform, sl));
         }
+        // Always refresh songlist detail quietly in background if not yet in memory cache
+        unawaited(_warmSonglistPreview(platform, sl));
       }
 
       // Warm up top 3 chart previews concurrently & claim their #1 tracks for instant audio start
       for (final board in charts.take(3)) {
-        final existing = _chartPreviews[board.id];
-        if (existing == null || existing.isEmpty) {
-          unawaited(_loadChartPreview(platform, board));
-        }
+        unawaited(_loadChartPreview(platform, board));
       }
       _claimDiscoverHeads(platform);
     } catch (e) {
       if (!mounted || _loadedPlatform != platform) return;
-      setState(() {
-        _error = e.toString();
-        _loading = false;
-      });
+      if (_recommendedSonglists.isEmpty && _featuredCharts.isEmpty) {
+        setState(() {
+          _error = e.toString();
+          _loading = false;
+        });
+      }
     }
   }
 
@@ -215,6 +242,16 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                     final item = _recommendedSonglists[i];
                     return _SonglistCoverCard(
                       item: item,
+                      onTapDown: () {
+                        if (!_songlistPreviews.containsKey(item.id)) {
+                          unawaited(_warmSonglistPreview(platform, item));
+                        } else {
+                          final head = _songlistPreviews[item.id]?.firstOrNull;
+                          if (head != null) {
+                            ref.read(mobileServicesProvider).resolver.speculativeTouchWarm(head);
+                          }
+                        }
+                      },
                       onTap: () => Navigator.of(context).push(
                         MaterialPageRoute<void>(
                           builder: (_) => CollectionDetailPage(
@@ -446,15 +483,21 @@ class _SectionTitleRow extends StatelessWidget {
 }
 
 class _SonglistCoverCard extends StatelessWidget {
-  const _SonglistCoverCard({required this.item, required this.onTap});
+  const _SonglistCoverCard({
+    required this.item,
+    required this.onTap,
+    this.onTapDown,
+  });
 
   final SonglistSummary item;
   final VoidCallback onTap;
+  final VoidCallback? onTapDown;
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return InkWell(
+      onTapDown: onTapDown != null ? (_) => onTapDown!() : null,
       onTap: onTap,
       borderRadius: BorderRadius.circular(16),
       child: Column(

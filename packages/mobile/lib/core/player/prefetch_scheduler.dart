@@ -182,6 +182,7 @@ class PrefetchScheduler {
 
   int get activeAudioCount => _activeAudio;
   int get activeAssetCount => _activeAssets;
+  bool get isUrgentPlayback => _urgentHoldCount > 0;
 
   void dispose() {
     _disposed = true;

@@ -71,9 +71,56 @@ class TrackResolver {
   final Set<String> _prefetchInFlight = {};
   final Map<String, Future<ResolvedPlayableMedia>> _inFlightAudio = {};
   final Map<String, int> _unplayableUntilMs = {};
+  final Map<String, ({String url, String sourceId, int expiresAtMs})> _urlMemCache = {};
+  final Set<String> _urlPreResolveInFlight = {};
+  final List<MusicTrack> _urlPreResolveQueue = [];
+  int _activeUrlPreResolves = 0;
   static const int _unplayableTtlMs = 5 * 60 * 1000;
+  static const int _urlCacheTtlMs = 10 * 60 * 1000;
+  static const int _maxConcurrentUrlPreResolves = 2;
 
   String get preferredQuality => db.getSetting('preferred_quality') ?? '128k';
+
+  ({String url, String sourceId})? _getCachedPlayUrl(String trackId, String quality) {
+    final key = '$trackId::$quality';
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final mem = _urlMemCache[key];
+    if (mem != null) {
+      if (now < mem.expiresAtMs) {
+        return (url: mem.url, sourceId: mem.sourceId);
+      }
+      _urlMemCache.remove(key);
+    }
+    final persisted = db.getCachedMusicUrl(key, maxAgeMs: _urlCacheTtlMs);
+    if (persisted != null) {
+      _urlMemCache[key] = (
+        url: persisted.url,
+        sourceId: persisted.sourceId,
+        expiresAtMs: now + _urlCacheTtlMs,
+      );
+      return persisted;
+    }
+    return null;
+  }
+
+  void _saveCachedPlayUrl(String trackId, String quality, String url, String sourceId) {
+    final key = '$trackId::$quality';
+    if (_urlMemCache.length > 300) {
+      _urlMemCache.remove(_urlMemCache.keys.first);
+    }
+    _urlMemCache[key] = (
+      url: url,
+      sourceId: sourceId,
+      expiresAtMs: DateTime.now().millisecondsSinceEpoch + _urlCacheTtlMs,
+    );
+    db.saveCachedMusicUrl(key, url, sourceId);
+  }
+
+  void _evictCachedPlayUrl(String trackId, String quality) {
+    final key = '$trackId::$quality';
+    _urlMemCache.remove(key);
+    db.deleteCachedMusicUrl(key);
+  }
 
   /// Returns true if [track] already has a complete local cache file or an active
   /// stream-while-cache download ready for zero-latency playback.
@@ -184,6 +231,43 @@ class TrackResolver {
       }
     }
 
+    // 1c. Tier-2 light URL cache hit: skip 1.3s multi-wave QuickJS source racing and
+    //     open + validate the pre-resolved direct audio URL straight into stream-while-cache!
+    for (final q in tiers) {
+      final cachedUrl = _getCachedPlayUrl(track.id, q);
+      if (cachedUrl == null) continue;
+      try {
+        final validated = await racer.openAndValidateUrl(
+          sourceId: '${cachedUrl.sourceId}@$q',
+          url: cachedUrl.url,
+          trackInterval: track.interval,
+          cancelToken: cancelToken,
+        );
+        if (cancelToken?.isCancelled == true) {
+          validated.cancelToken.cancel('canceled after url-cache open');
+          throw Exception('Race canceled');
+        }
+        final cacheKey = AudioCacheProxy.cacheKey(track.id, q);
+        final proxyUri = await cacheProxy.startCachingStream(cacheKey, validated);
+        cacheProxy.setPinnedKey(cacheKey);
+        onLog?.call(
+          'info',
+          '[resolver] url-cache fast-start ${track.name} via ${cachedUrl.sourceId} ($q/${validated.fileType}, ${validated.latencyMs} ms)',
+        );
+        return ResolvedPlayableMedia(
+          uri: proxyUri,
+          cacheKey: cacheKey,
+          quality: q,
+          fromCache: false,
+          sourceName: cachedUrl.sourceId,
+        );
+      } catch (_) {
+        if (cancelToken?.isCancelled == true) rethrow;
+        // Cached URL expired or rejected: evict immediately and fall back to fresh multi-wave race
+        _evictCachedPlayUrl(track.id, q);
+      }
+    }
+
     // 2. Yield background prefetch launches while foreground playback resolves
     scheduler.beginUrgentPlayback();
     try {
@@ -259,6 +343,7 @@ class TrackResolver {
           final winnerSource = winnerParts.first;
           final winnerQuality = winnerParts.length > 1 ? winnerParts[1] : requestedQuality;
           final cacheKey = AudioCacheProxy.cacheKey(track.id, winnerQuality);
+          _saveCachedPlayUrl(track.id, winnerQuality, winner.url, winnerSource);
 
           final proxyUri = await cacheProxy.startCachingStream(cacheKey, winner);
           cacheProxy.setPinnedKey(cacheKey);
@@ -289,6 +374,7 @@ class TrackResolver {
       throw lastError ?? Exception('所有音源均未能解析 ${track.name}');
     } finally {
       scheduler.endUrgentPlayback();
+      _pumpLightUrlPreResolves();
     }
   }
 
@@ -429,11 +515,126 @@ class TrackResolver {
     scheduler.claim('queue', upcoming, limit: queuePrefetchLookahead);
   }
 
-  /// Claims a page/owner's top tracks for background audio prefetch (e.g. playlist, chart, search, discover).
+  /// Claims a page/owner's top tracks for two-tier background warmup:
+  /// - Tier 1: full audio caching for the top [limit] tracks
+  /// - Tier 2: zero-bandwidth URL-only pre-resolution for up to 16 additional tracks
+  ///   so tapping further down a playlist skips multi-wave JS racing (~1.3s saved).
   void claimPagePrefetch(String owner, List<MusicTrack> tracks, {int limit = 10}) {
     scheduler.claim(owner, tracks, limit: limit);
     for (final t in tracks.take(3)) {
       scheduler.scheduleAssets(t, includeComments: false);
+    }
+    if (tracks.length > limit) {
+      scheduleLightUrlPreResolve(tracks.skip(limit).take(16));
+    }
+  }
+
+  /// Enqueues tracks for lightweight Tier-2 URL-only pre-resolution (no audio body download).
+  void scheduleLightUrlPreResolve(Iterable<MusicTrack> tracks) {
+    final quality = preferredQuality;
+    for (final t in tracks) {
+      if (t.isLocal || t.id.isEmpty) continue;
+      if (hasInstantCache(t, desiredQuality: quality)) continue;
+      if (_getCachedPlayUrl(t.id, quality) != null) continue;
+      if (isRecentlyUnplayable(t.id)) continue;
+      final key = '${t.id}::$quality';
+      if (_urlPreResolveInFlight.contains(key)) continue;
+      if (_urlPreResolveQueue.any((e) => e.id == t.id)) continue;
+      _urlPreResolveQueue.add(t);
+    }
+    while (_urlPreResolveQueue.length > 40) {
+      _urlPreResolveQueue.removeAt(0);
+    }
+    _pumpLightUrlPreResolves();
+  }
+
+  /// Speculatively warms a single track's URL immediately on touch-down (`onTapDown`),
+  /// gaining ~100–150ms head start before finger lift (`onTap`).
+  void speculativeTouchWarm(MusicTrack track) {
+    if (track.isLocal || track.id.isEmpty) return;
+    final quality = preferredQuality;
+    if (hasInstantCache(track, desiredQuality: quality)) return;
+    if (_getCachedPlayUrl(track.id, quality) != null) return;
+    if (isRecentlyUnplayable(track.id)) return;
+    unawaited(_resolveUrlOnly(track, quality));
+  }
+
+  void _pumpLightUrlPreResolves() {
+    if (scheduler.isUrgentPlayback) return;
+    while (_activeUrlPreResolves < _maxConcurrentUrlPreResolves &&
+        _urlPreResolveQueue.isNotEmpty &&
+        !scheduler.isUrgentPlayback) {
+      final track = _urlPreResolveQueue.removeAt(0);
+      final quality = preferredQuality;
+      final key = '${track.id}::$quality';
+      if (hasInstantCache(track, desiredQuality: quality) ||
+          _getCachedPlayUrl(track.id, quality) != null ||
+          _urlPreResolveInFlight.contains(key)) {
+        continue;
+      }
+      _activeUrlPreResolves++;
+      unawaited(() async {
+        try {
+          await _resolveUrlOnly(track, quality);
+        } finally {
+          _activeUrlPreResolves--;
+          _pumpLightUrlPreResolves();
+        }
+      }());
+    }
+  }
+
+  Future<void> _resolveUrlOnly(MusicTrack track, String quality) async {
+    final key = '${track.id}::$quality';
+    if (_urlPreResolveInFlight.contains(key)) return;
+    _urlPreResolveInFlight.add(key);
+    try {
+      await sourcePool.waitUntilPlayable(track.source);
+      final eligible = sourcePool.eligibleSourcesFor(track.source, quality);
+      if (eligible.isEmpty) return;
+      final picked = scorer.selectCandidates(
+        candidateSourceIds: eligible,
+        platform: track.source,
+        quality: quality,
+        limit: 2,
+        urgent: false,
+        allowCooldownEscape: false,
+      );
+      if (picked.isEmpty) return;
+
+      final winnerCompleter = Completer<({String url, String sourceId})?>();
+      var remaining = picked.length;
+      for (final cand in picked) {
+        unawaited(() async {
+          try {
+            final url = await sourcePool.getMusicUrl(
+              sourceId: cand.sourceId,
+              track: track,
+              quality: quality,
+              timeout: const Duration(milliseconds: 3500),
+            );
+            if (!winnerCompleter.isCompleted &&
+                (url.startsWith('http://') || url.startsWith('https://'))) {
+              winnerCompleter.complete((url: url, sourceId: cand.sourceId));
+            }
+          } catch (_) {
+            // Silent light pre-resolve failure
+          } finally {
+            remaining--;
+            if (remaining <= 0 && !winnerCompleter.isCompleted) {
+              winnerCompleter.complete(null);
+            }
+          }
+        }());
+      }
+      final hit = await winnerCompleter.future;
+      if (hit != null) {
+        _saveCachedPlayUrl(track.id, quality, hit.url, hit.sourceId);
+      }
+    } catch (_) {
+      // Silent background URL pre-resolve
+    } finally {
+      _urlPreResolveInFlight.remove(key);
     }
   }
 
@@ -543,6 +744,7 @@ class TrackResolver {
       final winnerSource = winnerParts.first;
       final winnerQuality = winnerParts.length > 1 ? winnerParts[1] : quality;
       final cacheKey = AudioCacheProxy.cacheKey(track.id, winnerQuality);
+      _saveCachedPlayUrl(track.id, winnerQuality, winner.url, winnerSource);
       final proxyUri = await cacheProxy.startCachingStream(cacheKey, winner);
       if (!completer.isCompleted) {
         completer.complete(

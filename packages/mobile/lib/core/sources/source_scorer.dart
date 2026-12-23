@@ -124,6 +124,24 @@ class SourceScorer {
   static const double latencyTargetMs = 5000.0;
   static const List<int> _backoffMultipliers = [1, 4, 20, 60, 240];
 
+  /// Lightweight cold-start prior weights for bundled LX sources when no live telemetry
+  /// exists yet on a brand-new install (real observed stats immediately override priors).
+  static const Map<String, double> coldStartPriors = {
+    'fish': 0.95,
+    'helloworld': 0.92,
+    'qingliang': 0.82,
+    'xinglan': 0.72,
+    'huibq': 0.68,
+    'qdy': 0.64,
+    'yuningxi': 0.60,
+    'xinghai': 0.56,
+    'hyw': 0.54,
+    'jiexiang': 0.50,
+    'changqing': 0.44,
+    'feichangdao': 0.40,
+    'juhe': 0.35,
+  };
+
   final MobileDatabase? _db;
   final Random _rng;
   final Map<String, SourceStats> _stats = {};
@@ -283,23 +301,46 @@ class SourceScorer {
       take(descProven[1], false);
     }
 
+    // 2b. On a brand-new install with no proven sources yet, deterministically lead
+    //     with the highest cold-start prior source(s) so track #1 avoids slow/dead sources.
+    if (descProven.isEmpty && selected.isEmpty) {
+      final priorRanked = remaining.where(coldStartPriors.containsKey).toList()
+        ..sort((a, b) => (coldStartPriors[b] ?? 0).compareTo(coldStartPriors[a] ?? 0));
+      final priorLockCount = urgent ? min(2, min(limit, priorRanked.length)) : min(1, priorRanked.length);
+      for (var i = 0; i < priorLockCount && selected.length < limit; i++) {
+        take(priorRanked[i], true);
+      }
+    }
+
     // 3. Reserve 1 exploration slot when cold/stale candidates exist
     final explorePool = remaining.where(coldOrStale.contains).toList();
     if (explorePool.isNotEmpty && selected.length < limit) {
       final picked = weightedPick(
         explorePool,
         explorePool
-            .map((id) => explorationWeight + 1.0 / (1.0 + (getStats(id, platform, quality)?.attempts ?? 0)))
+            .map((id) {
+              final prior = coldStartPriors[id] ?? 0.5;
+              final base =
+                  explorationWeight + 1.0 / (1.0 + (getStats(id, platform, quality)?.attempts ?? 0));
+              return base * (0.4 + prior);
+            })
             .toList(),
       );
       take(picked, true);
     }
 
-    // 4. Fill remaining slots weighted by score
+    // 4. Fill remaining slots weighted by score (biased by prior when still cold)
     while (remaining.isNotEmpty && selected.length < limit) {
       final picked = weightedPick(
         remaining,
-        remaining.map((id) => scoreMap[id] ?? 0.001).toList(),
+        remaining.map((id) {
+          final base = scoreMap[id] ?? 0.001;
+          final s = getStats(id, platform, quality);
+          if (s == null || s.attempts < 1) {
+            return base * (0.3 + (coldStartPriors[id] ?? 0.5));
+          }
+          return base;
+        }).toList(),
       );
       take(picked, coldOrStale.contains(picked));
     }

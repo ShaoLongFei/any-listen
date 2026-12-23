@@ -131,6 +131,12 @@ class MobileDatabase {
         singer TEXT,
         created_at INTEGER NOT NULL
       );
+
+      CREATE TABLE IF NOT EXISTS catalog_snapshot (
+        snap_key TEXT NOT NULL PRIMARY KEY,
+        payload_json TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
     ''');
 
     final now = DateTime.now().millisecondsSinceEpoch;
@@ -159,9 +165,91 @@ class MobileDatabase {
   }
 
   void pruneExpiredCache() {
-    final cutoff = DateTime.now().millisecondsSinceEpoch - cacheTtlMs;
-    _db.execute('DELETE FROM music_url WHERE time < ?', [cutoff]);
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final cutoff = now - cacheTtlMs;
+    _db.execute('DELETE FROM music_url WHERE time < ?', [now - 30 * 60 * 1000]);
     _db.execute("DELETE FROM lyric WHERE type = 'raw' AND time < ?", [cutoff]);
+    _db.execute('DELETE FROM catalog_snapshot WHERE updated_at < ?', [now - 24 * 60 * 60 * 1000]);
+  }
+
+  // ---- Short-Lived Resolved Playable URL Cache (Tier-2 Light Pre-resolve) ----
+
+  ({String url, String sourceId})? getCachedMusicUrl(
+    String cacheKey, {
+    int maxAgeMs = 10 * 60 * 1000,
+  }) {
+    final rows = _db.select(
+      'SELECT url, time FROM music_url WHERE id = ? LIMIT 1',
+      [cacheKey],
+    );
+    if (rows.isEmpty) return null;
+    final ts = (rows.first['time'] as num?)?.toInt() ?? 0;
+    if (DateTime.now().millisecondsSinceEpoch - ts > maxAgeMs) {
+      deleteCachedMusicUrl(cacheKey);
+      return null;
+    }
+    final raw = rows.first['url']?.toString() ?? '';
+    if (raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map && decoded['url'] is String) {
+        final u = (decoded['url'] as String).trim();
+        if (u.startsWith('http://') || u.startsWith('https://')) {
+          return (url: u, sourceId: decoded['source']?.toString() ?? 'url-cache');
+        }
+      }
+    } catch (_) {
+      if (raw.startsWith('http://') || raw.startsWith('https://')) {
+        return (url: raw, sourceId: 'url-cache');
+      }
+    }
+    return null;
+  }
+
+  void saveCachedMusicUrl(String cacheKey, String url, String sourceId) {
+    _db.execute(
+      'INSERT INTO music_url (id, url, time) VALUES (?, ?, ?)',
+      [
+        cacheKey,
+        jsonEncode({'url': url, 'source': sourceId}),
+        DateTime.now().millisecondsSinceEpoch,
+      ],
+    );
+  }
+
+  void deleteCachedMusicUrl(String cacheKey) {
+    _db.execute('DELETE FROM music_url WHERE id = ?', [cacheKey]);
+  }
+
+  // ---- Persistent Catalog Snapshots (Stale-While-Revalidate for 0ms Warm Launch) ----
+
+  String? getCatalogSnapshot(
+    String key, {
+    int maxAgeMs = 24 * 60 * 60 * 1000,
+  }) {
+    final rows = _db.select(
+      'SELECT payload_json, updated_at FROM catalog_snapshot WHERE snap_key = ? LIMIT 1',
+      [key],
+    );
+    if (rows.isEmpty) return null;
+    final ts = (rows.first['updated_at'] as num?)?.toInt() ?? 0;
+    if (DateTime.now().millisecondsSinceEpoch - ts > maxAgeMs) {
+      return null;
+    }
+    return rows.first['payload_json']?.toString();
+  }
+
+  void saveCatalogSnapshot(String key, String payloadJson) {
+    _db.execute(
+      '''
+      INSERT INTO catalog_snapshot (snap_key, payload_json, updated_at)
+      VALUES (?, ?, ?)
+      ON CONFLICT(snap_key) DO UPDATE SET
+        payload_json = excluded.payload_json,
+        updated_at = excluded.updated_at
+      ''',
+      [key, payloadJson, DateTime.now().millisecondsSinceEpoch],
+    );
   }
 
   // ---- Metadata / Settings ----

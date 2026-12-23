@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 
+import '../net/fast_http_client.dart';
+
 /// Audio stream signature & minimum expected byte validation ported from
 /// `packages/shared/app/modules/resources/race.ts`.
 class AudioStreamValidator {
@@ -109,9 +111,9 @@ typedef RaceAttemptCallback = void Function(
 /// Validates HTTP status, MIME, min byte length, and 12-byte audio magic prefix;
 /// immediately cancels all losing candidates on first valid winner.
 class SourceRacer {
-  SourceRacer({Dio? dio})
+  SourceRacer({Dio? dio, FastHttpPool? pool})
       : _dio = dio ??
-            Dio(
+            (pool ?? FastHttpPool()).createDio(
               BaseOptions(
                 connectTimeout: const Duration(seconds: 5),
                 receiveTimeout: const Duration(seconds: 10),
@@ -242,6 +244,25 @@ class SourceRacer {
     }
 
     return winnerCompleter.future;
+  }
+
+  /// Directly opens and validates a single pre-resolved audio URL (used by Tier-2
+  /// URL cache hits to skip multi-wave QuickJS source racing completely).
+  Future<ValidatedAudioStream> openAndValidateUrl({
+    required String sourceId,
+    required String url,
+    String? trackInterval,
+    CancelToken? cancelToken,
+  }) {
+    final token = cancelToken ?? CancelToken();
+    final minBytes = AudioStreamValidator.minExpectedAudioBytes(trackInterval);
+    return _openAndValidate(
+      sourceId: sourceId,
+      url: url,
+      minBytes: minBytes,
+      cancelToken: token,
+      startedAt: DateTime.now().millisecondsSinceEpoch,
+    );
   }
 
   Future<ValidatedAudioStream> _openAndValidate({

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -401,6 +403,17 @@ class _SonglistsScreenState extends ConsumerState<SonglistsScreen> {
                                   (ctx, idx) {
                                     final item = _items[idx];
                                     return InkWell(
+                                      onTapDown: (_) {
+                                        final cat = ref.read(mobileServicesProvider).catalog;
+                                        if (cat.peekSonglistDetail(item.source, item.id) == null) {
+                                          unawaited(
+                                            cat
+                                                .getSonglistDetail(source: item.source, id: item.id)
+                                                .then((_) {})
+                                                .catchError((_) {}),
+                                          );
+                                        }
+                                      },
                                       onTap: () => Navigator.of(context).push(
                                         MaterialPageRoute<void>(
                                           builder: (_) => CollectionDetailPage(
@@ -410,6 +423,10 @@ class _SonglistsScreenState extends ConsumerState<SonglistsScreen> {
                                             coverUrl: item.img,
                                             playCount: item.playCount,
                                             songlistSummary: item,
+                                            initialTracks: ref
+                                                .read(mobileServicesProvider)
+                                                .catalog
+                                                .peekSonglistDetail(item.source, item.id),
                                             loader: () async {
                                               final (_, tracks) = await ref
                                                   .read(mobileServicesProvider)

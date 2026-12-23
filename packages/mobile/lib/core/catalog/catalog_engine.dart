@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:qjs/qjs.dart';
 
@@ -8,6 +9,7 @@ import '../js_runtime/host_iconv.dart';
 import '../js_runtime/host_zlib.dart';
 import '../js_runtime/js_codec.dart';
 import '../models/music_models.dart';
+import '../storage/mobile_database.dart';
 
 typedef CatalogLogCallback = void Function(String level, String message);
 
@@ -17,15 +19,18 @@ class CatalogEngine {
   CatalogEngine({
     required String bundleCode,
     HostHttp? http,
+    MobileDatabase? db,
     CatalogLogCallback? onLog,
     String locale = 'zh-cn',
   })  : _bundleCode = bundleCode,
         _http = http ?? HostHttp(),
+        _db = db,
         _onLog = onLog,
         _locale = locale;
 
   final String _bundleCode;
   final HostHttp _http;
+  final MobileDatabase? _db;
   final CatalogLogCallback? _onLog;
   final String _locale;
 
@@ -451,6 +456,23 @@ class CatalogEngine {
     return raw.map((e) => e.toString()).where((s) => s.trim().isNotEmpty).toList();
   }
 
+  List<ChartBoard>? peekTopSongs(String source) {
+    final mem = _getCached<List<ChartBoard>>('topSongs::$source');
+    if (mem != null) return mem;
+    final raw = _db?.getCatalogSnapshot('topSongs::$source');
+    if (raw == null) return null;
+    try {
+      final list = (jsonDecode(raw) as List)
+          .whereType<Map>()
+          .map((m) => ChartBoard.fromJson(Map<String, dynamic>.from(m)))
+          .where((c) => c.id.isNotEmpty && c.name.isNotEmpty)
+          .toList();
+      return list.isEmpty ? null : list;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<List<ChartBoard>> getTopSongs(String source, {bool forceRefresh = false}) async {
     final cacheKey = 'topSongs::$source';
     if (!forceRefresh) {
@@ -468,12 +490,32 @@ class CatalogEngine {
         pic: m['pic']?.toString(),
       );
     }).where((c) => c.id.isNotEmpty && c.name.isNotEmpty).toList();
-    if (list.isNotEmpty) _putCached(cacheKey, list);
+    if (list.isNotEmpty) {
+      _putCached(cacheKey, list);
+      _db?.saveCatalogSnapshot(
+        cacheKey,
+        jsonEncode(list.take(12).map((e) => e.toJson()).toList()),
+      );
+    }
     return list;
   }
 
   List<MusicTrack>? peekTopSongsDetail(String source, String boardId) {
-    return _getCached<List<MusicTrack>>('topSongsDetail::$source::$boardId::1');
+    final key = 'topSongsDetail::$source::$boardId::1';
+    final mem = _getCached<List<MusicTrack>>(key);
+    if (mem != null) return mem;
+    final raw = _db?.getCatalogSnapshot(key);
+    if (raw == null) return null;
+    try {
+      final list = (jsonDecode(raw) as List)
+          .whereType<Map>()
+          .map((m) => MusicTrack.fromCatalogJson(Map<String, dynamic>.from(m), source))
+          .where((t) => t.id.isNotEmpty && t.name.isNotEmpty)
+          .toList();
+      return list.isEmpty ? null : list;
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<List<MusicTrack>> getTopSongsDetail({
@@ -501,8 +543,35 @@ class CatalogEngine {
         .map((m) => MusicTrack.fromCatalogJson(Map<String, dynamic>.from(m), source))
         .where((t) => t.id.isNotEmpty && t.name.isNotEmpty)
         .toList();
-    if (list.isNotEmpty) _putCached(cacheKey, list);
+    if (list.isNotEmpty) {
+      _putCached(cacheKey, list);
+      if (page == 1) {
+        _db?.saveCatalogSnapshot(
+          cacheKey,
+          jsonEncode(list.take(30).map((t) => t.toJson()).toList()),
+        );
+      }
+    }
     return list;
+  }
+
+  List<SonglistSummary>? peekSonglists(String source, {String? sortId}) {
+    final sId = sortId ?? defaultSortIdSync(source);
+    final key = 'songlist::$source::$sId::::1';
+    final mem = _getCached<List<SonglistSummary>>(key);
+    if (mem != null) return mem;
+    final raw = _db?.getCatalogSnapshot(key);
+    if (raw == null) return null;
+    try {
+      final list = (jsonDecode(raw) as List)
+          .whereType<Map>()
+          .map((m) => SonglistSummary.fromJson(Map<String, dynamic>.from(m)))
+          .where((s) => s.id.isNotEmpty && s.name.isNotEmpty)
+          .toList();
+      return list.isEmpty ? null : list;
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<List<SonglistSummary>> getSonglists({
@@ -539,7 +608,15 @@ class CatalogEngine {
         total: m['total'] is num ? (m['total'] as num).toInt() : null,
       );
     }).where((s) => s.id.isNotEmpty && s.name.isNotEmpty).toList();
-    if (list.isNotEmpty) _putCached(cacheKey, list);
+    if (list.isNotEmpty) {
+      _putCached(cacheKey, list);
+      if (tagId.isEmpty && page == 1) {
+        _db?.saveCatalogSnapshot(
+          'songlist::$source::$sortId::::1',
+          jsonEncode(list.take(12).map((e) => e.toJson()).toList()),
+        );
+      }
+    }
     return list;
   }
 
@@ -657,8 +734,23 @@ class CatalogEngine {
   }
 
   List<MusicTrack>? peekSonglistDetail(String source, String id, {int page = 1}) {
-    final cached = _getCached<(SonglistSummary, List<MusicTrack>)>('songlistDetail::$source::$id::$page');
-    return cached?.$2;
+    final key = 'songlistDetail::$source::$id::$page';
+    final cached = _getCached<(SonglistSummary, List<MusicTrack>)>(key);
+    if (cached != null) return cached.$2;
+    if (page == 1) {
+      final raw = _db?.getCatalogSnapshot(key);
+      if (raw != null) {
+        try {
+          final list = (jsonDecode(raw) as List)
+              .whereType<Map>()
+              .map((m) => MusicTrack.fromCatalogJson(Map<String, dynamic>.from(m), source))
+              .where((t) => t.id.isNotEmpty && t.name.isNotEmpty)
+              .toList();
+          if (list.isNotEmpty) return list;
+        } catch (_) {}
+      }
+    }
+    return null;
   }
 
   Future<(SonglistSummary, List<MusicTrack>)> getSonglistDetail({
@@ -701,7 +793,15 @@ class CatalogEngine {
             .toList()
         : <MusicTrack>[];
     final res = (summary, tracks);
-    if (tracks.isNotEmpty) _putCached(cacheKey, res);
+    if (tracks.isNotEmpty) {
+      _putCached(cacheKey, res);
+      if (page == 1) {
+        _db?.saveCatalogSnapshot(
+          cacheKey,
+          jsonEncode(tracks.take(30).map((t) => t.toJson()).toList()),
+        );
+      }
+    }
     return res;
   }
 
