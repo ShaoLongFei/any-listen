@@ -19,6 +19,7 @@ class CollectionDetailPage extends ConsumerStatefulWidget {
     super.key,
     required this.title,
     required this.loader,
+    this.initialTracks,
     this.subtitle,
     this.description,
     this.coverUrl,
@@ -27,6 +28,7 @@ class CollectionDetailPage extends ConsumerStatefulWidget {
   });
 
   final String title;
+  final List<MusicTrack>? initialTracks;
   final String? subtitle;
   final String? description;
   final String? coverUrl;
@@ -51,7 +53,14 @@ class _CollectionDetailPageState extends ConsumerState<CollectionDetailPage> {
     super.initState();
     _prefetchOwner = 'collection:${widget.title}';
     _resolver = ref.read(mobileServicesProvider).resolver;
-    _load();
+    final seeded = widget.initialTracks;
+    if (seeded != null && seeded.isNotEmpty) {
+      _tracks = seeded;
+      _loading = false;
+      _resolver.claimPagePrefetch(_prefetchOwner, seeded, limit: 10);
+    } else {
+      _load();
+    }
   }
 
   @override
@@ -220,7 +229,11 @@ class _CollectionDetailPageState extends ConsumerState<CollectionDetailPage> {
                             FilledButton.icon(
                               onPressed: _tracks.isEmpty
                                   ? null
-                                  : () => handler.playTracks(_tracks, startIndex: 0),
+                                  : () => handler.playTracks(
+                                        _tracks,
+                                        startIndex: 0,
+                                        skipKnownUnplayable: true,
+                                      ),
                               icon: const Icon(Icons.play_arrow_rounded, size: 20),
                               label: Text('播放全部 (${_tracks.length})'),
                             ),

@@ -70,8 +70,41 @@ class TrackResolver {
 
   final Set<String> _prefetchInFlight = {};
   final Map<String, Future<ResolvedPlayableMedia>> _inFlightAudio = {};
+  final Map<String, int> _unplayableUntilMs = {};
+  static const int _unplayableTtlMs = 5 * 60 * 1000;
 
   String get preferredQuality => db.getSetting('preferred_quality') ?? '128k';
+
+  /// Returns true if [track] already has a complete local cache file or an active
+  /// stream-while-cache download ready for zero-latency playback.
+  bool hasInstantCache(MusicTrack track, {String? desiredQuality}) {
+    final tiers = _fallbackTiersFor(desiredQuality ?? preferredQuality);
+    for (final q in tiers) {
+      final key = AudioCacheProxy.cacheKey(track.id, q);
+      if (cacheProxy.getCompleteFile(key) != null || cacheProxy.isDownloading(key)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// Returns true if [trackId] recently exhausted all LX sources (within 5 minutes).
+  bool isRecentlyUnplayable(String trackId) {
+    final until = _unplayableUntilMs[trackId];
+    if (until == null) return false;
+    if (DateTime.now().millisecondsSinceEpoch >= until) {
+      _unplayableUntilMs.remove(trackId);
+      return false;
+    }
+    return true;
+  }
+
+  void _markUnplayable(String trackId) {
+    _unplayableUntilMs[trackId] = DateTime.now().millisecondsSinceEpoch + _unplayableTtlMs;
+    if (_unplayableUntilMs.length > 300) {
+      _unplayableUntilMs.remove(_unplayableUntilMs.keys.first);
+    }
+  }
 
   List<String> _fallbackTiersFor(String requested) {
     final idx = kQualityOrder.indexOf(requested);
@@ -91,6 +124,7 @@ class TrackResolver {
     MusicTrack track, {
     String? desiredQuality,
     CancelToken? cancelToken,
+    bool allowNegativeCache = false,
   }) async {
     final requestedQuality = desiredQuality ?? preferredQuality;
     final tiers = _fallbackTiersFor(requestedQuality);
@@ -100,6 +134,7 @@ class TrackResolver {
       final key = AudioCacheProxy.cacheKey(track.id, q);
       final completeFile = cacheProxy.getCompleteFile(key);
       if (completeFile != null) {
+        _unplayableUntilMs.remove(track.id);
         cacheProxy.setPinnedKey(key);
         onLog?.call('info', '[resolver] cache hit ${track.name} ($q)');
         return ResolvedPlayableMedia(
@@ -112,6 +147,7 @@ class TrackResolver {
         );
       }
       if (cacheProxy.isDownloading(key)) {
+        _unplayableUntilMs.remove(track.id);
         await cacheProxy.ensureRunning();
         cacheProxy.setPinnedKey(key);
         onLog?.call('info', '[resolver] attach prefetch stream ${track.name} ($q)');
@@ -124,6 +160,12 @@ class TrackResolver {
         );
       }
     }
+
+    if (allowNegativeCache && isRecentlyUnplayable(track.id)) {
+      onLog?.call('info', '[resolver] fast-skip recently unplayable ${track.name}');
+      throw Exception('该曲目暂无可用音源 (${track.name})');
+    }
+    _unplayableUntilMs.remove(track.id);
 
     // 1b. If a background prefetch race is already resolving this exact track+quality,
     //     join it directly instead of launching duplicate requests!
@@ -238,6 +280,12 @@ class TrackResolver {
         }
       }
 
+      // All waves failed for this specific track: do NOT let one unplayable song
+      // leave healthy sources stuck in cooldown for the next track!
+      if (triedComposite.isNotEmpty) {
+        scorer.releaseTrackWideCooldown(triedComposite, track.source, requestedQuality);
+        _markUnplayable(track.id);
+      }
       throw lastError ?? Exception('所有音源均未能解析 ${track.name}');
     } finally {
       scheduler.endUrgentPlayback();
@@ -483,6 +531,10 @@ class TrackResolver {
       }
 
       if (winner == null) {
+        if (tried.isNotEmpty) {
+          scorer.releaseTrackWideCooldown(tried, track.source, quality);
+          _markUnplayable(track.id);
+        }
         if (!completer.isCompleted) completer.completeError(Exception('Prefetch waves exhausted'));
         return;
       }

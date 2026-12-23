@@ -32,6 +32,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
   List<ChartBoard> _featuredCharts = const [];
   List<SonglistSummary> _recommendedSonglists = const [];
   final Map<String, List<MusicTrack>> _chartPreviews = {};
+  final Map<String, List<MusicTrack>> _songlistPreviews = {};
 
   Future<void> _loadForPlatform(MusicPlatform platform, {bool force = false}) async {
     if (!force && _loadedPlatform == platform && (_featuredCharts.isNotEmpty || _loading)) {
@@ -42,6 +43,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
       _loading = true;
       _error = null;
       _chartPreviews.clear();
+      _songlistPreviews.clear();
     });
 
     final catalog = ref.read(mobileServicesProvider).catalog;
@@ -72,23 +74,25 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
         _loading = false;
       });
 
+      // Warm up top 4 recommended songlists (track lists + #1 audio heads) so opening
+      // any featured playlist from Home renders instantly and starts playing immediately.
+      for (final sl in songlists.take(4)) {
+        final cachedTracks = catalog.peekSonglistDetail(sl.source, sl.id);
+        if (cachedTracks != null && cachedTracks.isNotEmpty) {
+          _songlistPreviews[sl.id] = cachedTracks;
+        } else {
+          unawaited(_warmSonglistPreview(platform, sl));
+        }
+      }
+
       // Warm up top 3 chart previews concurrently & claim their #1 tracks for instant audio start
-      final previewHeads = <MusicTrack>[];
       for (final board in charts.take(3)) {
         final existing = _chartPreviews[board.id];
-        if (existing != null && existing.isNotEmpty) {
-          previewHeads.add(existing.first);
-        } else {
+        if (existing == null || existing.isEmpty) {
           unawaited(_loadChartPreview(platform, board));
         }
       }
-      if (previewHeads.isNotEmpty) {
-        ref.read(mobileServicesProvider).resolver.claimPagePrefetch(
-              'discover:${platform.id}',
-              previewHeads,
-              limit: 6,
-            );
-      }
+      _claimDiscoverHeads(platform);
     } catch (e) {
       if (!mounted || _loadedPlatform != platform) return;
       setState(() {
@@ -96,6 +100,43 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
         _loading = false;
       });
     }
+  }
+
+  void _claimDiscoverHeads(MusicPlatform platform) {
+    final heads = <MusicTrack>[];
+    // Interleave #1 tracks of top 4 songlists + top 3 charts, then #2 tracks of top 3 songlists
+    // so even if Track #1 of a playlist is copyright-unavailable, Track #2 is already pre-cached.
+    for (final sl in _recommendedSonglists.take(4)) {
+      final list = _songlistPreviews[sl.id];
+      if (list != null && list.isNotEmpty) heads.add(list[0]);
+    }
+    for (final board in _featuredCharts.take(3)) {
+      final list = _chartPreviews[board.id];
+      if (list != null && list.isNotEmpty) heads.add(list[0]);
+    }
+    for (final sl in _recommendedSonglists.take(3)) {
+      final list = _songlistPreviews[sl.id];
+      if (list != null && list.length > 1) heads.add(list[1]);
+    }
+    if (heads.isNotEmpty) {
+      ref.read(mobileServicesProvider).resolver.claimPagePrefetch(
+            'discover:${platform.id}',
+            heads,
+            limit: 10,
+          );
+    }
+  }
+
+  Future<void> _warmSonglistPreview(MusicPlatform platform, SonglistSummary sl) async {
+    try {
+      final (_, tracks) = await ref.read(mobileServicesProvider).catalog.getSonglistDetail(
+            source: sl.source,
+            id: sl.id,
+          );
+      if (!mounted || _loadedPlatform != platform || tracks.isEmpty) return;
+      _songlistPreviews[sl.id] = tracks;
+      _claimDiscoverHeads(platform);
+    } catch (_) {}
   }
 
   Future<void> _loadChartPreview(MusicPlatform platform, ChartBoard board) async {
@@ -109,17 +150,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
       setState(() {
         _chartPreviews[board.id] = tracks.take(3).toList();
       });
-      final heads = _featuredCharts
-          .map((b) => _chartPreviews[b.id]?.firstOrNull)
-          .whereType<MusicTrack>()
-          .toList();
-      if (heads.isNotEmpty) {
-        ref.read(mobileServicesProvider).resolver.claimPagePrefetch(
-              'discover:${platform.id}',
-              heads,
-              limit: 6,
-            );
-      }
+      _claimDiscoverHeads(platform);
     } catch (_) {}
   }
 
@@ -196,6 +227,11 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                             coverUrl: item.img,
                             playCount: item.playCount,
                             songlistSummary: item,
+                            initialTracks: _songlistPreviews[item.id] ??
+                                ref
+                                    .read(mobileServicesProvider)
+                                    .catalog
+                                    .peekSonglistDetail(item.source, item.id),
                             loader: () async {
                               final (_, tracks) = await ref
                                   .read(mobileServicesProvider)
@@ -235,6 +271,10 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                             title: board.name,
                             subtitle: '${platform.label}官方榜单',
                             coverUrl: board.pic,
+                            initialTracks: ref
+                                .read(mobileServicesProvider)
+                                .catalog
+                                .peekTopSongsDetail(board.source, board.id),
                             loader: () => ref
                                 .read(mobileServicesProvider)
                                 .catalog
@@ -249,14 +289,22 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                         final preview = _chartPreviews[board.id];
                         final handler = ref.read(mobileServicesProvider).audioHandler;
                         if (preview != null && preview.isNotEmpty) {
-                          await handler.playTracks(preview, startIndex: 0);
+                          await handler.playTracks(
+                            preview,
+                            startIndex: 0,
+                            skipKnownUnplayable: true,
+                          );
                         }
                         final full = await ref
                             .read(mobileServicesProvider)
                             .catalog
                             .getTopSongsDetail(source: board.source, boardId: board.id);
                         if (full.isNotEmpty && mounted) {
-                          await handler.playTracks(full, startIndex: 0);
+                          await handler.playTracks(
+                            full,
+                            startIndex: 0,
+                            skipKnownUnplayable: true,
+                          );
                         }
                       },
                     ),

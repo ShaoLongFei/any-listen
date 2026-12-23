@@ -214,8 +214,10 @@ class AudioCacheProxy {
         if (chunk.isEmpty) continue;
         sink.add(chunk);
         unflushedBytes += chunk.length;
-        // Flush first chunk immediately for fast playback start, then batch every 64 KiB
-        if (dl.writtenBytes == 0 || unflushedBytes >= 64 * 1024) {
+        // Flush first chunk immediately, then every 16 KiB during initial 256 KiB for rapid
+        // stream-while-cache playback start, scaling to 64 KiB batches once buffered.
+        final flushThreshold = dl.writtenBytes < 256 * 1024 ? 16 * 1024 : 64 * 1024;
+        if (dl.writtenBytes == 0 || unflushedBytes >= flushThreshold) {
           await sink.flush();
           dl.writtenBytes += unflushedBytes;
           unflushedBytes = 0;
@@ -390,6 +392,13 @@ class AudioCacheProxy {
 
       if (end != null && cursor > end) break;
       if (dl.completed || dl.error != null) break;
+
+      // Flush any buffered bytes to ExoPlayer BEFORE waiting for the next network chunk so
+      // stream-while-cache starts playing immediately instead of stalling in HttpResponse buffer.
+      if (bufferedSinceFlush > 0) {
+        await req.response.flush();
+        bufferedSinceFlush = 0;
+      }
 
       await dl.progressStream.first.timeout(
         const Duration(seconds: 2),

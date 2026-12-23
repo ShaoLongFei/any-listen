@@ -325,14 +325,13 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
           ),
         ),
       );
-      if (_snapshot.isRoamActive &&
-          failedIdx >= 0 &&
+      if (failedIdx >= 0 &&
           _snapshot.queue.length > 1 &&
           _consecutiveLoadErrors < 4) {
         final nextIdx = (failedIdx + 1) % _snapshot.queue.length;
         if (nextIdx != failedIdx) {
           unawaited(
-            Future<void>.delayed(const Duration(milliseconds: 250), () {
+            Future<void>.delayed(const Duration(milliseconds: 200), () {
               if (!_disposed && _snapshot.currentIndex == failedIdx) {
                 unawaited(_loadAndPlayIndex(nextIdx, isAutoSkip: true));
               }
@@ -384,9 +383,19 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
     List<MusicTrack> tracks, {
     int startIndex = 0,
     String? queueContextId,
+    bool skipKnownUnplayable = false,
   }) async {
     if (tracks.isEmpty) return;
-    final idx = startIndex.clamp(0, tracks.length - 1);
+    var idx = startIndex.clamp(0, tracks.length - 1);
+    if (skipKnownUnplayable && tracks.length > 1) {
+      for (var step = 0; step < 5 && step < tracks.length; step++) {
+        final candidate = (idx + step) % tracks.length;
+        if (!resolver.isRecentlyUnplayable(tracks[candidate].id)) {
+          idx = candidate;
+          break;
+        }
+      }
+    }
     final newQueue = List<MusicTrack>.from(tracks);
     _emit(
       _snapshot.copyWith(
@@ -397,7 +406,7 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
       ),
     );
     db.savePlayQueue(newQueue, currentIndex: idx);
-    await _loadAndPlayIndex(idx);
+    await _loadAndPlayIndex(idx, allowNegativeCache: skipKnownUnplayable);
   }
 
   void appendTracksToQueue(List<MusicTrack> tracks, {String? expectedContextId}) {
@@ -520,7 +529,11 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
     _emit(_snapshot.copyWith(loopMode: next));
   }
 
-  Future<void> _loadAndPlayIndex(int index, {bool isAutoSkip = false}) async {
+  Future<void> _loadAndPlayIndex(
+    int index, {
+    bool isAutoSkip = false,
+    bool allowNegativeCache = false,
+  }) async {
     if (index < 0 || index >= _snapshot.queue.length) return;
     if (!isAutoSkip) {
       _consecutiveLoadErrors = 0;
@@ -532,6 +545,16 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
     final track = _snapshot.queue[index];
     db.addTrackToPlaylist('last_played', track, prepend: true);
     db.setSetting('queue_current_index', index.toString());
+
+    // Pause previous track immediately when switching to a track that requires network
+    // resolution, so the old song's audio never bleeds while the new song is resolving.
+    if (_isPlayerPlaying && !resolver.hasInstantCache(track)) {
+      if (_useJamesDsp) {
+        unawaited(_jdspBridge.pause());
+      } else {
+        unawaited(_player.pause());
+      }
+    }
 
     _emit(
       _snapshot.copyWith(
@@ -568,6 +591,7 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
       final resolved = await resolver.resolveForPlayback(
         track,
         cancelToken: cancelToken,
+        allowNegativeCache: isAutoSkip || allowNegativeCache,
       );
       if (cancelToken.isCancelled) return;
 
@@ -629,14 +653,13 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
           ),
         ),
       );
-      // In Roam mode (or multi-track queue), auto-skip unplayable tracks up to 4 times
-      if (_snapshot.isRoamActive &&
-          _snapshot.queue.length > 1 &&
-          _consecutiveLoadErrors < 4) {
+      // Auto-skip unplayable tracks in multi-track queues (playlists, charts, Roam)
+      // up to 4 consecutive errors so "播放全部" never dead-stops on one copyright-blocked track.
+      if (_snapshot.queue.length > 1 && _consecutiveLoadErrors < 4) {
         final nextIdx = (index + 1) % _snapshot.queue.length;
         if (nextIdx != index) {
           unawaited(
-            Future<void>.delayed(const Duration(milliseconds: 250), () {
+            Future<void>.delayed(const Duration(milliseconds: 150), () {
               if (!cancelToken.isCancelled && _snapshot.currentIndex == index) {
                 unawaited(_loadAndPlayIndex(nextIdx, isAutoSkip: true));
               }

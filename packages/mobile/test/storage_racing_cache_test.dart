@@ -105,6 +105,28 @@ void main() {
       expect(picked.first.sourceId, 's_fast');
       expect(picked.any((c) => c.sourceId == 's_bad'), isFalse);
       expect(picked.any((c) => c.sourceId == 's_new' && c.exploration), isTrue);
+
+      // Proven healthy source (s_fast) should NOT be hard-cooled-down on 1 isolated track miss
+      scorer.recordAttempt(
+        sourceId: 's_fast',
+        platform: 'wy',
+        quality: '320k',
+        outcome: 'failure',
+        nowMs: now,
+      );
+      expect(scorer.getStats('s_fast', 'wy', '320k')!.cooldownUntil, 0);
+
+      // Two consecutive misses DO trigger cooldown, and releaseTrackWideCooldown clears it
+      scorer.recordAttempt(
+        sourceId: 's_fast',
+        platform: 'wy',
+        quality: '320k',
+        outcome: 'failure',
+        nowMs: now,
+      );
+      expect(scorer.getStats('s_fast', 'wy', '320k')!.cooldownUntil, greaterThan(now));
+      scorer.releaseTrackWideCooldown(['s_fast@320k'], 'wy', '320k');
+      expect(scorer.getStats('s_fast', 'wy', '320k')!.cooldownUntil, 0);
     });
 
     test('validates audio magic headers and rejects short stubs on >= 45s tracks', () {
@@ -165,6 +187,7 @@ void main() {
       expect(winner.sourceId, 'fast_src');
       expect(winner.fileType, 'mp3');
       expect(outcomes['fast_src'], 'success');
+      expect(outcomes['bad_src'], 'failure');
 
       // Now stream the winner into AudioCacheProxy and verify Range 206 + offline cache + LRU!
       final tmpCache = Directory.systemTemp.createTempSync('any_listen_cache_');

@@ -656,6 +656,11 @@ class CatalogEngine {
     return sorts.isNotEmpty ? sorts.first.id : defaultSortIdSync(source);
   }
 
+  List<MusicTrack>? peekSonglistDetail(String source, String id, {int page = 1}) {
+    final cached = _getCached<(SonglistSummary, List<MusicTrack>)>('songlistDetail::$source::$id::$page');
+    return cached?.$2;
+  }
+
   Future<(SonglistSummary, List<MusicTrack>)> getSonglistDetail({
     required String source,
     required String id,

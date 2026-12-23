@@ -255,26 +255,46 @@ class SourceRacer {
       throw Exception('Unsupported audio URL scheme');
     }
 
-    final resp = await _dio.get<ResponseBody>(
-      url,
-      cancelToken: cancelToken,
-      options: Options(responseType: ResponseType.stream),
-    );
+    // Use a child cancel token for this HTTP stream so local validation rejections
+    // abort the socket cleanly WITHOUT marking the race candidate's outer token
+    // as externally canceled (otherwise failures are misclassified as 'canceled').
+    final httpCancel = CancelToken();
+    cancelToken.whenCancel.then((_) {
+      if (!httpCancel.isCancelled) {
+        httpCancel.cancel('race canceled');
+      }
+    });
+
+    final resp = await _dio
+        .get<ResponseBody>(
+          url,
+          cancelToken: httpCancel,
+          options: Options(responseType: ResponseType.stream),
+        )
+        .timeout(
+          const Duration(seconds: 5),
+          onTimeout: () {
+            if (!httpCancel.isCancelled) {
+              httpCancel.cancel('audio stream open timeout');
+            }
+            throw TimeoutException('Audio stream open timed out');
+          },
+        );
     final status = resp.statusCode ?? 0;
     final body = resp.data;
     final contentType = resp.headers.value('content-type') ?? 'audio/mpeg';
     final contentLength = int.tryParse(resp.headers.value('content-length') ?? '');
 
     if (status != 200 || body == null) {
-      cancelToken.cancel('invalid status $status');
+      httpCancel.cancel('invalid status $status');
       throw Exception('HTTP $status');
     }
     if (!AudioStreamValidator.isAllowedMime(contentType)) {
-      cancelToken.cancel('invalid mime $contentType');
+      httpCancel.cancel('invalid mime $contentType');
       throw Exception('Invalid MIME: $contentType');
     }
     if (minBytes > 0 && contentLength != null && contentLength > 0 && contentLength < minBytes) {
-      cancelToken.cancel('audio too short ($contentLength < $minBytes)');
+      httpCancel.cancel('audio too short ($contentLength < $minBytes)');
       throw Exception('Audio response too short for track duration ($contentLength B)');
     }
 
@@ -296,7 +316,7 @@ class SourceRacer {
       final fileType = AudioStreamValidator.detectMediaType(prefixBytes);
       if (fileType == null) {
         await iterator.cancel();
-        cancelToken.cancel('unrecognized audio magic bytes');
+        httpCancel.cancel('unrecognized audio magic bytes');
         throw Exception('Unrecognized media prefix');
       }
 
@@ -318,7 +338,7 @@ class SourceRacer {
         }
       }
 
-      cancelToken.whenCancel.then((_) {
+      httpCancel.whenCancel.then((_) {
         unawaited(closeIterator());
       });
 
@@ -343,7 +363,12 @@ class SourceRacer {
           }
         }());
       };
-      controller.onCancel = closeIterator;
+      controller.onCancel = () {
+        if (!httpCancel.isCancelled) {
+          httpCancel.cancel('stream consumer canceled');
+        }
+        return closeIterator();
+      };
 
       final latency = DateTime.now().millisecondsSinceEpoch - startedAt;
       return ValidatedAudioStream(
@@ -354,11 +379,16 @@ class SourceRacer {
         contentLength: contentLength,
         prefixChunks: prefixChunks,
         remainingStream: controller.stream,
-        cancelToken: cancelToken,
+        cancelToken: httpCancel,
         latencyMs: latency,
       );
     } catch (e) {
-      await iterator.cancel();
+      try {
+        await iterator.cancel();
+      } catch (_) {}
+      if (!httpCancel.isCancelled) {
+        httpCancel.cancel('validation failed');
+      }
       rethrow;
     }
   }

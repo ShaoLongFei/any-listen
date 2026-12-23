@@ -369,12 +369,41 @@ class SourceScorer {
         s.recentFailures += 1;
       }
       s.consecutiveFailures += 1;
-      final mult =
-          _backoffMultipliers[min(s.consecutiveFailures - 1, _backoffMultipliers.length - 1)];
-      final cd = min(maxCooldownMs, baseCooldownMs * mult);
-      s.cooldownUntil = now + cd;
+      // Don't hard-ban a proven healthy source on a single isolated track miss;
+      // require 2+ consecutive failures before applying cooldown backoff.
+      final isProven = s.successes >= 2 && s.successRate >= 0.5;
+      if (!isProven || s.consecutiveFailures >= 2) {
+        final backoffIdx = isProven ? s.consecutiveFailures - 2 : s.consecutiveFailures - 1;
+        final mult = _backoffMultipliers[min(backoffIdx, _backoffMultipliers.length - 1)];
+        final cd = min(maxCooldownMs, baseCooldownMs * mult);
+        s.cooldownUntil = now + cd;
+      }
     }
 
     _db?.saveSourceScore(key, s.toJson());
+  }
+
+  /// Releases cooldowns incurred during a track-wide failure (when every wave/source
+  /// failed for an unplayable track) so one dead song never poisons healthy sources.
+  void releaseTrackWideCooldown(
+    Iterable<String> compositeSourceIds,
+    String platform,
+    String fallbackQuality,
+  ) {
+    for (final composite in compositeSourceIds) {
+      final parts = composite.split('@');
+      final rawSourceId = parts.first;
+      final tier = parts.length > 1 ? parts[1] : fallbackQuality;
+      final key = scoreKey(rawSourceId, platform, tier);
+      final s = _stats[key];
+      if (s == null) continue;
+      if (s.consecutiveFailures > 0) {
+        s.consecutiveFailures -= 1;
+      }
+      if (s.successes >= 1 || s.consecutiveFailures <= 1) {
+        s.cooldownUntil = 0;
+      }
+      _db?.saveSourceScore(key, s.toJson());
+    }
   }
 }
