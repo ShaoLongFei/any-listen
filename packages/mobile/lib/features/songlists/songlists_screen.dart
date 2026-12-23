@@ -1,0 +1,520 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../app/app_providers.dart';
+import '../../core/catalog/catalog_engine.dart';
+import '../../core/models/music_models.dart';
+import '../../theme/journal_theme.dart';
+import '../widgets/collection_detail_page.dart';
+import '../widgets/cover_art_image.dart';
+import '../widgets/mobile_top_header.dart';
+
+typedef _TagItem = ({String id, String name});
+typedef _TagGroup = ({String name, List<_TagItem> list});
+
+/// Dedicated "歌单"广场 tab aligned with Web's Sorts + Full Grouped Tag Picker:
+/// - Surface bar: platform's sort tabs (推荐 / 最热 / 最新 / 热藏 / 飙升) + expandable tag filter button
+/// - Tap the tag filter button to expand the complete grouped tag picker (热门标签 + 全部分类)
+class SonglistsScreen extends ConsumerStatefulWidget {
+  const SonglistsScreen({super.key});
+
+  @override
+  ConsumerState<SonglistsScreen> createState() => _SonglistsScreenState();
+}
+
+class _SonglistsScreenState extends ConsumerState<SonglistsScreen> {
+  MusicPlatform? _loadedPlatform;
+  List<_TagItem> _sorts = const [];
+  List<_TagItem> _hotTags = const [];
+  List<_TagGroup> _tagGroups = const [];
+
+  String _selectedSortId = 'hot';
+  String _selectedTagId = '';
+  String _selectedTagName = '';
+
+  int _page = 1;
+  bool _loading = false;
+  bool _loadingMore = false;
+  String? _error;
+  List<SonglistSummary> _items = const [];
+
+  Future<void> _loadInitial(MusicPlatform platform, {bool force = false}) async {
+    if (!force && _loadedPlatform == platform && (_items.isNotEmpty || _loading)) {
+      return;
+    }
+    _loadedPlatform = platform;
+    _selectedTagId = '';
+    _selectedTagName = '';
+    _page = 1;
+    setState(() {
+      _loading = true;
+      _error = null;
+      _sorts = const [];
+      _hotTags = const [];
+      _tagGroups = const [];
+      _items = const [];
+    });
+
+    final catalog = ref.read(mobileServicesProvider).catalog;
+    try {
+      final initialSortId = CatalogEngine.defaultSortIdSync(platform.id);
+      _selectedSortId = initialSortId;
+
+      // Run sorts, tag catalog, and first-page songlists all in parallel!
+      final results = await Future.wait([
+        catalog.getSonglistSorts(platform.id),
+        catalog.getSonglistTagCatalog(platform.id),
+        catalog.getSonglists(
+          source: platform.id,
+          sortId: initialSortId,
+          tagId: '',
+          page: 1,
+          limit: 24,
+          forceRefresh: force,
+        ),
+      ]);
+      if (!mounted || _loadedPlatform != platform) return;
+
+      final sorts = results[0] as List<_TagItem>;
+      final tagCatalog = results[1] as ({List<_TagItem> hotTags, List<_TagGroup> groups});
+      final items = results[2] as List<SonglistSummary>;
+      setState(() {
+        _sorts = sorts;
+        if (sorts.isNotEmpty && !sorts.any((s) => s.id == _selectedSortId)) {
+          _selectedSortId = sorts.first.id;
+        }
+        _hotTags = tagCatalog.hotTags;
+        _tagGroups = tagCatalog.groups;
+        _items = items;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted || _loadedPlatform != platform) return;
+      setState(() {
+        _error = e.toString();
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _reloadList(
+    MusicPlatform platform, {
+    required String sortId,
+    required String tagId,
+    required String tagName,
+  }) async {
+    setState(() {
+      _selectedSortId = sortId;
+      _selectedTagId = tagId;
+      _selectedTagName = tagName;
+      _page = 1;
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final list = await ref.read(mobileServicesProvider).catalog.getSonglists(
+            source: platform.id,
+            sortId: sortId,
+            tagId: tagId,
+            page: 1,
+            limit: 24,
+          );
+      if (!mounted || _loadedPlatform != platform) return;
+      setState(() {
+        _items = list;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted || _loadedPlatform != platform) return;
+      setState(() {
+        _error = e.toString();
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _loadMore(MusicPlatform platform) async {
+    if (_loadingMore) return;
+    setState(() => _loadingMore = true);
+    try {
+      final nextPage = _page + 1;
+      final more = await ref.read(mobileServicesProvider).catalog.getSonglists(
+            source: platform.id,
+            sortId: _selectedSortId,
+            tagId: _selectedTagId,
+            page: nextPage,
+            limit: 24,
+          );
+      if (!mounted || _loadedPlatform != platform) return;
+      setState(() {
+        _page = nextPage;
+        _items = [..._items, ...more];
+        _loadingMore = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _loadingMore = false);
+    }
+  }
+
+  void _openTagPicker(MusicPlatform platform) {
+    final allGroups = <_TagGroup>[
+      if (_hotTags.isNotEmpty) (name: '热门标签', list: _hotTags),
+      ..._tagGroups,
+    ];
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) {
+        return FractionallySizedBox(
+          heightFactor: 0.72,
+          child: SafeArea(
+            top: false,
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 10, 10),
+                  child: Row(
+                    children: [
+                      Text('全部标签', style: JournalTheme.displaySerif(fontSize: 18)),
+                      const Spacer(),
+                      OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          backgroundColor:
+                              _selectedTagId.isEmpty ? JournalColors.wash : Colors.transparent,
+                          foregroundColor:
+                              _selectedTagId.isEmpty ? JournalColors.accent : JournalColors.ink,
+                          side: BorderSide(
+                            color: _selectedTagId.isEmpty
+                                ? JournalColors.accent
+                                : JournalColors.line,
+                          ),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          if (_selectedTagId.isNotEmpty) {
+                            _reloadList(
+                              platform,
+                              sortId: _selectedSortId,
+                              tagId: '',
+                              tagName: '',
+                            );
+                          }
+                        },
+                        child: const Text('全部歌单'),
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(),
+                Expanded(
+                  child: allGroups.isEmpty
+                      ? const Center(
+                          child: Text(
+                            '当前平台暂无分类标签',
+                            style: TextStyle(color: JournalColors.muted),
+                          ),
+                        )
+                      : ListView.builder(
+                          padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
+                          itemCount: allGroups.length,
+                          itemBuilder: (_, gIdx) {
+                            final group = allGroups[gIdx];
+                            return Padding(
+                              padding: const EdgeInsets.only(bottom: 18),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    group.name,
+                                    style: const TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: JournalColors.ink,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 10),
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 8,
+                                    children: group.list.map((tag) {
+                                      final selected = tag.id == _selectedTagId;
+                                      return ChoiceChip(
+                                        label: Text(tag.name),
+                                        selected: selected,
+                                        onSelected: (_) {
+                                          Navigator.pop(ctx);
+                                          _reloadList(
+                                            platform,
+                                            sortId: _selectedSortId,
+                                            tagId: selected ? '' : tag.id,
+                                            tagName: selected ? '' : tag.name,
+                                          );
+                                        },
+                                      );
+                                    }).toList(),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final platform = ref.watch(selectedPlatformProvider);
+    if (_loadedPlatform != platform) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _loadInitial(platform);
+      });
+    }
+
+    final hasTags = _hotTags.isNotEmpty || _tagGroups.isNotEmpty;
+
+    return Scaffold(
+      appBar: const MobileTopHeader(title: '歌单广场'),
+      body: Column(
+        children: [
+          // M3 FilterChip sort bar + tonal Tag filter button
+          SizedBox(
+            height: 50,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: _sorts.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: 6),
+                      itemBuilder: (_, idx) {
+                        final sort = _sorts[idx];
+                        final selected = sort.id == _selectedSortId;
+                        final cs = Theme.of(context).colorScheme;
+                        return Center(
+                          child: ChoiceChip(
+                            label: Text(sort.name),
+                            selected: selected,
+                            showCheckmark: false,
+                            side: BorderSide.none,
+                            backgroundColor: cs.surfaceContainerLow,
+                            selectedColor: cs.secondaryContainer,
+                            labelStyle: TextStyle(
+                              fontSize: 13,
+                              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                              color: selected ? cs.onSecondaryContainer : cs.onSurfaceVariant,
+                            ),
+                            onSelected: (_) {
+                              if (sort.id != _selectedSortId) {
+                                _reloadList(
+                                  platform,
+                                  sortId: sort.id,
+                                  tagId: _selectedTagId,
+                                  tagName: _selectedTagName,
+                                );
+                              }
+                            },
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Builder(
+                    builder: (ctx) {
+                      final cs = Theme.of(ctx).colorScheme;
+                      final active = _selectedTagId.isNotEmpty;
+                      return FilledButton.tonalIcon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: active ? cs.primaryContainer : cs.surfaceContainerHigh,
+                          foregroundColor: active ? cs.onPrimaryContainer : cs.onSurface,
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          minimumSize: const Size(0, 34),
+                        ),
+                        onPressed: hasTags ? () => _openTagPicker(platform) : null,
+                        icon: const Icon(Icons.tune_rounded, size: 15),
+                        label: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 80),
+                          child: Text(
+                            active ? _selectedTagName : '标签',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          Expanded(
+            child: RefreshIndicator(
+              color: JournalColors.accent,
+              onRefresh: () => _loadInitial(platform, force: true),
+              child: _loading && _items.isEmpty
+                  ? const Center(child: CircularProgressIndicator(color: JournalColors.accent))
+                  : _error != null && _items.isEmpty
+                      ? Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text('加载失败：$_error'),
+                              const SizedBox(height: 12),
+                              FilledButton(
+                                onPressed: () => _loadInitial(platform, force: true),
+                                child: const Text('重试'),
+                              ),
+                            ],
+                          ),
+                        )
+                      : CustomScrollView(
+                          slivers: [
+                            SliverPadding(
+                              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                              sliver: SliverGrid(
+                                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                                  crossAxisCount: 3,
+                                  mainAxisSpacing: 14,
+                                  crossAxisSpacing: 11,
+                                  childAspectRatio: 0.72,
+                                ),
+                                delegate: SliverChildBuilderDelegate(
+                                  (ctx, idx) {
+                                    final item = _items[idx];
+                                    return InkWell(
+                                      onTap: () => Navigator.of(context).push(
+                                        MaterialPageRoute<void>(
+                                          builder: (_) => CollectionDetailPage(
+                                            title: item.name,
+                                            subtitle: item.author,
+                                            description: item.desc,
+                                            coverUrl: item.img,
+                                            playCount: item.playCount,
+                                            songlistSummary: item,
+                                            loader: () async {
+                                              final (_, tracks) = await ref
+                                                  .read(mobileServicesProvider)
+                                                  .catalog
+                                                  .getSonglistDetail(
+                                                    source: item.source,
+                                                    id: item.id,
+                                                  );
+                                              return tracks;
+                                            },
+                                          ),
+                                        ),
+                                      ),
+                                      borderRadius: BorderRadius.circular(16),
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          AspectRatio(
+                                            aspectRatio: 1,
+                                            child: Stack(
+                                              fit: StackFit.expand,
+                                              children: [
+                                                CoverArtImage(
+                                                  url: item.img,
+                                                  borderRadius: 16,
+                                                  iconSize: 26,
+                                                ),
+                                                if (item.playCount != null &&
+                                                    item.playCount!.isNotEmpty)
+                                                  Positioned(
+                                                    top: 6,
+                                                    right: 6,
+                                                    child: Container(
+                                                      padding: const EdgeInsets.symmetric(
+                                                        horizontal: 6,
+                                                        vertical: 2,
+                                                      ),
+                                                      decoration: BoxDecoration(
+                                                        color: Colors.black.withValues(alpha: 0.48),
+                                                        borderRadius: BorderRadius.circular(10),
+                                                      ),
+                                                      child: Row(
+                                                        mainAxisSize: MainAxisSize.min,
+                                                        children: [
+                                                          const Icon(
+                                                            Icons.play_arrow_rounded,
+                                                            size: 11,
+                                                            color: Colors.white,
+                                                          ),
+                                                          const SizedBox(width: 2),
+                                                          Text(
+                                                            item.playCount!,
+                                                            style: const TextStyle(
+                                                              fontSize: 10,
+                                                              color: Colors.white,
+                                                              fontWeight: FontWeight.w500,
+                                                            ),
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                  ),
+                                              ],
+                                            ),
+                                          ),
+                                          const SizedBox(height: 6),
+                                          Text(
+                                            item.name,
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              fontSize: 12.5,
+                                              height: 1.25,
+                                              fontWeight: FontWeight.w500,
+                                              color: JournalColors.ink,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    );
+                                  },
+                                  childCount: _items.length,
+                                ),
+                              ),
+                            ),
+                            if (_items.isNotEmpty)
+                              SliverToBoxAdapter(
+                                child: Padding(
+                                  padding: const EdgeInsets.only(bottom: 28),
+                                  child: Center(
+                                    child: _loadingMore
+                                        ? const SizedBox(
+                                            width: 22,
+                                            height: 22,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                              color: JournalColors.accent,
+                                            ),
+                                          )
+                                        : OutlinedButton(
+                                            onPressed: () => _loadMore(platform),
+                                            child: const Text('加载更多歌单'),
+                                          ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

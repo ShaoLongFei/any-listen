@@ -1,0 +1,531 @@
+import 'dart:io';
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_cache_manager/flutter_cache_manager.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../app/app_providers.dart';
+import '../../core/models/music_models.dart';
+import '../../theme/journal_theme.dart';
+
+class _StorageBreakdown {
+  const _StorageBreakdown({
+    required this.audioBytes,
+    required this.audioTrackCount,
+    required this.coverBytes,
+    required this.dbAndLyricBytes,
+    required this.quotaBytes,
+  });
+
+  final int audioBytes;
+  final int audioTrackCount;
+  final int coverBytes;
+  final int dbAndLyricBytes;
+  final int quotaBytes;
+
+  int get totalUsedBytes => audioBytes + coverBytes + dbAndLyricBytes;
+  int get remainingBytes => math.max(0, quotaBytes - totalUsedBytes);
+}
+
+class SettingsScreen extends ConsumerStatefulWidget {
+  const SettingsScreen({super.key});
+
+  @override
+  ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+  _StorageBreakdown? _breakdown;
+  bool _clearing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _refreshBreakdown();
+  }
+
+  Future<void> _refreshBreakdown() async {
+    final services = ref.read(mobileServicesProvider);
+    final audioBytes = services.cacheProxy.totalCacheBytes();
+    final audioTrackCount = services.cacheProxy.cachedTrackCount;
+
+    var coverBytes = 0;
+    final tempPath = services.tempDirPath;
+    if (tempPath != null) {
+      final imgCacheDir = Directory('$tempPath/libCachedImageData');
+      if (imgCacheDir.existsSync()) {
+        coverBytes = _directorySizeBytes(imgCacheDir);
+      }
+    }
+
+    var dbBytes = 0;
+    final dbPath = services.dbFilePath;
+    if (dbPath != null) {
+      for (final suffix in const ['', '-wal', '-shm']) {
+        final f = File('$dbPath$suffix');
+        if (f.existsSync()) {
+          dbBytes += f.lengthSync();
+        }
+      }
+    }
+
+    if (!mounted) return;
+    setState(() {
+      _breakdown = _StorageBreakdown(
+        audioBytes: audioBytes,
+        audioTrackCount: audioTrackCount,
+        coverBytes: coverBytes,
+        dbAndLyricBytes: dbBytes,
+        quotaBytes: MobileAppServices.fixedMaxCacheBytes,
+      );
+    });
+  }
+
+  static int _directorySizeBytes(Directory dir) {
+    var total = 0;
+    try {
+      for (final entity in dir.listSync(recursive: true, followLinks: false)) {
+        if (entity is File) {
+          total += entity.lengthSync();
+        }
+      }
+    } catch (_) {}
+    return total;
+  }
+
+  Future<void> _clearCaches() async {
+    if (_clearing) return;
+    setState(() => _clearing = true);
+    try {
+      final services = ref.read(mobileServicesProvider);
+      services.cacheProxy.clearAllCache();
+      try {
+        await DefaultCacheManager().emptyCache();
+      } catch (_) {}
+      ref.read(settingsRevisionProvider.notifier).bump();
+      await _refreshBreakdown();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('已清理音频与封面缓存')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _clearing = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.watch(settingsRevisionProvider);
+    final services = ref.read(mobileServicesProvider);
+    final preferredQuality = services.db.getSetting('preferred_quality') ?? '320k';
+
+    final breakdown = _breakdown ??
+        _StorageBreakdown(
+          audioBytes: services.cacheProxy.totalCacheBytes(),
+          audioTrackCount: services.cacheProxy.cachedTrackCount,
+          coverBytes: 0,
+          dbAndLyricBytes: 0,
+          quotaBytes: MobileAppServices.fixedMaxCacheBytes,
+        );
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('设置')),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+        children: [
+          const _SectionHeader('播放音质'),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: const ['128k', '320k', 'flac', 'flac24bit'].map((q) {
+                  return _QualityChip(quality: q, selectedQuality: preferredQuality);
+                }).toList(),
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 20),
+          const _SectionHeader('本地缓存统计（上限 5 GB）'),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      // Donut breakdown chart
+                      SizedBox(
+                        width: 108,
+                        height: 108,
+                        child: CustomPaint(
+                          painter: _StorageDonutPainter(breakdown: breakdown),
+                          child: Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  _formatBytesShort(breakdown.totalUsedBytes),
+                                  style: JournalTheme.monoMeta(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: JournalColors.ink,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                const Text(
+                                  '已使用',
+                                  style: TextStyle(fontSize: 10.5, color: JournalColors.subtle),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 18),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _LegendItem(
+                              color: JournalColors.accent,
+                              label: '音频缓存 (${breakdown.audioTrackCount} 首)',
+                              value: _formatBytes(breakdown.audioBytes),
+                            ),
+                            const SizedBox(height: 8),
+                            _LegendItem(
+                              color: JournalColors.success,
+                              label: '封面图片缓存',
+                              value: _formatBytes(breakdown.coverBytes),
+                            ),
+                            const SizedBox(height: 8),
+                            _LegendItem(
+                              color: JournalColors.warning,
+                              label: '歌词与曲库数据',
+                              value: _formatBytes(breakdown.dbAndLyricBytes),
+                            ),
+                            const SizedBox(height: 8),
+                            _LegendItem(
+                              color: JournalColors.line,
+                              label: '剩余可用配额',
+                              value: _formatBytes(breakdown.remainingBytes),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  // Stacked horizontal bar for quick visual proportion
+                  _StackedQuotaBar(breakdown: breakdown),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '固定 5 GB 智能 LRU 配额，超出时自动淘汰最久未播缓存',
+                          style: const TextStyle(fontSize: 11.5, color: JournalColors.subtle),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: JournalColors.accent,
+                          side: const BorderSide(color: JournalColors.line),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        onPressed: _clearing ? null : _clearCaches,
+                        icon: const Icon(Icons.cleaning_services_outlined, size: 16),
+                        label: Text(_clearing ? '清理中…' : '清理缓存'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 20),
+          const _SectionHeader('运行诊断'),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.terminal_rounded, color: JournalColors.muted),
+              title: const Text('查看本地运行日志'),
+              subtitle: const Text('所有引擎与缓存完全在手机本地运行'),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const _LogsViewerPage()),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  static String _formatBytes(int bytes) {
+    if (bytes >= 1024 * 1024 * 1024) {
+      return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(2)} GB';
+    }
+    if (bytes >= 1024 * 1024) {
+      return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+    }
+    if (bytes >= 1024) {
+      return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    }
+    return '$bytes B';
+  }
+
+  static String _formatBytesShort(int bytes) {
+    if (bytes >= 1024 * 1024 * 1024) {
+      return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(2)}G';
+    }
+    if (bytes >= 1024 * 1024) {
+      return '${(bytes / (1024 * 1024)).toStringAsFixed(1)}M';
+    }
+    if (bytes >= 1024) {
+      return '${(bytes / 1024).toStringAsFixed(0)}K';
+    }
+    return '${bytes}B';
+  }
+}
+
+class _StorageDonutPainter extends CustomPainter {
+  const _StorageDonutPainter({required this.breakdown});
+
+  final _StorageBreakdown breakdown;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = math.min(size.width, size.height) / 2 - 8;
+    const strokeWidth = 11.0;
+
+    final trackPaint = Paint()
+      ..color = JournalColors.washSoft
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth;
+    canvas.drawCircle(center, radius, trackPaint);
+
+    // Proportions relative to used bytes (so even small caches show clear segment breakdown)
+    final totalUsed = breakdown.totalUsedBytes;
+    if (totalUsed <= 0) return;
+
+    final rect = Rect.fromCircle(center: center, radius: radius);
+    final segments = <(int, Color)>[
+      (breakdown.audioBytes, JournalColors.accent),
+      (breakdown.coverBytes, JournalColors.success),
+      (breakdown.dbAndLyricBytes, JournalColors.warning),
+    ];
+
+    var startAngle = -math.pi / 2;
+    for (final (bytes, color) in segments) {
+      if (bytes <= 0) continue;
+      final sweep = (bytes / totalUsed) * 2 * math.pi;
+      final paint = Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = strokeWidth
+        ..strokeCap = StrokeCap.butt;
+      canvas.drawArc(rect, startAngle, sweep, false, paint);
+      startAngle += sweep;
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _StorageDonutPainter oldDelegate) =>
+      oldDelegate.breakdown.audioBytes != breakdown.audioBytes ||
+      oldDelegate.breakdown.coverBytes != breakdown.coverBytes ||
+      oldDelegate.breakdown.dbAndLyricBytes != breakdown.dbAndLyricBytes;
+}
+
+class _StackedQuotaBar extends StatelessWidget {
+  const _StackedQuotaBar({required this.breakdown});
+
+  final _StorageBreakdown breakdown;
+
+  @override
+  Widget build(BuildContext context) {
+    final quota = breakdown.quotaBytes.toDouble();
+    final audioFrac = (breakdown.audioBytes / quota).clamp(0.0, 1.0);
+    final coverFrac = (breakdown.coverBytes / quota).clamp(0.0, 1.0);
+    final dbFrac = (breakdown.dbAndLyricBytes / quota).clamp(0.0, 1.0);
+
+    // Ensure non-zero categories remain subtly visible even at small MB vs 5 GB
+    int weight(double frac, int rawBytes) =>
+        rawBytes <= 0 ? 0 : math.max(12, (frac * 1000).round());
+
+    final audioW = weight(audioFrac, breakdown.audioBytes);
+    final coverW = weight(coverFrac, breakdown.coverBytes);
+    final dbW = weight(dbFrac, breakdown.dbAndLyricBytes);
+    final usedW = audioW + coverW + dbW;
+    final remW = math.max(100, 1000 - usedW);
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(5),
+      child: SizedBox(
+        height: 8,
+        child: Row(
+          children: [
+            if (audioW > 0)
+              Expanded(flex: audioW, child: Container(color: JournalColors.accent)),
+            if (coverW > 0)
+              Expanded(flex: coverW, child: Container(color: JournalColors.success)),
+            if (dbW > 0)
+              Expanded(flex: dbW, child: Container(color: JournalColors.warning)),
+            Expanded(flex: remW, child: Container(color: JournalColors.washSoft)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LegendItem extends StatelessWidget {
+  const _LegendItem({
+    required this.color,
+    required this.label,
+    required this.value,
+  });
+
+  final Color color;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Container(
+          width: 9,
+          height: 9,
+          decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(2.5)),
+        ),
+        const SizedBox(width: 7),
+        Expanded(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 12, color: JournalColors.muted),
+          ),
+        ),
+        Text(
+          value,
+          style: JournalTheme.monoMeta(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w600,
+            color: JournalColors.ink,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _QualityChip extends ConsumerWidget {
+  const _QualityChip({required this.quality, required this.selectedQuality});
+
+  final String quality;
+  final String selectedQuality;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return ChoiceChip(
+      label: Text(kQualityLabels[quality] ?? quality),
+      selected: quality == selectedQuality,
+      onSelected: (_) {
+        ref.read(mobileServicesProvider).db.setSetting('preferred_quality', quality);
+        ref.read(settingsRevisionProvider.notifier).bump();
+      },
+    );
+  }
+}
+
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader(this.title);
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Text(title, style: JournalTheme.displaySerif(fontSize: 17)),
+    );
+  }
+}
+
+class _LogsViewerPage extends ConsumerStatefulWidget {
+  const _LogsViewerPage();
+
+  @override
+  ConsumerState<_LogsViewerPage> createState() => _LogsViewerPageState();
+}
+
+class _LogsViewerPageState extends ConsumerState<_LogsViewerPage> {
+  @override
+  Widget build(BuildContext context) {
+    final db = ref.read(mobileServicesProvider).db;
+    final logs = db.getRecentLogs(limit: 150);
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('运行日志'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.copy_all_rounded),
+            tooltip: '复制日志',
+            onPressed: () {
+              final text = logs
+                  .map(
+                    (l) =>
+                        '[${l['level']}] ${DateTime.fromMillisecondsSinceEpoch(l['time'] as int)} ${l['message']}',
+                  )
+                  .join('\n');
+              Clipboard.setData(ClipboardData(text: text));
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('已复制全部日志')),
+              );
+            },
+          ),
+          IconButton(
+            icon: const Icon(Icons.delete_outline_rounded),
+            tooltip: '清空日志',
+            onPressed: () {
+              db.clearLogs();
+              setState(() {});
+            },
+          ),
+        ],
+      ),
+      body: logs.isEmpty
+          ? const Center(child: Text('暂无日志'))
+          : ListView.separated(
+              padding: const EdgeInsets.all(12),
+              itemCount: logs.length,
+              separatorBuilder: (_, _) => const Divider(),
+              itemBuilder: (ctx, i) {
+                final l = logs[i];
+                final level = l['level'].toString();
+                final ts = DateTime.fromMillisecondsSinceEpoch(l['time'] as int);
+                final color = level == 'error'
+                    ? JournalColors.error
+                    : level == 'warn'
+                        ? JournalColors.warning
+                        : JournalColors.muted;
+                return Text(
+                  '${ts.hour.toString().padLeft(2, '0')}:${ts.minute.toString().padLeft(2, '0')}:${ts.second.toString().padLeft(2, '0')} [$level] ${l['message']}',
+                  style: JournalTheme.monoMeta(fontSize: 11.5, color: color),
+                );
+              },
+            ),
+    );
+  }
+}

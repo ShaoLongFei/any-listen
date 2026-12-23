@@ -1,0 +1,187 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../app/app_providers.dart';
+import '../../core/models/music_models.dart';
+import '../../theme/journal_theme.dart';
+import 'add_to_playlist_sheet.dart';
+import 'cover_art_image.dart';
+
+/// Material Design 3 track list row with borderless tonal active highlight and M3 bottom sheet menu.
+class TrackTile extends ConsumerWidget {
+  const TrackTile({
+    super.key,
+    required this.track,
+    required this.onTap,
+    this.index,
+    this.isActive = false,
+    this.trailingAction,
+  });
+
+  final MusicTrack track;
+  final VoidCallback onTap;
+  final int? index;
+  final bool isActive;
+  final Widget? trailingAction;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(libraryRevisionProvider);
+    final services = ref.read(mobileServicesProvider);
+    final isLoved = services.db.isTrackInPlaylist('love', track.id);
+    final cs = Theme.of(context).colorScheme;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+      child: Material(
+        color: isActive ? cs.secondaryContainer.withValues(alpha: 0.55) : Colors.transparent,
+        borderRadius: BorderRadius.circular(14),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+            child: Row(
+              children: [
+                if (index != null)
+                  SizedBox(
+                    width: 28,
+                    child: Text(
+                      '${index! + 1}'.padLeft(2, '0'),
+                      style: JournalTheme.monoMeta(
+                        fontSize: 12,
+                        color: isActive ? cs.primary : cs.onSurfaceVariant,
+                        fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                CoverArtImage(
+                  url: track.picUrl,
+                  width: 48,
+                  height: 48,
+                  borderRadius: 12,
+                  iconSize: 20,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        track.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
+                          color: isActive ? cs.primary : cs.onSurface,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        [
+                          track.singer,
+                          if (track.albumName.isNotEmpty) track.albumName,
+                        ].join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (track.interval != null) ...[
+                  const SizedBox(width: 8),
+                  Text(track.interval!, style: JournalTheme.monoMeta(fontSize: 11.5)),
+                ],
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  icon: Icon(
+                    isLoved ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                    size: 20,
+                    color: isLoved ? cs.primary : cs.onSurfaceVariant,
+                  ),
+                  onPressed: () {
+                    if (isLoved) {
+                      services.db.removeTrackFromPlaylist('love', track.id);
+                    } else {
+                      services.db.addTrackToPlaylist('love', track);
+                    }
+                    ref.read(libraryRevisionProvider.notifier).bump();
+                  },
+                ),
+                if (trailingAction != null)
+                  trailingAction!
+                else
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    icon: Icon(Icons.more_vert_rounded, size: 20, color: cs.onSurfaceVariant),
+                    onPressed: () => _showTrackMenu(context, ref),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showTrackMenu(BuildContext context, WidgetRef ref) {
+    final services = ref.read(mobileServicesProvider);
+    final cs = Theme.of(context).colorScheme;
+
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) {
+        return SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: CoverArtImage(
+                  url: track.picUrl,
+                  width: 44,
+                  height: 44,
+                  borderRadius: 10,
+                  iconSize: 20,
+                ),
+                title: Text(
+                  track.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                subtitle: Text(track.singer, maxLines: 1, overflow: TextOverflow.ellipsis),
+              ),
+              const Divider(),
+              ListTile(
+                leading: Icon(Icons.queue_music_rounded, color: cs.primary),
+                title: const Text('下一首播放'),
+                onTap: () {
+                  services.audioHandler.addToQueueNext(track);
+                  Navigator.pop(ctx);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('已加入下一首播放')),
+                  );
+                },
+              ),
+              ListTile(
+                leading: Icon(Icons.playlist_add_rounded, color: cs.onSurface),
+                title: const Text('添加到我的歌单'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  AddToPlaylistSheet.open(context, track);
+                },
+              ),
+              const SizedBox(height: 8),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}

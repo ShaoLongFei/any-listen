@@ -1,0 +1,365 @@
+import 'dart:convert';
+
+enum MusicPlatform {
+  wy('wy', '网易云'),
+  tx('tx', 'QQ 音乐'),
+  kg('kg', '酷狗'),
+  kw('kw', '酷我'),
+  mg('mg', '咪咕');
+
+  const MusicPlatform(this.id, this.label);
+  final String id;
+  final String label;
+
+  static MusicPlatform fromId(String id) {
+    return MusicPlatform.values.firstWhere(
+      (p) => p.id == id,
+      orElse: () => MusicPlatform.wy,
+    );
+  }
+}
+
+const List<String> kQualityOrder = [
+  '128k',
+  '192k',
+  '320k',
+  'wav',
+  'flac',
+  'flac24bit',
+  'dolby',
+  'master',
+];
+
+const Map<String, String> kQualityLabels = {
+  '128k': '标准 128k',
+  '192k': '较高 192k',
+  '320k': '极高 320k',
+  'flac': '无损 FLAC',
+  'flac24bit': 'Hi-Res 24bit',
+  'wav': '母带 WAV',
+  'dolby': '杜比全景声',
+  'master': '臻品母带',
+};
+
+class MusicTrack {
+  const MusicTrack({
+    required this.id,
+    required this.name,
+    required this.singer,
+    required this.source,
+    required this.musicId,
+    this.interval,
+    this.albumName = '',
+    this.albumId = '',
+    this.picUrl,
+    this.qualitys = const {},
+    this.extraMeta = const {},
+    this.isLocal = false,
+  });
+
+  final String id;
+  final String name;
+  final String singer;
+  final String source;
+  final String musicId;
+  final String? interval;
+  final String albumName;
+  final String albumId;
+  final String? picUrl;
+  final Map<String, Map<String, dynamic>> qualitys;
+  final Map<String, dynamic> extraMeta;
+  final bool isLocal;
+
+  Map<String, dynamic> toMetaMap() {
+    return {
+      ...extraMeta,
+      'source': source,
+      'musicId': musicId,
+      'albumName': albumName,
+      'albumId': albumId,
+      if (picUrl != null) 'picUrl': picUrl,
+      'qualitys': qualitys,
+    };
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'name': name,
+      'singer': singer,
+      'interval': interval,
+      'isLocal': isLocal,
+      'meta': toMetaMap(),
+    };
+  }
+
+  /// Converts to LX Music info format expected by LX source scripts (`toLXMusicInfo`).
+  Map<String, dynamic> toLxMusicInfo() {
+    final types = <String, dynamic>{};
+    for (final entry in qualitys.entries) {
+      final copy = Map<String, dynamic>.from(entry.value);
+      final sizeStr = copy.remove('sizeStr');
+      if (sizeStr != null) {
+        copy['size'] = sizeStr;
+      }
+      types[entry.key] = copy;
+    }
+
+    final map = <String, dynamic>{
+      'name': name,
+      'singer': singer,
+      'source': source,
+      'songmid': musicId,
+      'interval': interval,
+      'albumName': albumName,
+      'albumId': albumId,
+      'typeUrl': <String, dynamic>{},
+      'types': types,
+    };
+
+    switch (source) {
+      case 'kg':
+        map['hash'] = extraMeta['hash'];
+        break;
+      case 'tx':
+        map['strMediaMid'] = extraMeta['strMediaMid'];
+        map['albumMid'] = extraMeta['albumMid'];
+        map['songId'] = extraMeta['songId'];
+        break;
+      case 'mg':
+        map['copyrightId'] = extraMeta['copyrightId'];
+        map['lrcUrl'] = extraMeta['lrcUrl'];
+        map['mrcUrl'] = extraMeta['mrcUrl'];
+        map['trcUrl'] = extraMeta['trcUrl'];
+        break;
+    }
+    return map;
+  }
+
+  MusicTrack copyWith({
+    String? picUrl,
+    Map<String, Map<String, dynamic>>? qualitys,
+  }) {
+    return MusicTrack(
+      id: id,
+      name: name,
+      singer: singer,
+      source: source,
+      musicId: musicId,
+      interval: interval,
+      albumName: albumName,
+      albumId: albumId,
+      picUrl: picUrl ?? this.picUrl,
+      qualitys: qualitys ?? this.qualitys,
+      extraMeta: extraMeta,
+      isLocal: isLocal,
+    );
+  }
+
+  static MusicTrack fromCatalogJson(Map<String, dynamic> json, String fallbackSource) {
+    final rawMeta = (json['meta'] is Map)
+        ? Map<String, dynamic>.from(json['meta'] as Map)
+        : <String, dynamic>{};
+    final source = (rawMeta['source']?.toString().isNotEmpty == true)
+        ? rawMeta['source'].toString()
+        : fallbackSource;
+    final rawQualitys = rawMeta['qualitys'];
+    final qualitys = <String, Map<String, dynamic>>{};
+    if (rawQualitys is Map) {
+      for (final entry in rawQualitys.entries) {
+        final key = entry.key.toString();
+        if (kQualityOrder.contains(key)) {
+          qualitys[key] = entry.value is Map
+              ? Map<String, dynamic>.from(entry.value as Map)
+              : <String, dynamic>{};
+        }
+      }
+    }
+
+    final extra = Map<String, dynamic>.from(rawMeta)
+      ..remove('source')
+      ..remove('musicId')
+      ..remove('albumName')
+      ..remove('albumId')
+      ..remove('picUrl')
+      ..remove('qualitys');
+
+    final intervalRaw = json['interval']?.toString();
+    final interval = (intervalRaw != null && intervalRaw.contains(':')) ? intervalRaw : null;
+
+    return MusicTrack(
+      id: json['id']?.toString() ?? '${source}_${rawMeta['musicId'] ?? ''}',
+      name: json['name']?.toString() ?? '',
+      singer: json['singer']?.toString() ?? '',
+      source: source,
+      musicId: rawMeta['musicId']?.toString() ?? json['id']?.toString() ?? '',
+      interval: interval,
+      albumName: rawMeta['albumName']?.toString() ?? '',
+      albumId: rawMeta['albumId']?.toString() ?? '',
+      picUrl: rawMeta['picUrl']?.toString(),
+      qualitys: qualitys,
+      extraMeta: extra,
+      isLocal: json['isLocal'] == true || json['is_local'] == 1,
+    );
+  }
+
+  static MusicTrack fromDbRow(Map<String, Object?> row) {
+    final metaStr = row['meta']?.toString() ?? '{}';
+    final meta = jsonDecode(metaStr) as Map<String, dynamic>;
+    return fromCatalogJson({
+      'id': row['id'],
+      'name': row['name'],
+      'singer': row['singer'],
+      'interval': row['interval'],
+      'isLocal': row['is_local'] == 1,
+      'meta': meta,
+    }, meta['source']?.toString() ?? 'wy');
+  }
+}
+
+class UserPlaylist {
+  const UserPlaylist({
+    required this.id,
+    required this.name,
+    required this.type,
+    required this.position,
+    this.trackCount = 0,
+  });
+
+  final String id;
+  final String name;
+  final String type;
+  final int position;
+  final int trackCount;
+
+  bool get isBuiltIn => id == 'default' || id == 'love' || id == 'last_played';
+}
+
+class ChartBoard {
+  const ChartBoard({
+    required this.id,
+    required this.name,
+    required this.source,
+    this.pic,
+  });
+
+  final String id;
+  final String name;
+  final String source;
+  final String? pic;
+}
+
+class SonglistSummary {
+  const SonglistSummary({
+    required this.id,
+    required this.name,
+    required this.source,
+    this.author,
+    this.img,
+    this.playCount,
+    this.desc,
+    this.total,
+  });
+
+  final String id;
+  final String name;
+  final String source;
+  final String? author;
+  final String? img;
+  final String? playCount;
+  final String? desc;
+  final int? total;
+}
+
+class LyricLine {
+  const LyricLine({
+    required this.time,
+    required this.text,
+    this.translation,
+  });
+
+  final Duration time;
+  final String text;
+  final String? translation;
+}
+
+class LyricData {
+  const LyricData({
+    required this.lyric,
+    this.tlyric,
+    this.rlyric,
+    this.lines = const [],
+  });
+
+  final String lyric;
+  final String? tlyric;
+  final String? rlyric;
+  final List<LyricLine> lines;
+
+  static List<LyricLine> parseLrc(String raw, [String? tRaw]) {
+    final timeExp = RegExp(r'\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]');
+    final translations = <int, String>{};
+    if (tRaw != null && tRaw.trim().isNotEmpty) {
+      for (final line in tRaw.split(RegExp(r'\r?\n'))) {
+        final matches = timeExp.allMatches(line).toList();
+        if (matches.isEmpty) continue;
+        final text = line.replaceAll(timeExp, '').trim();
+        if (text.isEmpty) continue;
+        for (final m in matches) {
+          translations[_matchToMs(m)] = text;
+        }
+      }
+    }
+
+    final result = <LyricLine>[];
+    for (final line in raw.split(RegExp(r'\r?\n'))) {
+      final matches = timeExp.allMatches(line).toList();
+      if (matches.isEmpty) continue;
+      final text = line.replaceAll(timeExp, '').trim();
+      if (text.isEmpty) continue;
+      for (final m in matches) {
+        final ms = _matchToMs(m);
+        result.add(
+          LyricLine(
+            time: Duration(milliseconds: ms),
+            text: text,
+            translation: translations[ms],
+          ),
+        );
+      }
+    }
+    result.sort((a, b) => a.time.compareTo(b.time));
+    return result;
+  }
+
+  static int _matchToMs(RegExpMatch m) {
+    final min = int.parse(m.group(1)!);
+    final sec = int.parse(m.group(2)!);
+    final fracStr = m.group(3) ?? '0';
+    final ms = fracStr.length == 1
+        ? int.parse(fracStr) * 100
+        : fracStr.length == 2
+            ? int.parse(fracStr) * 10
+            : int.parse(fracStr.substring(0, 3));
+    return min * 60000 + sec * 1000 + ms;
+  }
+}
+
+enum PlaybackLoopMode { listLoop, singleLoop, shuffle }
+
+class PlaybackResolveStatus {
+  const PlaybackResolveStatus({
+    this.stage = 'idle',
+    this.sourceName,
+    this.quality,
+    this.fromCache = false,
+    this.error,
+  });
+
+  /// idle | resolving | buffering | ready | error
+  final String stage;
+  final String? sourceName;
+  final String? quality;
+  final bool fromCache;
+  final String? error;
+}

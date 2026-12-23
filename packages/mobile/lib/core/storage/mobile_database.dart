@@ -1,0 +1,576 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:sqlite3/sqlite3.dart';
+
+import '../models/music_models.dart';
+
+/// Standalone offline SQLite database (WAL mode) for Any Listen Mobile.
+/// Mirrors core tables from `packages/shared/app/modules/worker/dbService/tables.ts`.
+class MobileDatabase {
+  MobileDatabase._(this._db);
+
+  final Database _db;
+  static const int cacheTtlMs = 30 * 24 * 60 * 60 * 1000;
+
+  static MobileDatabase open(String path) {
+    if (path != ':memory:') {
+      final parent = File(path).parent;
+      if (!parent.existsSync()) {
+        parent.createSync(recursive: true);
+      }
+    }
+    final db = path == ':memory:' ? sqlite3.openInMemory() : sqlite3.open(path);
+    if (path != ':memory:') {
+      db.execute('PRAGMA journal_mode = WAL;');
+    }
+    db.execute('PRAGMA foreign_keys = ON;');
+    final instance = MobileDatabase._(db);
+    instance._initSchema();
+    instance.pruneExpiredCache();
+    return instance;
+  }
+
+  void _initSchema() {
+    _db.execute('''
+      CREATE TABLE IF NOT EXISTS metadata (
+        field_name TEXT NOT NULL UNIQUE ON CONFLICT REPLACE,
+        field_value TEXT
+      );
+
+      CREATE TABLE IF NOT EXISTS my_list (
+        id TEXT NOT NULL PRIMARY KEY,
+        name TEXT NOT NULL,
+        type TEXT NOT NULL,
+        parent_id TEXT,
+        meta TEXT NOT NULL,
+        position INTEGER NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS my_list_music_info (
+        id TEXT NOT NULL,
+        list_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        singer TEXT NOT NULL,
+        interval TEXT,
+        is_local INTEGER NOT NULL,
+        meta TEXT NOT NULL,
+        position INTEGER NOT NULL DEFAULT 0,
+        UNIQUE(id, list_id) ON CONFLICT REPLACE
+      );
+      CREATE INDEX IF NOT EXISTS idx_list_music_order ON my_list_music_info(list_id, position);
+
+      CREATE TABLE IF NOT EXISTS play_list_music_info (
+        item_id TEXT NOT NULL UNIQUE,
+        position INTEGER NOT NULL,
+        played INTEGER NOT NULL DEFAULT 0,
+        play_later INTEGER NOT NULL DEFAULT 0,
+        source INTEGER NOT NULL DEFAULT 0,
+        id TEXT NOT NULL,
+        list_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        singer TEXT NOT NULL,
+        interval TEXT,
+        is_local INTEGER NOT NULL,
+        meta TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS lyric (
+        id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        singer TEXT,
+        interval TEXT,
+        lyric TEXT NOT NULL,
+        tlyric TEXT,
+        rlyric TEXT,
+        type TEXT NOT NULL,
+        time INTEGER NOT NULL,
+        UNIQUE(id, type) ON CONFLICT REPLACE
+      );
+
+      CREATE TABLE IF NOT EXISTS music_url (
+        id TEXT NOT NULL UNIQUE ON CONFLICT REPLACE,
+        url TEXT NOT NULL,
+        time INTEGER NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS source_scores (
+        score_key TEXT NOT NULL PRIMARY KEY,
+        stats_json TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS search_history (
+        query TEXT NOT NULL PRIMARY KEY,
+        updated_at INTEGER NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS app_logs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        time INTEGER NOT NULL,
+        level TEXT NOT NULL,
+        message TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS saved_songlists (
+        key TEXT NOT NULL PRIMARY KEY,
+        id TEXT NOT NULL,
+        source TEXT NOT NULL,
+        name TEXT NOT NULL,
+        author TEXT,
+        img TEXT,
+        play_count TEXT,
+        desc TEXT,
+        total INTEGER,
+        saved_at INTEGER NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS dislike_list (
+        fingerprint TEXT NOT NULL PRIMARY KEY,
+        name TEXT,
+        singer TEXT,
+        created_at INTEGER NOT NULL
+      );
+    ''');
+
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final defaultMeta =
+        '{"playCount":0,"playTime":0,"createTime":$now,"updateTime":0,"posTime":0}';
+    _db.execute('''
+      INSERT OR IGNORE INTO metadata (field_name, field_value) VALUES
+        ('db_version', '4'),
+        ('preferred_quality', '320k'),
+        ('max_cache_mb', '5120'),
+        ('loop_mode', 'listLoop');
+      INSERT OR IGNORE INTO my_list (id, name, type, parent_id, meta, position) VALUES
+        ('default', '默认试听', 'default', NULL, '$defaultMeta', 0),
+        ('love', '我的收藏', 'default', NULL, '$defaultMeta', 1),
+        ('last_played', '最近播放', 'default', NULL, '$defaultMeta', 2);
+    ''');
+  }
+
+  void pruneExpiredCache() {
+    final cutoff = DateTime.now().millisecondsSinceEpoch - cacheTtlMs;
+    _db.execute('DELETE FROM music_url WHERE time < ?', [cutoff]);
+    _db.execute("DELETE FROM lyric WHERE type = 'raw' AND time < ?", [cutoff]);
+  }
+
+  // ---- Metadata / Settings ----
+
+  String? getSetting(String key) {
+    final rows = _db.select(
+      'SELECT field_value FROM metadata WHERE field_name = ?',
+      [key],
+    );
+    if (rows.isEmpty) return null;
+    return rows.first['field_value']?.toString();
+  }
+
+  void setSetting(String key, String value) {
+    _db.execute(
+      'INSERT INTO metadata (field_name, field_value) VALUES (?, ?)',
+      [key, value],
+    );
+  }
+
+  // ---- Playlists ----
+
+  List<UserPlaylist> getPlaylists() {
+    final rows = _db.select('''
+      SELECT l.id, l.name, l.type, l.position,
+             (SELECT COUNT(*) FROM my_list_music_info m WHERE m.list_id = l.id) AS track_count
+      FROM my_list l
+      ORDER BY l.position ASC, l.rowid ASC
+    ''');
+    return rows
+        .map(
+          (r) => UserPlaylist(
+            id: r['id'].toString(),
+            name: r['name'].toString(),
+            type: r['type'].toString(),
+            position: (r['position'] as num).toInt(),
+            trackCount: (r['track_count'] as num).toInt(),
+          ),
+        )
+        .toList();
+  }
+
+  UserPlaylist createPlaylist(String name) {
+    final id = 'user_${DateTime.now().millisecondsSinceEpoch}';
+    final maxPosRows = _db.select('SELECT COALESCE(MAX(position), 2) AS p FROM my_list');
+    final nextPos = (maxPosRows.first['p'] as num).toInt() + 1;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    _db.execute(
+      'INSERT INTO my_list (id, name, type, parent_id, meta, position) VALUES (?, ?, ?, NULL, ?, ?)',
+      [id, name.trim(), 'user', '{"createTime":$now}', nextPos],
+    );
+    return UserPlaylist(id: id, name: name.trim(), type: 'user', position: nextPos);
+  }
+
+  void renamePlaylist(String playlistId, String newName) {
+    if (playlistId == 'default' || playlistId == 'love' || playlistId == 'last_played') {
+      return;
+    }
+    _db.execute(
+      'UPDATE my_list SET name = ? WHERE id = ?',
+      [newName.trim(), playlistId],
+    );
+  }
+
+  void deletePlaylist(String playlistId) {
+    if (playlistId == 'default' || playlistId == 'love' || playlistId == 'last_played') {
+      return;
+    }
+    _db.execute('DELETE FROM my_list_music_info WHERE list_id = ?', [playlistId]);
+    _db.execute('DELETE FROM my_list WHERE id = ?', [playlistId]);
+  }
+
+  List<MusicTrack> getPlaylistTracks(String listId) {
+    final rows = _db.select(
+      'SELECT * FROM my_list_music_info WHERE list_id = ? ORDER BY position ASC, rowid ASC',
+      [listId],
+    );
+    return rows.map((r) => MusicTrack.fromDbRow(r)).toList();
+  }
+
+  bool isTrackInPlaylist(String listId, String trackId) {
+    final rows = _db.select(
+      'SELECT 1 FROM my_list_music_info WHERE list_id = ? AND id = ? LIMIT 1',
+      [listId, trackId],
+    );
+    return rows.isNotEmpty;
+  }
+
+  void addTrackToPlaylist(String listId, MusicTrack track, {bool prepend = false}) {
+    final posRows = _db.select(
+      prepend
+          ? 'SELECT COALESCE(MIN(position), 1) - 1 AS p FROM my_list_music_info WHERE list_id = ?'
+          : 'SELECT COALESCE(MAX(position), -1) + 1 AS p FROM my_list_music_info WHERE list_id = ?',
+      [listId],
+    );
+    final pos = (posRows.first['p'] as num).toInt();
+    _db.execute(
+      '''
+      INSERT INTO my_list_music_info (id, list_id, name, singer, interval, is_local, meta, position)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ''',
+      [
+        track.id,
+        listId,
+        track.name,
+        track.singer,
+        track.interval,
+        track.isLocal ? 1 : 0,
+        jsonEncode(track.toMetaMap()),
+        pos,
+      ],
+    );
+    if (listId == 'last_played') {
+      // Keep recent history capped to 200 tracks
+      _db.execute('''
+        DELETE FROM my_list_music_info
+        WHERE list_id = 'last_played'
+          AND id NOT IN (
+            SELECT id FROM my_list_music_info
+            WHERE list_id = 'last_played'
+            ORDER BY position ASC LIMIT 200
+          )
+      ''');
+    }
+  }
+
+  void removeTrackFromPlaylist(String listId, String trackId) {
+    _db.execute(
+      'DELETE FROM my_list_music_info WHERE list_id = ? AND id = ?',
+      [listId, trackId],
+    );
+  }
+
+  void reorderPlaylistTracks(String listId, List<MusicTrack> orderedTracks) {
+    _db.execute('BEGIN TRANSACTION');
+    try {
+      for (var i = 0; i < orderedTracks.length; i++) {
+        _db.execute(
+          'UPDATE my_list_music_info SET position = ? WHERE list_id = ? AND id = ?',
+          [i, listId, orderedTracks[i].id],
+        );
+      }
+      _db.execute('COMMIT');
+    } catch (_) {
+      _db.execute('ROLLBACK');
+      rethrow;
+    }
+  }
+
+  // ---- Play Queue ----
+
+  List<MusicTrack> getPlayQueue() {
+    final rows = _db.select(
+      'SELECT * FROM play_list_music_info ORDER BY position ASC',
+    );
+    return rows.map((r) => MusicTrack.fromDbRow(r)).toList();
+  }
+
+  void savePlayQueue(List<MusicTrack> queue, {int currentIndex = 0, int positionMs = 0}) {
+    _db.execute('BEGIN TRANSACTION');
+    try {
+      _db.execute('DELETE FROM play_list_music_info');
+      for (var i = 0; i < queue.length; i++) {
+        final t = queue[i];
+        _db.execute(
+          '''
+          INSERT INTO play_list_music_info
+            (item_id, position, played, play_later, source, id, list_id, name, singer, interval, is_local, meta)
+          VALUES (?, ?, 0, 0, 0, ?, 'queue', ?, ?, ?, ?, ?)
+          ''',
+          [
+            'q_${i}_${t.id}',
+            i,
+            t.id,
+            t.name,
+            t.singer,
+            t.interval,
+            t.isLocal ? 1 : 0,
+            jsonEncode(t.toMetaMap()),
+          ],
+        );
+      }
+      setSetting('queue_current_index', currentIndex.toString());
+      setSetting('queue_position_ms', positionMs.toString());
+      _db.execute('COMMIT');
+    } catch (_) {
+      _db.execute('ROLLBACK');
+      rethrow;
+    }
+  }
+
+  // ---- Lyrics Cache ----
+
+  LyricData? getCachedLyric(String trackId) {
+    final rows = _db.select(
+      "SELECT lyric, tlyric, rlyric FROM lyric WHERE id = ? ORDER BY CASE type WHEN 'edit' THEN 0 ELSE 1 END LIMIT 1",
+      [trackId],
+    );
+    if (rows.isEmpty) return null;
+    final lrc = rows.first['lyric']?.toString() ?? '';
+    if (lrc.isEmpty) return null;
+    final tlrc = rows.first['tlyric']?.toString();
+    final rlrc = rows.first['rlyric']?.toString();
+    return LyricData(
+      lyric: lrc,
+      tlyric: tlrc,
+      rlyric: rlrc,
+      lines: LyricData.parseLrc(lrc, tlrc),
+    );
+  }
+
+  void saveCachedLyric(MusicTrack track, LyricData data, {String type = 'raw'}) {
+    _db.execute(
+      '''
+      INSERT INTO lyric (id, name, singer, interval, lyric, tlyric, rlyric, type, time)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ''',
+      [
+        track.id,
+        track.name,
+        track.singer,
+        track.interval,
+        data.lyric,
+        data.tlyric,
+        data.rlyric,
+        type,
+        DateTime.now().millisecondsSinceEpoch,
+      ],
+    );
+  }
+
+  // ---- Source Scores ----
+
+  Map<String, Map<String, dynamic>> loadAllSourceScores() {
+    final rows = _db.select('SELECT score_key, stats_json FROM source_scores');
+    final out = <String, Map<String, dynamic>>{};
+    for (final r in rows) {
+      try {
+        out[r['score_key'].toString()] =
+            Map<String, dynamic>.from(jsonDecode(r['stats_json'].toString()) as Map);
+      } catch (_) {}
+    }
+    return out;
+  }
+
+  void saveSourceScore(String key, Map<String, dynamic> statsJson) {
+    _db.execute(
+      '''
+      INSERT INTO source_scores (score_key, stats_json, updated_at)
+      VALUES (?, ?, ?)
+      ON CONFLICT(score_key) DO UPDATE SET
+        stats_json = excluded.stats_json,
+        updated_at = excluded.updated_at
+      ''',
+      [key, jsonEncode(statsJson), DateTime.now().millisecondsSinceEpoch],
+    );
+  }
+
+  // ---- Search History ----
+
+  List<String> getSearchHistory({int limit = 20}) {
+    final rows = _db.select(
+      'SELECT query FROM search_history ORDER BY updated_at DESC LIMIT ?',
+      [limit],
+    );
+    return rows.map((r) => r['query'].toString()).toList();
+  }
+
+  void addSearchHistory(String query) {
+    final q = query.trim();
+    if (q.isEmpty) return;
+    _db.execute(
+      '''
+      INSERT INTO search_history (query, updated_at) VALUES (?, ?)
+      ON CONFLICT(query) DO UPDATE SET updated_at = excluded.updated_at
+      ''',
+      [q, DateTime.now().millisecondsSinceEpoch],
+    );
+  }
+
+  void clearSearchHistory() {
+    _db.execute('DELETE FROM search_history');
+  }
+
+  // ---- Saved Platform Songlists ----
+
+  static String _savedSonglistKey(String source, String id) => '$source::$id';
+
+  List<SonglistSummary> getSavedSonglists() {
+    final rows = _db.select(
+      'SELECT * FROM saved_songlists ORDER BY saved_at DESC',
+    );
+    return rows
+        .map(
+          (r) => SonglistSummary(
+            id: r['id'].toString(),
+            source: r['source'].toString(),
+            name: r['name'].toString(),
+            author: r['author']?.toString(),
+            img: r['img']?.toString(),
+            playCount: r['play_count']?.toString(),
+            desc: r['desc']?.toString(),
+            total: r['total'] is num ? (r['total'] as num).toInt() : null,
+          ),
+        )
+        .toList();
+  }
+
+  bool isSonglistSaved(String source, String id) {
+    final rows = _db.select(
+      'SELECT 1 FROM saved_songlists WHERE key = ? LIMIT 1',
+      [_savedSonglistKey(source, id)],
+    );
+    return rows.isNotEmpty;
+  }
+
+  void saveSonglist(SonglistSummary item) {
+    _db.execute(
+      '''
+      INSERT INTO saved_songlists (key, id, source, name, author, img, play_count, desc, total, saved_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(key) DO UPDATE SET
+        name = excluded.name,
+        author = excluded.author,
+        img = excluded.img,
+        play_count = excluded.play_count,
+        desc = excluded.desc,
+        total = excluded.total,
+        saved_at = excluded.saved_at
+      ''',
+      [
+        _savedSonglistKey(item.source, item.id),
+        item.id,
+        item.source,
+        item.name,
+        item.author,
+        item.img,
+        item.playCount,
+        item.desc,
+        item.total,
+        DateTime.now().millisecondsSinceEpoch,
+      ],
+    );
+  }
+
+  void removeSavedSonglist(String source, String id) {
+    _db.execute(
+      'DELETE FROM saved_songlists WHERE key = ?',
+      [_savedSonglistKey(source, id)],
+    );
+  }
+
+  // ---- Dislike List (for Roam & playback filtering) ----
+
+  void addDislike(String fingerprint, {String? name, String? singer}) {
+    _db.execute(
+      '''
+      INSERT OR REPLACE INTO dislike_list (fingerprint, name, singer, created_at)
+      VALUES (?, ?, ?, ?)
+      ''',
+      [fingerprint, name, singer, DateTime.now().millisecondsSinceEpoch],
+    );
+  }
+
+  List<({String fingerprint, String? name, String? singer})> getDislikeList() {
+    final rows = _db.select('SELECT fingerprint, name, singer FROM dislike_list');
+    return rows
+        .map(
+          (r) => (
+            fingerprint: r['fingerprint'].toString(),
+            name: r['name']?.toString(),
+            singer: r['singer']?.toString(),
+          ),
+        )
+        .toList();
+  }
+
+  List<MusicTrack> getAllCustomPlaylistTracks({int limit = 300}) {
+    final rows = _db.select(
+      "SELECT * FROM my_list_music_info WHERE list_id != 'love' AND list_id != 'last_played' LIMIT ?",
+      [limit],
+    );
+    return rows.map((r) => MusicTrack.fromDbRow(r)).toList();
+  }
+
+  // ---- Diagnostic Logs ----
+
+  void appendLog(String level, String message) {
+    _db.execute(
+      'INSERT INTO app_logs (time, level, message) VALUES (?, ?, ?)',
+      [DateTime.now().millisecondsSinceEpoch, level, message],
+    );
+    _db.execute('''
+      DELETE FROM app_logs WHERE id NOT IN (
+        SELECT id FROM app_logs ORDER BY id DESC LIMIT 400
+      )
+    ''');
+  }
+
+  List<Map<String, dynamic>> getRecentLogs({int limit = 150}) {
+    final rows = _db.select(
+      'SELECT time, level, message FROM app_logs ORDER BY id DESC LIMIT ?',
+      [limit],
+    );
+    return rows
+        .map((r) => {
+              'time': (r['time'] as num).toInt(),
+              'level': r['level'].toString(),
+              'message': r['message'].toString(),
+            })
+        .toList();
+  }
+
+  void clearLogs() {
+    _db.execute('DELETE FROM app_logs');
+  }
+
+  void close() {
+    _db.close();
+  }
+}

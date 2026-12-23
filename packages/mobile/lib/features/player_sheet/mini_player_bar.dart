@@ -1,0 +1,141 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../app/app_providers.dart';
+import '../widgets/cover_art_image.dart';
+import 'play_detail_sheet.dart';
+import 'queue_drawer.dart';
+
+/// Material Design 3 floating tonal mini-player card positioned above NavigationBar.
+class MiniPlayerBar extends ConsumerWidget {
+  const MiniPlayerBar({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final snap = ref.watch(playerSnapshotProvider).asData?.value;
+    final track = snap?.currentTrack;
+    if (snap == null || track == null) return const SizedBox.shrink();
+
+    final handler = ref.read(mobileServicesProvider).audioHandler;
+    final cs = Theme.of(context).colorScheme;
+    final progress = (snap.duration.inMilliseconds > 0)
+        ? (snap.position.inMilliseconds / snap.duration.inMilliseconds).clamp(0.0, 1.0)
+        : 0.0;
+
+    return Container(
+      color: cs.surface,
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+      child: GestureDetector(
+        onVerticalDragEnd: (details) {
+          if ((details.primaryVelocity ?? 0) < -180) {
+            PlayDetailSheet.open(context);
+          }
+        },
+        child: Material(
+          color: cs.surfaceContainerHigh,
+          elevation: 2,
+          shadowColor: cs.shadow.withValues(alpha: 0.14),
+          borderRadius: BorderRadius.circular(20),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => PlayDetailSheet.open(context),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
+                  child: Row(
+                    children: [
+                      CoverArtImage(
+                        url: track.picUrl,
+                        width: 44,
+                        height: 44,
+                        borderRadius: 12,
+                        iconSize: 20,
+                        thumbnailSize: 200,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              track.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                color: cs.onSurface,
+                              ),
+                            ),
+                            const SizedBox(height: 1),
+                            Text(
+                              _subtitleText(
+                                track.singer,
+                                snap.resolveStatus.stage,
+                                snap.resolveStatus.sourceName,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: cs.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      IconButton.filledTonal(
+                        style: IconButton.styleFrom(
+                          backgroundColor: cs.primaryContainer,
+                          foregroundColor: cs.onPrimaryContainer,
+                          minimumSize: const Size(40, 40),
+                        ),
+                        icon: Icon(
+                          snap.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                          size: 22,
+                        ),
+                        onPressed: () => snap.isPlaying ? handler.pause() : handler.play(),
+                      ),
+                      IconButton(
+                        icon: Icon(
+                          Icons.queue_music_rounded,
+                          color: cs.onSurfaceVariant,
+                          size: 22,
+                        ),
+                        onPressed: () => QueueDrawer.open(context),
+                      ),
+                    ],
+                  ),
+                ),
+                // Crisp M3 linear progress indicator integrated along card bottom
+                LinearProgressIndicator(
+                  value: snap.resolveStatus.stage == 'resolving' ? null : progress,
+                  minHeight: 2.5,
+                  backgroundColor: cs.surfaceContainerHighest,
+                  valueColor: AlwaysStoppedAnimation<Color>(cs.primary),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  String _subtitleText(String singer, String stage, String? sourceName) {
+    switch (stage) {
+      case 'resolving':
+        return '正在多源竞速解析…';
+      case 'buffering':
+        return '缓冲中 · ${sourceName ?? singer}';
+      case 'error':
+        return '播放失败 · 点击重试或切歌';
+      default:
+        return sourceName != null ? '$singer · $sourceName' : singer;
+    }
+  }
+}

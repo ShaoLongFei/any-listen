@@ -71,3 +71,13 @@ publish/assets
 publish/utils/githubToken.js
 
 src/**/*-internal.js
+
+# Local AI / agent tooling & Android release signing secrets
+.agents/
+.codex/
+.github/skills/
+docs/superpowers/
+**/key.properties
+*.jks
+*.keystore
+packages/mobile/assets/engine/

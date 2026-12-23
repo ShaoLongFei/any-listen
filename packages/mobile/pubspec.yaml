@@ -1,0 +1,51 @@
+name: any_listen_mobile
+description: "Any Listen standalone mobile client (Flutter + QuickJS) for Android and iOS."
+publish_to: 'none'
+version: 1.1.0+111
+
+environment:
+  sdk: ^3.13.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+
+  # State & Navigation
+  flutter_riverpod: ^3.5.0
+  go_router: ^18.2.1
+
+  # Embedded QuickJS (JIT-less, Dart Native Assets for Android/iOS/macOS tests)
+  qjs: ^0.3.0
+
+  # Networking, Crypto, Compression & Encoding for JS Host Bridge
+  dio: ^5.11.1
+  crypto: ^3.0.8
+  pointycastle: ^4.0.0
+  charset: ^2.0.1
+  asn1lib: ^1.6.5
+
+  # Local Offline Storage (SQLite WAL)
+  sqlite3: ^3.9.3
+  path: ^1.9.1
+  path_provider: ^2.1.7
+
+  # Native Audio Playback (Android Media3/ExoPlayer & iOS AVPlayer)
+  just_audio: ^0.10.6
+  audio_service: ^0.18.19
+  audio_session: ^0.2.4
+
+  # UI Utilities
+  cached_network_image: ^4.1.2
+  flutter_cache_manager: ^3.4.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/engine/
+    - assets/engine/scripts/

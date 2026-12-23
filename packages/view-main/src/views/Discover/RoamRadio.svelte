@@ -104,8 +104,57 @@
         {#if currentPic}
           <Image src={currentPic} alt={currentTrack?.name ?? '私人漫游'} />
         {:else}
-          <div class="cover-placeholder">
-            <SvgIcon name="vinyl" />
+          <div class="cover-placeholder" aria-hidden="true">
+            <svg viewBox="0 0 74 74" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <linearGradient id="roamBgGrad" x1="0" y1="0" x2="74" y2="74" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#A24259" />
+                  <stop offset="55%" stop-color="#7B2B3F" />
+                  <stop offset="100%" stop-color="#531A29" />
+                </linearGradient>
+                <radialGradient id="roamGlow" cx="12%" cy="12%" r="75%">
+                  <stop offset="0%" stop-color="#FFEAD8" stop-opacity="0.24" />
+                  <stop offset="100%" stop-color="#FFEAD8" stop-opacity="0" />
+                </radialGradient>
+                <radialGradient id="roamDiscGrad" cx="38%" cy="38%" r="70%">
+                  <stop offset="0%" stop-color="#3A272D" />
+                  <stop offset="58%" stop-color="#211519" />
+                  <stop offset="100%" stop-color="#160E11" />
+                </radialGradient>
+                <linearGradient id="roamLabelGrad" x1="22" y1="31" x2="43" y2="52" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#FDF1E1" />
+                  <stop offset="100%" stop-color="#E3C099" />
+                </linearGradient>
+                <filter id="roamDiscShadow" x="-20%" y="-20%" width="140%" height="140%">
+                  <feDropShadow dx="0" dy="2.2" stdDeviation="2.5" flood-color="#1F0910" flood-opacity="0.36" />
+                </filter>
+              </defs>
+              <rect width="74" height="74" rx="14" fill="url(#roamBgGrad)" />
+              <rect width="74" height="74" rx="14" fill="url(#roamGlow)" />
+              <!-- Subtle Roam signal waves -->
+              <path d="M22.2 12.1 A10.4 10.4 0 0 1 16.5 22.8" stroke="#FFF1E0" stroke-opacity="0.42" stroke-width="1.35" stroke-linecap="round" />
+              <path d="M29.4 11.2 A17.8 17.8 0 0 1 19.7 29.5" stroke="#FFF1E0" stroke-opacity="0.22" stroke-width="1.35" stroke-linecap="round" />
+              <!-- Vinyl record disc -->
+              <g filter="url(#roamDiscShadow)">
+                <circle cx="32.6" cy="41.4" r="25.2" fill="url(#roamDiscGrad)" />
+              </g>
+              <circle cx="32.6" cy="41.4" r="24.7" stroke="#FFF1E2" stroke-opacity="0.22" stroke-width="0.85" />
+              <circle cx="32.6" cy="41.4" r="21.1" stroke="#FFF1E2" stroke-opacity="0.11" stroke-width="0.7" />
+              <circle cx="32.6" cy="41.4" r="17.9" stroke="#FFF1E2" stroke-opacity="0.11" stroke-width="0.7" />
+              <circle cx="32.6" cy="41.4" r="14.6" stroke="#FFF1E2" stroke-opacity="0.11" stroke-width="0.7" />
+              <!-- Dual specular vinyl sheen arcs -->
+              <path d="M17.8 29.2 A19.1 19.1 0 0 1 30.8 22.4" stroke="#FFEAD5" stroke-opacity="0.24" stroke-width="2.6" stroke-linecap="round" />
+              <path d="M47.4 53.6 A19.1 19.1 0 0 1 34.4 60.4" stroke="#FFEAD5" stroke-opacity="0.24" stroke-width="2.6" stroke-linecap="round" />
+              <!-- Champagne-ivory center label -->
+              <circle cx="32.6" cy="41.4" r="10.6" fill="url(#roamLabelGrad)" />
+              <circle cx="32.6" cy="41.4" r="7.8" stroke="#883449" stroke-opacity="0.6" stroke-width="1" />
+              <circle cx="32.6" cy="41.4" r="2.6" fill="#471825" />
+              <!-- Minimalist champagne-gold tonearm -->
+              <circle cx="59.2" cy="17" r="4.8" fill="#FFF2E2" fill-opacity="0.24" />
+              <circle cx="59.2" cy="17" r="3.1" fill="#F3DEC4" />
+              <path d="M59.2 17 L57.7 35.5 L50.3 44.4" stroke="#F5E3CC" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+              <circle cx="50.3" cy="44.4" r="2.3" fill="#FFF6EB" />
+            </svg>
           </div>
         {/if}
       </div>
@@ -401,10 +450,11 @@
     width: 78px;
     height: 78px;
     flex-shrink: 0;
-    border-radius: 10px;
+    border-radius: 14px;
     overflow: hidden;
     background: rgba(50, 45, 41, 0.08);
-    border: 1px solid var(--journal-line, rgba(128, 128, 128, 0.18));
+    border: 1px solid rgba(255, 245, 234, 0.22);
+    box-shadow: 0 5px 12px rgba(123, 43, 63, 0.18);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -417,12 +467,16 @@
   }
 
   .cover-placeholder {
-    color: var(--journal-muted, #71645c);
-    opacity: 0.65;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
 
-    :global(svg) {
-      width: 34px;
-      height: 34px;
+    svg {
+      width: 100%;
+      height: 100%;
+      display: block;
     }
   }
 
