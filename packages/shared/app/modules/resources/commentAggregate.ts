@@ -1,5 +1,5 @@
-export const PER_PLATFORM_HOT_LIMIT = 10
-export const AGGREGATED_HOT_LIMIT = 20
+export const PER_PLATFORM_HOT_LIMIT = 20
+export const AGGREGATED_HOT_LIMIT = 50
 export const PLATFORM_COMMENT_TIMEOUT_MS = 6000
 
 export interface CommentPlatformDescriptor {
@@ -29,9 +29,9 @@ const withPlatformPrefixId = (source: string, rawId: string, fallbackIndex: numb
 
 /**
  * Merge hot comments from multiple platforms:
- * - Takes up to `perPlatformLimit` (default 10) valid comments from each platform.
+ * - Takes up to `perPlatformLimit` (default 20) valid comments from each platform.
  * - Deduplicates identical comment text across platforms, keeping the entry with higher `likedCount`.
- * - Ranks globally by `likedCount` descending and slices Top `maxTotal` (default 20).
+ * - Ranks globally by `likedCount` descending and slices Top `maxTotal` (default 50).
  */
 export const mergePlatformHotComments = (
   batches: ReadonlyArray<PlatformCommentBatch>,
@@ -151,8 +151,8 @@ export interface AggregatedHotCommentDeps {
 }
 
 /**
- * Query each available comment platform in parallel (up to Top 10 each),
- * merge & deduplicate, and return global Top 20 sorted by `likedCount` descending.
+ * Query each available comment platform in parallel (up to Top 20 each),
+ * merge & deduplicate, and return global Top 50 sorted by `likedCount` descending.
  */
 export const fetchAggregatedHotComments = async (
   musicInfo: AnyListen.Music.MusicInfoOnline,

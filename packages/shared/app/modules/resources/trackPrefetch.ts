@@ -53,7 +53,7 @@ const defaultDeps: Required<TrackAssetPrefetchDeps> = {
       musicInfo,
       type: 'hot',
       page: 1,
-      limit: 20,
+      limit: 50,
     }).catch(() => null)
   },
 }
@@ -95,7 +95,7 @@ export const prefetchTrackAssetsNow = async (
     )
   }
 
-  // 3. Hot Comments (multi-platform top 10 each -> top 20 by likes)
+  // 3. Hot Comments (multi-platform top 20 each -> top 50 by likes)
   if (!status.comments) {
     tasks.push(
       d.fetchHotComments(musicInfo).then((comments) => {

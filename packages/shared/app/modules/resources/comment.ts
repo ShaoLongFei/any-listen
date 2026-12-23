@@ -14,7 +14,11 @@ const fetchMultiPlatformHotComments = async (
   musicInfo: AnyListen.Music.MusicInfoOnline,
   limit?: number
 ): Promise<AnyListen.IPCResource.MusicCommentResult> => {
-  const cached = trackCacheStore.getHotComments(musicInfo, Date.now(), { requireAggregated: true })
+  const targetLimit = limit ?? AGGREGATED_HOT_LIMIT
+  const cached = trackCacheStore.getHotComments(musicInfo, Date.now(), {
+    requireAggregated: true,
+    minLimit: targetLimit,
+  })
   if (cached) return cached
 
   const key = buildTrackBundleKey(musicInfo)
@@ -29,7 +33,7 @@ const fetchMultiPlatformHotComments = async (
     const aggregated = await fetchAggregatedHotComments(musicInfo, {
       sources: commentSources.map((s) => ({ extensionId: s.extensionId, id: s.id })),
       perPlatformLimit: PER_PLATFORM_HOT_LIMIT,
-      maxTotal: limit ?? AGGREGATED_HOT_LIMIT,
+      maxTotal: targetLimit,
       findOnPlatform: async (platform, info) => {
         const searchSrc = searchById.get(platform.id)
         if (!searchSrc) return null

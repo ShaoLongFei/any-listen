@@ -196,7 +196,7 @@ export class UnifiedTrackCacheStore {
     bundle.hotComments = {
       list: comments.list ?? [],
       total: comments.total ?? 0,
-      limit: comments.limit ?? 20,
+      limit: comments.limit ?? 50,
       page: comments.page ?? 1,
     }
     if (aggregated) bundle.hotCommentsAggregated = true
@@ -224,11 +224,12 @@ export class UnifiedTrackCacheStore {
   getHotComments(
     musicInfo: AnyListen.Music.MusicInfo,
     now = Date.now(),
-    options?: { requireAggregated?: boolean }
+    options?: { requireAggregated?: boolean; minLimit?: number }
   ): AnyListen.IPCResource.MusicCommentResult | null {
     const bundle = this.getBundle(buildTrackBundleKey(musicInfo), now)
     if (!bundle?.hotComments) return null
     if (options?.requireAggregated && !bundle.hotCommentsAggregated) return null
+    if (options?.minLimit && (bundle.hotComments.limit ?? 0) < options.minLimit) return null
     return bundle.hotComments
   }
 
@@ -248,7 +249,7 @@ export class UnifiedTrackCacheStore {
     return {
       cover: Boolean(bundle.coverUrl || (!musicInfo.isLocal && musicInfo.meta.picUrl)),
       lyric: bundle.hasLyric,
-      comments: Boolean(bundle.hotComments && bundle.hotCommentsAggregated),
+      comments: Boolean(bundle.hotComments && bundle.hotCommentsAggregated && (bundle.hotComments.limit ?? 0) >= 50),
     }
   }
 

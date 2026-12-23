@@ -57,9 +57,16 @@ export const buildWallLayout = (
     return { slots: [], fieldW: 0, fieldH: 0, padX: PAD_X, padY: PAD_Y }
   }
 
-  const usable = comments.slice(0, 20)
-  const cols = Math.max(3, Math.ceil((width + PAD_X) / COL_STEP))
-  const rows = Math.max(3, Math.ceil((height + PAD_Y) / ROW_STEP))
+  const usable = comments.slice(0, 50)
+  let cols = Math.max(3, Math.ceil((width + PAD_X) / COL_STEP))
+  let rows = Math.max(3, Math.ceil((height + PAD_Y) / ROW_STEP))
+  while (cols * rows < usable.length) {
+    if (cols * COL_STEP <= rows * ROW_STEP) {
+      cols++
+    } else {
+      rows++
+    }
+  }
   const fieldW = cols * COL_STEP
   const fieldH = rows * ROW_STEP
 

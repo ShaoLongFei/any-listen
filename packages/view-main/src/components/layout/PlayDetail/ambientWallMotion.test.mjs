@@ -81,6 +81,16 @@ test('buildWallLayout and computeWrappedPosition wrap cards cleanly across virtu
   )
   assert.ok(pos.x >= -layout.padX && pos.x < layout.fieldW - layout.padX)
   assert.ok(pos.y >= -layout.padY && pos.y < layout.fieldH - layout.padY)
+
+  const fiftyComments = Array.from({ length: 50 }, (_, i) => ({
+    id: `c${i}`,
+    text: `热评内容 ${i}`,
+    userName: `听众${i}`,
+    likedCount: 500 - i,
+  }))
+  const fullLayout = buildWallLayout(fiftyComments, 1280, 720)
+  const uniqueIds = new Set(fullLayout.slots.map((s) => s.comment.id))
+  assert.equal(uniqueIds.size, 50)
 })
 
 test('createDwellController ignores fast mouse sweeps, pauses after dwell, and resumes after leave grace', () => {

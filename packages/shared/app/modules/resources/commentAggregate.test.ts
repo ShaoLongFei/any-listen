@@ -25,13 +25,13 @@ const makeComment = (id: string, text: string, likedCount: number, time = 1000):
   time,
 })
 
-test('mergePlatformHotComments caps each platform at top 10 and returns global top 20 sorted by likedCount desc', () => {
-  const wyList = Array.from({ length: 15 }, (_, i) =>
-    // Put a huge-like comment at index 11 (beyond per-platform top 10) to verify per-platform cap
-    makeComment(`w${i}`, `网易热评 ${i}`, i === 11 ? 999999 : 5000 - i * 100)
+test('mergePlatformHotComments caps each platform at top 20 and returns global top 50 sorted by likedCount desc', () => {
+  const wyList = Array.from({ length: 25 }, (_, i) =>
+    // Put a huge-like comment at index 21 (beyond per-platform top 20) to verify per-platform cap
+    makeComment(`w${i}`, `网易热评 ${i}`, i === 21 ? 999999 : 8000 - i * 100)
   )
-  const txList = Array.from({ length: 12 }, (_, i) => makeComment(`t${i}`, `QQ热评 ${i}`, 4800 - i * 150))
-  const kgList = Array.from({ length: 12 }, (_, i) => makeComment(`k${i}`, `酷狗热评 ${i}`, 4600 - i * 120))
+  const txList = Array.from({ length: 22 }, (_, i) => makeComment(`t${i}`, `QQ热评 ${i}`, 7800 - i * 120))
+  const kgList = Array.from({ length: 22 }, (_, i) => makeComment(`k${i}`, `酷狗热评 ${i}`, 7600 - i * 110))
 
   const merged = mergePlatformHotComments(
     [
@@ -39,11 +39,11 @@ test('mergePlatformHotComments caps each platform at top 10 and returns global t
       { source: 'tx', list: txList },
       { source: 'kg', list: kgList },
     ],
-    { perPlatformLimit: 10, maxTotal: 20, primarySource: 'kg' }
+    { perPlatformLimit: 20, maxTotal: 50, primarySource: 'kg' }
   )
 
-  assert.equal(merged.length, 20)
-  // Item at index 11 (999999 likes) must NOT appear because each platform is capped at top 10
+  assert.equal(merged.length, 50)
+  // Item at index 21 (999999 likes) must NOT appear because each platform is capped at top 20
   assert.ok(merged.every((c) => c.likedCount !== 999999))
   // Strictly sorted by likedCount descending
   for (let i = 1; i < merged.length; i++) {
@@ -53,7 +53,7 @@ test('mergePlatformHotComments caps each platform at top 10 and returns global t
   const sourcesPresent = new Set(merged.map((c) => c.id.split(':')[0]))
   assert.deepEqual(sourcesPresent, new Set(['wy', 'tx', 'kg']))
   assert.equal(merged[0].id, 'wy:w0')
-  assert.equal(merged[0].likedCount, 5000)
+  assert.equal(merged[0].likedCount, 8000)
 })
 
 test('mergePlatformHotComments deduplicates identical text across platforms keeping higher likedCount and prefixes IDs', () => {
@@ -120,9 +120,9 @@ test('fetchAggregatedHotComments queries native platform directly, matches other
   assert.ok(!searchedPlatforms.includes('kg'))
   assert.ok(searchedPlatforms.includes('wy'))
   assert.ok(searchedPlatforms.includes('tx'))
-  assert.equal(fetchedLimits.kg, 10)
-  assert.equal(fetchedLimits.wy, 10)
-  assert.equal(fetchedLimits.tx, 10)
+  assert.equal(fetchedLimits.kg, 20)
+  assert.equal(fetchedLimits.wy, 20)
+  assert.equal(fetchedLimits.tx, 20)
 
   // Should contain wy, tx, kg sorted by likedCount descending (kw failed, mg timed out)
   assert.equal(result.list.length, 3)
@@ -130,6 +130,6 @@ test('fetchAggregatedHotComments queries native platform directly, matches other
   assert.equal(result.list[0].likedCount, 12000)
   assert.equal(result.list[1].id, 'tx:1')
   assert.equal(result.list[2].id, 'kg:1')
-  assert.equal(result.limit, 20)
+  assert.equal(result.limit, 50)
   assert.equal(result.page, 1)
 })

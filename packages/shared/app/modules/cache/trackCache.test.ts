@@ -177,7 +177,7 @@ test('prefetchTrackAssetsNow populates cover, synced lyric, and hot comments int
     fetchHotComments: async () => ({
       list: [{ id: 'hc1', userName: '编辑部', text: '前奏一响就是整个青春', likedCount: 520 }],
       total: 1,
-      limit: 20,
+      limit: 50,
       page: 1,
     }),
   })

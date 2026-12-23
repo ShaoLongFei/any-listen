@@ -39,6 +39,10 @@ rollback() {
     if [[ $may_have_run == yes ]]; then
       mv -T -- "$data" "$batch/failed-data"
       mv -T -- "$batch/data" "$data"
+      if [[ -d $batch/failed-data/$audio_cache_rel && ! -e $data/$audio_cache_rel ]]; then
+        mkdir -p "$data/$(dirname "$audio_cache_rel")"
+        mv -T -- "$batch/failed-data/$audio_cache_rel" "$data/$audio_cache_rel"
+      fi
     fi
     mv -T -- "$batch/previous" "$live"
   fi
@@ -53,7 +57,7 @@ activate() {
   # candidate has access to the production database before this snapshot.
   trap rollback EXIT; trap 'exit 130' INT; trap 'exit 143' TERM HUP
   stop || die 'could not confirm service stopped'
-  rsync -aHAX --numeric-ids --delete --checksum -- "$data/" "$batch/data/"
+  rsync -aHAX --numeric-ids --delete --checksum --exclude="/$audio_cache_rel/" -- "$data/" "$batch/data/"
   mv -T -- "$live" "$batch/previous"
   mv -T -- "$batch/candidate" "$live"
   may_have_run=yes
@@ -64,6 +68,7 @@ activate() {
 main() {
   [[ $# == 1 && $1 =~ ^[0-9a-f]{40}$ ]] || die 'usage: deploy-web-release.sh <40-character pushed main SHA>'
   local sha=$1 repo=/opt/any-listen unit=any-listen-web.service live=/opt/any-listen/build data=/opt/any-listen-data
+  local audio_cache_rel=cache/proxy
   local batch work store=/var/tmp/any-listen-pnpm-store builder=${BUILD_USER:-nobody} pid svc x sub rc mode keep_releases=${KEEP_RELEASES:-5}
   export PATH=/usr/sbin:/usr/bin:/sbin:/bin
   [[ $EUID == 0 && $(uname -s) == Linux ]] || die 'requires root on Linux'
@@ -125,13 +130,13 @@ PY
   # If old release carries local mutable files, do not silently discard them.
   [[ -z $(find "$live" -mindepth 1 -maxdepth 1 ! -name index.cjs ! -name public ! -name server ! -name native ! -name .release-commit -print -quit) ]] || die 'unknown entries in live build; review before switching'
   printf '%s\n' "$sha" > "$batch/candidate/.release-commit"
-  # Preseed while online for a shorter stop. A file vanishing now is harmless;
-  # the mandatory stopped checksum pass must succeed with no exceptions.
-  rc=0; rsync -aHAX --numeric-ids -- "$data/" "$batch/data/" || rc=$?
+  # Preseed while online for a shorter stop (exclude rebuildable audio cache).
+  # A file vanishing now is harmless; the mandatory stopped checksum pass must succeed with no exceptions.
+  rc=0; rsync -aHAX --numeric-ids --exclude="/$audio_cache_rel/" -- "$data/" "$batch/data/" || rc=$?
   [[ $rc == 0 || $rc == 24 ]] || die 'online data backup failed'
   if [[ $(prop MainPID) != "$pid" ]] || ! healthy; then die 'service changed while preparing the release'; fi
   activate
-  printf 'Healthy release %s; previous build and offline data snapshot: %s\n' "$sha" "$batch"
+  printf 'Healthy release %s; previous build and offline data snapshot (excluding %s): %s\n' "$sha" "$audio_cache_rel" "$batch"
   if [[ $work == /var/tmp/any-listen-build.* && $(realpath -e -- "$work") == "$work" ]]; then rm -rf --one-file-system -- "$work"; fi
   # Retain the newest $keep_releases release recovery snapshots under /opt.
   if [[ $keep_releases =~ ^[1-9][0-9]*$ ]]; then
