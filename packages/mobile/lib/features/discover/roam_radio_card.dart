@@ -7,6 +7,7 @@ import '../../app/app_providers.dart';
 import '../../core/models/music_models.dart';
 import '../../core/roam/roam_controller.dart';
 import '../../core/roam/roam_models.dart';
+import '../../theme/app_skin.dart';
 import '../../theme/journal_theme.dart';
 import '../widgets/cover_art_image.dart';
 
@@ -145,27 +146,27 @@ class RoamRadioCard extends ConsumerWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               decoration: BoxDecoration(
-                color: JournalColors.errorWash,
+                color: context.skinTokens.errorWash,
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: JournalColors.error.withValues(alpha: 0.28)),
+                border: Border.all(color: context.skinTokens.error.withValues(alpha: 0.28)),
               ),
               child: Row(
                 children: [
                   Expanded(
                     child: Text(
                       roam.error!,
-                      style: const TextStyle(fontSize: 11.5, color: JournalColors.error),
+                      style: TextStyle(fontSize: 11.5, color: context.skinTokens.error),
                     ),
                   ),
                   const SizedBox(width: 8),
                   GestureDetector(
                     onTap: () => controller.startRoam(),
-                    child: const Text(
+                    child: Text(
                       '重试',
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
-                        color: JournalColors.accent,
+                        color: context.skinTokens.accent,
                       ),
                     ),
                   ),
@@ -198,7 +199,7 @@ class RoamRadioCard extends ConsumerWidget {
                               overflow: TextOverflow.ellipsis,
                               style: JournalTheme.displaySerif(
                                 fontSize: 18,
-                                color: JournalColors.ink,
+                                color: context.skinTokens.ink,
                               ),
                             ),
                           ),
@@ -211,9 +212,9 @@ class RoamRadioCard extends ConsumerWidget {
                             : currentTrack.singer,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12.5,
-                          color: JournalColors.muted,
+                          color: context.skinTokens.muted,
                         ),
                       ),
                       if (currentReason != null) ...[
@@ -221,17 +222,17 @@ class RoamRadioCard extends ConsumerWidget {
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                           decoration: BoxDecoration(
-                            color: JournalColors.accent.withValues(alpha: 0.1),
+                            color: context.skinTokens.accent.withValues(alpha: 0.14),
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: Text(
                             currentReason.label,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 10.5,
                               fontWeight: FontWeight.w600,
-                              color: JournalColors.accent,
+                              color: context.skinTokens.accent,
                             ),
                           ),
                         ),
@@ -241,18 +242,18 @@ class RoamRadioCard extends ConsumerWidget {
                         '开启私人漫游',
                         style: JournalTheme.displaySerif(
                           fontSize: 19,
-                          color: JournalColors.ink,
+                          color: context.skinTokens.ink,
                         ),
                       ),
                       const SizedBox(height: 4),
-                      const Text(
+                      Text(
                         '按你的听歌品味，实时编排无限电台',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 12.5,
                           height: 1.3,
-                          color: JournalColors.muted,
+                          color: context.skinTokens.muted,
                         ),
                       ),
                     ],
@@ -521,15 +522,16 @@ class _SubtitleLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = context.skinTokens;
     if (roam.pivotedNotice != null) {
       return Text(
         roam.pivotedNotice!,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 11.5,
           fontWeight: FontWeight.w600,
-          color: JournalColors.accent,
+          color: tokens.accent,
         ),
       );
     }
@@ -550,7 +552,7 @@ class _SubtitleLine extends StatelessWidget {
       text,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: const TextStyle(fontSize: 11.5, color: JournalColors.muted),
+      style: TextStyle(fontSize: 11.5, color: tokens.muted),
     );
   }
 }
@@ -622,14 +624,14 @@ class _RoamCoverBadge extends StatelessWidget {
               width: 22,
               height: 22,
               decoration: BoxDecoration(
-                color: JournalColors.accent,
+                color: context.skinTokens.accent,
                 shape: BoxShape.circle,
-                border: Border.all(color: const Color(0xFFFDF8F5), width: 2),
+                border: Border.all(color: context.skinTokens.surface, width: 2),
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.graphic_eq_rounded,
                 size: 12,
-                color: JournalColors.accentInk,
+                color: context.skinTokens.accentInk,
               ),
             ),
           ),

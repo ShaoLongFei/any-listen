@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/app_providers.dart';
 import '../../core/catalog/catalog_engine.dart';
 import '../../core/models/music_models.dart';
+import '../../theme/app_skin.dart';
 import '../../theme/journal_theme.dart';
 import '../widgets/collection_detail_page.dart';
 import '../widgets/cover_art_image.dart';
@@ -166,6 +167,7 @@ class _SonglistsScreenState extends ConsumerState<SonglistsScreen> {
       context: context,
       isScrollControlled: true,
       builder: (ctx) {
+        final tokens = ctx.skinTokens;
         return FractionallySizedBox(
           heightFactor: 0.72,
           child: SafeArea(
@@ -176,18 +178,18 @@ class _SonglistsScreenState extends ConsumerState<SonglistsScreen> {
                   padding: const EdgeInsets.fromLTRB(16, 14, 10, 10),
                   child: Row(
                     children: [
-                      Text('全部标签', style: JournalTheme.displaySerif(fontSize: 18)),
+                      Text('全部标签', style: JournalTheme.displaySerif(fontSize: 18, color: tokens.ink)),
                       const Spacer(),
                       OutlinedButton(
                         style: OutlinedButton.styleFrom(
                           backgroundColor:
-                              _selectedTagId.isEmpty ? JournalColors.wash : Colors.transparent,
+                              _selectedTagId.isEmpty ? tokens.wash : Colors.transparent,
                           foregroundColor:
-                              _selectedTagId.isEmpty ? JournalColors.accent : JournalColors.ink,
+                              _selectedTagId.isEmpty ? tokens.accent : tokens.ink,
                           side: BorderSide(
                             color: _selectedTagId.isEmpty
-                                ? JournalColors.accent
-                                : JournalColors.line,
+                                ? tokens.accent
+                                : tokens.line,
                           ),
                           visualDensity: VisualDensity.compact,
                         ),
@@ -210,10 +212,10 @@ class _SonglistsScreenState extends ConsumerState<SonglistsScreen> {
                 const Divider(),
                 Expanded(
                   child: allGroups.isEmpty
-                      ? const Center(
+                      ? Center(
                           child: Text(
                             '当前平台暂无分类标签',
-                            style: TextStyle(color: JournalColors.muted),
+                            style: TextStyle(color: tokens.muted),
                           ),
                         )
                       : ClipRect(
@@ -231,10 +233,10 @@ class _SonglistsScreenState extends ConsumerState<SonglistsScreen> {
                                     children: [
                                       Text(
                                         group.name,
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 13.5,
                                           fontWeight: FontWeight.w700,
-                                          color: JournalColors.ink,
+                                          color: tokens.ink,
                                         ),
                                       ),
                                       const SizedBox(height: 10),
@@ -366,10 +368,10 @@ class _SonglistsScreenState extends ConsumerState<SonglistsScreen> {
 
           Expanded(
             child: RefreshIndicator(
-              color: JournalColors.accent,
+              color: context.skinTokens.accent,
               onRefresh: () => _loadInitial(platform, force: true),
               child: _loading && _items.isEmpty
-                  ? const Center(child: CircularProgressIndicator(color: JournalColors.accent))
+                  ? Center(child: CircularProgressIndicator(color: context.skinTokens.accent))
                   : _error != null && _items.isEmpty
                       ? Center(
                           child: Column(
@@ -478,11 +480,11 @@ class _SonglistsScreenState extends ConsumerState<SonglistsScreen> {
                                             item.name,
                                             maxLines: 2,
                                             overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
+                                            style: TextStyle(
                                               fontSize: 12.5,
                                               height: 1.25,
                                               fontWeight: FontWeight.w500,
-                                              color: JournalColors.ink,
+                                              color: context.skinTokens.ink,
                                             ),
                                           ),
                                         ],
@@ -499,12 +501,12 @@ class _SonglistsScreenState extends ConsumerState<SonglistsScreen> {
                                   padding: const EdgeInsets.only(bottom: 28),
                                   child: Center(
                                     child: _loadingMore
-                                        ? const SizedBox(
+                                        ? SizedBox(
                                             width: 22,
                                             height: 22,
                                             child: CircularProgressIndicator(
                                               strokeWidth: 2,
-                                              color: JournalColors.accent,
+                                              color: context.skinTokens.accent,
                                             ),
                                           )
                                         : OutlinedButton(

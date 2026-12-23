@@ -8,7 +8,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/app_providers.dart';
 import '../../core/models/music_models.dart';
+import '../../theme/app_skin.dart';
 import '../../theme/journal_theme.dart';
+import '../../theme/skin_background_shell.dart';
 import '../player_sheet/sound_effect_sheet.dart';
 
 class _StorageBreakdown {
@@ -133,9 +135,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           quotaBytes: MobileAppServices.fixedMaxCacheBytes,
         );
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('设置')),
-      body: ListView(
+    final tokens = context.skinTokens;
+
+    return SkinBackgroundShell(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(title: const Text('设置')),
+        body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
         children: [
           const _SectionHeader('播放音质'),
@@ -193,7 +199,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         width: 108,
                         height: 108,
                         child: CustomPaint(
-                          painter: _StorageDonutPainter(breakdown: breakdown),
+                          painter: _StorageDonutPainter(
+                            breakdown: breakdown,
+                            trackColor: tokens.washSoft,
+                            audioColor: tokens.accent,
+                            coverColor: tokens.success,
+                            dbColor: tokens.warning,
+                          ),
                           child: Center(
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
@@ -203,13 +215,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                   style: JournalTheme.monoMeta(
                                     fontSize: 13.5,
                                     fontWeight: FontWeight.w700,
-                                    color: JournalColors.ink,
+                                    color: tokens.ink,
                                   ),
                                 ),
                                 const SizedBox(height: 2),
-                                const Text(
+                                Text(
                                   '已使用',
-                                  style: TextStyle(fontSize: 10.5, color: JournalColors.subtle),
+                                  style: TextStyle(fontSize: 10.5, color: tokens.subtle),
                                 ),
                               ],
                             ),
@@ -222,25 +234,25 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             _LegendItem(
-                              color: JournalColors.accent,
+                              color: tokens.accent,
                               label: '音频缓存 (${breakdown.audioTrackCount} 首)',
                               value: _formatBytes(breakdown.audioBytes),
                             ),
                             const SizedBox(height: 8),
                             _LegendItem(
-                              color: JournalColors.success,
+                              color: tokens.success,
                               label: '封面图片缓存',
                               value: _formatBytes(breakdown.coverBytes),
                             ),
                             const SizedBox(height: 8),
                             _LegendItem(
-                              color: JournalColors.warning,
+                              color: tokens.warning,
                               label: '歌词与曲库数据',
                               value: _formatBytes(breakdown.dbAndLyricBytes),
                             ),
                             const SizedBox(height: 8),
                             _LegendItem(
-                              color: JournalColors.line,
+                              color: tokens.line,
                               label: '剩余可用配额',
                               value: _formatBytes(breakdown.remainingBytes),
                             ),
@@ -258,14 +270,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       Expanded(
                         child: Text(
                           '固定 5 GB 智能 LRU 配额，超出时自动淘汰最久未播缓存',
-                          style: const TextStyle(fontSize: 11.5, color: JournalColors.subtle),
+                          style: TextStyle(fontSize: 11.5, color: tokens.subtle),
                         ),
                       ),
                       const SizedBox(width: 10),
                       OutlinedButton.icon(
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: JournalColors.accent,
-                          side: const BorderSide(color: JournalColors.line),
+                          foregroundColor: tokens.accent,
+                          side: BorderSide(color: tokens.line),
                           visualDensity: VisualDensity.compact,
                         ),
                         onPressed: _clearing ? null : _clearCaches,
@@ -283,7 +295,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           const _SectionHeader('运行诊断'),
           Card(
             child: ListTile(
-              leading: const Icon(Icons.terminal_rounded, color: JournalColors.muted),
+              leading: Icon(Icons.terminal_rounded, color: tokens.muted),
               title: const Text('查看本地运行日志'),
               subtitle: const Text('所有引擎与缓存完全在手机本地运行'),
               trailing: const Icon(Icons.chevron_right_rounded),
@@ -293,6 +305,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
           ),
         ],
+      ),
       ),
     );
   }
@@ -325,9 +338,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 }
 
 class _StorageDonutPainter extends CustomPainter {
-  const _StorageDonutPainter({required this.breakdown});
+  const _StorageDonutPainter({
+    required this.breakdown,
+    required this.trackColor,
+    required this.audioColor,
+    required this.coverColor,
+    required this.dbColor,
+  });
 
   final _StorageBreakdown breakdown;
+  final Color trackColor;
+  final Color audioColor;
+  final Color coverColor;
+  final Color dbColor;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -336,7 +359,7 @@ class _StorageDonutPainter extends CustomPainter {
     const strokeWidth = 11.0;
 
     final trackPaint = Paint()
-      ..color = JournalColors.washSoft
+      ..color = trackColor
       ..style = PaintingStyle.stroke
       ..strokeWidth = strokeWidth;
     canvas.drawCircle(center, radius, trackPaint);
@@ -347,9 +370,9 @@ class _StorageDonutPainter extends CustomPainter {
 
     final rect = Rect.fromCircle(center: center, radius: radius);
     final segments = <(int, Color)>[
-      (breakdown.audioBytes, JournalColors.accent),
-      (breakdown.coverBytes, JournalColors.success),
-      (breakdown.dbAndLyricBytes, JournalColors.warning),
+      (breakdown.audioBytes, audioColor),
+      (breakdown.coverBytes, coverColor),
+      (breakdown.dbAndLyricBytes, dbColor),
     ];
 
     var startAngle = -math.pi / 2;
@@ -370,7 +393,9 @@ class _StorageDonutPainter extends CustomPainter {
   bool shouldRepaint(covariant _StorageDonutPainter oldDelegate) =>
       oldDelegate.breakdown.audioBytes != breakdown.audioBytes ||
       oldDelegate.breakdown.coverBytes != breakdown.coverBytes ||
-      oldDelegate.breakdown.dbAndLyricBytes != breakdown.dbAndLyricBytes;
+      oldDelegate.breakdown.dbAndLyricBytes != breakdown.dbAndLyricBytes ||
+      oldDelegate.audioColor != audioColor ||
+      oldDelegate.trackColor != trackColor;
 }
 
 class _StackedQuotaBar extends StatelessWidget {
@@ -380,6 +405,7 @@ class _StackedQuotaBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = context.skinTokens;
     final quota = breakdown.quotaBytes.toDouble();
     final audioFrac = (breakdown.audioBytes / quota).clamp(0.0, 1.0);
     final coverFrac = (breakdown.coverBytes / quota).clamp(0.0, 1.0);
@@ -402,12 +428,12 @@ class _StackedQuotaBar extends StatelessWidget {
         child: Row(
           children: [
             if (audioW > 0)
-              Expanded(flex: audioW, child: Container(color: JournalColors.accent)),
+              Expanded(flex: audioW, child: Container(color: tokens.accent)),
             if (coverW > 0)
-              Expanded(flex: coverW, child: Container(color: JournalColors.success)),
+              Expanded(flex: coverW, child: Container(color: tokens.success)),
             if (dbW > 0)
-              Expanded(flex: dbW, child: Container(color: JournalColors.warning)),
-            Expanded(flex: remW, child: Container(color: JournalColors.washSoft)),
+              Expanded(flex: dbW, child: Container(color: tokens.warning)),
+            Expanded(flex: remW, child: Container(color: tokens.washSoft)),
           ],
         ),
       ),
@@ -428,6 +454,7 @@ class _LegendItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = context.skinTokens;
     return Row(
       children: [
         Container(
@@ -441,7 +468,7 @@ class _LegendItem extends StatelessWidget {
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 12, color: JournalColors.muted),
+            style: TextStyle(fontSize: 12, color: tokens.muted),
           ),
         ),
         Text(
@@ -449,7 +476,7 @@ class _LegendItem extends StatelessWidget {
           style: JournalTheme.monoMeta(
             fontSize: 11.5,
             fontWeight: FontWeight.w600,
-            color: JournalColors.ink,
+            color: tokens.ink,
           ),
         ),
       ],
@@ -503,9 +530,12 @@ class _LogsViewerPageState extends ConsumerState<_LogsViewerPage> {
   Widget build(BuildContext context) {
     final db = ref.read(mobileServicesProvider).db;
     final logs = db.getRecentLogs(limit: 150);
+    final tokens = context.skinTokens;
 
-    return Scaffold(
-      appBar: AppBar(
+    return SkinBackgroundShell(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
         title: const Text('运行日志'),
         actions: [
           IconButton(
@@ -545,16 +575,17 @@ class _LogsViewerPageState extends ConsumerState<_LogsViewerPage> {
                 final level = l['level'].toString();
                 final ts = DateTime.fromMillisecondsSinceEpoch(l['time'] as int);
                 final color = level == 'error'
-                    ? JournalColors.error
+                    ? tokens.error
                     : level == 'warn'
-                        ? JournalColors.warning
-                        : JournalColors.muted;
+                        ? tokens.warning
+                        : tokens.muted;
                 return Text(
                   '${ts.hour.toString().padLeft(2, '0')}:${ts.minute.toString().padLeft(2, '0')}:${ts.second.toString().padLeft(2, '0')} [$level] ${l['message']}',
                   style: JournalTheme.monoMeta(fontSize: 11.5, color: color),
                 );
               },
             ),
+      ),
     );
   }
 }

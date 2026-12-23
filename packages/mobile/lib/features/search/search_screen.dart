@@ -7,6 +7,7 @@ import '../../app/app_providers.dart';
 import '../../core/models/music_models.dart';
 import '../../core/player/track_resolver.dart';
 import '../../theme/journal_theme.dart';
+import '../../theme/skin_background_shell.dart';
 import '../widgets/track_tile.dart';
 
 class SearchScreen extends ConsumerStatefulWidget {
@@ -166,8 +167,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final history = services.db.getSearchHistory(limit: 12);
     final cs = Theme.of(context).colorScheme;
 
-    return Scaffold(
-      appBar: AppBar(
+    return SkinBackgroundShell(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
         titleSpacing: 0,
         title: Padding(
           padding: const EdgeInsets.only(right: 14),
@@ -386,6 +389,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                 ],
                               ],
                             ),
+      ),
     );
   }
 }

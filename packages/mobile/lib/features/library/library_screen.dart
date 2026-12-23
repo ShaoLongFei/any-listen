@@ -289,7 +289,7 @@ class LibraryScreen extends ConsumerWidget {
                       ].join(' · '),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 12, color: JournalColors.muted),
+                      style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
                     ),
                     trailing: PopupMenuButton<String>(
                       onSelected: (action) {
@@ -501,13 +501,13 @@ class _PlaylistDetailPageState extends ConsumerState<_PlaylistDetailPage> {
         ],
       ),
       body: tracks.isEmpty
-          ? const Center(
+          ? Center(
               child: Padding(
-                padding: EdgeInsets.all(24),
+                padding: const EdgeInsets.all(24),
                 child: Text(
                   '歌单还没有曲目\n可在播放详情页或歌曲右侧菜单点「添加到歌单」',
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: JournalColors.muted, height: 1.6),
+                  style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, height: 1.6),
                 ),
               ),
             )
@@ -535,10 +535,10 @@ class _PlaylistDetailPageState extends ConsumerState<_PlaylistDetailPage> {
                         onTap: () => services.audioHandler.playTracks(tracks, startIndex: idx),
                         trailingAction: IconButton(
                           visualDensity: VisualDensity.compact,
-                          icon: const Icon(
+                          icon: Icon(
                             Icons.remove_circle_outline,
                             size: 19,
-                            color: JournalColors.subtle,
+                            color: Theme.of(context).colorScheme.outline,
                           ),
                           onPressed: () {
                             services.db.removeTrackFromPlaylist(playlist.id, track.id);

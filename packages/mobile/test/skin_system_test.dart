@@ -127,4 +127,22 @@ void main() {
     expect(container.read(activeSkinProvider).brightness, Brightness.dark);
     expect(db.getSetting('skin_id'), 'midnight_vinyl');
   });
+
+  test('no mobile feature files or main.dart hardcode JournalColors static constants', () {
+    final offenders = <String>[];
+    final targets = <File>[
+      File('lib/main.dart'),
+      ...Directory('lib/features')
+          .listSync(recursive: true)
+          .whereType<File>()
+          .where((f) => f.path.endsWith('.dart')),
+    ];
+    for (final file in targets) {
+      final text = file.readAsStringSync();
+      if (text.contains('JournalColors.')) {
+        offenders.add(file.path);
+      }
+    }
+    expect(offenders, isEmpty, reason: 'Hardcoded JournalColors found in: ${offenders.join(', ')}');
+  });
 }

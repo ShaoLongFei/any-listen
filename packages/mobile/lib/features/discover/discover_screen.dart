@@ -166,7 +166,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
     return Scaffold(
       appBar: const MobileTopHeader(showSearchBar: true),
       body: RefreshIndicator(
-        color: JournalColors.accent,
+        color: Theme.of(context).colorScheme.primary,
         onRefresh: () => _loadForPlatform(platform, force: true),
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),

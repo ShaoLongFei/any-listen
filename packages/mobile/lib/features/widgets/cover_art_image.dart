@@ -1,7 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
-import '../../theme/journal_theme.dart';
+import '../../theme/app_skin.dart';
 
 /// Unified cover image widget that attaches browser User-Agent & CDN Referer
 /// headers so NetEase (`p1/p2.music.126.net`), QQ Music, Kugou, Kuwo, and Migu
@@ -77,15 +77,16 @@ class CoverArtImage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final normalized = normalizeUrl(url, thumbnailSize: thumbnailSize);
+    final tokens = context.skinTokens;
     final placeholder = Container(
       width: width,
       height: height,
-      color: JournalColors.washSoft,
+      color: tokens.washSoft,
       alignment: Alignment.center,
       child: Icon(
         Icons.album_outlined,
         size: iconSize,
-        color: JournalColors.subtle,
+        color: tokens.subtle,
       ),
     );
 

@@ -134,10 +134,10 @@ class _ChartsScreenState extends ConsumerState<ChartsScreen> {
     return Scaffold(
       appBar: const MobileTopHeader(title: '排行榜'),
       body: RefreshIndicator(
-        color: JournalColors.accent,
+        color: Theme.of(context).colorScheme.primary,
         onRefresh: () => _load(platform, force: true),
         child: _loading && _charts.isEmpty
-            ? const Center(child: CircularProgressIndicator(color: JournalColors.accent))
+            ? Center(child: CircularProgressIndicator(color: Theme.of(context).colorScheme.primary))
             : _error != null && _charts.isEmpty
                 ? Center(
                     child: Column(
@@ -288,11 +288,11 @@ class _ChartsScreenState extends ConsumerState<ChartsScreen> {
                                     board.name,
                                     maxLines: 2,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 12.5,
                                       height: 1.25,
                                       fontWeight: FontWeight.w500,
-                                      color: JournalColors.ink,
+                                      color: Theme.of(context).colorScheme.onSurface,
                                     ),
                                   ),
                                 ],

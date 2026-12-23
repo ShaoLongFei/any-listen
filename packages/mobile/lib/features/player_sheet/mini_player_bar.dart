@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/app_providers.dart';
+import '../../theme/app_skin.dart';
 import '../widgets/cover_art_image.dart';
 import 'play_detail_sheet.dart';
 import 'queue_drawer.dart';
@@ -18,12 +19,13 @@ class MiniPlayerBar extends ConsumerWidget {
 
     final handler = ref.read(mobileServicesProvider).audioHandler;
     final cs = Theme.of(context).colorScheme;
+    final tokens = context.skinTokens;
     final progress = (snap.duration.inMilliseconds > 0)
         ? (snap.position.inMilliseconds / snap.duration.inMilliseconds).clamp(0.0, 1.0)
         : 0.0;
 
     return Container(
-      color: cs.surface,
+      color: tokens.hasBackdrop ? Colors.transparent : cs.surface,
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
       child: GestureDetector(
         onVerticalDragEnd: (details) {
@@ -32,7 +34,9 @@ class MiniPlayerBar extends ConsumerWidget {
           }
         },
         child: Material(
-          color: cs.surfaceContainerHigh,
+          color: tokens.hasBackdrop
+              ? tokens.surface.withValues(alpha: tokens.barOpacity)
+              : cs.surfaceContainerHigh,
           elevation: 2,
           shadowColor: cs.shadow.withValues(alpha: 0.14),
           borderRadius: BorderRadius.circular(20),

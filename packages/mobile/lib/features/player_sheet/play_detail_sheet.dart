@@ -5,7 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/app_providers.dart';
 import '../../core/models/music_models.dart';
+import '../../theme/app_skin.dart';
 import '../../theme/journal_theme.dart';
+import '../../theme/skin_background_shell.dart';
 import '../widgets/add_to_playlist_sheet.dart';
 import '../widgets/cover_art_image.dart';
 import 'hot_comments_view.dart';
@@ -24,7 +26,7 @@ class PlayDetailSheet extends ConsumerStatefulWidget {
       isScrollControlled: true,
       useSafeArea: false,
       showDragHandle: false,
-      backgroundColor: JournalColors.paper,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       builder: (_) => const PlayDetailSheet(),
     );
   }
@@ -64,20 +66,10 @@ class _PlayDetailSheetState extends ConsumerState<PlayDetailSheet> {
     final topInset = math.max(hardwareTop, math.max(mq.padding.top, mq.viewPadding.top));
     final bottomInset = math.max(hardwareBottom, math.max(mq.padding.bottom, mq.viewPadding.bottom));
     final cs = Theme.of(context).colorScheme;
+    final tokens = context.skinTokens;
 
-    return Container(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            cs.primaryContainer.withValues(alpha: 0.42),
-            cs.surface,
-            cs.surfaceContainerLow,
-          ],
-          stops: const [0.0, 0.42, 1.0],
-        ),
-      ),
+    return SkinBackgroundShell(
+      isPlayDetail: true,
       child: Material(
         color: Colors.transparent,
         child: Padding(
@@ -188,7 +180,7 @@ class _PlayDetailSheetState extends ConsumerState<PlayDetailSheet> {
                             ].join(' · '),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 13, color: JournalColors.muted),
+                            style: TextStyle(fontSize: 13, color: tokens.muted),
                           ),
                         ],
                       ),
@@ -198,16 +190,16 @@ class _PlayDetailSheetState extends ConsumerState<PlayDetailSheet> {
                       tooltip: '音效设置',
                       icon: Icon(
                         Icons.equalizer_rounded,
-                        color: fxState.hasAnyActiveEffect ? cs.primary : JournalColors.ink,
+                        color: fxState.hasAnyActiveEffect ? cs.primary : tokens.ink,
                       ),
                       onPressed: () => SoundEffectSheet.open(context),
                     ),
                     IconButton(
                       iconSize: 25,
                       tooltip: '添加到歌单',
-                      icon: const Icon(
+                      icon: Icon(
                         Icons.playlist_add_rounded,
-                        color: JournalColors.ink,
+                        color: tokens.ink,
                       ),
                       onPressed: () => AddToPlaylistSheet.open(context, track),
                     ),
@@ -216,7 +208,7 @@ class _PlayDetailSheetState extends ConsumerState<PlayDetailSheet> {
                       tooltip: isLoved ? '取消喜欢' : '喜欢',
                       icon: Icon(
                         isLoved ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-                        color: isLoved ? JournalColors.accent : JournalColors.muted,
+                        color: isLoved ? tokens.accent : tokens.muted,
                       ),
                       onPressed: () {
                         if (isLoved) {
@@ -260,14 +252,14 @@ class _PlayDetailSheetState extends ConsumerState<PlayDetailSheet> {
                     margin: const EdgeInsets.only(top: 8),
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                     decoration: BoxDecoration(
-                      color: JournalColors.errorWash,
+                      color: tokens.errorWash,
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text(
                       '解析失败：${snap.resolveStatus.error}',
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 12, color: JournalColors.error),
+                      style: TextStyle(fontSize: 12, color: tokens.error),
                     ),
                   ),
 
@@ -451,10 +443,11 @@ class _MetaPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final tokens = context.skinTokens;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3.5),
       decoration: BoxDecoration(
-        color: highlighted ? JournalColors.successWash : cs.surfaceContainerHigh,
+        color: highlighted ? tokens.successWash : cs.surfaceContainerHigh,
         borderRadius: BorderRadius.circular(8),
       ),
       child: Text(
@@ -462,7 +455,7 @@ class _MetaPill extends StatelessWidget {
         style: TextStyle(
           fontSize: 11,
           fontWeight: FontWeight.w600,
-          color: highlighted ? JournalColors.success : cs.onSurfaceVariant,
+          color: highlighted ? tokens.success : cs.onSurfaceVariant,
         ),
       ),
     );

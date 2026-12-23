@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/app_providers.dart';
 import '../../core/models/music_models.dart';
+import '../../theme/app_skin.dart';
+import '../../theme/skin_background_shell.dart';
 import '../../core/player/track_resolver.dart';
 import '../../theme/journal_theme.dart';
 import 'cover_art_image.dart';
@@ -108,9 +110,12 @@ class _CollectionDetailPageState extends ConsumerState<CollectionDetailPage> {
     final isSaved = summary != null &&
         services.db.isSonglistSaved(summary.source, summary.id);
     final cs = Theme.of(context).colorScheme;
+    final tokens = context.skinTokens;
 
-    return Scaffold(
-      appBar: AppBar(
+    return SkinBackgroundShell(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
         title: Text(
           widget.title,
           maxLines: 1,
@@ -144,7 +149,7 @@ class _CollectionDetailPageState extends ConsumerState<CollectionDetailPage> {
                             end: Alignment.bottomCenter,
                             colors: [
                               cs.primaryContainer.withValues(alpha: 0.32),
-                              cs.surface,
+                              tokens.hasBackdrop ? Colors.transparent : cs.surface,
                             ],
                           ),
                         ),
@@ -286,6 +291,7 @@ class _CollectionDetailPageState extends ConsumerState<CollectionDetailPage> {
                     const SliverToBoxAdapter(child: SizedBox(height: 24)),
                   ],
                 ),
+      ),
     );
   }
 }

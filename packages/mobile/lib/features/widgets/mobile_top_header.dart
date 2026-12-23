@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/app_providers.dart';
 import '../../core/models/music_models.dart';
+import '../../theme/app_skin.dart';
 import '../search/search_screen.dart';
 import '../settings/settings_screen.dart';
 
@@ -31,11 +32,13 @@ class MobileTopHeader extends ConsumerWidget implements PreferredSizeWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final platform = ref.watch(selectedPlatformProvider);
     final cs = Theme.of(context).colorScheme;
+    final tokens = context.skinTokens;
 
     return Container(
-      color: cs.surface,
+      color: tokens.hasBackdrop ? tokens.paper.withValues(alpha: tokens.barOpacity) : cs.surface,
       padding: const EdgeInsets.only(top: 6),
       child: AppBar(
+        backgroundColor: Colors.transparent,
         toolbarHeight: 62,
         automaticallyImplyLeading: false,
         titleSpacing: 6,
