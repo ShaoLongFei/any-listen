@@ -7,6 +7,7 @@ import { langList, type Message } from '@/plugins/i18n'
 
 import About from './About.svelte'
 import Font from './Font.svelte'
+import SkinGallery from './SkinGallery.svelte'
 
 interface SettingBase<T = unknown> {
   field: keyof AnyListen.AppSetting
@@ -59,6 +60,17 @@ export interface SettingListSection {
   list: Array<SettingListItem | null>
 }
 export const settings: SettingListSection[] = [
+  {
+    id: 'appearance',
+    name: 'settings.appearance',
+    list: [
+      {
+        id: 'appearance.skins',
+        type: 'component',
+        component: () => SkinGallery,
+      },
+    ],
+  },
   {
     id: 'basic',
     name: 'settings__basic',

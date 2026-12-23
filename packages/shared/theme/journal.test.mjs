@@ -230,3 +230,25 @@ test('all IP skins have landscape WebP + thumb assets on disk within size budget
     assert.ok(thumbStat.size > 1_000 && thumbStat.size <= 60_000, `${skin.id} thumb WebP out of budget: ${thumbStat.size}B`)
   }
 })
+
+test('i18n locales and settings.ts register appearance skin gallery as first chapter', async () => {
+  const requiredKeys = [
+    'settings.appearance',
+    'settings.appearance.style_group',
+    'settings.appearance.ip_group',
+    'settings.appearance.active',
+    'settings.appearance.light',
+    'settings.appearance.dark',
+  ]
+  for (const locale of ['zh-cn', 'zh-tw', 'en-us']) {
+    const raw = await readFile(new URL(`../i18n/langs/${locale}.json`, import.meta.url), 'utf8')
+    const json = JSON.parse(raw)
+    for (const key of requiredKeys) {
+      assert.ok(typeof json[key] === 'string' && json[key].length > 0, `${locale}.json missing ${key}`)
+    }
+  }
+  const settingsSrc = await readFile(new URL('../../view-main/src/views/Setting/AppSetting/settings.ts', import.meta.url), 'utf8')
+  const appearanceIdx = settingsSrc.indexOf("id: 'appearance'")
+  const basicIdx = settingsSrc.indexOf("id: 'basic'")
+  assert.ok(appearanceIdx !== -1 && basicIdx !== -1 && appearanceIdx < basicIdx, 'appearance must be first settings chapter before basic')
+})
