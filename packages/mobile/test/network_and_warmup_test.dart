@@ -1,7 +1,9 @@
 import 'dart:io';
 import 'dart:math';
 
+import 'package:any_listen_mobile/core/models/music_models.dart';
 import 'package:any_listen_mobile/core/net/fast_http_client.dart';
+import 'package:any_listen_mobile/core/player/track_resolver.dart';
 import 'package:any_listen_mobile/core/sources/source_scorer.dart';
 import 'package:any_listen_mobile/core/storage/mobile_database.dart';
 import 'package:dio/dio.dart';
@@ -143,6 +145,47 @@ void main() {
 
       final snap = db2.getCatalogSnapshot('topSongs::kg');
       expect(snap, contains('TOP500'));
+    });
+  });
+
+  group('Cross-platform same-song matcher', () {
+    test('matches identical song across platforms and rejects covers/wrong duration', () {
+      const orig = MusicTrack(
+        id: 'kg_1',
+        name: "We Can't Stop (Radio Edit)",
+        singer: 'Miley Cyrus',
+        source: 'kg',
+        musicId: '1',
+        interval: '03:51',
+      );
+      const goodMatch = MusicTrack(
+        id: 'wy_99',
+        name: "We Can't Stop",
+        singer: 'Miley Cyrus',
+        source: 'wy',
+        musicId: '99',
+        interval: '03:52',
+      );
+      const wrongSinger = MusicTrack(
+        id: 'wy_100',
+        name: "We Can't Stop",
+        singer: 'Random Cover Band',
+        source: 'wy',
+        musicId: '100',
+        interval: '03:51',
+      );
+      const wrongDuration = MusicTrack(
+        id: 'wy_101',
+        name: "We Can't Stop",
+        singer: 'Miley Cyrus',
+        source: 'wy',
+        musicId: '101',
+        interval: '01:30',
+      );
+
+      expect(TrackResolver.isSameSongCandidate(orig, goodMatch), isTrue);
+      expect(TrackResolver.isSameSongCandidate(orig, wrongSinger), isFalse);
+      expect(TrackResolver.isSameSongCandidate(orig, wrongDuration), isFalse);
     });
   });
 }

@@ -48,14 +48,16 @@ class TrackResolver {
     scheduler = PrefetchScheduler(
       prefetchAudio: prefetchTrack,
       prefetchAssets: _prefetchTrackAssets,
-      maxConcurrentAudio: 3,
-      maxConcurrentAssets: 3,
+      maxConcurrentAudio: 5,
+      maxConcurrentAssets: 4,
     );
   }
 
-  static const int urgentPrimaryLimit = 3;
-  static const int urgentHedgeLimit = 3;
-  static const Duration urgentHedgeDelay = Duration(milliseconds: 600);
+  static const int urgentPrimaryLimit = 6;
+  static const int urgentHedgeLimit = 4;
+  static const Duration urgentHedgeDelay = Duration(milliseconds: 350);
+  static const int backgroundPrimaryLimit = 3;
+  static const int backgroundHedgeLimit = 2;
   static const int queuePrefetchLookahead = 15;
 
   final MobileDatabase db;
@@ -77,7 +79,7 @@ class TrackResolver {
   int _activeUrlPreResolves = 0;
   static const int _unplayableTtlMs = 5 * 60 * 1000;
   static const int _urlCacheTtlMs = 10 * 60 * 1000;
-  static const int _maxConcurrentUrlPreResolves = 2;
+  static const int _maxConcurrentUrlPreResolves = 4;
 
   String get preferredQuality => db.getSetting('preferred_quality') ?? '128k';
 
@@ -215,19 +217,20 @@ class TrackResolver {
     _unplayableUntilMs.remove(track.id);
 
     // 1b. If a background prefetch race is already resolving this exact track+quality,
-    //     join it directly instead of launching duplicate requests!
+    //     join it briefly (up to 700ms) so an already-nearly-done prefetch is reused
+    //     without ever letting a slow background wave stall a foreground user click!
     final joinKey = AudioCacheProxy.cacheKey(track.id, requestedQuality);
     final pendingPrefetch = _inFlightAudio[joinKey];
     if (pendingPrefetch != null) {
       try {
-        final joined = await pendingPrefetch;
+        final joined = await pendingPrefetch.timeout(const Duration(milliseconds: 700));
         if (cancelToken?.isCancelled != true) {
           cacheProxy.setPinnedKey(joined.cacheKey);
           onLog?.call('info', '[resolver] joined in-flight prefetch ${track.name} (${joined.quality})');
           return joined;
         }
       } catch (_) {
-        // Fall through to full urgent multi-wave race if the background race failed
+        // Fall through to full 6+4 urgent race immediately if background race failed or took >700ms
       }
     }
 
@@ -284,15 +287,27 @@ class TrackResolver {
       final triedComposite = <String>{};
       Object? lastError;
 
-      // Multi-wave fallback:
-      // Wave 0: 3 immediate primary + 3 hedged sources at 600ms (same-tier at 128k, or fallback tier at >=320k)
-      // Wave 1: wait for full 17-source pool, try up to 5 untried primary + 3 hedged lanes
-      // Wave 2: try remaining untried sources at 128k before giving up
-      for (var wave = 0; wave < 3; wave++) {
+      // Multi-wave fallback + cross-platform same-song fallback:
+      // Wave 0: 6 immediate primary + 4 hedged sources at 350ms (10-way coverage, 3s timeout)
+      // Cross-platform fallback: if Wave 0 exhausted on original platform, search alternative
+      //   platforms (wy/kw/tx/kg) for exact same song+singer before grinding leftover weak sources!
+      // Wave 1: try any remaining untried sources on original platform at 128k
+      for (var wave = 0; wave < 2; wave++) {
         if (cancelToken?.isCancelled == true) {
           throw Exception('Race canceled');
         }
         if (wave > 0) {
+          // Before slow Wave 2 on a likely copyright-blocked platform, try cross-platform fallback!
+          final crossHit = await _tryCrossPlatformFallback(
+            track: track,
+            requestedQuality: requestedQuality,
+            tiers: tiers,
+            cancelToken: cancelToken,
+          );
+          if (crossHit != null) return crossHit;
+          if (cancelToken?.isCancelled == true) {
+            throw Exception('Race canceled');
+          }
           await sourcePool.init();
           poolSources = sourcePool.eligibleSourcesFor(track.source, requestedQuality);
         }
@@ -304,6 +319,7 @@ class TrackResolver {
           tiers: tiers,
           triedComposite: triedComposite,
           wave: wave,
+          urgent: true,
         );
         if (waveSpecs.isEmpty) break;
 
@@ -365,6 +381,17 @@ class TrackResolver {
         }
       }
 
+      // Final fallback attempt if Wave 0 broke early without entering Wave 1
+      if (cancelToken?.isCancelled != true) {
+        final crossHit = await _tryCrossPlatformFallback(
+          track: track,
+          requestedQuality: requestedQuality,
+          tiers: tiers,
+          cancelToken: cancelToken,
+        );
+        if (crossHit != null) return crossHit;
+      }
+
       // All waves failed for this specific track: do NOT let one unplayable song
       // leave healthy sources stuck in cooldown for the next track!
       if (triedComposite.isNotEmpty) {
@@ -378,6 +405,173 @@ class TrackResolver {
     }
   }
 
+  /// Desktop-aligned cross-platform same-song fallback (`findMusicAlternatives`):
+  /// When the original platform's Wave 1 (10 sources) fails, searches alternative
+  /// platforms (`wy`, `kw`, `tx`, `kg`) for an exact same-song + same-singer match,
+  /// races its top 5 sources, and caches the audio under the original track's cache key.
+  Future<ResolvedPlayableMedia?> _tryCrossPlatformFallback({
+    required MusicTrack track,
+    required String requestedQuality,
+    required List<String> tiers,
+    CancelToken? cancelToken,
+  }) async {
+    if (cancelToken?.isCancelled == true) return null;
+    const allPlatforms = ['wy', 'kw', 'tx', 'kg'];
+    final altPlatforms = allPlatforms.where((p) => p != track.source).take(3).toList();
+    if (altPlatforms.isEmpty) return null;
+
+    final cleanQuery = '${_stripBracketTags(track.name)} ${track.singer.split(RegExp(r"[、,/&]")).first}'
+        .trim();
+    if (cleanQuery.isEmpty) return null;
+
+    try {
+      final searchResults = await Future.wait(
+        altPlatforms.map((plat) async {
+          try {
+            final list = await catalog
+                .searchMusic(source: plat, query: cleanQuery, limit: 6)
+                .timeout(const Duration(milliseconds: 2200));
+            return list.where((cand) => isSameSongCandidate(track, cand)).toList();
+          } catch (_) {
+            return const <MusicTrack>[];
+          }
+        }),
+      );
+      if (cancelToken?.isCancelled == true) return null;
+
+      final matches = <MusicTrack>[];
+      for (final group in searchResults) {
+        if (group.isNotEmpty) matches.add(group.first);
+      }
+      if (matches.isEmpty) return null;
+
+      // Race up to 2 best cross-platform matches concurrently (top 4 sources each)
+      final specs = <RaceCandidateSpec>[];
+      final altBySpecId = <String, MusicTrack>{};
+      for (final alt in matches.take(2)) {
+        final pool = sourcePool.eligibleSourcesFor(alt.source, requestedQuality);
+        if (pool.isEmpty) continue;
+        final picked = scorer.selectCandidates(
+          candidateSourceIds: pool,
+          platform: alt.source,
+          quality: requestedQuality,
+          limit: 4,
+          urgent: true,
+          allowCooldownEscape: true,
+        );
+        for (final s in picked) {
+          final cid = '${s.sourceId}@$requestedQuality@${alt.source}';
+          altBySpecId[cid] = alt;
+          specs.add(
+            RaceCandidateSpec(
+              sourceId: cid,
+              delay: Duration.zero,
+              resolveUrl: (_) => sourcePool.getMusicUrl(
+                sourceId: s.sourceId,
+                track: alt,
+                quality: requestedQuality,
+                timeout: const Duration(milliseconds: 3200),
+              ),
+            ),
+          );
+        }
+      }
+      if (specs.isEmpty) return null;
+
+      onLog?.call(
+        'info',
+        '[resolver] cross-platform fallback racing ${specs.length} candidates (${matches.take(2).map((m) => m.source).join(",")}) for ${track.name}',
+      );
+
+      final winner = await racer.race(
+        candidates: specs,
+        trackInterval: track.interval,
+        maxConcurrency: specs.length,
+        outerCancel: cancelToken,
+      );
+      if (cancelToken?.isCancelled == true) {
+        winner.cancelToken.cancel('canceled after cross-platform win');
+        return null;
+      }
+
+      final parts = winner.sourceId.split('@');
+      final winnerSource = parts.first;
+      final winnerQuality = parts.length > 1 ? parts[1] : requestedQuality;
+      final altPlatform = parts.length > 2 ? parts[2] : altBySpecId[winner.sourceId]?.source ?? 'alt';
+      final cacheKey = AudioCacheProxy.cacheKey(track.id, winnerQuality);
+      _saveCachedPlayUrl(track.id, winnerQuality, winner.url, '$winnerSource($altPlatform)');
+
+      final proxyUri = await cacheProxy.startCachingStream(cacheKey, winner);
+      cacheProxy.setPinnedKey(cacheKey);
+      onLog?.call(
+        'info',
+        '[resolver] cross-platform winner=${track.source}->$altPlatform:$winnerSource ($winnerQuality/${winner.fileType}, ${winner.latencyMs} ms)',
+      );
+      return ResolvedPlayableMedia(
+        uri: proxyUri,
+        cacheKey: cacheKey,
+        quality: winnerQuality,
+        fromCache: false,
+        sourceName: '$winnerSource·换源',
+      );
+    } catch (e) {
+      if (cancelToken?.isCancelled == true) rethrow;
+      onLog?.call('warn', '[resolver] cross-platform fallback missed for ${track.name}: $e');
+      return null;
+    }
+  }
+
+  static String _stripBracketTags(String input) {
+    return input
+        .replaceAll(RegExp(r'[\(\[（【][^)\]）】]*[\)\]）】]'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+  }
+
+  static String _normalizeToken(String input) {
+    return _stripBracketTags(input)
+        .toLowerCase()
+        .replaceAll(RegExp(r"[\s\-_·.,!?'’" '"`~&/\\\\]+'), '');
+  }
+
+  static bool isSameSongCandidate(MusicTrack orig, MusicTrack cand) {
+    final origName = _normalizeToken(orig.name);
+    final candName = _normalizeToken(cand.name);
+    if (origName.isEmpty || candName.isEmpty) return false;
+
+    final nameMatch = origName == candName ||
+        (origName.length >= 4 &&
+            candName.length >= 4 &&
+            (origName.startsWith(candName) || candName.startsWith(origName)));
+    if (!nameMatch) return false;
+
+    // Require at least one matching artist token when both tracks have singers
+    final origSingers = orig.singer
+        .split(RegExp(r'[、,/&×xX]+'))
+        .map(_normalizeToken)
+        .where((s) => s.length >= 2)
+        .toSet();
+    final candSingers = cand.singer
+        .split(RegExp(r'[、,/&×xX]+'))
+        .map(_normalizeToken)
+        .where((s) => s.length >= 2)
+        .toSet();
+    if (origSingers.isNotEmpty && candSingers.isNotEmpty) {
+      final hasOverlap = origSingers.any(
+        (os) => candSingers.any((cs) => os == cs || os.contains(cs) || cs.contains(os)),
+      );
+      if (!hasOverlap) return false;
+    }
+
+    // Check duration consistency (±10s tolerance when both have valid durations)
+    final d1 = AudioStreamValidator.parseIntervalSeconds(orig.interval);
+    final d2 = AudioStreamValidator.parseIntervalSeconds(cand.interval);
+    if (d1 > 20 && d2 > 20 && (d1 - d2).abs() > 10) {
+      return false;
+    }
+    return true;
+  }
+
   List<RaceCandidateSpec> _buildWaveSpecs({
     required MusicTrack track,
     required List<String> poolSources,
@@ -385,18 +579,21 @@ class TrackResolver {
     required List<String> tiers,
     required Set<String> triedComposite,
     required int wave,
+    bool urgent = true,
   }) {
     final specs = <RaceCandidateSpec>[];
-    // Always hedge! When requestedQuality is already 128k (tiers.length == 1), hedge with
-    // additional untried same-tier 128k sources after 600ms so slow primary sources never stall playback.
     final hedgeTier = tiers.length >= 2 ? tiers.last : requestedQuality;
     final urlTimeout = wave == 0
-        ? const Duration(milliseconds: 4500)
-        : (wave == 1 ? const Duration(seconds: 6) : const Duration(seconds: 8));
+        ? (urgent ? const Duration(milliseconds: 3000) : const Duration(milliseconds: 4000))
+        : const Duration(milliseconds: 4800);
 
     if (wave == 0 || wave == 1) {
-      final primaryLimit = wave == 0 ? urgentPrimaryLimit : 5;
-      final hedgeLimit = wave == 0 ? urgentHedgeLimit : 3;
+      final primaryLimit = wave == 0
+          ? (urgent ? urgentPrimaryLimit : backgroundPrimaryLimit)
+          : 5;
+      final hedgeLimit = wave == 0
+          ? (urgent ? urgentHedgeLimit : backgroundHedgeLimit)
+          : 3;
       final untriedPrimary =
           poolSources.where((id) => !triedComposite.contains('$id@$requestedQuality')).toList();
 
@@ -405,7 +602,7 @@ class TrackResolver {
         platform: track.source,
         quality: requestedQuality,
         limit: primaryLimit,
-        urgent: true,
+        urgent: urgent,
         allowCooldownEscape: true,
       );
 
@@ -436,7 +633,7 @@ class TrackResolver {
         platform: track.source,
         quality: hedgeTier,
         limit: hedgeLimit,
-        urgent: true,
+        urgent: urgent,
         allowCooldownEscape: true,
       );
       for (final s in hedgePicked) {
@@ -703,6 +900,7 @@ class TrackResolver {
           tiers: tiers,
           triedComposite: tried,
           wave: wave,
+          urgent: false,
         );
         if (specs.isEmpty) break;
         for (final s in specs) {

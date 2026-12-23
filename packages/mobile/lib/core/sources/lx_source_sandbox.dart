@@ -514,8 +514,8 @@ class LxSourcePool {
   /// are booted (or full parallel init completes / [maxWait] elapses).
   Future<void> waitUntilPlayable(
     String platform, {
-    int minReadyCount = 5,
-    Duration maxWait = const Duration(milliseconds: 2800),
+    int minReadyCount = 2,
+    Duration maxWait = const Duration(milliseconds: 1200),
   }) async {
     if (_initialized) return;
     final initF = init();

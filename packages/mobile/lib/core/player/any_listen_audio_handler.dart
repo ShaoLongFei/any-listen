@@ -161,10 +161,11 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
       ),
     );
     if (savedQueue.isNotEmpty && safeIdx >= 0) {
-      // Immediately warm restored current track (lyric + audio + comments) and next 15 tracks
+      // Only warm the restored current track's metadata + audio head at low priority so
+      // an idle old queue never hijacks priority-0 prefetch slots from Home Discover playlists!
+      // Full 15-track queue prefetch kicks in immediately if the user resumes playback.
       unawaited(_loadMetadataAsync(savedQueue[safeIdx], safeIdx));
-      unawaited(resolver.prefetchTrack(savedQueue[safeIdx]));
-      resolver.prefetchUpcoming(savedQueue, safeIdx);
+      resolver.claimPagePrefetch('restored_head', [savedQueue[safeIdx]], limit: 1);
     }
 
     // 2. Configure OS AudioSession (audio focus, ducking, headphone unplug pause)

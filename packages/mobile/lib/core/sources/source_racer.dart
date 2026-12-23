@@ -293,7 +293,7 @@ class SourceRacer {
           options: Options(responseType: ResponseType.stream),
         )
         .timeout(
-          const Duration(seconds: 5),
+          const Duration(milliseconds: 3200),
           onTimeout: () {
             if (!httpCancel.isCancelled) {
               httpCancel.cancel('audio stream open timeout');

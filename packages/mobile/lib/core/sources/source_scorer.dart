@@ -296,9 +296,12 @@ class SourceScorer {
       take(descProven.first, false);
     }
 
-    // 2. In urgent mode lock #2 proven candidate as well
+    // 2. In urgent mode lock #2 & #3 proven candidates as well
     if (urgent && descProven.length > 1 && selected.length < limit) {
       take(descProven[1], false);
+    }
+    if (urgent && descProven.length > 2 && selected.length < limit) {
+      take(descProven[2], false);
     }
 
     // 2b. On a brand-new install with no proven sources yet, deterministically lead
@@ -306,7 +309,8 @@ class SourceScorer {
     if (descProven.isEmpty && selected.isEmpty) {
       final priorRanked = remaining.where(coldStartPriors.containsKey).toList()
         ..sort((a, b) => (coldStartPriors[b] ?? 0).compareTo(coldStartPriors[a] ?? 0));
-      final priorLockCount = urgent ? min(2, min(limit, priorRanked.length)) : min(1, priorRanked.length);
+      final priorLockCount =
+          urgent ? min(3, min(limit, priorRanked.length)) : min(1, priorRanked.length);
       for (var i = 0; i < priorLockCount && selected.length < limit; i++) {
         take(priorRanked[i], true);
       }
