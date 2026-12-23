@@ -145,7 +145,6 @@
       <span class="masthead-note">{$t(mastheadKey)}</span>
       <span class="masthead-date">{mastheadDate}</span>
     </header>
-    <RoamRadio />
     <section class="feature">
       {#if lists}
         {#await lists}
@@ -204,6 +203,8 @@
         </div>
       {/if}
     </section>
+
+    <RoamRadio />
 
     <div class="sections">
         <section>
