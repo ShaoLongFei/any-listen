@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../features/charts/charts_screen.dart';
@@ -6,7 +8,9 @@ import '../features/discover/discover_screen.dart';
 import '../features/library/library_screen.dart';
 import '../features/player_sheet/mini_player_bar.dart';
 import '../features/songlists/songlists_screen.dart';
-import '../theme/journal_theme.dart';
+import '../theme/skin_background_shell.dart';
+import '../theme/skin_theme_builder.dart';
+import 'app_providers.dart';
 
 final GoRouter _router = GoRouter(
   initialLocation: '/discover',
@@ -53,15 +57,19 @@ final GoRouter _router = GoRouter(
   ],
 );
 
-class AnyListenMobileApp extends StatelessWidget {
+class AnyListenMobileApp extends ConsumerWidget {
   const AnyListenMobileApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final skin = ref.watch(activeSkinProvider);
+    final overlay = SkinThemeBuilder.overlayStyle(skin);
+    SystemChrome.setSystemUIOverlayStyle(overlay);
+
     return MaterialApp.router(
       title: 'Any Listen',
       debugShowCheckedModeBanner: false,
-      theme: JournalTheme.light(),
+      theme: SkinThemeBuilder.buildTheme(skin),
       routerConfig: _router,
       builder: (context, child) {
         final mq = MediaQuery.of(context);
@@ -69,11 +77,14 @@ class AnyListenMobileApp extends StatelessWidget {
         // even on Android 15/16 edge-to-edge OEM ROMs.
         final topPadding = mq.padding.top > 0 ? mq.padding.top : mq.viewPadding.top;
         final bottomPadding = mq.padding.bottom > 0 ? mq.padding.bottom : mq.viewPadding.bottom;
-        return MediaQuery(
-          data: mq.copyWith(
-            padding: mq.padding.copyWith(top: topPadding, bottom: bottomPadding),
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: overlay,
+          child: MediaQuery(
+            data: mq.copyWith(
+              padding: mq.padding.copyWith(top: topPadding, bottom: bottomPadding),
+            ),
+            child: child ?? const SizedBox.shrink(),
           ),
-          child: child ?? const SizedBox.shrink(),
         );
       },
     );
@@ -87,44 +98,47 @@ class _MobileShellScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: navigationShell,
-      bottomNavigationBar: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const MiniPlayerBar(),
-          NavigationBar(
-            selectedIndex: navigationShell.currentIndex,
-            onDestinationSelected: (index) {
-              navigationShell.goBranch(
-                index,
-                initialLocation: index == navigationShell.currentIndex,
-              );
-            },
-            destinations: const [
-              NavigationDestination(
-                icon: Icon(Icons.explore_outlined),
-                selectedIcon: Icon(Icons.explore_rounded),
-                label: '发现',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.leaderboard_outlined),
-                selectedIcon: Icon(Icons.leaderboard_rounded),
-                label: '榜单',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.queue_music_outlined),
-                selectedIcon: Icon(Icons.queue_music_rounded),
-                label: '歌单',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.favorite_outline_rounded),
-                selectedIcon: Icon(Icons.favorite_rounded),
-                label: '收藏',
-              ),
-            ],
-          ),
-        ],
+    return SkinBackgroundShell(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        body: navigationShell,
+        bottomNavigationBar: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const MiniPlayerBar(),
+            NavigationBar(
+              selectedIndex: navigationShell.currentIndex,
+              onDestinationSelected: (index) {
+                navigationShell.goBranch(
+                  index,
+                  initialLocation: index == navigationShell.currentIndex,
+                );
+              },
+              destinations: const [
+                NavigationDestination(
+                  icon: Icon(Icons.explore_outlined),
+                  selectedIcon: Icon(Icons.explore_rounded),
+                  label: '发现',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.leaderboard_outlined),
+                  selectedIcon: Icon(Icons.leaderboard_rounded),
+                  label: '榜单',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.queue_music_outlined),
+                  selectedIcon: Icon(Icons.queue_music_rounded),
+                  label: '歌单',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.favorite_outline_rounded),
+                  selectedIcon: Icon(Icons.favorite_rounded),
+                  label: '收藏',
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -20,6 +20,8 @@ import '../core/sources/lx_source_sandbox.dart';
 import '../core/sources/source_racer.dart';
 import '../core/sources/source_scorer.dart';
 import '../core/storage/mobile_database.dart';
+import '../theme/app_skin.dart';
+import '../theme/skin_registry.dart';
 
 /// Holds all initialized standalone mobile services (zero server dependency).
 class MobileAppServices {
@@ -195,3 +197,27 @@ class SelectedPlatformNotifier extends Notifier<MusicPlatform> {
 
 final selectedPlatformProvider =
     NotifierProvider<SelectedPlatformNotifier, MusicPlatform>(SelectedPlatformNotifier.new);
+
+class ActiveSkinNotifier extends Notifier<String> {
+  static const String settingKey = 'skin_id';
+
+  @override
+  String build() {
+    final db = ref.read(mobileServicesProvider).db;
+    final saved = db.getSetting(settingKey);
+    return SkinRegistry.resolve(saved).id;
+  }
+
+  void select(String skinId) {
+    final resolved = SkinRegistry.resolve(skinId).id;
+    ref.read(mobileServicesProvider).db.setSetting(settingKey, resolved);
+    state = resolved;
+  }
+}
+
+final activeSkinIdProvider = NotifierProvider<ActiveSkinNotifier, String>(ActiveSkinNotifier.new);
+
+final activeSkinProvider = Provider<AppSkinSpec>((ref) {
+  final skinId = ref.watch(activeSkinIdProvider);
+  return SkinRegistry.resolve(skinId);
+});
