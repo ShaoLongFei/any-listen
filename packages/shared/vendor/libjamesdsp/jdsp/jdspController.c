@@ -1049,10 +1049,29 @@ void JamesDSPInit(JamesDSPLib *jdsp, int n, float sample_rate)
 		jdsp->p24_from_i32 = p24_from_i32_big_endian;
 	}
 	//
+	// Use a recursive mutex on POSIX so nested jdsp_lock() calls inside
+	// JamesDSPSetSampleRate (e.g. StereoEnhancementRefresh, CrossfeedEnable)
+	// match Windows InitializeCriticalSection semantics and never self-deadlock.
+#if !defined(_WIN32) && !defined(__EMSCRIPTEN__)
+	{
+		pthread_mutexattr_t mtx_attr;
+		if (pthread_mutexattr_init(&mtx_attr) == 0)
+		{
+			pthread_mutexattr_settype(&mtx_attr, PTHREAD_MUTEX_RECURSIVE);
+			jdsp->isMutexSuccess = (pthread_mutex_init(&jdsp->m_in_processing, &mtx_attr) == 0) ? 1 : 0;
+			pthread_mutexattr_destroy(&mtx_attr);
+		}
+		else
+		{
+			jdsp->isMutexSuccess = (pthread_mutex_init(&jdsp->m_in_processing, NULL) == 0) ? 1 : 0;
+		}
+	}
+#else
 	if (pthread_mutex_init(&jdsp->m_in_processing, NULL) != 0)
 		jdsp->isMutexSuccess = 0;
 	else
 		jdsp->isMutexSuccess = 1;
+#endif
 	// Init buffer
 	jdsp->blockSize = n;
 	jdsp->blockSizeMax = n;
