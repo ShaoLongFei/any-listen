@@ -51,3 +51,10 @@ flutter:
     - assets/engine/scripts/
     - assets/skins/
     - assets/skins/nav/ip_spongebob/
+    - assets/skins/nav/ip_doraemon/
+    - assets/skins/nav/ip_hok/
+    - assets/skins/nav/ip_fanren/
+    - assets/skins/nav/ip_ghibli_summer/
+    - assets/skins/nav/ip_pokemon/
+    - assets/skins/nav/ip_star_rail/
+    - assets/skins/nav/ip_one_piece/

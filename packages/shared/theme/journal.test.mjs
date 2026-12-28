@@ -331,17 +331,44 @@ test('dark-skin contrast and desktop transparent clipping regression checks pass
   )
 })
 
-test('ip_spongebob provides all 4 transparent WebP nav icons on disk and in built web bundle', async () => {
+test('all 8 IP skins provide all 4 transparent WebP nav icons on disk and in built web bundle', async () => {
   const { stat } = await import('node:fs/promises')
+  const { SKIN_LIST } = await import('./skins-meta.js')
+  const ipSkins = SKIN_LIST.filter((s) => s.group === 'ip')
+  assert.equal(ipSkins.length, 8)
   const navKeys = ['discover', 'charts', 'songlists', 'favorites']
-  for (const key of navKeys) {
-    const fileUrl = new URL(`./skins/assets/nav/ip_spongebob/${key}.webp`, import.meta.url)
-    const info = await stat(fileUrl)
-    assert.ok(info.size > 1_000 && info.size <= 40_000, `ip_spongebob nav icon ${key}.webp out of budget: ${info.size}B`)
+
+  let expectedEmittedCount = 0
+  for (const skin of ipSkins) {
+    for (const key of navKeys) {
+      const fileUrl = new URL(`./skins/assets/nav/${skin.id}/${key}.webp`, import.meta.url)
+      const info = await stat(fileUrl)
+      assert.ok(info.size > 1_000 && info.size <= 40_000, `${skin.id} nav icon ${key}.webp out of budget: ${info.size}B`)
+      // Vite emits files >= 4096B into build/public and inlines smaller icons as data URIs
+      if (info.size >= 4_096) expectedEmittedCount += 1
+    }
   }
+
   const builtFiles = await readdir(new URL('../../../build/public', import.meta.url))
-  for (const key of navKeys) {
-    const emitted = builtFiles.some((f) => f.startsWith(`${key}-`) && f.endsWith('.webp'))
-    assert.ok(emitted, `Missing built Web nav icon asset for ip_spongebob/${key}.webp`)
+  const emittedNavWebps = builtFiles.filter((f) =>
+    navKeys.some((key) => f.startsWith(`${key}-`) && f.endsWith('.webp'))
+  )
+  assert.ok(
+    emittedNavWebps.length >= expectedEmittedCount,
+    `Expected at least ${expectedEmittedCount} emitted nav icon WebPs in build/public, found ${emittedNavWebps.length}`
+  )
+
+  const builtJsFiles = builtFiles.filter((f) => f.endsWith('.js'))
+  let combinedJs = ''
+  for (const jsFile of builtJsFiles) {
+    combinedJs += await readFile(new URL(`../../../build/public/${jsFile}`, import.meta.url), 'utf8')
+  }
+  for (const skin of ipSkins) {
+    for (const key of navKeys) {
+      assert.ok(
+        combinedJs.includes(`assets/nav/${skin.id}/${key}.webp`),
+        `Built web bundle missing nav icon glob mapping for ${skin.id}/${key}.webp`
+      )
+    }
   }
 })

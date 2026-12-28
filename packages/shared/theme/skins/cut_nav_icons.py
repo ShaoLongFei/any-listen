@@ -72,38 +72,37 @@ def remove_outer_white_background(img: Image.Image) -> Image.Image:
                         q.append((nx, ny))
 
     # Soften 1-2px outer anti-aliased fringe pixels touching transparent background
-    # (un-premultiply white matte so icons look crisp on BOTH dark and light nav bars)
-    fringe_updates: list[tuple[int, int, tuple[int, int, int, int]]] = []
-    for y in range(1, h - 1):
-        for x in range(1, w - 1):
-            r, g, b, a = px[x, y]
-            if a == 0:
-                continue
-            touches_bg = (
-                px[x - 1, y][3] == 0
-                or px[x + 1, y][3] == 0
-                or px[x, y - 1][3] == 0
-                or px[x, y + 1][3] == 0
-            )
-            if not touches_bg:
-                continue
-            lum = (r + g + b) / 3.0
-            sat = max(r, g, b) - min(r, g, b)
-            if lum >= 210 and sat <= 28:
-                # Feather nearly-white edge halo into partial alpha with dark outline tint
-                alpha = max(0, min(255, int((248 - lum) * 6.0)))
-                if alpha <= 24:
-                    fringe_updates.append((x, y, (0, 0, 0, 0)))
-                else:
-                    # De-matte from white background assuming dark outline foreground
-                    factor = alpha / 255.0
-                    nr = max(0, min(255, int((r - 255 * (1 - factor)) / factor)))
-                    ng = max(0, min(255, int((g - 255 * (1 - factor)) / factor)))
-                    nb = max(0, min(255, int((b - 255 * (1 - factor)) / factor)))
-                    fringe_updates.append((x, y, (nr, ng, nb, alpha)))
+    # (2 passes un-premultiply white matte so icons look crisp on BOTH dark and light nav bars)
+    for _pass in range(2):
+        fringe_updates: list[tuple[int, int, tuple[int, int, int, int]]] = []
+        for y in range(1, h - 1):
+            for x in range(1, w - 1):
+                r, g, b, a = px[x, y]
+                if a == 0:
+                    continue
+                touches_bg = (
+                    px[x - 1, y][3] == 0
+                    or px[x + 1, y][3] == 0
+                    or px[x, y - 1][3] == 0
+                    or px[x, y + 1][3] == 0
+                )
+                if not touches_bg:
+                    continue
+                lum = (r + g + b) / 3.0
+                sat = max(r, g, b) - min(r, g, b)
+                if lum >= 195 and sat <= 34:
+                    alpha = max(0, min(255, int((244 - lum) * 5.2)))
+                    if alpha <= 28:
+                        fringe_updates.append((x, y, (0, 0, 0, 0)))
+                    else:
+                        factor = alpha / 255.0
+                        nr = max(0, min(255, int((r - 255 * (1 - factor)) / factor)))
+                        ng = max(0, min(255, int((g - 255 * (1 - factor)) / factor)))
+                        nb = max(0, min(255, int((b - 255 * (1 - factor)) / factor)))
+                        fringe_updates.append((x, y, (nr, ng, nb, alpha)))
 
-    for x, y, val in fringe_updates:
-        px[x, y] = val
+        for x, y, val in fringe_updates:
+            px[x, y] = val
 
     return rgba
 
