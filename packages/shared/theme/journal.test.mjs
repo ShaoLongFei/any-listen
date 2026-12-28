@@ -329,6 +329,15 @@ test('dark-skin contrast and desktop transparent clipping regression checks pass
     appSvelte.includes('.skin-backdrop {\n    position: absolute;'),
     'App.svelte .skin-backdrop must use position: absolute inside #root so Electron transparent corners clip cleanly'
   )
+
+  const playDetailSvelte = await readFile(
+    new URL('../../view-main/src/components/layout/PlayDetail/index.svelte', import.meta.url),
+    'utf8'
+  )
+  assert.ok(
+    !playDetailSvelte.includes(':not(.play-detail-backdrop)'),
+    'PlayDetail/index.svelte must not override direct children position/z-index (would collapse AmbientCommentWall to height 0)'
+  )
 })
 
 test('all 8 IP skins provide all 4 transparent WebP nav icons on disk and in built web bundle', async () => {

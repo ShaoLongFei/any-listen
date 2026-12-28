@@ -107,11 +107,6 @@
     background-position: var(--journal-paper-texture-position);
     outline: none;
     overflow: hidden;
-
-    > :global(:not(.play-detail-backdrop)) {
-      position: relative;
-      z-index: 1;
-    }
   }
 
   .play-detail-backdrop {
