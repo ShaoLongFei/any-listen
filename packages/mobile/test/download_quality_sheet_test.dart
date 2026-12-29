@@ -300,6 +300,7 @@ void main() {
     await tester.tap(find.text('等待 Wi-Fi 后自动开始'));
     await tester.pumpAndSettle();
 
+    expect(find.text('已加入队列，等待连接 Wi-Fi 后自动下载'), findsOneWidget);
     final taskA = env.store.listTasks().firstWhere((t) => t.trackKey == buildTrackKey(trackA));
     expect(taskA.status, DownloadTaskStatus.waitingWifi);
     expect(taskA.allowCellular, isFalse);
@@ -314,6 +315,95 @@ void main() {
 
     final taskB = env.store.listTasks().firstWhere((t) => t.trackKey == buildTrackKey(trackB));
     expect(taskB.allowCellular, isTrue);
+  });
+
+  testWidgets('wifiOnly metered Wi-Fi shows override prompt, skips prompt when already satisfied, and offline shows waiting SnackBar',
+      (tester) async {
+    final env = await _TestEnv.create();
+    addTearDown(env.dispose);
+
+    env.downloadService.setWifiOnly(true);
+    env.networkProbe.applyNativeStatus({
+      'transport': 'wifi',
+      'isMetered': true,
+      'isConnected': true,
+    });
+
+    final trackWait = _track('211', '热点等待');
+    final trackOverride = _track('212', '热点放行');
+    final trackSatisfied = _track('213', '已有无损');
+    final trackOffline = _track('214', '离线等待');
+    env.seedTrack(trackSatisfied, actualQuality: 'flac', isSingle: false);
+
+    var nextTrack = trackWait;
+    await tester.pumpWidget(
+      _wrapApp(
+        env.services,
+        _SheetLauncher(
+          onOpen: (ctx, ref) => DownloadQualitySheet.showForTrack(ctx, ref, nextTrack),
+        ),
+      ),
+    );
+
+    // 1. Metered Wi-Fi -> wait for Wi-Fi
+    await tester.tap(find.text('OPEN_SHEET'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('当前为按流量计费网络（热点），已开启「仅 Wi-Fi 下载」'), findsOneWidget);
+    expect(find.text('等待 Wi-Fi 后自动开始'), findsOneWidget);
+    expect(find.text('仅本次用流量下载'), findsOneWidget);
+
+    await tester.tap(find.text('等待 Wi-Fi 后自动开始'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('已加入队列，等待连接 Wi-Fi 后自动下载'), findsOneWidget);
+    final waitTask = env.store.listTasks().firstWhere((t) => t.trackKey == buildTrackKey(trackWait));
+    expect(waitTask.status, DownloadTaskStatus.waitingWifi);
+    expect(waitTask.allowCellular, isFalse);
+
+    // 2. Metered Wi-Fi -> one-time override
+    nextTrack = trackOverride;
+    await tester.tap(find.text('OPEN_SHEET'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('仅本次用流量下载'));
+    await tester.pumpAndSettle();
+
+    final overrideTask = env.store.listTasks().firstWhere((t) => t.trackKey == buildTrackKey(trackOverride));
+    expect(overrideTask.allowCellular, isTrue);
+
+    // 3. Already satisfied track -> skips metered prompt (zero network needed)
+    env.db.setSetting('preferred_quality', '128k');
+    nextTrack = trackSatisfied;
+    await tester.tap(find.text('OPEN_SHEET'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('当前为按流量计费网络（热点），已开启「仅 Wi-Fi 下载」'), findsNothing);
+    expect(find.text('加入单曲离线列表（免重复下载）'), findsOneWidget);
+    await tester.tap(find.text('加入单曲离线列表（免重复下载）'));
+    await tester.pumpAndSettle();
+    expect(find.text('已加入单曲离线列表（免重复下载）'), findsOneWidget);
+
+    // 4. Offline -> hides cellular override button, shows waiting SnackBar copy
+    env.networkProbe.applyNativeStatus({
+      'transport': 'offline',
+      'isMetered': false,
+      'isConnected': false,
+    });
+    nextTrack = trackOffline;
+    await tester.tap(find.text('OPEN_SHEET'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('仅本次用流量下载'), findsNothing);
+    expect(find.text('当前处于离线状态，已开启「仅 Wi-Fi 下载」，将在连接 Wi-Fi 后自动下载'), findsOneWidget);
+
+    await tester.tap(find.text('开始下载'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('已加入队列，等待连接 Wi-Fi 后自动下载'), findsOneWidget);
+    final offlineTask = env.store.listTasks().firstWhere((t) => t.trackKey == buildTrackKey(trackOffline));
+    expect(offlineTask.status, DownloadTaskStatus.waitingWifi);
+    expect(offlineTask.allowCellular, isFalse);
   });
 
   testWidgets('Synced user playlist shows reusable & upgrade counts, upgrades quality, and supports disable sync',
