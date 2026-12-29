@@ -12,6 +12,7 @@ const tsxTests = [
   'packages/shared/app/modules/catalog/catalog.test.ts',
   'packages/shared/app/modules/sources/sources.test.ts',
   'packages/shared/app/modules/cache/trackCache.test.ts',
+  'packages/shared/app/modules/download/downloadDb.test.ts',
   'packages/shared/app/modules/proxyServer/cache.test.ts',
   'packages/shared/app/modules/proxyServer/cacheRange.test.ts',
   'packages/shared/app/modules/resources/commentAggregate.test.ts',
