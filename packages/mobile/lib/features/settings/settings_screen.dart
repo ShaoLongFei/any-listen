@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/app_providers.dart';
 import '../../core/diagnostics/crash_diagnostics.dart';
+import '../../core/download/download_models.dart';
 import '../../core/models/music_models.dart';
 import '../../core/player/background_keepalive.dart';
 import '../../core/player/track_resolver.dart';
@@ -15,6 +16,7 @@ import '../../theme/app_skin.dart';
 import '../../theme/journal_theme.dart';
 import '../../theme/skin_background_shell.dart';
 import '../../theme/skin_registry.dart';
+import '../downloads/downloads_screen.dart';
 import '../player_sheet/sound_effect_sheet.dart';
 import 'crash_reports_page.dart';
 import 'skin_gallery_section.dart';
@@ -27,6 +29,8 @@ class _StorageBreakdown {
     required this.coverBytes,
     required this.dbAndLyricBytes,
     required this.quotaBytes,
+    required this.downloadBytes,
+    required this.downloadTrackCount,
   });
 
   final int audioBytes;
@@ -34,7 +38,10 @@ class _StorageBreakdown {
   final int coverBytes;
   final int dbAndLyricBytes;
   final int quotaBytes;
+  final int downloadBytes;
+  final int downloadTrackCount;
 
+  // Offline downloads are permanently retained and excluded from the 5 GiB LRU quota.
   int get totalUsedBytes => audioBytes + coverBytes + dbAndLyricBytes;
   int get remainingBytes => math.max(0, quotaBytes - totalUsedBytes);
 }
@@ -131,6 +138,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
       }
     }
 
+    final downloadBytes = services.downloadStore.totalDownloadBytes();
+    final downloadTrackCount = _readDownloadedTrackCount(services);
+
     if (!mounted) return;
     setState(() {
       _breakdown = _StorageBreakdown(
@@ -139,8 +149,22 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
         coverBytes: coverBytes,
         dbAndLyricBytes: dbBytes,
         quotaBytes: MobileAppServices.fixedMaxCacheBytes,
+        downloadBytes: downloadBytes,
+        downloadTrackCount: downloadTrackCount,
       );
     });
+  }
+
+  static int _readDownloadedTrackCount(MobileAppServices services) {
+    try {
+      final rows = services.db.rawDb.select(
+        'SELECT COUNT(*) AS cnt FROM downloaded_tracks',
+      );
+      if (rows.isEmpty) return 0;
+      return (rows.first['cnt'] as num?)?.toInt() ?? 0;
+    } catch (_) {
+      return 0;
+    }
   }
 
   static int _directorySizeBytes(Directory dir) {
@@ -155,20 +179,59 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     return total;
   }
 
+  Future<void> _confirmAndClearCaches() async {
+    if (_clearing) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('清空缓存'),
+        content: const Text(
+          '将清理临时音频播放缓存、封面图片缓存与过期临时数据。\n不会删除「我的下载」中的离线歌曲、封面与离线歌词。',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('清空缓存'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    await _clearCaches();
+  }
+
   Future<void> _clearCaches() async {
     if (_clearing) return;
     setState(() => _clearing = true);
     try {
       final services = ref.read(mobileServicesProvider);
       services.cacheProxy.clearAllCache();
+      // Only prunes expired music_url, raw lyrics, and catalog_snapshot; never touches downloads or downloaded lyrics.
+      services.db.pruneExpiredCache();
       try {
-        await DefaultCacheManager().emptyCache();
-      } catch (_) {}
+        await DefaultCacheManager()
+            .emptyCache()
+            .timeout(const Duration(seconds: 3));
+      } catch (_) {
+        final tempPath = services.tempDirPath;
+        if (tempPath != null) {
+          final imgCacheDir = Directory('$tempPath/libCachedImageData');
+          if (imgCacheDir.existsSync()) {
+            try {
+              imgCacheDir.deleteSync(recursive: true);
+            } catch (_) {}
+          }
+        }
+      }
       ref.read(settingsRevisionProvider.notifier).bump();
       await _refreshBreakdown();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('已清理音频与封面缓存')),
+          const SnackBar(content: Text('已清空音频与封面缓存，离线下载不受影响')),
         );
       }
     } finally {
@@ -189,9 +252,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
   @override
   Widget build(BuildContext context) {
     ref.watch(settingsRevisionProvider);
+    ref.listen<AsyncValue<DownloadOverviewSnapshot>>(
+      downloadOverviewProvider,
+      (_, _) {
+        _refreshBreakdown();
+      },
+    );
     final services = ref.read(mobileServicesProvider);
     final preferredQuality = services.db.getSetting('preferred_quality') ?? '128k';
     final autoDowngrade = services.resolver.autoQualityDowngradeEnabled;
+    final wifiOnly = services.downloadService.wifiOnlyEnabled;
     final netSnap = ref.watch(networkProbeSnapshotProvider).asData?.value ??
         services.networkProbe.snapshot;
     final fxState = ref.watch(soundEffectStateProvider).asData?.value ?? services.soundEffects.state;
@@ -204,6 +274,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
           coverBytes: 0,
           dbAndLyricBytes: 0,
           quotaBytes: MobileAppServices.fixedMaxCacheBytes,
+          downloadBytes: services.downloadStore.totalDownloadBytes(),
+          downloadTrackCount: _readDownloadedTrackCount(services),
         );
 
     final tokens = context.skinTokens;
@@ -424,7 +496,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                     children: [
                       Expanded(
                         child: Text(
-                          '固定 5 GB 智能 LRU 配额，超出时自动淘汰最久未播缓存',
+                          '固定 5 GB 智能 LRU 配额，超出时自动淘汰最久未播缓存；不影响「我的下载」',
                           style: TextStyle(fontSize: 11.5, color: tokens.subtle),
                         ),
                       ),
@@ -435,14 +507,59 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                           side: BorderSide(color: tokens.line),
                           visualDensity: VisualDensity.compact,
                         ),
-                        onPressed: _clearing ? null : _clearCaches,
+                        onPressed: _clearing ? null : _confirmAndClearCaches,
                         icon: const Icon(Icons.cleaning_services_outlined, size: 16),
-                        label: Text(_clearing ? '清理中…' : '清理缓存'),
+                        label: Text(_clearing ? '清空中…' : '清空缓存'),
                       ),
                     ],
                   ),
                 ],
               ),
+            ),
+          ),
+
+          const SizedBox(height: 20),
+          const _SectionHeader('离线下载'),
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                ListTile(
+                  key: const Key('settings_download_storage_row'),
+                  leading: Icon(Icons.download_done_rounded, color: tokens.accent),
+                  title: Text(
+                    '离线下载：${breakdown.downloadTrackCount} 首 · ${_formatBytes(breakdown.downloadBytes)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  subtitle: const Text(
+                    '永久保留，不受清空缓存影响',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(builder: (_) => const DownloadsScreen()),
+                  ),
+                ),
+                const Divider(height: 1),
+                SwitchListTile(
+                  key: const Key('settings_wifi_only_switch'),
+                  secondary: Icon(
+                    Icons.wifi_rounded,
+                    color: wifiOnly ? tokens.accent : tokens.muted,
+                  ),
+                  title: const Text('仅在 Wi-Fi 下下载'),
+                  subtitle: const Text(
+                    '开启后，移动网络下将暂停下载任务',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                  value: wifiOnly,
+                  onChanged: (enabled) {
+                    services.downloadService.setWifiOnly(enabled);
+                    ref.read(settingsRevisionProvider.notifier).bump();
+                  },
+                ),
+              ],
             ),
           ),
 
