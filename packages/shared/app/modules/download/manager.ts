@@ -126,6 +126,7 @@ export class DownloadManager {
   private readonly retryTimers = new Map<string, ReturnType<typeof setTimeout>>()
   private readonly emitTimers = new Map<string, ReturnType<typeof setTimeout>>()
   private readonly listeners = new Set<DownloadStateListener>()
+  private readonly scopeMutationLocks = new Map<string, Promise<void>>()
 
   private rrCursor = 0
   private pumping = false
@@ -149,6 +150,24 @@ export class DownloadManager {
 
   private runInScope<T>(scope: string, fn: () => Promise<T> | T): Promise<T> {
     return this.deps.runInScope(scope, fn)
+  }
+
+  // Serializes DB read-modify-write mutations per scope without blocking pumpOnce claims,
+  // pure reads, abort signals, or external I/O.
+  private withScopeMutationLock<T>(scope: string, fn: () => Promise<T> | T): Promise<T> {
+    const prev = this.scopeMutationLocks.get(scope) ?? Promise.resolve()
+    const next = prev.then(() => this.runInScope(scope, fn))
+    const tail = next.then(
+      () => {},
+      () => {}
+    )
+    this.scopeMutationLocks.set(scope, tail)
+    void tail.finally(() => {
+      if (this.scopeMutationLocks.get(scope) === tail) {
+        this.scopeMutationLocks.delete(scope)
+      }
+    })
+    return next
   }
 
   async init(): Promise<void> {
@@ -246,7 +265,9 @@ export class DownloadManager {
       coverUrl?: string | null
     }
   ): Promise<AnyListen.DownloadV2.DownloadCollectionRecord | null> {
-    const updated = await this.runInScope(scope, () => this.deps.db.dlUpdateCollectionMeta(collectionId, patch))
+    const updated = await this.withScopeMutationLock(scope, () =>
+      this.deps.db.dlUpdateCollectionMeta(collectionId, patch)
+    )
     if (updated) {
       await this.emitImmediate(scope)
     }
@@ -290,7 +311,7 @@ export class DownloadManager {
 
     const items = dedupeTracks(req.tracks)
     const now = Date.now()
-    const targetItems = await this.runInScope(scope, async () => {
+    const targetItems = await this.withScopeMutationLock(scope, async () => {
       const existingCol = await this.deps.db.dlGetCollection(collection.collectionId)
       if (req.merge && existingCol) {
         const existingTracks = await this.deps.db.dlGetCollectionTracks(collection.collectionId)
@@ -378,7 +399,7 @@ export class DownloadManager {
     collectionId: string,
     newQuality: AnyListen.DownloadV2.DownloadQuality
   ): Promise<void> {
-    const colTracks = await this.runInScope(scope, async () => {
+    const colTracks = await this.withScopeMutationLock(scope, async () => {
       const col = await this.deps.db.dlGetCollection(collectionId)
       if (!col) return null
       await this.deps.db.dlUpdateCollectionMeta(collectionId, { preferredQuality: newQuality })
@@ -394,7 +415,7 @@ export class DownloadManager {
       const hasValidFile = existing ? await this.deps.filePool.hasFile('audio', existing.audioFileKey) : false
       if (existing && hasValidFile && qualityRank(existing.actualQuality) >= qualityRank(newQuality)) {
         if (ct.status !== 'completed') {
-          await this.runInScope(scope, async () => {
+          await this.withScopeMutationLock(scope, async () => {
             await this.deps.db.dlUpdateCollectionTrackStatus(collectionId, ct.trackKey, 'completed')
           })
         }
@@ -407,7 +428,7 @@ export class DownloadManager {
       })
       if (reused) continue
 
-      await this.runInScope(scope, async () => {
+      await this.withScopeMutationLock(scope, async () => {
         await this.deps.db.dlUpdateCollectionTrackStatus(collectionId, ct.trackKey, 'queued')
       })
       await this.upsertQueuedTask(scope, ct.trackKey, track, newQuality, false, [collectionId])
@@ -424,7 +445,7 @@ export class DownloadManager {
   }
 
   async retryCollectionFailed(scope: string, collectionId: string): Promise<void> {
-    const payload = await this.runInScope(scope, async () => {
+    const payload = await this.withScopeMutationLock(scope, async () => {
       const col = await this.deps.db.dlGetCollection(collectionId)
       if (!col) return null
       const failedTracks = (await this.deps.db.dlGetCollectionTracks(collectionId)).filter((ct) => ct.status === 'failed')
@@ -445,7 +466,7 @@ export class DownloadManager {
       const task = await this.upsertQueuedTask(scope, ct.trackKey, track, payload.col.preferredQuality, false, [
         collectionId,
       ])
-      await this.runInScope(scope, async () => {
+      await this.withScopeMutationLock(scope, async () => {
         await this.deps.db.dlUpdateCollectionTrackStatus(collectionId, ct.trackKey, 'queued')
         if (task.status === 'paused' || task.status === 'waiting_wifi' || task.status === 'failed') {
           await this.deps.db.dlUpdateTaskStatus(task.taskId, { status: 'queued', errorMessage: null, retryCount: 0 })
@@ -567,7 +588,7 @@ export class DownloadManager {
 
   async removeSingleTracks(scope: string, trackKeys: string[]): Promise<void> {
     if (trackKeys.length === 0) return
-    const { orphans, survivingTaskTrackKeys } = await this.runInScope(scope, async () => {
+    const { orphans, survivingTaskTrackKeys } = await this.withScopeMutationLock(scope, async () => {
       const removed = await this.deps.db.dlRemoveSingleAndCollectOrphans(trackKeys)
       const surviving = new Set((await this.deps.db.dlListTasks()).map((t) => t.trackKey))
       return { orphans: removed, survivingTaskTrackKeys: surviving }
@@ -585,7 +606,7 @@ export class DownloadManager {
   }
 
   async removeCollection(scope: string, collectionId: string): Promise<void> {
-    const { orphans, survivingTaskTrackKeys } = await this.runInScope(scope, async () => {
+    const { orphans, survivingTaskTrackKeys } = await this.withScopeMutationLock(scope, async () => {
       const removed = await this.deps.db.dlRemoveCollectionAndCollectOrphans(collectionId)
       const surviving = new Set((await this.deps.db.dlListTasks()).map((t) => t.trackKey))
       return { orphans: removed, survivingTaskTrackKeys: surviving }
@@ -605,7 +626,7 @@ export class DownloadManager {
   }
 
   async detachTrackFromCollection(scope: string, collectionId: string, trackKey: string): Promise<void> {
-    const { orphans, taskStillExists } = await this.runInScope(scope, async () => {
+    const { orphans, taskStillExists } = await this.withScopeMutationLock(scope, async () => {
       const removed = await this.deps.db.dlDetachTrackFromCollectionAndCollectOrphans(collectionId, trackKey)
       const exists = (await this.deps.db.dlListTasks()).some((t) => t.trackKey === trackKey)
       return { orphans: removed, taskStillExists: exists }
@@ -634,7 +655,7 @@ export class DownloadManager {
       qualityRank(existing.actualQuality) >= requestedRank &&
       (await this.deps.filePool.hasFile('audio', existing.audioFileKey))
     ) {
-      await this.runInScope(scope, async () => {
+      await this.withScopeMutationLock(scope, async () => {
         if (target.asSingle) {
           await this.deps.db.dlMarkSingle(trackKey)
         }
@@ -709,7 +730,7 @@ export class DownloadManager {
         ? await this.deps.filePool.hasFile('audio', opts.existingSnapshot.audioFileKey)
         : false
 
-    return this.runInScope(scope, async () => {
+    return this.withScopeMutationLock(scope, async () => {
       const latestExisting = await this.deps.db.dlGetTrack(trackKey)
       const latestHasValidFile =
         latestExisting != null &&
@@ -783,7 +804,7 @@ export class DownloadManager {
     targetCollections: string[]
   ): Promise<AnyListen.DownloadV2.DownloadTaskRecord> {
     const now = Date.now()
-    return this.runInScope(scope, () =>
+    return this.withScopeMutationLock(scope, () =>
       this.deps.db.dlUpsertTask({
         taskId: randomUUID(),
         trackKey,
@@ -1136,7 +1157,7 @@ export class DownloadManager {
       // 1) resurrecting isSingle=true after an in-flight removeSingleTracks
       // 2) overwriting a concurrently committed higher-quality file
       const releaseAfterCommit: Array<{ kind: 'audio' | 'covers'; fileKey: string }> = []
-      await this.runInScope(scope, async () => {
+      await this.withScopeMutationLock(scope, async () => {
         const latestTask = (await this.deps.db.dlListTasks()).find((t) => t.trackKey === task.trackKey) ?? null
         const latestExisting = await this.deps.db.dlGetTrack(task.trackKey)
 
@@ -1266,7 +1287,7 @@ export class DownloadManager {
   }
 
   private async finishWithoutOverwrite(scope: string, task: AnyListen.DownloadV2.DownloadTaskRecord, currentWorkerKey?: string): Promise<void> {
-    await this.runInScope(scope, async () => {
+    await this.withScopeMutationLock(scope, async () => {
       const latestTask = (await this.deps.db.dlListTasks()).find((t) => t.trackKey === task.trackKey)
       if (!latestTask) return
       if (qualityRank(latestTask.requestedQuality) > qualityRank(task.requestedQuality)) {
@@ -1298,7 +1319,7 @@ export class DownloadManager {
     const message = toFriendlyErrorMessage(err)
     let scheduledRetryTaskId: string | null = null
 
-    await this.runInScope(scope, async () => {
+    await this.withScopeMutationLock(scope, async () => {
       const latestTask = (await this.deps.db.dlListTasks()).find((t) => t.taskId === task.taskId)
       if (!latestTask || !isActiveTaskStatus(latestTask.status)) return
 

@@ -140,10 +140,22 @@ const createMockManager = (options: {
   }
   const getCol = (scope: string, listId: string) =>
     options.collectionsByScope?.[scope]?.[listId] ?? options.collectionsByScope?.['__default__']?.[listId] ?? null
+  const getColById = (scope: string, collectionId: string) => {
+    const scoped = options.collectionsByScope?.[scope] ?? options.collectionsByScope?.['__default__'] ?? {}
+    for (const col of Object.values(scoped)) {
+      if (col.collectionId === collectionId) return col
+    }
+    return null
+  }
   const getTracks = (scope: string, collectionId: string) =>
     options.tracksByScope?.[scope]?.[collectionId] ?? options.tracksByScope?.['__default__']?.[collectionId] ?? []
 
   const manager: PlaylistSyncManager = {
+    async getCollection(scope, collectionId) {
+      calls.push({ method: 'getCollection', scope, args: [collectionId] })
+      await maybeDelay()
+      return getColById(scope, collectionId)
+    },
     async findAutoSyncCollectionByUserListId(scope, userListId) {
       calls.push({ method: 'findAutoSyncCollectionByUserListId', scope, args: [userListId] })
       await maybeDelay()
@@ -281,7 +293,9 @@ test('auto-syncs general user playlists on add/rename/overwrite/move/clear/delet
   listEvents.emit('list_music_move', 'custom_1', 'custom_2', [t1], 'bottom', false)
   // Clear custom_1
   listEvents.emit('list_music_clear', ['custom_1'], false)
-  // Delete custom_1
+  await flushAsync()
+  // Delete custom_1 (musicListEvent deletes from DB before emitting list_remove)
+  lists.delete('custom_1')
   listEvents.emit('list_remove', ['custom_1'], false)
   // Reorder should be a no-op
   listEvents.emit('list_music_update_position', 'custom_2', 0, [t1.id], false)
@@ -336,8 +350,13 @@ test('Review Focus #5: strictly ignores online playlists, default, last_played, 
   const { manager, calls } = createMockManager({
     collectionsByScope: {
       __default__: {
-        // Even if somehow present in storage, type === 'online' / default / last_played must never sync
-        online_saved_1: makeCollection('online_saved_1', { autoSync: true }),
+        // Real downloaded online playlists are keyed under online:<source>:<id>, kind='online', autoSync=false
+        'online:wy:online_saved_1': makeCollection('online_saved_1', {
+          collectionId: 'online:wy:online_saved_1',
+          kind: 'online',
+          sourcePlatform: 'wy',
+          autoSync: false,
+        }),
         [LIST_IDS.DEFAULT]: makeCollection(LIST_IDS.DEFAULT, { autoSync: true }),
         [LIST_IDS.LAST_PLAYED]: makeCollection(LIST_IDS.LAST_PLAYED, { autoSync: true }),
         // manual_1 is intentionally NOT autoSync
@@ -358,7 +377,14 @@ test('Review Focus #5: strictly ignores online playlists, default, last_played, 
   listEvents.emit('list_music_remove', 'online_saved_1', [trackY.id], false, false)
   listEvents.emit('list_music_clear', ['online_saved_1'], false)
   listEvents.emit('list_update', [{ ...onlineList, name: 'Online Renamed' }], false, false)
+  // Real musicListEvent deletes from DB before emitting list_remove, so getUserListById returns undefined
+  lists.delete('online_saved_1')
   listEvents.emit('list_remove', ['online_saved_1'], false)
+  // Also ensure deleting an un-downloaded user list never calls removeCollection
+  listEvents.emit('list_remove', ['not_downloaded_general'], false)
+  // And deleting a non-autoSync user list never calls removeCollection
+  lists.delete('manual_1')
+  listEvents.emit('list_remove', ['manual_1'], false)
 
   // System lists
   listEvents.emit('list_music_add', LIST_IDS.DEFAULT, [trackY], 'bottom', false)
@@ -386,11 +412,22 @@ test('Review Focus #5: strictly ignores online playlists, default, last_played, 
 
   await flushAsync()
 
-  const mutatingCalls = calls.filter((c) => c.method !== 'findAutoSyncCollectionByUserListId')
+  const mutatingCalls = calls.filter(
+    (c) => c.method !== 'findAutoSyncCollectionByUserListId' && c.method !== 'getCollection'
+  )
   assert.deepEqual(mutatingCalls, [])
   // Online, default, last_played, and unknown must never even query findAutoSyncCollectionByUserListId
   assert.deepEqual(
-    calls.filter((c) => c.args[0] !== 'manual_1'),
+    calls.filter((c) => c.method === 'findAutoSyncCollectionByUserListId' && c.args[0] !== 'manual_1'),
+    []
+  )
+  // Online collection keyed under online:wy:online_saved_1 must remain untouched
+  assert.ok(await manager.getCollection('__default__', 'online:wy:online_saved_1'))
+  // Default / last_played must not even query getCollection
+  assert.deepEqual(
+    calls.filter(
+      (c) => c.method === 'getCollection' && (c.args[0] === 'user:default' || c.args[0] === 'user:last_played')
+    ),
     []
   )
 })

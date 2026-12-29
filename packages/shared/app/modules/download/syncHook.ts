@@ -8,6 +8,10 @@ export type GetUserListById = (
 ) => Promise<AnyListen.List.MyListInfo | null | undefined> | AnyListen.List.MyListInfo | null | undefined
 
 export interface PlaylistSyncManager {
+  getCollection: (
+    scope: string,
+    collectionId: string
+  ) => Promise<AnyListen.DownloadV2.DownloadCollectionRecord | null>
   findAutoSyncCollectionByUserListId: (
     scope: string,
     userListId: string
@@ -283,11 +287,12 @@ export const attachPlaylistDownloadSync = (
     enqueueScopedWork(scope, async () => {
       for (const listId of ids) {
         if (isSystemExcludedListId(listId)) continue
-        if (listId !== LIST_IDS.LOVE) {
-          const list = (await deps.getUserListById(listId)) ?? null
-          if (list?.type === 'online') continue
+        // musicListEvent deletes lists from DB before emitting list_remove, so rely on the
+        // stored collection record (online collections live under online:<source>:<id>, not user:<id>).
+        const col = await manager.getCollection(scope, userCollectionId(listId))
+        if (col && col.kind === 'user' && col.autoSync) {
+          await manager.removeCollection(scope, col.collectionId)
         }
-        await manager.removeCollection(scope, userCollectionId(listId))
       }
     })
   }

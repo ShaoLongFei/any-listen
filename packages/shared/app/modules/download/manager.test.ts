@@ -1238,3 +1238,90 @@ test('writeTempFileFromStream destroys readable stream on non-abort fs.open and 
   await new Promise((r) => setTimeout(r, 30))
   assert.equal(writeErrorStream.destroyed, true)
 })
+
+test('async DB adapter: concurrent removeSingleTracks during runWorker commit never resurrects isSingle', async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'al-dl-mgr-async-commit-'))
+  t.after(() => fs.rm(dir, { recursive: true, force: true }))
+  const filePool = new GlobalDownloadFilePool(dir)
+  await filePool.init()
+  const store = createInMemoryMultiScopeDb()
+  const track = makeTrack('tx', 'async-race-single')
+  const trackKey = buildDownloadTrackKey(track)
+
+  let progressSaved = false
+  let commitListTasksIntercepted = false
+  const commitListTasksEntered = createDeferred<void>()
+  const commitGate = createDeferred<void>()
+
+  const asyncDb: DownloadDbAdapter = {
+    dlGetOverview: async () => store.db.dlGetOverview(),
+    dlTotalTrackCount: async () => store.db.dlTotalTrackCount(),
+    dlGetTrack: async (key) => {
+      await Promise.resolve()
+      return store.db.dlGetTrack(key)
+    },
+    dlUpsertTrack: async (record) => store.db.dlUpsertTrack(record),
+    dlMarkSingle: async (key, now) => store.db.dlMarkSingle(key, now),
+    dlRemoveSingleAndCollectOrphans: async (keys) => store.db.dlRemoveSingleAndCollectOrphans(keys),
+    dlUpsertCollection: async (col, tracks) => store.db.dlUpsertCollection(col, tracks),
+    dlGetCollection: async (id) => store.db.dlGetCollection(id),
+    dlUpdateCollectionMeta: async (id, patch) => store.db.dlUpdateCollectionMeta(id, patch),
+    dlGetCollectionTracks: async (id) => store.db.dlGetCollectionTracks(id),
+    dlUpdateCollectionTrackStatus: async (cid, key, status) =>
+      store.db.dlUpdateCollectionTrackStatus(cid, key, status),
+    dlFindAutoSyncCollectionByUserListId: async (id) => store.db.dlFindAutoSyncCollectionByUserListId(id),
+    dlRemoveCollectionAndCollectOrphans: async (id) => store.db.dlRemoveCollectionAndCollectOrphans(id),
+    dlDetachTrackFromCollectionAndCollectOrphans: async (cid, key) =>
+      store.db.dlDetachTrackFromCollectionAndCollectOrphans(cid, key),
+    dlUpsertTask: async (task) => store.db.dlUpsertTask(task),
+    dlUpdateTaskProgress: async (taskId, progressBytes, totalBytes) => {
+      store.db.dlUpdateTaskProgress(taskId, progressBytes, totalBytes)
+      if (progressBytes > 0) progressSaved = true
+    },
+    dlUpdateTaskStatus: async (taskId, patch) => store.db.dlUpdateTaskStatus(taskId, patch),
+    dlDeleteTask: async (taskId) => store.db.dlDeleteTask(taskId),
+    dlListTasks: async () => {
+      const rows = store.db.dlListTasks()
+      if (progressSaved && !commitListTasksIntercepted) {
+        commitListTasksIntercepted = true
+        commitListTasksEntered.resolve()
+        // Yield inside runWorker's commit critical section between dlListTasks and dlGetTrack/dlUpsertTrack.
+        await commitGate.promise
+      }
+      return rows
+    },
+    dlResetInterruptedTasks: async () => store.db.dlResetInterruptedTasks(),
+    saveDownloadedLyric: async (id, lyric) => store.db.saveDownloadedLyric(id, lyric),
+  }
+
+  const manager = new DownloadManager({
+    runInScope: store.runInScope,
+    db: asyncDb,
+    filePool,
+    resolveAudioStream: async () => ({
+      stream: bufferStream(Buffer.alloc(1024, 0x22)),
+      ext: 'mp3',
+      actualQuality: '128k',
+      totalBytes: 1024,
+    }),
+    getFreeDiskBytes: async () => 10 * 1024 * 1024 * 1024,
+    retryDelayMs: 20,
+    emitThrottleMs: 20,
+  })
+  t.after(() => manager.dispose())
+
+  await manager.enqueueTracks('default', { tracks: [track], quality: '128k', asSingle: true })
+  await commitListTasksEntered.promise
+
+  // Concurrent removal must wait for the commit critical section instead of interleaving between dlListTasks and dlUpsertTrack.
+  const removePromise = manager.removeSingleTracks('default', [trackKey])
+  await new Promise((r) => setTimeout(r, 20))
+  commitGate.resolve()
+  await removePromise
+
+  await new Promise((r) => setTimeout(r, 40))
+  const ov = await manager.getOverview('default')
+  assert.equal(ov.singles.length, 0)
+  assert.equal(ov.tasks.length, 0)
+  assert.equal(await store.runInScope('default', () => store.db.dlGetTrack(trackKey)), null)
+})
