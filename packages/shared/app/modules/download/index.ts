@@ -5,7 +5,7 @@ import type { ReadableStream as NodeWebReadableStream } from 'node:stream/web'
 import { MEDIA_FILE_TYPES, PIC_FILE_TYPES } from '@any-listen/common/constants'
 import { getFileType } from '@any-listen/common/tools'
 
-import { runInAccountScope } from '../../common/accountScope'
+import { getCurrentAccountScope, isDefaultAccountScope, runInAccountScope } from '../../common/accountScope'
 import { musicListEvent } from '../musicList/event'
 import { proxyServerState } from '../proxyServer'
 import { getMusicLyric } from '../resources/lyric'
@@ -310,6 +310,23 @@ export const initDownloadModule = async (options: InitDownloadModuleOptions): Pr
   } catch (err) {
     disposeDownloadModule()
     throw err
+  }
+  if (stateListeners.size > 0) {
+    const scope = getCurrentAccountScope()
+    if (isDefaultAccountScope(scope)) {
+      try {
+        const overview = await manager.getOverview(scope)
+        for (const listener of stateListeners) {
+          try {
+            listener(scope, overview)
+          } catch {
+            // Isolate faulty state listeners.
+          }
+        }
+      } catch {
+        // Non-fatal: renderer can still fetch overview over IPC.
+      }
+    }
   }
   return manager
 }

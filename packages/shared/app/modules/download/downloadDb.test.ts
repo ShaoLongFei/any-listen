@@ -269,12 +269,16 @@ test('download_v2 schema migration, strict single/playlist separation, ref-count
   )
   dlUpdateCollectionTrackStatus('online:wy:p1', 'wy:102', 'completed')
 
-  // Singles tab strictly shows only is_single=1
+  // Singles tab strictly shows only is_single=1 while downloadedQualities covers all downloaded tracks
   const ov1 = dlGetOverview()
   assert.deepEqual(
     ov1.singles.map((s: any) => s.trackKey),
     ['wy:101']
   )
+  assert.deepEqual(ov1.downloadedQualities, {
+    'wy:101': 'flac24bit',
+    'wy:102': '320k',
+  })
   assert.equal(ov1.collections.length, 2)
   assert.equal(ov1.totalBytes, 2500)
 

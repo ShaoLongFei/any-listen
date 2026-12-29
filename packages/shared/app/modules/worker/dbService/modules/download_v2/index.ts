@@ -6,6 +6,7 @@ import {
   queryCollectionById,
   queryCollections,
   queryCollectionTracks,
+  queryDownloadedQualities,
   querySingles,
   queryTasks,
   queryTotalBytes,
@@ -218,6 +219,7 @@ export const dlGetOverview = (): AnyListen.DownloadV2.DownloadOverview => ({
   collections: queryCollections().map(toCollectionRecord),
   tasks: queryTasks().map(toTaskRecord),
   totalBytes: queryTotalBytes(),
+  downloadedQualities: queryDownloadedQualities(),
 })
 
 export const dlTotalTrackCount = (): number => queryTotalTrackCount()

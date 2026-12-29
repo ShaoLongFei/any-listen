@@ -7,6 +7,10 @@
   import { showListEditModal } from '@/components/apis/listEditModal'
   import { musicLibraryEvent } from '@/modules/musicLibrary/store/event'
   import { GENERAL_LIST_TYPES } from '@/shared/constants'
+  import { getListMusics } from '@/modules/musicLibrary/actions'
+  import { showNotify } from '@/components/apis/notify'
+  import { buildDownloadCollectionMetaFromMyList, openCollectionDownloadModal } from '@/modules/download/actions'
+  import { downloadStore } from '@/modules/download/store.svelte'
 
   let {
     onhide,
@@ -14,7 +18,17 @@
     onhide?: () => void
   } = $props()
 
-  type MenuType = 'create' | 'edit' | 'sort' | 'duplicate' | 'update' | 'sourceDetail' | 'import' | 'export' | 'remove'
+  type MenuType =
+    | 'create'
+    | 'edit'
+    | 'sort'
+    | 'duplicate'
+    | 'update'
+    | 'download'
+    | 'sourceDetail'
+    | 'import'
+    | 'export'
+    | 'remove'
   let menuVisible = $state.raw(false)
   let menuLocation = $state.raw({ x: 0, y: 0 })
   let menus = $state.raw<MenuList<MenuType>>([])
@@ -45,10 +59,24 @@
 
     const fetching = fetchingListStatus.has(info.id)
     const isGeneral = GENERAL_LIST_TYPES.includes(info.type)
+    const downloadTarget = buildDownloadCollectionMetaFromMyList(info)
+    const existingCol = downloadTarget
+      ? downloadStore.getCollectionDownloadState(downloadTarget.collection.collectionId)
+      : null
+    const downloadLabel = downloadTarget
+      ? downloadTarget.autoSync
+        ? existingCol?.autoSync
+          ? $t('download.menu_manage_sync')
+          : $t('download.menu_download_playlist')
+        : existingCol
+          ? $t('download.sync_new')
+          : $t('download.menu_download_playlist')
+      : ''
 
     menus = (
       [
         !isGeneral && { action: 'update', disabled: fetching, label: $t('user_list_menu__sync') },
+        downloadTarget && { action: 'download', disabled: fetching, label: downloadLabel },
         { action: 'create', label: $t('user_list_menu__create') },
         { action: 'edit', disabled: !edit, label: $t('user_list_menu__edit') },
         null,
@@ -76,6 +104,26 @@
       case 'update':
         void syncUserList(info!)
         break
+      case 'download': {
+        const targetInfo = info
+        if (!targetInfo) break
+        const target = buildDownloadCollectionMetaFromMyList(targetInfo)
+        if (!target) break
+        void getListMusics(targetInfo.id)
+          .then((tracks) => {
+            const existing = downloadStore.getCollectionDownloadState(target.collection.collectionId)
+            if (!tracks.length && !(target.autoSync && existing?.autoSync)) {
+              showNotify($t('download.empty_playlist'))
+              return
+            }
+            openCollectionDownloadModal(target.collection, tracks, target.autoSync)
+          })
+          .catch((err: unknown) => {
+            const msg = err instanceof Error ? err.message : String(err)
+            showNotify($t('download.error_failed', { err: msg }))
+          })
+        break
+      }
       case 'remove':
         void removeUserList(info!)
         break

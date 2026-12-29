@@ -7,11 +7,14 @@
   import Dropdown from '@/components/material/Dropdown.svelte'
   import BtnMerge from '@/components/base/BtnMerge.svelte'
   import type { Snippet } from 'svelte'
+  import { buildDownloadCollectionMetaFromListInfo, openCollectionDownloadModal } from '@/modules/download/actions'
+  import { downloadStore } from '@/modules/download/store.svelte'
 
   let {
     source,
     disabled,
     listinfo,
+    tracks = [],
     extraActions,
     musiccount,
     multimode,
@@ -29,6 +32,7 @@
     source: AnyListen.Player.SourceType
     disabled: boolean
     listinfo: ListInfo
+    tracks?: AnyListen.Music.MusicInfo[]
     extraActions?: Snippet
     musiccount: number
     multimode: boolean
@@ -43,6 +47,19 @@
     onduplicate: () => void
     onsort: () => void
   } = $props()
+
+  const downloadTarget = $derived(source === 'local' ? buildDownloadCollectionMetaFromListInfo(listinfo) : null)
+  const existingDownloadCol = $derived(
+    downloadTarget ? downloadStore.getCollectionDownloadState(downloadTarget.collection.collectionId) : null
+  )
+  const isSyncedUserCol = $derived(Boolean(downloadTarget?.autoSync && existingDownloadCol?.autoSync))
+  const downloadBtnLabel = $derived.by(() => {
+    if (!downloadTarget) return ''
+    if (downloadTarget.autoSync) {
+      return isSyncedUserCol ? $t('download.manage_sync') : $t('download.offline_download')
+    }
+    return existingDownloadCol ? $t('download.sync_new') : $t('download.download_all')
+  })
 </script>
 
 <div class="header">
@@ -98,6 +115,21 @@
               {/snippet}
             </Dropdown>
           </BtnMerge>
+        {/if}
+        {#if downloadTarget}
+          <Btn
+            middle
+            active={isSyncedUserCol}
+            disabled={disabled || (!tracks.length && !isSyncedUserCol)}
+            icontext
+            onclick={() => {
+              if (!downloadTarget) return
+              openCollectionDownloadModal(downloadTarget.collection, tracks, downloadTarget.autoSync)
+            }}
+          >
+            <SvgIcon name="download" />
+            {downloadBtnLabel}
+          </Btn>
         {/if}
         {#if extraActions}
           {@render extraActions()}

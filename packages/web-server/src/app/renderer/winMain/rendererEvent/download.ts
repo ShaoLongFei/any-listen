@@ -1,6 +1,7 @@
 import { getCurrentAccountScope } from '@any-listen/app/common/accountScope'
 import { getDownloadManager, onDownloadStateChanged } from '@any-listen/app/modules/download'
 
+import { getCurrentAccountId } from '@/app/shared/accountContext'
 import { broadcast, broadcastAll } from '@/modules/ipc/websocket'
 
 import type { ExposeClientFunctions, ExposeServerFunctions } from '.'
@@ -62,8 +63,11 @@ export const createServerDownload = () => {
 
   const actions = {
     async downloadStateChanged(overview) {
+      const accountId = getCurrentAccountId()
+      if (!accountId) return
       broadcast((socket) => {
         if (socket.winType != 'main' || !socket.isInited) return
+        if (socket.keyInfo.accountId !== accountId) return
         void socket.remoteQueueDownload.downloadStateChanged(overview).catch(() => {})
       })
     },

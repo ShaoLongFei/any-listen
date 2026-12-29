@@ -100,6 +100,7 @@ declare namespace AnyListen {
       collections: DownloadCollectionRecord[]
       tasks: DownloadTaskRecord[]
       totalBytes: number
+      downloadedQualities?: Record<string, DownloadQuality>
     }
 
     interface EnqueueTracksRequest {

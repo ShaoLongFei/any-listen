@@ -109,6 +109,11 @@ export const createSelectSinglesStatement = () =>
     ORDER BY "single_added_at" DESC, "downloaded_at" DESC
   `)
 
+export const createSelectDownloadedQualitiesStatement = () =>
+  dbPrepare<[], { track_key: string; actual_quality: AnyListen.DownloadV2.DownloadQuality }>(`
+    SELECT "track_key", "actual_quality" FROM "main"."downloaded_tracks"
+  `)
+
 export const createTotalTrackCountStatement = () =>
   dbPrepare<[], { count: number }>(`
     SELECT COUNT(*) AS "count" FROM "main"."downloaded_tracks"

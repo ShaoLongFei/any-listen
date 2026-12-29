@@ -101,6 +101,7 @@
       <Header
         disabled={loading || error}
         {listinfo}
+        tracks={list}
         {extraActions}
         musiccount={listinfo.count ?? list.length}
         {source}

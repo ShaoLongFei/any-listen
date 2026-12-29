@@ -26,6 +26,7 @@ import {
   createSelectCollectionsStatement,
   createSelectCollectionTrackKeysStatement,
   createSelectCollectionTracksStatement,
+  createSelectDownloadedQualitiesStatement,
   createSelectSinglesStatement,
   createSelectTaskByTrackKeyStatement,
   createSelectTasksContainingCollectionStatement,
@@ -118,6 +119,14 @@ const detachCollectionFromTaskRow = (row: DownloadTaskRow, collectionId: string,
 }
 
 export const querySingles = (): DownloadedTrackRow[] => createSelectSinglesStatement().all()
+
+export const queryDownloadedQualities = (): Record<string, AnyListen.DownloadV2.DownloadQuality> => {
+  const result: Record<string, AnyListen.DownloadV2.DownloadQuality> = {}
+  for (const row of createSelectDownloadedQualitiesStatement().all()) {
+    result[row.track_key] = row.actual_quality
+  }
+  return result
+}
 
 export const queryTotalTrackCount = (): number => createTotalTrackCountStatement().get()!.count
 

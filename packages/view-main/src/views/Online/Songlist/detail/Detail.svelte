@@ -4,7 +4,12 @@
   import { t } from '@/plugins/i18n'
   import MusicList from '@/components/common/MusicList/MusicList.svelte'
   import Pagination from '@/components/material/Pagination.svelte'
-  import { detail } from '@/modules/resource/songlist/detail/actions'
+  import Btn from '@/components/base/Btn.svelte'
+  import SvgIcon from '@/components/base/SvgIcon.svelte'
+  import { showNotify } from '@/components/apis/notify'
+  import { detail, songlistDetailAll } from '@/modules/resource/songlist/detail/actions'
+  import { openCollectionDownloadModal } from '@/modules/download/actions'
+  import { downloadStore } from '@/modules/download/store.svelte'
   import { location, query, getLocation } from '@/plugins/routes'
   import { tick, untrack, type ComponentExports } from 'svelte'
   import { urlParamKeyMap, useActiveSource } from '../../shared.svelte'
@@ -32,6 +37,52 @@
   }
   let musicList = $state<ComponentExports<typeof MusicList> | null>(null)
   let requestParams: unknown[] = []
+  let preparingDownload = $state(false)
+  const downloadCollectionId = $derived(
+    activeSource.val?.id && $query.id ? `online:${activeSource.val.id}:${$query.id}` : ''
+  )
+  const existingDownloadCol = $derived(
+    downloadCollectionId ? downloadStore.getCollectionDownloadState(downloadCollectionId) : null
+  )
+
+  const handleDownloadAll = async () => {
+    if (!activeSource.val || !searchInfo.id || listInfo.loading || listInfo.error || !list.length || preparingDownload) {
+      return
+    }
+    const colId = `online:${searchInfo.source}:${searchInfo.id}`
+    const extId = searchInfo.extId
+    const source = searchInfo.source
+    const id = searchInfo.id
+    const name = info?.name ?? id
+    const description = info?.desc ?? null
+    const coverUrl = info?.img ?? null
+    preparingDownload = true
+    try {
+      const tracks = listInfo.total > list.length ? await songlistDetailAll(extId, source, id) : list
+      if (!tracks.length) {
+        showNotify($t('download.empty_playlist'))
+        return
+      }
+      openCollectionDownloadModal(
+        {
+          collectionId: colId,
+          kind: 'online',
+          sourceListId: id,
+          sourcePlatform: source,
+          name,
+          description,
+          coverUrl,
+        },
+        tracks,
+        false
+      )
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      showNotify($t('download.error_failed', { err: msg }))
+    } finally {
+      preparingDownload = false
+    }
+  }
 
   const handleFetch = (page: number, id?: string) => {
     searchInfo.extId = activeSource.val!.extensionId
@@ -157,7 +208,20 @@
       onreload={() => {
         handleFetch(...(requestParams as [number, string]))
       }}
-    />
+    >
+      {#snippet extraActions()}
+        <Btn
+          middle
+          icontext
+          loading={preparingDownload}
+          disabled={listInfo.loading || listInfo.error || !list.length}
+          onclick={handleDownloadAll}
+        >
+          <SvgIcon name="download" />
+          {existingDownloadCol ? $t('download.sync_new') : $t('download.download_all')}
+        </Btn>
+      {/snippet}
+    </MusicList>
     {#if listInfo.total > listInfo.limit}
       <div class="pagination">
         <Pagination

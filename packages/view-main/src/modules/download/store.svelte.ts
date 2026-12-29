@@ -93,11 +93,18 @@ export const setDownloadModalRequest = (request: DownloadModalRequest | null): v
 }
 
 /**
- * Checks whether a track is present in the downloaded overview cache (`singles`).
- * Collection-only tracks are resolved separately via `getCollectionTracks(collectionId)`.
+ * Returns the downloaded actual quality for a track from `downloadedQualities`
+ * (covering both singles and playlist-only tracks), falling back to `singlesByKey`.
+ */
+export const getTrackDownloadedQuality = (trackKey: string): AnyListen.DownloadV2.DownloadQuality | null => {
+  return overview.downloadedQualities?.[trackKey] ?? singlesByKey.get(trackKey)?.actualQuality ?? null
+}
+
+/**
+ * Checks whether a track is downloaded locally across singles or collections.
  */
 export const isTrackDownloaded = (trackKey: string): boolean => {
-  return singlesByKey.has(trackKey)
+  return Boolean(overview.downloadedQualities?.[trackKey]) || singlesByKey.has(trackKey)
 }
 
 export const isTrackSingleDownloaded = (trackKey: string): boolean => {
@@ -133,6 +140,7 @@ export const downloadStore = {
     return loaded
   },
   isTrackDownloaded,
+  getTrackDownloadedQuality,
   isTrackSingleDownloaded,
   getCollectionDownloadState,
   refresh: refreshDownloadOverview,
