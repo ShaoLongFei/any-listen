@@ -13,10 +13,21 @@
 //   getLyricInfo as getDownloadLyricInfo,
 // } from './download'
 
+import { resolveDownloadedCoverUrl, resolveDownloadedPlaybackUrl } from '@any-listen/app/modules/download/playbackAsset'
+
 import { getLyricInfo as getOnlineLyric, getMusicUrl as getOnlineMusicUrl, getMusicPicUrl as getOnlinePicUrl } from './online'
 import { buildLyricInfo } from './shared'
 
 export const getMusicUrl = async (info: AnyListen.IPCMusic.GetMusicUrlInfo): Promise<AnyListen.IPCMusic.MusicUrlInfo> => {
+  const downloaded = await resolveDownloadedPlaybackUrl(info.musicInfo)
+  if (downloaded) {
+    return {
+      url: downloaded.url,
+      quality: downloaded.quality,
+      isFromCache: true,
+      ...(info.traceId ? { traceId: info.traceId } : {}),
+    }
+  }
   return getOnlineMusicUrl(info)
 }
 
@@ -27,6 +38,13 @@ export const getMusicPic = async ({
   musicInfo: AnyListen.Music.MusicInfo
   isRefresh?: boolean
 }): Promise<AnyListen.IPCMusic.MusicPicInfo> => {
+  const downloadedCover = await resolveDownloadedCoverUrl(musicInfo)
+  if (downloadedCover) {
+    return {
+      url: downloadedCover,
+      isFromCache: true,
+    }
+  }
   return getOnlinePicUrl({ musicInfo, isRefresh })
 }
 

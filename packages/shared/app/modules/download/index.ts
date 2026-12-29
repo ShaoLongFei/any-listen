@@ -13,6 +13,7 @@ import { getMusicUrl } from '../resources/musicUrl'
 import type { DBSeriveTypes } from '../worker/utils'
 import { GlobalDownloadFilePool } from './filePool'
 import { DownloadManager } from './manager'
+import { setDownloadAssetRuntime } from './playbackAsset'
 import { buildDownloadTrackKey, qualityRank } from './quality'
 import { attachPlaylistDownloadSync, type PlaylistListEventsLike } from './syncHook'
 import type {
@@ -37,6 +38,7 @@ export interface InitDownloadModuleOptions {
   emitThrottleMs?: number
   minFreeDiskBytes?: number
   foregroundDeferMaxMs?: number
+  warn?: (message: string) => void
   onSyncError?: (error: unknown) => void
 }
 
@@ -235,6 +237,7 @@ let managerInstance: DownloadManager | null = null
 let detachSyncHook: (() => void) | null = null
 
 export const disposeDownloadModule = (): void => {
+  setDownloadAssetRuntime(null)
   if (detachSyncHook) {
     detachSyncHook()
     detachSyncHook = null
@@ -268,6 +271,12 @@ export const initDownloadModule = async (options: InitDownloadModuleOptions): Pr
 
   filePoolInstance = filePool
   managerInstance = manager
+  setDownloadAssetRuntime({
+    filePool,
+    db: options.dbService,
+    manager,
+    warn: options.warn,
+  })
   detachSyncHook = attachPlaylistDownloadSync(manager, options.listEvents ?? musicListEvent, {
     getUserListById: (listId) => options.dbService.getUserListById(listId),
     onError: options.onSyncError,
@@ -295,6 +304,16 @@ export const getDownloadFilePool = (): GlobalDownloadFilePool => {
 export { GlobalDownloadFilePool, linkOrCopyAtomic } from './filePool'
 export type { AdoptedAssetResult, DownloadAssetKind, GlobalRefIndex, ReusableAudioMatch } from './filePool'
 export { DISK_LOW_ERROR_MESSAGE, DownloadManager } from './manager'
+export {
+  buildDownloadAssetUrl,
+  proxyDownloadAsset,
+  resolveDownloadedCoverUrl,
+  resolveDownloadedPlaybackUrl,
+  serveDownloadAsset,
+  setDownloadAssetRuntime,
+  tryGetDownloadManager,
+} from './playbackAsset'
+export type { DownloadAssetResult, DownloadAssetRuntime, DownloadRouteAssetKind } from './playbackAsset'
 export {
   DOWNLOAD_QUALITIES,
   buildAudioFileKey,

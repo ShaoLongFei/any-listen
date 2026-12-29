@@ -1,28 +1,49 @@
 import { logs } from '@any-listen/app/modules/logs'
-import { proxyRequest, proxyRequestByUrl, getProxyUrlKey } from '@any-listen/app/modules/proxyServer'
-import { PROXY_SERVER_PATH, PROXY_URL_PATH, PROXY_URL_KEY_COOKIE_NAME } from '@any-listen/common/constants'
+import { proxyDownloadAsset, proxyRequest, proxyRequestByUrl, getProxyUrlKey } from '@any-listen/app/modules/proxyServer'
+import { DOWNLOAD_ASSET_PATH, PROXY_SERVER_PATH, PROXY_URL_PATH, PROXY_URL_KEY_COOKIE_NAME } from '@any-listen/common/constants'
 import type Router from '@koa/router'
 
 import { authConnect } from './ipc/auth'
 
+const DOWNLOAD_ASSET_PATH_PREFIX = `${DOWNLOAD_ASSET_PATH}/`
+
+const sendKoaProxyResult = (
+  ctx: Parameters<Parameters<Router<unknown, AnyListen.RequestContext>['get']>[1]>[0],
+  result: Awaited<ReturnType<typeof proxyRequest>>
+) => {
+  if (!result) {
+    ctx.status = 404
+    ctx.body = 'Not Found'
+    return
+  }
+  ctx.status = result.statusCode
+  for (const [k, v] of Object.entries(result.headers)) {
+    if (!v) continue
+    try {
+      ctx.set(k, v)
+    } catch (e) {
+      logs.ProxyService.logcat.warn(`invalid header: ${k}`, v, e)
+    }
+  }
+  ctx.body = result.body
+}
+
 export const registerProxyRouter = (router: Router<unknown, AnyListen.RequestContext>) => {
-  router.get(`${PROXY_SERVER_PATH}/:name`, async (ctx, next) => {
-    const result = await proxyRequest(ctx.params.name, ctx.headers)
-    if (!result) {
+  router.get(`${DOWNLOAD_ASSET_PATH}/:kind/:fileKey`, async (ctx) => {
+    const rawPath = (ctx.originalUrl || ctx.url || '').split('?')[0]
+    const prefixIdx = rawPath.indexOf(DOWNLOAD_ASSET_PATH_PREFIX)
+    const rawSegments = prefixIdx >= 0 ? rawPath.slice(prefixIdx + DOWNLOAD_ASSET_PATH_PREFIX.length).split('/') : []
+    if (rawSegments.length !== 2 || !rawSegments[0] || !rawSegments[1]) {
       ctx.status = 404
       ctx.body = 'Not Found'
       return
     }
-    ctx.status = result.statusCode
-    for (const [k, v] of Object.entries(result.headers)) {
-      if (!v) continue
-      try {
-        ctx.set(k, v)
-      } catch (e) {
-        logs.ProxyService.logcat.warn(`invalid header: ${k}`, v, e)
-      }
-    }
-    ctx.body = result.body
+    const result = await proxyDownloadAsset(rawSegments[0], rawSegments[1], ctx.headers)
+    sendKoaProxyResult(ctx, result)
+  })
+  router.get(`${PROXY_SERVER_PATH}/:name`, async (ctx, next) => {
+    const result = await proxyRequest(ctx.params.name, ctx.headers)
+    sendKoaProxyResult(ctx, result)
   })
   router.get('/proxyUrlToken', async (ctx, next) => {
     const keyInfo = await authConnect(ctx.req).catch(() => null)

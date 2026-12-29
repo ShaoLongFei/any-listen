@@ -86,7 +86,7 @@ export const getProxyUrlKey = async () => {
   return key
 }
 
-export { proxyRequest, proxyRequestByUrl } from './proxy'
+export { proxyDownloadAsset, proxyRequest, proxyRequestByUrl } from './proxy'
 export { SharedDownloadCache } from './cache'
 export type { CacheStatus, SharedCacheEntry, CacheOptions } from './cache'
 export { proxyServerState } from './state'
