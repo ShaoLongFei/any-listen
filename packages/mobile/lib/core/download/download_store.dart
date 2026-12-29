@@ -905,6 +905,12 @@ class DownloadStore {
 
   // ---- Storage Accounting ----
 
+  int totalDownloadedTrackCount() {
+    final rows = _sql.select('SELECT COUNT(*) AS cnt FROM downloaded_tracks');
+    if (rows.isEmpty) return 0;
+    return (rows.first['cnt'] as num?)?.toInt() ?? 0;
+  }
+
   int totalDownloadBytes() {
     final audioRows = _sql.select(
       '''

@@ -61,6 +61,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
   BackgroundKeepAliveStatus? _keepAliveStatus;
   bool _clearing = false;
   bool _probingNetwork = false;
+  bool _renderedWifiOnly = false;
 
   @override
   void initState() {
@@ -139,7 +140,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     }
 
     final downloadBytes = services.downloadStore.totalDownloadBytes();
-    final downloadTrackCount = _readDownloadedTrackCount(services);
+    final downloadTrackCount = services.downloadStore.totalDownloadedTrackCount();
 
     if (!mounted) return;
     setState(() {
@@ -155,16 +156,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     });
   }
 
-  static int _readDownloadedTrackCount(MobileAppServices services) {
-    try {
-      final rows = services.db.rawDb.select(
-        'SELECT COUNT(*) AS cnt FROM downloaded_tracks',
-      );
-      if (rows.isEmpty) return 0;
-      return (rows.first['cnt'] as num?)?.toInt() ?? 0;
-    } catch (_) {
-      return 0;
+  static bool _collectionsCompletedChanged(
+    DownloadOverviewSnapshot prev,
+    DownloadOverviewSnapshot next,
+  ) {
+    if (prev.collections.length != next.collections.length) return true;
+    for (var i = 0; i < prev.collections.length; i++) {
+      final a = prev.collections[i];
+      final b = next.collections[i];
+      if (a.collectionId != b.collectionId ||
+          a.completedCount != b.completedCount) {
+        return true;
+      }
     }
+    return false;
   }
 
   static int _directorySizeBytes(Directory dir) {
@@ -252,16 +257,30 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
   @override
   Widget build(BuildContext context) {
     ref.watch(settingsRevisionProvider);
+    final services = ref.read(mobileServicesProvider);
+    // Avoid recursive sync disk I/O on 250ms progressBytes ticks; only rescan
+    // storage breakdown when downloaded inventory or bytes actually change.
     ref.listen<AsyncValue<DownloadOverviewSnapshot>>(
       downloadOverviewProvider,
-      (_, _) {
-        _refreshBreakdown();
+      (prev, next) {
+        final nextVal = next.asData?.value;
+        if (nextVal == null) return;
+        final prevVal = prev?.asData?.value;
+        final inventoryChanged = prevVal != null &&
+            (prevVal.totalBytes != nextVal.totalBytes ||
+                prevVal.singles.length != nextVal.singles.length ||
+                _collectionsCompletedChanged(prevVal, nextVal));
+        if (inventoryChanged) {
+          _refreshBreakdown();
+        } else if (services.downloadService.wifiOnlyEnabled != _renderedWifiOnly) {
+          setState(() {});
+        }
       },
     );
-    final services = ref.read(mobileServicesProvider);
     final preferredQuality = services.db.getSetting('preferred_quality') ?? '128k';
     final autoDowngrade = services.resolver.autoQualityDowngradeEnabled;
     final wifiOnly = services.downloadService.wifiOnlyEnabled;
+    _renderedWifiOnly = wifiOnly;
     final netSnap = ref.watch(networkProbeSnapshotProvider).asData?.value ??
         services.networkProbe.snapshot;
     final fxState = ref.watch(soundEffectStateProvider).asData?.value ?? services.soundEffects.state;
@@ -275,7 +294,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
           dbAndLyricBytes: 0,
           quotaBytes: MobileAppServices.fixedMaxCacheBytes,
           downloadBytes: services.downloadStore.totalDownloadBytes(),
-          downloadTrackCount: _readDownloadedTrackCount(services),
+          downloadTrackCount: services.downloadStore.totalDownloadedTrackCount(),
         );
 
     final tokens = context.skinTokens;

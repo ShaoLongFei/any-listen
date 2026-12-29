@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -30,6 +31,21 @@ import 'package:flutter_test/flutter_test.dart';
 final Uint8List _kTinyPng = base64Decode(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
 );
+
+class _CountingDownloadStore extends DownloadStore {
+  _CountingDownloadStore({
+    required super.db,
+    required super.downloadsRootDir,
+  });
+
+  int trackCountCalls = 0;
+
+  @override
+  int totalDownloadedTrackCount() {
+    trackCountCalls++;
+    return super.totalDownloadedTrackCount();
+  }
+}
 
 class _TrackingCatalogEngine extends CatalogEngine {
   _TrackingCatalogEngine() : super(bundleCode: '');
@@ -642,6 +658,179 @@ void main() {
       await tester.tap(dlRow);
       await tester.pumpAndSettle();
       expect(find.byType(DownloadsScreen), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'SettingsScreen skips _refreshBreakdown on progress-only download ticks and refreshes on inventory change',
+    (tester) async {
+      final tmpDir = Directory.systemTemp.createTempSync('settings_dl_tick_');
+      addTearDown(() => tmpDir.deleteSync(recursive: true));
+
+      final db = MobileDatabase.open(':memory:');
+      addTearDown(db.close);
+      final store = _CountingDownloadStore(
+        db: db,
+        downloadsRootDir: Directory('${tmpDir.path}/downloads'),
+      );
+      final cacheProxy = AudioCacheProxy(
+        cacheDirPath: '${tmpDir.path}/audio_cache',
+      );
+      addTearDown(cacheProxy.dispose);
+      final probe = NetworkProbeService(useNativeChannel: false);
+      addTearDown(probe.dispose);
+      final catalog = _TrackingCatalogEngine();
+      final sourcePool = _NoNetworkSourcePool();
+      final scorer = SourceScorer(db: db);
+      final racer = SourceRacer();
+      final resolver = TrackResolver(
+        db: db,
+        catalog: catalog,
+        sourcePool: sourcePool,
+        scorer: scorer,
+        racer: racer,
+        cacheProxy: cacheProxy,
+        downloadStore: store,
+        networkProbe: probe,
+      );
+      addTearDown(resolver.dispose);
+
+      _seedDownloadsAndLyrics(
+        store: store,
+        db: db,
+        singleTrack: singleTrack,
+        playlistTrack: playlistTrack,
+      );
+      expect(store.totalDownloadedTrackCount(), 2);
+      store.trackCountCalls = 0;
+
+      final downloadService = DownloadService(
+        store: store,
+        db: db,
+        cacheProxy: cacheProxy,
+        networkProbe: probe,
+        resolveAudioStream: (_, _, _) async => null,
+      );
+      await downloadService.init();
+      addTearDown(downloadService.dispose);
+
+      final services = MobileAppServices(
+        db: db,
+        catalog: catalog,
+        sourcePool: sourcePool,
+        scorer: scorer,
+        racer: racer,
+        cacheProxy: cacheProxy,
+        resolver: resolver,
+        audioHandler: AnyListenAudioHandler(db: db, resolver: resolver),
+        roamEngine: RoamEngine(
+          db: db,
+          graphClient: WyGraphClient(catalog: catalog),
+        ),
+        downloadStore: store,
+        downloadService: downloadService,
+        networkProbe: probe,
+        tempDirPath: tmpDir.path,
+      );
+
+      final controller = StreamController<DownloadOverviewSnapshot>.broadcast();
+      addTearDown(controller.close);
+      final baseOverview = store.getOverview();
+      final now = DateTime.now().millisecondsSinceEpoch;
+
+      DownloadOverviewSnapshot withProgress(
+        int progressBytes, {
+        int? totalBytes,
+        int? completedOverride,
+      }) {
+        return DownloadOverviewSnapshot(
+          singles: baseOverview.singles,
+          collections: baseOverview.collections
+              .map(
+                (c) => DownloadCollectionRecord(
+                  collectionId: c.collectionId,
+                  kind: c.kind,
+                  sourceListId: c.sourceListId,
+                  sourcePlatform: c.sourcePlatform,
+                  name: c.name,
+                  coverFileKey: c.coverFileKey,
+                  coverUrl: c.coverUrl,
+                  preferredQuality: c.preferredQuality,
+                  autoSync: c.autoSync,
+                  totalCount: c.totalCount,
+                  createdAt: c.createdAt,
+                  updatedAt: c.updatedAt,
+                  completedCount: completedOverride ?? c.completedCount,
+                  failedCount: c.failedCount,
+                  totalSizeBytes: c.totalSizeBytes,
+                ),
+              )
+              .toList(),
+          tasks: [
+            DownloadTaskRecord(
+              taskId: 't1',
+              trackKey: 'wy:9999',
+              musicId: '9999',
+              source: 'wy',
+              name: 'Downloading Track',
+              singer: 'Artist',
+              trackJson: '{}',
+              requestedQuality: '320k',
+              targetSingle: true,
+              targetCollections: const [],
+              status: DownloadTaskStatus.downloading,
+              progressBytes: progressBytes,
+              totalBytes: 10000,
+              createdAt: now,
+              updatedAt: now,
+            ),
+          ],
+          totalBytes: totalBytes ?? baseOverview.totalBytes,
+        );
+      }
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            mobileServicesProvider.overrideWithValue(services),
+            downloadOverviewProvider.overrideWith((ref) async* {
+              yield withProgress(0);
+              yield* controller.stream;
+            }),
+          ],
+          child: MaterialApp(
+            theme: JournalTheme.light(),
+            home: const SettingsScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final callsAfterMount = store.trackCountCalls;
+      expect(callsAfterMount, greaterThanOrEqualTo(1));
+
+      // Progress-only ticks must NOT trigger _refreshBreakdown() disk I/O.
+      for (final bytes in [1000, 2500, 5000, 7500, 9999]) {
+        controller.add(withProgress(bytes));
+        await tester.pump();
+      }
+      expect(store.trackCountCalls, callsAfterMount);
+
+      // Byte total change triggers exactly one refresh.
+      controller.add(withProgress(10000, totalBytes: baseOverview.totalBytes + 4096));
+      await tester.pumpAndSettle();
+      expect(store.trackCountCalls, callsAfterMount + 1);
+
+      // Collection completedCount change triggers exactly one more refresh.
+      controller.add(
+        withProgress(
+          10000,
+          totalBytes: baseOverview.totalBytes + 4096,
+          completedOverride: 2,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(store.trackCountCalls, callsAfterMount + 2);
     },
   );
 }
