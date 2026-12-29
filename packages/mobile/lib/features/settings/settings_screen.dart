@@ -404,14 +404,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                       await _refreshKeepAliveStatus();
                     },
                   ),
-                  if (_keepAliveStatus!.isHyperOsOrMiui) ...[
+                  if (_keepAliveStatus!.hasOemBatterySettings) ...[
                     const Divider(height: 1),
                     ListTile(
                       leading: Icon(Icons.shield_outlined, color: tokens.accent),
-                      title: const Text('小米 / HyperOS 省电策略'),
-                      subtitle: const Text(
-                        '建议前往设为「无限制」，防止锁屏被 SmartPower 冻结或杀后台',
-                        style: TextStyle(fontSize: 12),
+                      title: Text(_keepAliveStatus!.oemPolicyTitle),
+                      subtitle: Text(
+                        _keepAliveStatus!.oemPolicySubtitle,
+                        style: const TextStyle(fontSize: 12),
                       ),
                       trailing: const Icon(Icons.chevron_right_rounded),
                       onTap: () => ref

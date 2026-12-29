@@ -3,17 +3,22 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../core/player/background_keepalive.dart';
 import '../features/charts/charts_screen.dart';
 import '../features/discover/discover_screen.dart';
 import '../features/library/library_screen.dart';
 import '../features/player_sheet/mini_player_bar.dart';
+import '../features/settings/keepalive_oem_guide_dialog.dart';
 import '../features/songlists/songlists_screen.dart';
 import '../theme/app_skin.dart';
 import '../theme/skin_background_shell.dart';
 import '../theme/skin_theme_builder.dart';
 import 'app_providers.dart';
 
+final GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>();
+
 final GoRouter _router = GoRouter(
+  navigatorKey: rootNavigatorKey,
   initialLocation: '/discover',
   routes: [
     StatefulShellRoute.indexedStack(
@@ -58,11 +63,41 @@ final GoRouter _router = GoRouter(
   ],
 );
 
-class AnyListenMobileApp extends ConsumerWidget {
+class AnyListenMobileApp extends ConsumerStatefulWidget {
   const AnyListenMobileApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<AnyListenMobileApp> createState() => _AnyListenMobileAppState();
+}
+
+class _AnyListenMobileAppState extends ConsumerState<AnyListenMobileApp> {
+  BackgroundKeepAliveService? _keepAlive;
+
+  @override
+  void initState() {
+    super.initState();
+    final keepAlive = ref.read(mobileServicesProvider).keepAlive;
+    _keepAlive = keepAlive;
+    keepAlive.isForegroundCheck = () {
+      final state = WidgetsBinding.instance.lifecycleState;
+      return state == null || state == AppLifecycleState.resumed;
+    };
+    keepAlive.onPromptOemGuide = (status) async {
+      final navCtx = rootNavigatorKey.currentContext;
+      if (navCtx == null || !navCtx.mounted) return false;
+      return showKeepAliveOemGuideDialog(navCtx, status);
+    };
+  }
+
+  @override
+  void dispose() {
+    _keepAlive?.onPromptOemGuide = null;
+    _keepAlive?.isForegroundCheck = null;
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final skin = ref.watch(activeSkinProvider);
     final overlay = SkinThemeBuilder.overlayStyle(skin);
     SystemChrome.setSystemUIOverlayStyle(overlay);

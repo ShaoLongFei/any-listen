@@ -350,5 +350,204 @@ void main() {
       await tester.pumpAndSettle();
       expect(invoked, contains('openOemBatterySettings'));
     });
+
+    test('runAutoOnboardingOnceIfNeeded chains notification -> battery -> OEM guide once in order',
+        () async {
+      final db = MobileDatabase.open(':memory:');
+      addTearDown(db.close);
+
+      const ch = MethodChannel('com.anylisten.android/keepalive_chain_oppo');
+      final sequence = <String>[];
+      var notifGranted = false;
+      var batteryIgnored = false;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(ch, (call) async {
+        sequence.add(call.method);
+        if (call.method == 'getStatus') {
+          return {
+            'notificationGranted': notifGranted,
+            'ignoringBatteryOptimizations': batteryIgnored,
+            'oemFamily': 'oppo',
+            'hasOemBatterySettings': true,
+            'isHyperOsOrMiui': false,
+            'manufacturer': 'OnePlus',
+            'sdkInt': 35,
+          };
+        }
+        if (call.method == 'requestNotificationPermission') {
+          notifGranted = true;
+          return 'granted';
+        }
+        if (call.method == 'requestIgnoreBatteryOptimizations') {
+          expect(call.arguments, {'openSettingsIfGranted': false});
+          batteryIgnored = true;
+          return true;
+        }
+        if (call.method == 'openOemBatterySettings') {
+          return true;
+        }
+        return true;
+      });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(ch, null);
+      });
+
+      var oemDialogCount = 0;
+      AndroidOemFamily? seenFamily;
+      final svc = BackgroundKeepAliveService(
+        channelOverride: ch,
+        useNativeChannel: true,
+        isForegroundCheck: () => true,
+        onPromptOemGuide: (status) async {
+          oemDialogCount++;
+          seenFamily = status.oemFamily;
+          sequence.add('oemGuideDialog');
+          return true;
+        },
+      );
+
+      await svc.runAutoOnboardingOnceIfNeeded(db);
+      expect(oemDialogCount, 1);
+      expect(seenFamily, AndroidOemFamily.oppo);
+      expect(
+        sequence.where((e) => e != 'getStatus').toList(),
+        [
+          'requestNotificationPermission',
+          'requestIgnoreBatteryOptimizations',
+          'oemGuideDialog',
+          'openOemBatterySettings',
+        ],
+      );
+
+      // Second invocation is a no-op (never nags again)
+      await svc.runAutoOnboardingOnceIfNeeded(db);
+      expect(oemDialogCount, 1);
+    });
+
+    test('runAutoOnboardingOnceIfNeeded skips OEM dialog on standard Android and defers while backgrounded',
+        () async {
+      final db = MobileDatabase.open(':memory:');
+      addTearDown(db.close);
+
+      const ch = MethodChannel('com.anylisten.android/keepalive_chain_pixel');
+      final sequence = <String>[];
+      var foreground = false;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(ch, (call) async {
+        sequence.add(call.method);
+        if (call.method == 'getStatus') {
+          return {
+            'notificationGranted': true,
+            'ignoringBatteryOptimizations': false,
+            'oemFamily': 'standard',
+            'hasOemBatterySettings': false,
+            'isHyperOsOrMiui': false,
+            'manufacturer': 'Google',
+            'sdkInt': 35,
+          };
+        }
+        return true;
+      });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(ch, null);
+      });
+
+      var oemDialogShown = false;
+      final svc = BackgroundKeepAliveService(
+        channelOverride: ch,
+        useNativeChannel: true,
+        isForegroundCheck: () => foreground,
+        onPromptOemGuide: (_) async {
+          oemDialogShown = true;
+          return true;
+        },
+      );
+
+      // While backgrounded, does not run or consume the one-time flag
+      await svc.runAutoOnboardingOnceIfNeeded(db);
+      expect(sequence, isEmpty);
+      expect(db.getSetting(BackgroundKeepAliveService.onboardingSettingKey), isNull);
+
+      // Once foregrounded, skips already-granted notification, requests battery, skips OEM dialog
+      foreground = true;
+      await svc.runAutoOnboardingOnceIfNeeded(db);
+      expect(
+        sequence.where((e) => e != 'getStatus').toList(),
+        ['requestIgnoreBatteryOptimizations'],
+      );
+      expect(oemDialogShown, isFalse);
+      expect(db.getSetting(BackgroundKeepAliveService.onboardingSettingKey), '1');
+    });
+
+    testWidgets('SettingsScreen renders tailored OEM entry for non-Xiaomi devices (e.g. Huawei)',
+        (tester) async {
+      final tmpDir = Directory.systemTemp.createTempSync('any_listen_ka_huawei_');
+      addTearDown(() => tmpDir.deleteSync(recursive: true));
+      final db = MobileDatabase.open(':memory:');
+      addTearDown(db.close);
+
+      const ch = MethodChannel('com.anylisten.android/keepalive_test_huawei');
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(ch, (call) async {
+        if (call.method == 'getStatus') {
+          return {
+            'notificationGranted': true,
+            'ignoringBatteryOptimizations': true,
+            'oemFamily': 'huawei',
+            'hasOemBatterySettings': true,
+            'isHyperOsOrMiui': false,
+            'manufacturer': 'HUAWEI',
+            'sdkInt': 34,
+          };
+        }
+        return true;
+      });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(ch, null);
+      });
+
+      final keepAlive = BackgroundKeepAliveService(channelOverride: ch, useNativeChannel: true);
+      final cacheProxy = AudioCacheProxy(cacheDirPath: tmpDir.path);
+      final catalog = CatalogEngine(bundleCode: 'globalThis.initOnlineMetadataProvider = () => {};');
+      final sourcePool = LxSourcePool(loadAsset: (_) async => '');
+      final resolver = TrackResolver(
+        db: db,
+        catalog: catalog,
+        sourcePool: sourcePool,
+        scorer: SourceScorer(db: db),
+        racer: SourceRacer(),
+        cacheProxy: cacheProxy,
+      );
+      final services = MobileAppServices(
+        db: db,
+        catalog: catalog,
+        sourcePool: sourcePool,
+        scorer: SourceScorer(db: db),
+        racer: SourceRacer(),
+        cacheProxy: cacheProxy,
+        resolver: resolver,
+        audioHandler: AnyListenAudioHandler(db: db, resolver: resolver),
+        roamEngine: RoamEngine(db: db, graphClient: WyGraphClient(catalog: catalog)),
+        keepAlive: keepAlive,
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [mobileServicesProvider.overrideWithValue(services)],
+          child: MaterialApp(
+            theme: JournalTheme.light(),
+            home: const SettingsScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(find.text('华为 / HarmonyOS 应用启动管理'), 260);
+      expect(find.text('华为 / HarmonyOS 应用启动管理'), findsOneWidget);
+      expect(find.text('小米 / HyperOS 省电策略'), findsNothing);
+    });
   });
 }
