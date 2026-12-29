@@ -12,6 +12,7 @@ import '../core/cache/audio_cache_proxy.dart';
 import '../core/catalog/catalog_engine.dart';
 import '../core/comments/comment_aggregator.dart';
 import '../core/diagnostics/crash_diagnostics.dart';
+import '../core/download/download_foreground_bridge.dart';
 import '../core/download/download_models.dart';
 import '../core/download/download_service.dart';
 import '../core/download/download_store.dart';
@@ -215,11 +216,21 @@ class MobileAppServices {
         responseType: ResponseType.bytes,
       ),
     );
+    final downloadForeground = DownloadForegroundBridge();
     final downloadService = DownloadService(
       store: downloadStore,
       db: db,
       cacheProxy: cacheProxy,
       networkProbe: networkProbe,
+      foregroundNotifier: downloadForeground,
+      getFreeDiskBytes: Platform.isAndroid
+          ? () async {
+              final free = await downloadForeground.getFreeDiskBytes(
+                downloadStore.downloadsRootDir.path,
+              );
+              return free ?? 10 * 1024 * 1024 * 1024;
+            }
+          : null,
       resolveAudioStream: (track, requestedQuality, cancelToken) async {
         final hit = await resolver.resolveAudioStreamForDownload(
           track,

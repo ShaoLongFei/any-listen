@@ -5,6 +5,8 @@ import android.content.Intent
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.WindowManager
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -39,9 +41,13 @@ class MainActivity : AudioServiceActivity() {
         private const val KEEPALIVE_CHANNEL = "com.anylisten.android/keepalive"
         private const val NETWORK_CHANNEL = "com.anylisten.android/network"
         private const val NETWORK_EVENTS = "com.anylisten.android/network_events"
+        private const val DOWNLOAD_FG_CHANNEL = "com.anylisten.android/download_fg"
     }
 
+    private val mainHandler = Handler(Looper.getMainLooper())
     private var networkEventSink: EventChannel.EventSink? = null
+    private var downloadFgChannel: MethodChannel? = null
+    private var downloadPauseAllListener: (() -> Unit)? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -122,9 +128,59 @@ class MainActivity : AudioServiceActivity() {
                     boundSink = null
                 }
             })
+
+        val fgChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, DOWNLOAD_FG_CHANNEL)
+        downloadFgChannel = fgChannel
+        val pauseListener: () -> Unit = {
+            mainHandler.post {
+                try {
+                    if (downloadFgChannel === fgChannel) {
+                        fgChannel.invokeMethod("onPauseAllRequested", null)
+                    }
+                } catch (_: Throwable) {
+                    // Ignore if Flutter engine tore down mid-dispatch.
+                }
+            }
+        }
+        downloadPauseAllListener = pauseListener
+        DownloadForegroundService.setPauseAllListener(pauseListener)
+
+        fgChannel.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "startOrUpdate" -> {
+                    val activeCount = (call.argument<Number>("activeCount") ?: 0).toInt()
+                    val completedCount = (call.argument<Number>("completedCount") ?: 0).toInt()
+                    val totalCount = (call.argument<Number>("totalCount") ?: 0).toInt()
+                    val percent = (call.argument<Number>("percent") ?: 0).toInt()
+                    val currentTitle = call.argument<String>("currentTitle").orEmpty()
+                    DownloadForegroundService.startOrUpdate(
+                        context = applicationContext,
+                        activeCount = activeCount,
+                        completedCount = completedCount,
+                        totalCount = totalCount,
+                        percent = percent,
+                        currentTitle = currentTitle,
+                    )
+                    result.success(null)
+                }
+                "stop" -> {
+                    DownloadForegroundService.stop(applicationContext)
+                    result.success(null)
+                }
+                "getFreeDiskBytes" -> {
+                    val path = call.argument<String>("path")
+                    result.success(DownloadForegroundService.getFreeDiskBytes(path))
+                }
+                else -> result.notImplemented()
+            }
+        }
     }
 
     override fun onDestroy() {
+        downloadPauseAllListener?.let { DownloadForegroundService.clearPauseAllListener(it) }
+        downloadPauseAllListener = null
+        downloadFgChannel?.setMethodCallHandler(null)
+        downloadFgChannel = null
         NetworkMonitorManager.detachEventSink(applicationContext, networkEventSink)
         networkEventSink = null
         BackgroundKeepAliveManager.detachActivity(this)
