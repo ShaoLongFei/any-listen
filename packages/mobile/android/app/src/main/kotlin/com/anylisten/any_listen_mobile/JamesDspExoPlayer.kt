@@ -34,6 +34,7 @@ class JamesDspExoPlayer(private val context: Context) {
     private var eventSink: EventChannel.EventSink? = null
     private var currentSpeed: Float = 1.0f
     private var currentPitch: Float = 1.0f
+    private var currentSourceSeq: Long = 0L
     private var disposed = false
 
     private val positionTicker = object : Runnable {
@@ -138,12 +139,14 @@ class JamesDspExoPlayer(private val context: Context) {
         val durationMs = player.duration.let { if (it == C.TIME_UNSET || it < 0) 0L else it }
         val posMs = player.currentPosition.coerceAtLeast(0L)
         val bufMs = player.bufferedPosition.coerceAtLeast(0L)
+        val seq = currentSourceSeq
         val payload = hashMapOf<String, Any?>(
             "playing" to player.isPlaying,
             "processingState" to stateStr,
             "positionMs" to posMs,
             "bufferedMs" to bufMs,
             "durationMs" to durationMs,
+            "sourceSeq" to seq,
             "error" to errorMessage,
         )
         mainHandler.post {
@@ -161,9 +164,11 @@ class JamesDspExoPlayer(private val context: Context) {
             "setSource" -> {
                 val uriStr = call.argument<String>("uri") ?: ""
                 val isFile = call.argument<Boolean>("isFile") ?: false
+                val seqArg = call.argument<Number>("sourceSeq")?.toLong()
+                currentSourceSeq = if (seqArg != null && seqArg > 0L) seqArg else (currentSourceSeq + 1L)
                 val uri = if (isFile) Uri.fromFile(File(uriStr)) else Uri.parse(uriStr)
                 val sourceTag = if (isFile) "file" else "${uri.scheme ?: "uri"}://${uri.host ?: "local"}"
-                CrashDiagnosticsManager.recordBreadcrumb("exoplayer", "setSource ($sourceTag)")
+                CrashDiagnosticsManager.recordBreadcrumb("exoplayer", "setSource ($sourceTag seq=$currentSourceSeq)")
                 player.setMediaItem(MediaItem.fromUri(uri))
                 player.prepare()
                 emitState()

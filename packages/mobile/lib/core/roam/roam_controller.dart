@@ -459,6 +459,7 @@ class RoamController extends Notifier<RoamUiState> {
 
     try {
       final services = ref.read(mobileServicesProvider);
+      final expectedContextId = snap.queueContextId;
       final excludeFps = snap.queue
           .map((t) => RoamNormalize.trackFingerprint(t.name, t.singer))
           .toList();
@@ -468,7 +469,12 @@ class RoamController extends Notifier<RoamUiState> {
         batchSize: _kBatchSize,
       );
       if (resp.tracks.isEmpty) return;
-      if (!services.audioHandler.snapshot.isRoamActive || state.sessionId != sid) return;
+      if (_disposed ||
+          !services.audioHandler.snapshot.isRoamActive ||
+          services.audioHandler.snapshot.queueContextId != expectedContextId ||
+          state.sessionId != sid) {
+        return;
+      }
 
       final nextReasons = Map<String, RoamTrackReason>.from(state.reasonByTrackId);
       for (final item in resp.tracks) {
@@ -480,6 +486,7 @@ class RoamController extends Notifier<RoamUiState> {
       );
       services.audioHandler.appendTracksToQueue(
         resp.tracks.map((item) => item.track).toList(),
+        expectedContextId: expectedContextId,
       );
     } catch (_) {
     } finally {
@@ -498,6 +505,7 @@ class RoamController extends Notifier<RoamUiState> {
       final services = ref.read(mobileServicesProvider);
       final snap = services.audioHandler.snapshot;
       if (!snap.isRoamActive) return;
+      final expectedContextId = snap.queueContextId;
 
       final excludeFps = snap.queue
           .map((t) => RoamNormalize.trackFingerprint(t.name, t.singer))
@@ -508,6 +516,12 @@ class RoamController extends Notifier<RoamUiState> {
         batchSize: _kBatchSize,
       );
       if (resp.tracks.isEmpty) return;
+      if (_disposed ||
+          !services.audioHandler.snapshot.isRoamActive ||
+          services.audioHandler.snapshot.queueContextId != expectedContextId ||
+          state.sessionId != sid) {
+        return;
+      }
 
       final nextReasons = Map<String, RoamTrackReason>.from(state.reasonByTrackId);
       for (final item in resp.tracks) {
@@ -515,6 +529,7 @@ class RoamController extends Notifier<RoamUiState> {
       }
       services.audioHandler.replaceUpcomingQueue(
         resp.tracks.map((item) => item.track).toList(),
+        expectedContextId: expectedContextId,
       );
 
       _noticeTimer?.cancel();

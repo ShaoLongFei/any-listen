@@ -311,7 +311,19 @@ class _PlayDetailSheetState extends ConsumerState<PlayDetailSheet> {
                   children: [
                     IconButton(
                       icon: Icon(_loopIcon(snap.loopMode), color: cs.onSurfaceVariant, size: 24),
-                      onPressed: handler.cycleLoopMode,
+                      tooltip: _loopLabel(snap.loopMode),
+                      onPressed: () {
+                        handler.cycleLoopMode();
+                        final label = _loopLabel(handler.snapshot.loopMode);
+                        ScaffoldMessenger.of(context)
+                          ..hideCurrentSnackBar()
+                          ..showSnackBar(
+                            SnackBar(
+                              content: Text('已切换为：$label'),
+                              duration: const Duration(milliseconds: 1200),
+                            ),
+                          );
+                      },
                     ),
                     IconButton.filledTonal(
                       style: IconButton.styleFrom(
@@ -427,6 +439,14 @@ class _PlayDetailSheetState extends ConsumerState<PlayDetailSheet> {
       PlaybackLoopMode.listLoop => Icons.repeat_rounded,
       PlaybackLoopMode.singleLoop => Icons.repeat_one_rounded,
       PlaybackLoopMode.shuffle => Icons.shuffle_rounded,
+    };
+  }
+
+  static String _loopLabel(PlaybackLoopMode mode) {
+    return switch (mode) {
+      PlaybackLoopMode.listLoop => '列表循环',
+      PlaybackLoopMode.singleLoop => '单曲循环',
+      PlaybackLoopMode.shuffle => '随机播放',
     };
   }
 

@@ -10,6 +10,7 @@ class JamesDspPlaybackEvent {
     required this.position,
     required this.bufferedPosition,
     required this.duration,
+    this.sourceSeq = 0,
     this.error,
   });
 
@@ -19,6 +20,7 @@ class JamesDspPlaybackEvent {
   final Duration position;
   final Duration bufferedPosition;
   final Duration duration;
+  final int sourceSeq;
   final String? error;
 }
 
@@ -64,6 +66,7 @@ class JamesDspPlayerBridge {
             position: Duration(milliseconds: (raw['positionMs'] as num?)?.toInt() ?? 0),
             bufferedPosition: Duration(milliseconds: (raw['bufferedMs'] as num?)?.toInt() ?? 0),
             duration: Duration(milliseconds: (raw['durationMs'] as num?)?.toInt() ?? 0),
+            sourceSeq: (raw['sourceSeq'] as num?)?.toInt() ?? 0,
             error: raw['error']?.toString(),
           );
           _lastEvent = evt;
@@ -78,8 +81,12 @@ class JamesDspPlayerBridge {
     return _available;
   }
 
-  Future<void> setSource(String uri, {required bool isFile}) async {
-    await _method.invokeMethod('setSource', {'uri': uri, 'isFile': isFile});
+  Future<void> setSource(String uri, {required bool isFile, int sourceSeq = 0}) async {
+    await _method.invokeMethod('setSource', {
+      'uri': uri,
+      'isFile': isFile,
+      if (sourceSeq > 0) 'sourceSeq': sourceSeq,
+    });
   }
 
   Future<void> play() async {

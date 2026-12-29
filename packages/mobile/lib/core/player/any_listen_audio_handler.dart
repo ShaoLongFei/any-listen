@@ -123,6 +123,7 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
   bool _useJamesDsp = false;
   String _jdspLastState = 'idle';
   bool _jdspCompletedHandled = false;
+  int _jdspSourceSeq = 0;
   bool _isSwitchingTrack = false;
   Timer? _pauseKeepAliveTimer;
   String? _pendingResumeTrackId;
@@ -135,6 +136,7 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
   bool _resumeAfterTransientInterruption = false;
   int _consecutiveLoadErrors = 0;
   final Random _rng = Random();
+  List<String> _shuffleOrder = <String>[];
   final List<StreamSubscription<dynamic>> _subs = [];
   bool _disposed = false;
 
@@ -156,6 +158,142 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
 
   @visibleForTesting
   Duration get pendingResumePositionForTest => _pendingResumePosition;
+
+  @visibleForTesting
+  void seedQueueForTest(
+    List<MusicTrack> tracks, {
+    int currentIndex = 0,
+    PlaybackLoopMode loopMode = PlaybackLoopMode.listLoop,
+  }) {
+    final safeIdx = tracks.isEmpty ? -1 : currentIndex.clamp(0, tracks.length - 1);
+    _shuffleOrder = <String>[];
+    _emit(
+      _snapshot.copyWith(
+        queue: List<MusicTrack>.from(tracks),
+        currentIndex: safeIdx,
+        loopMode: loopMode,
+      ),
+    );
+    if (loopMode == PlaybackLoopMode.shuffle) {
+      _rebuildShuffleOrder(anchorTrackId: _snapshot.currentTrack?.id);
+    }
+  }
+
+  @visibleForTesting
+  void setCurrentIndexForTest(int index) {
+    if (index < 0 || index >= _snapshot.queue.length) return;
+    _emit(_snapshot.copyWith(currentIndex: index));
+  }
+
+  @visibleForTesting
+  int computeNextIndexForTest() => _resolveNextIndex();
+
+  @visibleForTesting
+  int computePreviousIndexForTest() => _resolvePreviousIndex();
+
+  @visibleForTesting
+  void setActiveJdspSourceSeqForTest(int seq) {
+    _jdspSourceSeq = seq;
+  }
+
+  @visibleForTesting
+  void handleJamesDspEventForTest(JamesDspPlaybackEvent evt) => _handleJamesDspEvent(evt);
+
+  /// Fisher-Yates shuffle that places [anchorTrackId] at position 0 (when provided)
+  /// or avoids placing [avoidFirstTrackId] at position 0 when wrapping into a new cycle.
+  void _rebuildShuffleOrder({String? anchorTrackId, String? avoidFirstTrackId}) {
+    final ids = _snapshot.queue.map((t) => t.id).toList();
+    if (ids.length <= 1) {
+      _shuffleOrder = ids;
+      return;
+    }
+    if (anchorTrackId != null && ids.contains(anchorTrackId)) {
+      final rest = ids.where((id) => id != anchorTrackId).toList();
+      _fisherYates(rest);
+      _shuffleOrder = <String>[anchorTrackId, ...rest];
+      return;
+    }
+    _fisherYates(ids);
+    if (avoidFirstTrackId != null && ids.first == avoidFirstTrackId) {
+      final swapIdx = 1 + _rng.nextInt(ids.length - 1);
+      final tmp = ids[0];
+      ids[0] = ids[swapIdx];
+      ids[swapIdx] = tmp;
+    }
+    _shuffleOrder = ids;
+  }
+
+  void _fisherYates(List<String> list) {
+    for (var i = list.length - 1; i > 0; i--) {
+      final j = _rng.nextInt(i + 1);
+      final tmp = list[i];
+      list[i] = list[j];
+      list[j] = tmp;
+    }
+  }
+
+  void _syncShuffleOrderWithQueue() {
+    final queueIds = _snapshot.queue.map((t) => t.id).toList();
+    if (queueIds.length <= 1) {
+      _shuffleOrder = queueIds;
+      return;
+    }
+    if (_shuffleOrder.isEmpty) {
+      _rebuildShuffleOrder(anchorTrackId: _snapshot.currentTrack?.id);
+      return;
+    }
+    final queueSet = queueIds.toSet();
+    final kept = _shuffleOrder.where(queueSet.contains).toList();
+    final keptSet = kept.toSet();
+    final added = queueIds.where((id) => !keptSet.contains(id)).toList();
+    if (added.isNotEmpty) {
+      _fisherYates(added);
+      kept.addAll(added);
+    }
+    _shuffleOrder = kept;
+  }
+
+  int _resolveNextIndex() {
+    final len = _snapshot.queue.length;
+    if (len <= 1) return 0;
+    if (_snapshot.loopMode != PlaybackLoopMode.shuffle) {
+      return (_snapshot.currentIndex + 1) % len;
+    }
+    _syncShuffleOrderWithQueue();
+    final curId = _snapshot.currentTrack?.id;
+    final pos = curId != null ? _shuffleOrder.indexOf(curId) : -1;
+    String nextId;
+    if (pos >= 0 && pos + 1 < _shuffleOrder.length) {
+      nextId = _shuffleOrder[pos + 1];
+    } else {
+      // Completed a full shuffle cycle: build a fresh bag whose first track is never curId.
+      _rebuildShuffleOrder(avoidFirstTrackId: curId);
+      nextId = _shuffleOrder.first;
+    }
+    final idx = _snapshot.queue.indexWhere((t) => t.id == nextId);
+    if (idx >= 0 && idx != _snapshot.currentIndex) return idx;
+    return (_snapshot.currentIndex + 1) % len;
+  }
+
+  int _resolvePreviousIndex() {
+    final len = _snapshot.queue.length;
+    if (len <= 1) return 0;
+    if (_snapshot.loopMode != PlaybackLoopMode.shuffle) {
+      return (_snapshot.currentIndex - 1 + len) % len;
+    }
+    _syncShuffleOrderWithQueue();
+    final curId = _snapshot.currentTrack?.id;
+    final pos = curId != null ? _shuffleOrder.indexOf(curId) : -1;
+    String prevId;
+    if (pos > 0) {
+      prevId = _shuffleOrder[pos - 1];
+    } else {
+      prevId = _shuffleOrder.last;
+    }
+    final idx = _snapshot.queue.indexWhere((t) => t.id == prevId);
+    if (idx >= 0 && idx != _snapshot.currentIndex) return idx;
+    return (_snapshot.currentIndex - 1 + len) % len;
+  }
 
   void _clearPendingResume() {
     _pendingResumeTrackId = null;
@@ -346,7 +484,7 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
       );
       _subs.add(
         _player.processingStateStream.listen((state) {
-          if (state == ProcessingState.completed) {
+          if (state == ProcessingState.completed && !_isSwitchingTrack) {
             unawaited(_handleTrackCompleted());
           }
         }),
@@ -366,6 +504,11 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
   }
 
   void _handleJamesDspEvent(JamesDspPlaybackEvent evt) {
+    // Drop stale events emitted by ExoPlayer for a previously loaded track (prevents late
+    // STATE_ENDED from skipping the newly loaded track or corrupting playback order).
+    if (_jdspSourceSeq > 0 && evt.sourceSeq > 0 && evt.sourceSeq != _jdspSourceSeq) {
+      return;
+    }
     _jdspLastState = evt.processingState;
     if (evt.processingState != 'completed') {
       _jdspCompletedHandled = false;
@@ -389,11 +532,14 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
 
     final hasError = evt.error != null && evt.error!.isNotEmpty;
     final failedIdx = _snapshot.currentIndex;
+    final nextIdxOnError = hasError && failedIdx >= 0 && _snapshot.queue.length > 1
+        ? _resolveNextIndex()
+        : failedIdx;
     final willAutoSkip = hasError &&
         failedIdx >= 0 &&
         _snapshot.queue.length > 1 &&
         (_consecutiveLoadErrors + 1) < 4 &&
-        ((failedIdx + 1) % _snapshot.queue.length) != failedIdx;
+        nextIdxOnError != failedIdx;
     if (willAutoSkip) {
       _isSwitchingTrack = true;
     }
@@ -446,7 +592,7 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
         ),
       );
       if (willAutoSkip) {
-        final nextIdx = (failedIdx + 1) % _snapshot.queue.length;
+        final nextIdx = nextIdxOnError;
         unawaited(
           Future<void>.delayed(const Duration(milliseconds: 200), () {
             if (!_disposed && _snapshot.currentIndex == failedIdx) {
@@ -460,7 +606,7 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
       return;
     }
 
-    if (evt.processingState == 'completed' && !_jdspCompletedHandled) {
+    if (evt.processingState == 'completed' && !_jdspCompletedHandled && !_isSwitchingTrack) {
       _jdspCompletedHandled = true;
       unawaited(_handleTrackCompleted());
     }
@@ -526,6 +672,7 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
       }
     }
     final newQueue = List<MusicTrack>.from(tracks);
+    _shuffleOrder = <String>[];
     _emit(
       _snapshot.copyWith(
         queue: newQueue,
@@ -534,6 +681,9 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
         clearQueueContext: queueContextId == null,
       ),
     );
+    if (_snapshot.loopMode == PlaybackLoopMode.shuffle) {
+      _rebuildShuffleOrder(anchorTrackId: newQueue[idx].id);
+    }
     db.savePlayQueue(newQueue, currentIndex: idx);
     await _loadAndPlayIndex(idx, allowNegativeCache: skipKnownUnplayable);
   }
@@ -591,12 +741,32 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
   }
 
   void addToQueueNext(MusicTrack track) {
+    final currentTrackId = _snapshot.currentTrack?.id;
+    // Do not relocate the currently playing track after itself (would replay itself next).
+    if (currentTrackId != null && currentTrackId == track.id) {
+      return;
+    }
     final nextQueue = List<MusicTrack>.from(_snapshot.queue)
       ..removeWhere((t) => t.id == track.id);
-    final insertAt = (_snapshot.currentIndex + 1).clamp(0, nextQueue.length);
+    final curIdx = currentTrackId != null
+        ? nextQueue.indexWhere((t) => t.id == currentTrackId)
+        : -1;
+    final insertAt = (curIdx + 1).clamp(0, nextQueue.length);
     nextQueue.insert(insertAt, track);
-    final nextIndex = _snapshot.currentIndex < 0 ? 0 : _snapshot.currentIndex;
+    final nextIndex = curIdx < 0 ? 0 : curIdx;
     _emit(_snapshot.copyWith(queue: nextQueue, currentIndex: nextIndex));
+    if (_snapshot.loopMode == PlaybackLoopMode.shuffle) {
+      _syncShuffleOrderWithQueue();
+      if (currentTrackId != null) {
+        _shuffleOrder.remove(track.id);
+        final curPos = _shuffleOrder.indexOf(currentTrackId);
+        if (curPos >= 0) {
+          _shuffleOrder.insert(curPos + 1, track.id);
+        } else {
+          _shuffleOrder.add(track.id);
+        }
+      }
+    }
     db.savePlayQueue(nextQueue, currentIndex: nextIndex);
   }
 
@@ -635,6 +805,7 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
 
   void clearQueue() {
     unawaited(stop());
+    _shuffleOrder = <String>[];
     _emit(
       _snapshot.copyWith(
         queue: const [],
@@ -656,6 +827,11 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
     };
     db.setSetting('loop_mode', next.name);
     _emit(_snapshot.copyWith(loopMode: next));
+    if (next == PlaybackLoopMode.shuffle) {
+      _rebuildShuffleOrder(anchorTrackId: _snapshot.currentTrack?.id);
+    } else {
+      _shuffleOrder = <String>[];
+    }
   }
 
   Future<void> _loadAndPlayIndex(
@@ -674,6 +850,7 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
     final cancelToken = CancelToken();
     _activeResolveCancel = cancelToken;
     _isSwitchingTrack = true;
+    final sourceSeq = ++_jdspSourceSeq;
     var scheduledAutoSkip = false;
 
     final track = _snapshot.queue[index];
@@ -751,12 +928,22 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
       if (cancelToken.isCancelled) return;
 
       if (_useJamesDsp) {
-        _jdspCompletedHandled = false;
         if (resolved.localFile != null) {
-          await _jdspBridge.setSource(resolved.localFile!.path, isFile: true);
+          await _jdspBridge.setSource(
+            resolved.localFile!.path,
+            isFile: true,
+            sourceSeq: sourceSeq,
+          );
         } else {
-          await _jdspBridge.setSource(resolved.uri.toString(), isFile: false);
+          await _jdspBridge.setSource(
+            resolved.uri.toString(),
+            isFile: false,
+            sourceSeq: sourceSeq,
+          );
         }
+        // Reset completion guard ONLY after setSource has transitioned ExoPlayer out of
+        // the previous track's STATE_ENDED and tagged events with the new sourceSeq.
+        _jdspCompletedHandled = false;
         if (resumePos != null) {
           await _jdspBridge.seek(resumePos);
           _pendingResumeTrackId = null;
@@ -810,7 +997,7 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
       // Auto-skip unplayable tracks in multi-track queues (playlists, charts, Roam)
       // up to 4 consecutive errors so "播放全部" never dead-stops on one copyright-blocked track.
       if (_snapshot.queue.length > 1 && _consecutiveLoadErrors < 4) {
-        final nextIdx = (index + 1) % _snapshot.queue.length;
+        final nextIdx = _resolveNextIndex();
         if (nextIdx != index) {
           scheduledAutoSkip = true;
           unawaited(
@@ -858,7 +1045,7 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
   }
 
   Future<void> _handleTrackCompleted() async {
-    if (_snapshot.queue.isEmpty) return;
+    if (_snapshot.queue.isEmpty || _isSwitchingTrack) return;
     if (_snapshot.loopMode == PlaybackLoopMode.singleLoop) {
       await seek(Duration.zero);
       await play();
@@ -930,19 +1117,19 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
   @override
   Future<void> skipToNext() async {
     if (_snapshot.queue.isEmpty) return;
-    final len = _snapshot.queue.length;
-    final nextIdx = _snapshot.loopMode == PlaybackLoopMode.shuffle && len > 1
-        ? _rng.nextInt(len)
-        : (_snapshot.currentIndex + 1) % len;
-    await _loadAndPlayIndex(nextIdx);
+    await _loadAndPlayIndex(_resolveNextIndex());
   }
 
   @override
   Future<void> skipToPrevious() async {
     if (_snapshot.queue.isEmpty) return;
-    final len = _snapshot.queue.length;
-    final prevIdx = (_snapshot.currentIndex - 1 + len) % len;
-    await _loadAndPlayIndex(prevIdx);
+    await _loadAndPlayIndex(_resolvePreviousIndex());
+  }
+
+  @override
+  Future<void> skipToQueueItem(int index) async {
+    if (index < 0 || index >= _snapshot.queue.length) return;
+    await _loadAndPlayIndex(index);
   }
 
   @override
