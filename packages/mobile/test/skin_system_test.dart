@@ -117,6 +117,7 @@ void main() {
         expect(skin.thumbAsset, isNotNull);
         expect(File(skin.backdropAsset!).existsSync(), isTrue, reason: 'Missing ${skin.backdropAsset}');
         expect(File(skin.thumbAsset!).existsSync(), isTrue, reason: 'Missing ${skin.thumbAsset}');
+        expect(skin.navIcons, isNotNull, reason: '${skin.id} missing navIcons');
       }
       if (skin.navIcons != null) {
         for (final iconPath in skin.navIcons!.allPaths) {
@@ -124,7 +125,7 @@ void main() {
         }
       }
     }
-    expect(SkinRegistry.ipSkins.where((s) => s.navIcons != null).length, greaterThanOrEqualTo(8));
+    expect(SkinRegistry.ipSkins.where((s) => s.navIcons != null).length, 10);
   });
 
   test('ActiveSkinNotifier restores from SQLite, falls back on deleted ID, and persists selection', () {
