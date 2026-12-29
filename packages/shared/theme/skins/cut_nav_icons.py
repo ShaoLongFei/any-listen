@@ -164,7 +164,7 @@ def main() -> int:
         results.append((f"{target_skin}/{icon_key}", icon))
 
         out_dirs = [WEB_OUT_BASE / target_skin]
-        if not args.web_only:
+        if not args.web_only and icon_key != "history":
             out_dirs.append(MOBILE_OUT_BASE / target_skin)
         for out_dir in out_dirs:
             out_dir.mkdir(parents=True, exist_ok=True)

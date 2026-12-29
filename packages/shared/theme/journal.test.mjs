@@ -153,14 +153,23 @@ test('SKIN_LIST exposes all 15 curated skins (7 style + 8 ip) with journal_b1 fa
     'ip_pokemon',
     'ip_star_rail',
     'ip_one_piece',
+    'ip_genshin',
+    'ip_hearthstone',
   ]
 
-  assert.equal(SKIN_LIST.length, 15)
+  assert.equal(SKIN_LIST.length, 17)
   assert.equal(SKIN_LIST[0].id, 'journal_b1')
   assert.deepEqual(SKIN_LIST.filter((s) => s.group === 'style').map((s) => s.id), expectedStyle)
   assert.deepEqual(SKIN_LIST.filter((s) => s.group === 'ip').map((s) => s.id), expectedIp)
   assert.deepEqual(VALID_SKIN_IDS, [...expectedStyle, ...expectedIp])
-  assert.equal(Object.keys(SKIN_MAP).length, 15)
+  assert.equal(Object.keys(SKIN_MAP).length, 17)
+
+  assert.equal(resolveSkinMeta('ip_ghibli_summer').name, '宫崎骏')
+  assert.equal(resolveSkinMeta('ip_pokemon').name, '皮卡丘')
+  assert.equal(resolveSkinMeta('ip_star_rail').name, '星穹铁道')
+  assert.equal(resolveSkinMeta('ip_one_piece').name, '海贼王')
+  assert.equal(resolveSkinMeta('ip_genshin').name, '原神')
+  assert.equal(resolveSkinMeta('ip_hearthstone').name, '炉石传说')
 
   assert.equal(resolveSkinMeta(null).id, 'journal_b1')
   assert.equal(resolveSkinMeta('nonexistent_deleted_skin').id, 'journal_b1')
@@ -172,7 +181,7 @@ test('SKIN_LIST exposes all 15 curated skins (7 style + 8 ip) with journal_b1 fa
   assert.equal(resolveSkinThemeSetting('deleted_id').id, 'journal_b1')
 })
 
-test('skins-tokens.css defines all 15 skins with required tokens and WCAG AA contrast >= 4.5', async () => {
+test('skins-tokens.css defines all 17 skins with required tokens and WCAG AA contrast >= 4.5', async () => {
   const { SKIN_LIST } = await import('./skins-meta.js')
   const css = await readFile(new URL('./skins-tokens.css', import.meta.url), 'utf8')
 
@@ -219,7 +228,7 @@ test('all IP skins have landscape WebP + thumb assets on disk within size budget
   const { stat } = await import('node:fs/promises')
   const { SKIN_LIST } = await import('./skins-meta.js')
   const ipSkins = SKIN_LIST.filter((s) => s.group === 'ip')
-  assert.equal(ipSkins.length, 8)
+  assert.equal(ipSkins.length, 10)
 
   for (const skin of ipSkins) {
     const fullUrl = new URL(`./skins/assets/${skin.backdropFile}`, import.meta.url)
@@ -253,7 +262,7 @@ test('i18n locales and settings.ts register appearance skin gallery as first cha
   assert.ok(appearanceIdx !== -1 && basicIdx !== -1 && appearanceIdx < basicIdx, 'appearance must be first settings chapter before basic')
 })
 
-test('built web bundle emits all 8 full-size IP backdrop WebPs and not only thumbs', async () => {
+test('built web bundle emits all 10 full-size IP backdrop WebPs and not only thumbs', async () => {
   const { SKIN_LIST } = await import('./skins-meta.js')
   const ipSkins = SKIN_LIST.filter((s) => s.group === 'ip')
   const builtFiles = await readdir(new URL('../../../build/public', import.meta.url))
@@ -265,7 +274,7 @@ test('built web bundle emits all 8 full-size IP backdrop WebPs and not only thum
   }
 })
 
-test('all 15 skins satisfy WCAG AA >= 4.5 for accentInk on accent', async () => {
+test('all 17 skins satisfy WCAG AA >= 4.5 for accentInk on accent', async () => {
   const { SKIN_DEFINITIONS } = await import('./skins/definitions.mjs')
   for (const skin of SKIN_DEFINITIONS) {
     const ratio = contrastRatio(skin.accentInk, skin.accent)
@@ -340,19 +349,26 @@ test('dark-skin contrast and desktop transparent clipping regression checks pass
   )
 })
 
-test('all 8 IP skins provide all 5 transparent WebP nav icons on disk and in built web bundle', async () => {
+test('all 8 icon-ready IP skins provide all 5 transparent WebP nav icons on disk and in built web bundle', async () => {
   const { stat } = await import('node:fs/promises')
-  const { SKIN_LIST } = await import('./skins-meta.js')
-  const ipSkins = SKIN_LIST.filter((s) => s.group === 'ip')
-  assert.equal(ipSkins.length, 8)
+  const iconReadySkins = [
+    'ip_spongebob',
+    'ip_doraemon',
+    'ip_hok',
+    'ip_fanren',
+    'ip_ghibli_summer',
+    'ip_pokemon',
+    'ip_star_rail',
+    'ip_one_piece',
+  ]
   const navKeys = ['discover', 'charts', 'songlists', 'favorites', 'history']
 
   let expectedEmittedCount = 0
-  for (const skin of ipSkins) {
+  for (const skinId of iconReadySkins) {
     for (const key of navKeys) {
-      const fileUrl = new URL(`./skins/assets/nav/${skin.id}/${key}.webp`, import.meta.url)
+      const fileUrl = new URL(`./skins/assets/nav/${skinId}/${key}.webp`, import.meta.url)
       const info = await stat(fileUrl)
-      assert.ok(info.size > 1_000 && info.size <= 40_000, `${skin.id} nav icon ${key}.webp out of budget: ${info.size}B`)
+      assert.ok(info.size > 1_000 && info.size <= 40_000, `${skinId} nav icon ${key}.webp out of budget: ${info.size}B`)
       // Vite emits files >= 4096B into build/public and inlines smaller icons as data URIs
       if (info.size >= 4_096) expectedEmittedCount += 1
     }
@@ -372,11 +388,11 @@ test('all 8 IP skins provide all 5 transparent WebP nav icons on disk and in bui
   for (const jsFile of builtJsFiles) {
     combinedJs += await readFile(new URL(`../../../build/public/${jsFile}`, import.meta.url), 'utf8')
   }
-  for (const skin of ipSkins) {
+  for (const skinId of iconReadySkins) {
     for (const key of navKeys) {
       assert.ok(
-        combinedJs.includes(`assets/nav/${skin.id}/${key}.webp`),
-        `Built web bundle missing nav icon glob mapping for ${skin.id}/${key}.webp`
+        combinedJs.includes(`assets/nav/${skinId}/${key}.webp`),
+        `Built web bundle missing nav icon glob mapping for ${skinId}/${key}.webp`
       )
     }
   }

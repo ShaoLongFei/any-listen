@@ -155,7 +155,7 @@ export const SKIN_LIST = Object.freeze([
   },
   {
     "id": "ip_ghibli_summer",
-    "name": "夏日牧歌",
+    "name": "宫崎骏",
     "group": "ip",
     "isDark": false,
     "paper": "#f4faf6",
@@ -170,7 +170,7 @@ export const SKIN_LIST = Object.freeze([
   },
   {
     "id": "ip_pokemon",
-    "name": "皮卡电光",
+    "name": "皮卡丘",
     "group": "ip",
     "isDark": false,
     "paper": "#fffbef",
@@ -185,7 +185,7 @@ export const SKIN_LIST = Object.freeze([
   },
   {
     "id": "ip_star_rail",
-    "name": "星穹列车",
+    "name": "星穹铁道",
     "group": "ip",
     "isDark": true,
     "paper": "#0f1224",
@@ -200,7 +200,7 @@ export const SKIN_LIST = Object.freeze([
   },
   {
     "id": "ip_one_piece",
-    "name": "伟大航路",
+    "name": "海贼王",
     "group": "ip",
     "isDark": false,
     "paper": "#fbf6eb",
@@ -212,6 +212,36 @@ export const SKIN_LIST = Object.freeze([
     "hasBackdrop": true,
     "backdropFile": "ip_one_piece.webp",
     "thumbFile": "ip_one_piece.thumb.webp"
+  },
+  {
+    "id": "ip_genshin",
+    "name": "原神",
+    "group": "ip",
+    "isDark": false,
+    "paper": "#eef7fd",
+    "side": "#e2f1fb",
+    "surface": "#fafdff",
+    "ink": "#152d42",
+    "accent": "#1b6ca8",
+    "previewGradient": "linear-gradient(135deg, #b8e3fc 0%, #eef7fd 54%, #e2f2d5 100%)",
+    "hasBackdrop": true,
+    "backdropFile": "ip_genshin.webp",
+    "thumbFile": "ip_genshin.thumb.webp"
+  },
+  {
+    "id": "ip_hearthstone",
+    "name": "炉石传说",
+    "group": "ip",
+    "isDark": true,
+    "paper": "#17110d",
+    "side": "#201711",
+    "surface": "#291e16",
+    "ink": "#f3eadb",
+    "accent": "#e5a94c",
+    "previewGradient": "linear-gradient(135deg, #17110d 0%, #2f1f14 55%, #2b4a69 100%)",
+    "hasBackdrop": true,
+    "backdropFile": "ip_hearthstone.webp",
+    "thumbFile": "ip_hearthstone.thumb.webp"
   }
 ].map((item) => Object.freeze(item)))
 
@@ -219,7 +249,7 @@ export const SKIN_MAP = Object.freeze(Object.fromEntries(SKIN_LIST.map((item) =>
 
 export const VALID_SKIN_IDS = Object.freeze(SKIN_LIST.map((item) => item.id))
 
-export const SKIN_BOOTSTRAP_MAP = Object.freeze({"journal_b1":{"k":"style","d":0,"c":"#faf6ed"},"midnight_vinyl":{"k":"style","d":1,"c":"#121110"},"morning_mist":{"k":"style","d":0,"c":"#f6f8fb"},"neon_night":{"k":"style","d":1,"c":"#0c1021"},"forest_sage":{"k":"style","d":0,"c":"#f2f5f0"},"ink_xuan":{"k":"style","d":0,"c":"#f7f5f0"},"retro_tape":{"k":"style","d":1,"c":"#1d1714"},"ip_spongebob":{"k":"ip","d":0,"c":"#edf8fe"},"ip_doraemon":{"k":"ip","d":0,"c":"#eef7ff"},"ip_hok":{"k":"ip","d":1,"c":"#0d1324"},"ip_fanren":{"k":"ip","d":1,"c":"#0d191a"},"ip_ghibli_summer":{"k":"ip","d":0,"c":"#f4faf6"},"ip_pokemon":{"k":"ip","d":0,"c":"#fffbef"},"ip_star_rail":{"k":"ip","d":1,"c":"#0f1224"},"ip_one_piece":{"k":"ip","d":0,"c":"#fbf6eb"}})
+export const SKIN_BOOTSTRAP_MAP = Object.freeze({"journal_b1":{"k":"style","d":0,"c":"#faf6ed"},"midnight_vinyl":{"k":"style","d":1,"c":"#121110"},"morning_mist":{"k":"style","d":0,"c":"#f6f8fb"},"neon_night":{"k":"style","d":1,"c":"#0c1021"},"forest_sage":{"k":"style","d":0,"c":"#f2f5f0"},"ink_xuan":{"k":"style","d":0,"c":"#f7f5f0"},"retro_tape":{"k":"style","d":1,"c":"#1d1714"},"ip_spongebob":{"k":"ip","d":0,"c":"#edf8fe"},"ip_doraemon":{"k":"ip","d":0,"c":"#eef7ff"},"ip_hok":{"k":"ip","d":1,"c":"#0d1324"},"ip_fanren":{"k":"ip","d":1,"c":"#0d191a"},"ip_ghibli_summer":{"k":"ip","d":0,"c":"#f4faf6"},"ip_pokemon":{"k":"ip","d":0,"c":"#fffbef"},"ip_star_rail":{"k":"ip","d":1,"c":"#0f1224"},"ip_one_piece":{"k":"ip","d":0,"c":"#fbf6eb"},"ip_genshin":{"k":"ip","d":0,"c":"#eef7fd"},"ip_hearthstone":{"k":"ip","d":1,"c":"#17110d"}})
 
 export const resolveSkinMeta = (skinId) => {
   if (typeof skinId === 'string' && Object.prototype.hasOwnProperty.call(SKIN_MAP, skinId)) {

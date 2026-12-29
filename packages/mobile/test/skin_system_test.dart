@@ -63,14 +63,20 @@ MobileAppServices _createTestServices(MobileDatabase db, Directory tmpDir) {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('SkinRegistry exposes 15 mobile skins (7 style + 8 ip) and resolves fallback cleanly', () {
-    expect(SkinRegistry.all.length, 15);
+  test('SkinRegistry exposes 17 mobile skins (7 style + 10 ip) and resolves fallback cleanly', () {
+    expect(SkinRegistry.all.length, 17);
     expect(SkinRegistry.styleSkins.length, 7);
-    expect(SkinRegistry.ipSkins.length, 8);
+    expect(SkinRegistry.ipSkins.length, 10);
     expect(SkinRegistry.all.first.id, 'journal_b1');
     expect(SkinRegistry.resolve(null).id, 'journal_b1');
     expect(SkinRegistry.resolve('deleted_skin_id').id, 'journal_b1');
     expect(SkinRegistry.resolve('midnight_vinyl').brightness, Brightness.dark);
+    expect(SkinRegistry.resolve('ip_genshin').name, '原神');
+    expect(SkinRegistry.resolve('ip_hearthstone').name, '炉石传说');
+    expect(SkinRegistry.resolve('ip_ghibli_summer').name, '宫崎骏');
+    expect(SkinRegistry.resolve('ip_pokemon').name, '皮卡丘');
+    expect(SkinRegistry.resolve('ip_star_rail').name, '星穹铁道');
+    expect(SkinRegistry.resolve('ip_one_piece').name, '海贼王');
   });
 
   test('every registered mobile skin builds valid ThemeData, passes WCAG AA, and has existing IP assets', () {
@@ -111,12 +117,14 @@ void main() {
         expect(skin.thumbAsset, isNotNull);
         expect(File(skin.backdropAsset!).existsSync(), isTrue, reason: 'Missing ${skin.backdropAsset}');
         expect(File(skin.thumbAsset!).existsSync(), isTrue, reason: 'Missing ${skin.thumbAsset}');
-        expect(skin.navIcons, isNotNull, reason: 'IP skin ${skin.id} missing navIcons');
+      }
+      if (skin.navIcons != null) {
         for (final iconPath in skin.navIcons!.allPaths) {
           expect(File(iconPath).existsSync(), isTrue, reason: 'Missing nav icon $iconPath');
         }
       }
     }
+    expect(SkinRegistry.ipSkins.where((s) => s.navIcons != null).length, greaterThanOrEqualTo(8));
   });
 
   test('ActiveSkinNotifier restores from SQLite, falls back on deleted ID, and persists selection', () {
