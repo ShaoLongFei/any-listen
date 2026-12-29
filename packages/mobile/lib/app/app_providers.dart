@@ -131,7 +131,12 @@ class MobileAppServices {
     // mounts in minimum time without waiting for 17 QuickJS audio scripts first.
     final bootTasks = await Future.wait<dynamic>([
       cacheProxy.ensureRunning(),
-      catalog.init(),
+      catalog.init().then((_) {
+        // Begin parsing & caching default platform charts, songlists, sorts, and tags
+        // immediately so Discover/Charts/Songlists are already ready while the user
+        // completes first-launch keep-alive permission prompts.
+        unawaited(catalog.prewarmPlatform(MusicPlatform.kg.id));
+      }),
       if (Platform.isAndroid || Platform.isIOS)
         AudioService.init(
           builder: () => AnyListenAudioHandler(
@@ -157,9 +162,9 @@ class MobileAppServices {
     ]);
     final audioHandler = bootTasks[2] as AnyListenAudioHandler;
 
-    // Defer LX source sandbox compilation by 1 frame after Home mounts so Discover
-    // renders & fires its first catalog requests immediately with zero main-thread jank.
-    Timer(const Duration(milliseconds: 50), () {
+    // Compile the 17 LX audio source scripts in the background right away while Home
+    // mounts and permission onboarding runs.
+    Timer(const Duration(milliseconds: 20), () {
       unawaited(sourcePool.init());
     });
 

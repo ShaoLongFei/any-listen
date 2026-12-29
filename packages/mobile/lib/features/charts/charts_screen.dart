@@ -32,13 +32,24 @@ class _ChartsScreenState extends ConsumerState<ChartsScreen> {
       return;
     }
     _loadedPlatform = platform;
+    final catalog = ref.read(mobileServicesProvider).catalog;
+    final snapCharts = force ? null : catalog.peekTopSongs(platform.id);
+    final hasSnapshot = snapCharts != null && snapCharts.isNotEmpty;
     setState(() {
-      _loading = true;
+      _loading = !hasSnapshot;
       _error = null;
       _previews.clear();
+      if (hasSnapshot) {
+        _charts = snapCharts;
+        for (final board in snapCharts.take(5)) {
+          final cached = catalog.peekTopSongsDetail(board.source, board.id);
+          if (cached != null && cached.isNotEmpty) {
+            _previews[board.id] = cached.take(3).toList();
+          }
+        }
+      }
     });
     try {
-      final catalog = ref.read(mobileServicesProvider).catalog;
       final list = await catalog.getTopSongs(platform.id, forceRefresh: force);
       if (!mounted || _loadedPlatform != platform) return;
       for (final board in list.take(5)) {

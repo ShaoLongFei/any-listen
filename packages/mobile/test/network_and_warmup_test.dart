@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:math';
 
+import 'package:any_listen_mobile/core/catalog/catalog_engine.dart';
 import 'package:any_listen_mobile/core/models/music_models.dart';
 import 'package:any_listen_mobile/core/net/fast_http_client.dart';
 import 'package:any_listen_mobile/core/player/track_resolver.dart';
@@ -188,4 +189,98 @@ void main() {
       expect(TrackResolver.isSameSongCandidate(orig, wrongDuration), isFalse);
     });
   });
+
+  group('CatalogEngine background prewarm & deduplication', () {
+    test('prewarmPlatform caches charts, previews, songlists, sorts, tags and deduplicates concurrent callers',
+        () async {
+      final db = MobileDatabase.open(':memory:');
+      addTearDown(db.close);
+
+      final engine = _FakeCatalogEngine(db: db);
+      // Fire prewarm and concurrent UI requests at the exact same time
+      await Future.wait<dynamic>([
+        engine.prewarmPlatform('kg'),
+        engine.getTopSongs('kg'),
+        engine.getSonglists(source: 'kg', sortId: '5', limit: 24),
+        engine.getSonglistSorts('kg'),
+        engine.getSonglistTagCatalog('kg'),
+      ]);
+
+      // Each upstream action must have executed exactly once thanks to in-flight deduplication
+      expect(engine.callCounts['topSongs'], 1);
+      expect(engine.callCounts['songlist'], 1);
+      expect(engine.callCounts['songlistSorts'], 1);
+      expect(engine.callCounts['songlistTags'], 1);
+      expect(engine.callCounts['topSongsDetail'], 2);
+
+      // Synchronous peek helpers immediately hydrate Charts & Songlists tabs with 0ms delay
+      expect(engine.peekTopSongs('kg')?.length, 2);
+      expect(engine.peekTopSongsDetail('kg', 'b1')?.first.name, '晴天');
+      expect(engine.peekSonglists('kg', sortId: '5')?.length, 2);
+      expect(engine.peekSonglistSorts('kg')?.first.name, '推荐');
+      expect(engine.peekSonglistTagCatalog('kg')?.hotTags.first.name, '流行');
+
+      // SQLite snapshots also persisted for next cold start
+      expect(db.getCatalogSnapshot('topSongs::kg'), isNotNull);
+      expect(db.getCatalogSnapshot('songlist::kg::5::::1'), isNotNull);
+    });
+  });
+}
+
+class _FakeCatalogEngine extends CatalogEngine {
+  _FakeCatalogEngine({super.db}) : super(bundleCode: '');
+
+  final Map<String, int> callCounts = {};
+
+  @override
+  Future<dynamic> invokeRaw(String action, Map<String, dynamic> params) async {
+    callCounts[action] = (callCounts[action] ?? 0) + 1;
+    await Future<void>.delayed(const Duration(milliseconds: 15));
+    switch (action) {
+      case 'topSongs':
+        return [
+          {'id': 'b1', 'name': '飙升榜', 'pic': 'https://img/1.jpg'},
+          {'id': 'b2', 'name': '热歌榜', 'pic': 'https://img/2.jpg'},
+        ];
+      case 'topSongsDetail':
+        return {
+          'list': [
+            {
+              'songmid': 'm1',
+              'name': '晴天',
+              'singer': '周杰伦',
+              'interval': '04:29',
+            },
+          ],
+        };
+      case 'songlist':
+        return {
+          'list': [
+            {'id': 's1', 'name': '深夜循环', 'author': 'A'},
+            {'id': 's2', 'name': '通勤精选', 'author': 'B'},
+          ],
+        };
+      case 'songlistSorts':
+        return [
+          {'id': '5', 'name': '{songlist.sort.recommend}'},
+          {'id': '6', 'name': '{songlist.sort.hot}'},
+        ];
+      case 'songlistTags':
+        return {
+          'hotTags': [
+            {'id': 't1', 'name': '流行'},
+          ],
+          'tags': [
+            {
+              'name': '语种',
+              'list': [
+                {'id': 't2', 'name': '华语'},
+              ],
+            },
+          ],
+        };
+      default:
+        return null;
+    }
+  }
 }

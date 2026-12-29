@@ -38,9 +38,20 @@ class CatalogEngine {
   bool _initialized = false;
   bool _disposed = false;
   final Map<String, ({int expiresAtMs, dynamic data})> _cache = {};
+  final Map<String, Future<dynamic>> _inFlight = {};
   static const int _cacheTtlMs = 5 * 60 * 1000;
 
   bool get isInitialized => _initialized;
+
+  Future<T> _dedup<T>(String key, Future<T> Function() loader) {
+    final existing = _inFlight[key];
+    if (existing != null) return existing as Future<T>;
+    final future = loader().whenComplete(() {
+      _inFlight.remove(key);
+    });
+    _inFlight[key] = future;
+    return future;
+  }
 
   T? _getCached<T>(String key) {
     final hit = _cache[key];
@@ -478,8 +489,12 @@ class CatalogEngine {
     if (!forceRefresh) {
       final cached = _getCached<List<ChartBoard>>(cacheKey);
       if (cached != null) return cached;
+      return _dedup<List<ChartBoard>>(cacheKey, () => _fetchTopSongs(source, cacheKey));
     }
+    return _fetchTopSongs(source, cacheKey);
+  }
 
+  Future<List<ChartBoard>> _fetchTopSongs(String source, String cacheKey) async {
     final raw = await invokeRaw('topSongs', {'source': source});
     if (raw is! List) return const [];
     final list = raw.whereType<Map>().map((m) {
@@ -529,8 +544,33 @@ class CatalogEngine {
     if (!forceRefresh) {
       final cached = _getCached<List<MusicTrack>>(cacheKey);
       if (cached != null) return cached;
+      return _dedup<List<MusicTrack>>(
+        cacheKey,
+        () => _fetchTopSongsDetail(
+          source: source,
+          boardId: boardId,
+          page: page,
+          limit: limit,
+          cacheKey: cacheKey,
+        ),
+      );
     }
+    return _fetchTopSongsDetail(
+      source: source,
+      boardId: boardId,
+      page: page,
+      limit: limit,
+      cacheKey: cacheKey,
+    );
+  }
 
+  Future<List<MusicTrack>> _fetchTopSongsDetail({
+    required String source,
+    required String boardId,
+    required int page,
+    required int limit,
+    required String cacheKey,
+  }) async {
     final raw = await invokeRaw('topSongsDetail', {
       'source': source,
       'id': boardId,
@@ -586,8 +626,36 @@ class CatalogEngine {
     if (!forceRefresh) {
       final cached = _getCached<List<SonglistSummary>>(cacheKey);
       if (cached != null) return cached;
+      return _dedup<List<SonglistSummary>>(
+        cacheKey,
+        () => _fetchSonglists(
+          source: source,
+          sortId: sortId,
+          tagId: tagId,
+          page: page,
+          limit: limit,
+          cacheKey: cacheKey,
+        ),
+      );
     }
+    return _fetchSonglists(
+      source: source,
+      sortId: sortId,
+      tagId: tagId,
+      page: page,
+      limit: limit,
+      cacheKey: cacheKey,
+    );
+  }
 
+  Future<List<SonglistSummary>> _fetchSonglists({
+    required String source,
+    required String sortId,
+    required String tagId,
+    required int page,
+    required int limit,
+    required String cacheKey,
+  }) async {
     final raw = await invokeRaw('songlist', {
       'source': source,
       'sort': sortId,
@@ -613,7 +681,7 @@ class CatalogEngine {
       if (tagId.isEmpty && page == 1) {
         _db?.saveCatalogSnapshot(
           'songlist::$source::$sortId::::1',
-          jsonEncode(list.take(12).map((e) => e.toJson()).toList()),
+          jsonEncode(list.take(24).map((e) => e.toJson()).toList()),
         );
       }
     }
@@ -635,31 +703,44 @@ class CatalogEngine {
 
   static String _translateSortLabel(String raw) => _sortLabelMap[raw.trim()] ?? raw;
 
+  List<({String id, String name})>? peekSonglistSorts(String source) =>
+      _getCached<List<({String id, String name})>>('songlistSorts::$source');
+
   Future<List<({String id, String name})>> getSonglistSorts(String source) async {
     final cacheKey = 'songlistSorts::$source';
     final cached = _getCached<List<({String id, String name})>>(cacheKey);
     if (cached != null) return cached;
 
-    try {
-      final raw = await invokeRaw('songlistSorts', {'source': source});
-      if (raw is List && raw.isNotEmpty) {
-        final list = raw
-            .whereType<Map>()
-            .map((m) => (
-                  id: m['id']?.toString() ?? '',
-                  name: _translateSortLabel(m['name']?.toString() ?? ''),
-                ))
-            .where((s) => s.id.isNotEmpty && s.name.isNotEmpty)
-            .toList();
-        if (list.isNotEmpty) {
-          _putCached(cacheKey, list);
-          return list;
+    return _dedup<List<({String id, String name})>>(cacheKey, () async {
+      try {
+        final raw = await invokeRaw('songlistSorts', {'source': source});
+        if (raw is List && raw.isNotEmpty) {
+          final list = raw
+              .whereType<Map>()
+              .map((m) => (
+                    id: m['id']?.toString() ?? '',
+                    name: _translateSortLabel(m['name']?.toString() ?? ''),
+                  ))
+              .where((s) => s.id.isNotEmpty && s.name.isNotEmpty)
+              .toList();
+          if (list.isNotEmpty) {
+            _putCached(cacheKey, list);
+            return list;
+          }
         }
-      }
-    } catch (_) {}
-    final fallbackId = defaultSortIdSync(source);
-    return [(id: fallbackId, name: '最热')];
+      } catch (_) {}
+      final fallbackId = defaultSortIdSync(source);
+      return [(id: fallbackId, name: '最热')];
+    });
   }
+
+  ({
+    List<({String id, String name})> hotTags,
+    List<({String name, List<({String id, String name})> list})> groups,
+  })? peekSonglistTagCatalog(String source) => _getCached<({
+        List<({String id, String name})> hotTags,
+        List<({String name, List<({String id, String name})> list})> groups,
+      })>('songlistTags::$source');
 
   Future<({
     List<({String id, String name})> hotTags,
@@ -672,49 +753,87 @@ class CatalogEngine {
     })>(cacheKey);
     if (cached != null) return cached;
 
-    try {
-      final raw = await invokeRaw('songlistTags', {'source': source});
-      if (raw is! Map) {
+    return _dedup(cacheKey, () async {
+      try {
+        final raw = await invokeRaw('songlistTags', {'source': source});
+        if (raw is! Map) {
+          return (
+            hotTags: const <({String id, String name})>[],
+            groups: const <({String name, List<({String id, String name})> list})>[],
+          );
+        }
+
+        List<({String id, String name})> parseItems(dynamic input) {
+          if (input is! List) return const [];
+          return input
+              .whereType<Map>()
+              .map((m) => (
+                    id: m['id']?.toString() ?? '',
+                    name: m['name']?.toString() ?? '',
+                  ))
+              .where((t) => t.id.isNotEmpty && t.name.isNotEmpty)
+              .toList();
+        }
+
+        final hotTags = parseItems(raw['hotTags']);
+        final groups = <({String name, List<({String id, String name})> list})>[];
+        final rawGroups = raw['tags'];
+        if (rawGroups is List) {
+          for (final g in rawGroups.whereType<Map>()) {
+            final name = g['name']?.toString() ?? '';
+            final items = parseItems(g['list']);
+            if (name.isNotEmpty && items.isNotEmpty) {
+              groups.add((name: name, list: items));
+            }
+          }
+        }
+        final result = (hotTags: hotTags, groups: groups);
+        if (hotTags.isNotEmpty || groups.isNotEmpty) {
+          _putCached(cacheKey, result);
+        }
+        return result;
+      } catch (_) {
         return (
           hotTags: const <({String id, String name})>[],
           groups: const <({String name, List<({String id, String name})> list})>[],
         );
       }
+    });
+  }
 
-      List<({String id, String name})> parseItems(dynamic input) {
-        if (input is! List) return const [];
-        return input
-            .whereType<Map>()
-            .map((m) => (
-                  id: m['id']?.toString() ?? '',
-                  name: m['name']?.toString() ?? '',
-                ))
-            .where((t) => t.id.isNotEmpty && t.name.isNotEmpty)
-            .toList();
-      }
+  /// Warms up charts, top-4 chart previews, first-page songlists (24), sorts, and tag
+  /// catalog in parallel during cold start / onboarding so Discover, Charts, and Songlists
+  /// render immediately when the user finishes permission setup.
+  Future<void> prewarmPlatform(String source) async {
+    if (_disposed) return;
+    final sortId = defaultSortIdSync(source);
+    try {
+      final chartsFuture = getTopSongs(source).then((boards) async {
+        await Future.wait(
+          boards.take(4).map(
+                (b) => getTopSongsDetail(
+                  source: b.source,
+                  boardId: b.id,
+                  limit: 10,
+                ).catchError((_) => const <MusicTrack>[]),
+              ),
+        );
+      }).catchError((_) {});
 
-      final hotTags = parseItems(raw['hotTags']);
-      final groups = <({String name, List<({String id, String name})> list})>[];
-      final rawGroups = raw['tags'];
-      if (rawGroups is List) {
-        for (final g in rawGroups.whereType<Map>()) {
-          final name = g['name']?.toString() ?? '';
-          final items = parseItems(g['list']);
-          if (name.isNotEmpty && items.isNotEmpty) {
-            groups.add((name: name, list: items));
-          }
-        }
-      }
-      final result = (hotTags: hotTags, groups: groups);
-      if (hotTags.isNotEmpty || groups.isNotEmpty) {
-        _putCached(cacheKey, result);
-      }
-      return result;
+      await Future.wait<void>([
+        chartsFuture,
+        getSonglists(
+          source: source,
+          sortId: sortId,
+          tagId: '',
+          page: 1,
+          limit: 24,
+        ).then((_) {}).catchError((_) {}),
+        getSonglistSorts(source).then((_) {}).catchError((_) {}),
+        getSonglistTagCatalog(source).then((_) {}).catchError((_) {}),
+      ]);
     } catch (_) {
-      return (
-        hotTags: const <({String id, String name})>[],
-        groups: const <({String name, List<({String id, String name})> list})>[],
-      );
+      // Best-effort warmup; never crash startup
     }
   }
 

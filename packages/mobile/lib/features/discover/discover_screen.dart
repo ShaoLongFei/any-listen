@@ -82,7 +82,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
         catalog.getSonglists(
           source: platform.id,
           sortId: sortId,
-          limit: 12,
+          limit: 24,
           forceRefresh: force,
         ),
       ]);

@@ -49,21 +49,29 @@ class _SonglistsScreenState extends ConsumerState<SonglistsScreen> {
     _selectedTagId = '';
     _selectedTagName = '';
     _page = 1;
+    final catalog = ref.read(mobileServicesProvider).catalog;
+    final initialSortId = CatalogEngine.defaultSortIdSync(platform.id);
+    _selectedSortId = initialSortId;
+
+    final snapItems = force ? null : catalog.peekSonglists(platform.id, sortId: initialSortId);
+    final snapSorts = force ? null : catalog.peekSonglistSorts(platform.id);
+    final snapTags = force ? null : catalog.peekSonglistTagCatalog(platform.id);
+    final hasSnapshot = snapItems != null && snapItems.isNotEmpty;
+
     setState(() {
-      _loading = true;
+      _loading = !hasSnapshot;
       _error = null;
-      _sorts = const [];
-      _hotTags = const [];
-      _tagGroups = const [];
-      _items = const [];
+      _sorts = snapSorts ?? const [];
+      if (_sorts.isNotEmpty && !_sorts.any((s) => s.id == _selectedSortId)) {
+        _selectedSortId = _sorts.first.id;
+      }
+      _hotTags = snapTags?.hotTags ?? const [];
+      _tagGroups = snapTags?.groups ?? const [];
+      _items = snapItems ?? const [];
     });
 
-    final catalog = ref.read(mobileServicesProvider).catalog;
     try {
-      final initialSortId = CatalogEngine.defaultSortIdSync(platform.id);
-      _selectedSortId = initialSortId;
-
-      // Run sorts, tag catalog, and first-page songlists all in parallel!
+      // Run sorts, tag catalog, and first-page songlists all in parallel (deduped with startup prewarm)!
       final results = await Future.wait([
         catalog.getSonglistSorts(platform.id),
         catalog.getSonglistTagCatalog(platform.id),
