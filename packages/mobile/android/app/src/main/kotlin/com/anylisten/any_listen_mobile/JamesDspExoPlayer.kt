@@ -92,6 +92,10 @@ class JamesDspExoPlayer(private val context: Context) {
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                CrashDiagnosticsManager.recordBreadcrumb(
+                    "exoplayer",
+                    "error ${error.errorCodeName}: ${error.message ?: "unknown"}",
+                )
                 emitState(errorMessage = error.message ?: "ExoPlayer error")
             }
         })
@@ -157,6 +161,8 @@ class JamesDspExoPlayer(private val context: Context) {
                 val uriStr = call.argument<String>("uri") ?: ""
                 val isFile = call.argument<Boolean>("isFile") ?: false
                 val uri = if (isFile) Uri.fromFile(File(uriStr)) else Uri.parse(uriStr)
+                val sourceTag = if (isFile) "file" else "${uri.scheme ?: "uri"}://${uri.host ?: "local"}"
+                CrashDiagnosticsManager.recordBreadcrumb("exoplayer", "setSource ($sourceTag)")
                 player.setMediaItem(MediaItem.fromUri(uri))
                 player.prepare()
                 emitState()
@@ -218,6 +224,10 @@ class JamesDspExoPlayer(private val context: Context) {
                     convolverEnabled = call.argument<Boolean>("convolverEnabled") ?: false,
                 )
                 processor.updateConfig(cfg)
+                CrashDiagnosticsManager.recordBreadcrumb(
+                    "dsp",
+                    "applyDsp enabled=${cfg.enabled} eq=${cfg.eqEnabled} bass=${cfg.bassEnabled} reverb=${cfg.reverbEnabled} cf=${cfg.crossfeedEnabled}",
+                )
                 result.success(true)
             }
             "loadIr" -> {

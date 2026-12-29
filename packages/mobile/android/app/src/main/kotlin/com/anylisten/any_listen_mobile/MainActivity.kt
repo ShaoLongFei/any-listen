@@ -34,6 +34,7 @@ class MainActivity : AudioServiceActivity() {
     companion object {
         private const val JDSP_PLAYER_CHANNEL = "com.anylisten.android/jdsp_player"
         private const val JDSP_PLAYER_EVENTS = "com.anylisten.android/jdsp_player_events"
+        private const val DIAGNOSTICS_CHANNEL = "com.anylisten.android/diagnostics"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -80,5 +81,10 @@ class MainActivity : AudioServiceActivity() {
                     boundSink = null
                 }
             })
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, DIAGNOSTICS_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                CrashDiagnosticsManager.handleMethodCall(call, result)
+            }
     }
 }

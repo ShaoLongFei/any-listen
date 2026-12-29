@@ -95,9 +95,14 @@ class JamesDspAudioProcessor : BaseAudioProcessor() {
         val sr = inputAudioFormat.sampleRate.toFloat()
         synchronized(lock) {
             if (sr > 0f && sr != currentSampleRate) {
+                val prevSr = currentSampleRate
                 currentSampleRate = sr
                 val h = nativeHandle
                 if (h != 0L) {
+                    CrashDiagnosticsManager.recordBreadcrumb(
+                        "dsp",
+                        "sampleRate ${prevSr.toInt()} -> ${sr.toInt()}",
+                    )
                     // al_jdsp_set_sample_rate already reapplies all DSP modules atomically
                     JamesDspNative.nativeSetSampleRate(h, sr)
                 }

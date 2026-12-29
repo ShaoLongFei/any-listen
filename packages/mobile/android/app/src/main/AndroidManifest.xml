@@ -9,7 +9,7 @@
 
     <application
         android:label="Any Listen"
-        android:name="${applicationName}"
+        android:name=".AnyListenApplication"
         android:icon="@mipmap/ic_launcher"
         android:usesCleartextTraffic="true">
         <activity
