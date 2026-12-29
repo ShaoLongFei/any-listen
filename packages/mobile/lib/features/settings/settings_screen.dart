@@ -58,7 +58,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Future<void> _refreshDiagnosticsSummary() async {
     final diag = ref.read(mobileServicesProvider).diagnostics;
     final results = await Future.wait<dynamic>([
-      diag.listReports(),
+      diag.listReports(includeStackTrace: false),
       diag.getBuildInfo(),
     ]);
     if (!mounted) return;

@@ -128,4 +128,74 @@ void main() {
     expect(find.byTooltip('复制报告'), findsOneWidget);
     expect(find.byTooltip('导出到下载目录'), findsOneWidget);
   });
+
+  testWidgets('finding7b: CrashReportDetailPage previews large stack traces with expand button',
+      (tester) async {
+    final tmpDir = Directory.systemTemp.createTempSync('any_listen_diag_large_');
+    addTearDown(() => tmpDir.deleteSync(recursive: true));
+
+    final store = CrashReportFileStore(Directory('${tmpDir.path}/crash_reports'));
+    final diagnostics = CrashDiagnosticsService(
+      fallbackStore: store,
+      useNativeChannel: false,
+    );
+    final hugeTrace = '${'A' * 40000}\nTAIL_SENTINEL_MARKER';
+    final report = CrashReport(
+      id: 'huge_1',
+      type: CrashReportType.anrSystem,
+      timestampMs: 1798511200000,
+      title: 'Huge ANR',
+      summary: 'summary',
+      stackTrace: hugeTrace,
+      breadcrumbs: const [],
+      buildInfo: CrashBuildInfo.fromEnvironment(),
+    );
+    await store.writeReport(report);
+
+    final db = MobileDatabase.open(':memory:');
+    addTearDown(db.close);
+    final cacheProxy = AudioCacheProxy(cacheDirPath: tmpDir.path);
+    final catalog = CatalogEngine(bundleCode: 'globalThis.initOnlineMetadataProvider = () => {};');
+    final sourcePool = LxSourcePool(loadAsset: (_) async => '');
+    final resolver = TrackResolver(
+      db: db,
+      catalog: catalog,
+      sourcePool: sourcePool,
+      scorer: SourceScorer(db: db),
+      racer: SourceRacer(),
+      cacheProxy: cacheProxy,
+    );
+    final services = MobileAppServices(
+      db: db,
+      catalog: catalog,
+      sourcePool: sourcePool,
+      scorer: SourceScorer(db: db),
+      racer: SourceRacer(),
+      cacheProxy: cacheProxy,
+      resolver: resolver,
+      audioHandler: AnyListenAudioHandler(db: db, resolver: resolver),
+      roamEngine: RoamEngine(db: db, graphClient: WyGraphClient(catalog: catalog)),
+      diagnostics: diagnostics,
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [mobileServicesProvider.overrideWithValue(services)],
+        child: MaterialApp(
+          theme: JournalTheme.light(),
+          home: CrashReportDetailPage(report: report),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Initially truncated to avoid blocking Flutter TextPainter layout
+    expect(find.textContaining('TAIL_SENTINEL_MARKER'), findsNothing);
+    expect(find.textContaining('展开全部'), findsOneWidget);
+
+    await tester.tap(find.textContaining('展开全部'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('TAIL_SENTINEL_MARKER'), findsOneWidget);
+  });
 }

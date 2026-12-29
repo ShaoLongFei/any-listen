@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:any_listen_mobile/core/diagnostics/crash_diagnostics.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -165,6 +166,81 @@ void main() {
       // Should swallow I/O failure safely instead of throwing recursively
       await svc.recordDartError(Exception('disk blocked'), StackTrace.current);
       expect(await svc.listReports(), isEmpty);
+    });
+
+    test('finding6 & finding7a: listReports skips malformed channel entries and supports lightweight summary + detail fetch', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      const testChannel = MethodChannel('com.anylisten.android/diagnostics_test_f67');
+      final recordedCalls = <MethodCall>[];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(testChannel, (call) async {
+        recordedCalls.add(call);
+        if (call.method == 'listReports') {
+          return [
+            {
+              'id': 'bad_row',
+              'type': 'dart_error',
+              'timestampMs': {'nested': 'not_an_int'},
+              'title': 'Corrupt entry',
+            },
+            {
+              'id': 'good_row',
+              'type': 'anr_system',
+              'timestampMs': '1798511200000',
+              'title': 'Valid ANR',
+              'summary': 'timed out',
+              'stackTrace': call.arguments is Map && call.arguments['includeStackTrace'] == false
+                  ? ''
+                  : 'FULL_TRACE_DATA',
+              'breadcrumbs': <String>[],
+              'buildInfo': {
+                'versionName': '1.1.0',
+                'versionCode': '111',
+                'buildType': 'release',
+                'gitCommit': 'abc1234',
+                'buildTime': '',
+                'device': 'Xiaomi',
+                'osVersion': 'Android 17',
+                'abi': 'arm64-v8a',
+                'fingerprint': '',
+              },
+            },
+          ];
+        }
+        if (call.method == 'getReportDetail') {
+          return {
+            'id': 'good_row',
+            'type': 'anr_system',
+            'timestampMs': 1798511200000,
+            'title': 'Valid ANR',
+            'summary': 'timed out',
+            'stackTrace': 'FULL_TRACE_DATA',
+            'breadcrumbs': <String>['10:00:00 [dsp] sampleRate 48000 -> 44100'],
+            'buildInfo': {'versionName': '1.1.0', 'versionCode': 111},
+          };
+        }
+        return null;
+      });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(testChannel, null);
+      });
+
+      final svc = CrashDiagnosticsService(
+        channelOverride: testChannel,
+        useNativeChannel: true,
+      );
+
+      final summaries = await svc.listReports(includeStackTrace: false);
+      expect(summaries.length, 2); // bad_row safely coerced or skipped; good_row intact
+      final good = summaries.firstWhere((r) => r.id == 'good_row');
+      expect(good.buildInfo.versionCode, 111);
+      expect(good.stackTrace, isEmpty);
+
+      final full = await svc.getReportDetail('good_row');
+      expect(full, isNotNull);
+      expect(full!.stackTrace, 'FULL_TRACE_DATA');
+      expect(full.breadcrumbs, contains('10:00:00 [dsp] sampleRate 48000 -> 44100'));
     });
   });
 }

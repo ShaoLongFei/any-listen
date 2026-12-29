@@ -29,6 +29,12 @@ enum CrashReportType {
   }
 }
 
+int _safeInt(dynamic value) {
+  if (value is num) return value.toInt();
+  if (value is String) return int.tryParse(value) ?? 0;
+  return 0;
+}
+
 class CrashBuildInfo {
   const CrashBuildInfo({
     required this.versionName,
@@ -83,7 +89,7 @@ class CrashBuildInfo {
     if (raw == null) return fromEnvironment();
     return CrashBuildInfo(
       versionName: raw['versionName']?.toString() ?? 'unknown',
-      versionCode: (raw['versionCode'] as num?)?.toInt() ?? 0,
+      versionCode: _safeInt(raw['versionCode']),
       buildType: raw['buildType']?.toString() ?? 'unknown',
       gitCommit: raw['gitCommit']?.toString() ?? 'unknown',
       buildTime: raw['buildTime']?.toString() ?? '',
@@ -131,13 +137,13 @@ class CrashExitInfo {
   static CrashExitInfo? fromMap(Map<dynamic, dynamic>? raw) {
     if (raw == null) return null;
     return CrashExitInfo(
-      pid: (raw['pid'] as num?)?.toInt() ?? 0,
-      reason: (raw['reason'] as num?)?.toInt() ?? 0,
+      pid: _safeInt(raw['pid']),
+      reason: _safeInt(raw['reason']),
       reasonName: raw['reasonName']?.toString() ?? 'UNKNOWN',
-      subreason: (raw['subreason'] as num?)?.toInt() ?? 0,
-      importance: (raw['importance'] as num?)?.toInt() ?? 0,
-      pssKb: (raw['pssKb'] as num?)?.toInt() ?? 0,
-      rssKb: (raw['rssKb'] as num?)?.toInt() ?? 0,
+      subreason: _safeInt(raw['subreason']),
+      importance: _safeInt(raw['importance']),
+      pssKb: _safeInt(raw['pssKb']),
+      rssKb: _safeInt(raw['rssKb']),
       description: raw['description']?.toString(),
     );
   }
@@ -187,7 +193,7 @@ class CrashReport {
     return CrashReport(
       id: raw['id']?.toString() ?? '',
       type: CrashReportType.fromWireKey(raw['type']?.toString()),
-      timestampMs: (raw['timestampMs'] as num?)?.toInt() ?? 0,
+      timestampMs: _safeInt(raw['timestampMs']),
       title: raw['title']?.toString() ?? '',
       summary: raw['summary']?.toString() ?? '',
       stackTrace: raw['stackTrace']?.toString() ?? '',
@@ -496,15 +502,23 @@ class CrashDiagnosticsService {
     }
   }
 
-  Future<List<CrashReport>> listReports() async {
+  Future<List<CrashReport>> listReports({bool includeStackTrace = true}) async {
     if (_useNative) {
       try {
-        final rawList = await _channel.invokeListMethod<dynamic>('listReports');
+        final rawList = await _channel.invokeListMethod<dynamic>(
+          'listReports',
+          {'includeStackTrace': includeStackTrace},
+        );
         if (rawList != null) {
-          final parsed = rawList
-              .whereType<Map>()
-              .map(CrashReport.fromMap)
-              .toList(growable: false);
+          final parsed = <CrashReport>[];
+          for (final item in rawList) {
+            if (item is! Map) continue;
+            try {
+              parsed.add(CrashReport.fromMap(item));
+            } catch (_) {
+              // Skip individual malformed rows without hiding valid reports
+            }
+          }
           parsed.sort((a, b) => b.timestampMs.compareTo(a.timestampMs));
           return parsed;
         }
@@ -513,10 +527,49 @@ class CrashDiagnosticsService {
     final store = _fallbackStore;
     if (store == null) return const [];
     try {
-      return await store.listReports();
+      final list = await store.listReports();
+      if (includeStackTrace) return list;
+      return list
+          .map(
+            (r) => CrashReport(
+              id: r.id,
+              type: r.type,
+              timestampMs: r.timestampMs,
+              title: r.title,
+              summary: r.summary,
+              stackTrace: '',
+              breadcrumbs: const [],
+              buildInfo: r.buildInfo,
+              exitInfo: r.exitInfo,
+            ),
+          )
+          .toList(growable: false);
     } catch (_) {
       return const [];
     }
+  }
+
+  Future<CrashReport?> getReportDetail(String id) async {
+    if (_useNative) {
+      try {
+        final raw = await _channel.invokeMapMethod<dynamic, dynamic>(
+          'getReportDetail',
+          {'id': id},
+        );
+        if (raw != null && raw.isNotEmpty) {
+          return CrashReport.fromMap(raw);
+        }
+      } catch (_) {}
+    }
+    final store = _fallbackStore;
+    if (store == null) return null;
+    try {
+      final list = await store.listReports();
+      for (final r in list) {
+        if (r.id == id) return r;
+      }
+    } catch (_) {}
+    return null;
   }
 
   Future<void> deleteReport(String id) async {

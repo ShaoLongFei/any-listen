@@ -29,7 +29,7 @@ class _CrashReportsPageState extends ConsumerState<CrashReportsPage> {
   Future<void> _load() async {
     final diag = ref.read(mobileServicesProvider).diagnostics;
     final results = await Future.wait<dynamic>([
-      diag.listReports(),
+      diag.listReports(includeStackTrace: false),
       diag.getBuildInfo(),
     ]);
     if (!mounted) return;
@@ -272,10 +272,40 @@ class CrashReportDetailPage extends ConsumerStatefulWidget {
 }
 
 class _CrashReportDetailPageState extends ConsumerState<CrashReportDetailPage> {
+  static const int _previewCharLimit = 16 * 1024;
+
+  CrashReport? _loadedReport;
+  bool _loadingDetail = false;
+  bool _traceExpanded = false;
   bool _exporting = false;
 
+  CrashReport get _report => _loadedReport ?? widget.report;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.report.stackTrace.isEmpty && widget.report.breadcrumbs.isEmpty) {
+      _loadFullDetail();
+    }
+  }
+
+  Future<void> _loadFullDetail() async {
+    setState(() => _loadingDetail = true);
+    try {
+      final full = await ref
+          .read(mobileServicesProvider)
+          .diagnostics
+          .getReportDetail(widget.report.id);
+      if (mounted && full != null) {
+        setState(() => _loadedReport = full);
+      }
+    } finally {
+      if (mounted) setState(() => _loadingDetail = false);
+    }
+  }
+
   Future<void> _copyReport() async {
-    await Clipboard.setData(ClipboardData(text: widget.report.toReadableText()));
+    await Clipboard.setData(ClipboardData(text: _report.toReadableText()));
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('已复制完整诊断报告')),
@@ -289,7 +319,7 @@ class _CrashReportDetailPageState extends ConsumerState<CrashReportDetailPage> {
       final path = await ref
           .read(mobileServicesProvider)
           .diagnostics
-          .exportReport(widget.report);
+          .exportReport(_report);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('已导出至 $path')),
@@ -307,10 +337,14 @@ class _CrashReportDetailPageState extends ConsumerState<CrashReportDetailPage> {
   @override
   Widget build(BuildContext context) {
     final tokens = context.skinTokens;
-    final r = widget.report;
+    final r = _report;
     final bi = r.buildInfo;
     final ex = r.exitInfo;
     final badgeColor = _badgeColor(r.type, tokens);
+    final isTraceTruncated = !_traceExpanded && r.stackTrace.length > _previewCharLimit;
+    final displayTrace = isTraceTruncated
+        ? '${r.stackTrace.substring(0, _previewCharLimit)}\n... (已折叠，共 ${(r.stackTrace.length / 1024).toStringAsFixed(1)} KB)'
+        : r.stackTrace;
 
     return SkinBackgroundShell(
       child: Scaffold(
@@ -418,18 +452,33 @@ class _CrashReportDetailPageState extends ConsumerState<CrashReportDetailPage> {
                 ),
               ),
             ],
+            if (_loadingDetail) ...[
+              const SizedBox(height: 16),
+              const Center(child: CircularProgressIndicator(strokeWidth: 2)),
+            ],
             if (r.stackTrace.isNotEmpty) ...[
               const SizedBox(height: 14),
-              Text(
-                '堆栈 / 现场转储',
-                style: JournalTheme.displaySerif(fontSize: 15.5),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '堆栈 / 现场转储',
+                      style: JournalTheme.displaySerif(fontSize: 15.5),
+                    ),
+                  ),
+                  if (isTraceTruncated)
+                    TextButton(
+                      onPressed: () => setState(() => _traceExpanded = true),
+                      child: const Text('展开全部'),
+                    ),
+                ],
               ),
               const SizedBox(height: 6),
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(12),
                   child: SelectableText(
-                    r.stackTrace,
+                    displayTrace,
                     style: JournalTheme.monoMeta(fontSize: 10.5, color: tokens.ink),
                   ),
                 ),
