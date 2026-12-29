@@ -37,7 +37,11 @@ class MainActivity : AudioServiceActivity() {
         private const val JDSP_PLAYER_EVENTS = "com.anylisten.android/jdsp_player_events"
         private const val DIAGNOSTICS_CHANNEL = "com.anylisten.android/diagnostics"
         private const val KEEPALIVE_CHANNEL = "com.anylisten.android/keepalive"
+        private const val NETWORK_CHANNEL = "com.anylisten.android/network"
+        private const val NETWORK_EVENTS = "com.anylisten.android/network_events"
     }
+
+    private var networkEventSink: EventChannel.EventSink? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -94,9 +98,35 @@ class MainActivity : AudioServiceActivity() {
             .setMethodCallHandler { call, result ->
                 BackgroundKeepAliveManager.handleMethodCall(applicationContext, call, result)
             }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, NETWORK_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                NetworkMonitorManager.handleMethodCall(applicationContext, call, result)
+            }
+
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, NETWORK_EVENTS)
+            .setStreamHandler(object : EventChannel.StreamHandler {
+                private var boundSink: EventChannel.EventSink? = null
+
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    boundSink = events
+                    networkEventSink = events
+                    NetworkMonitorManager.attachEventSink(applicationContext, events)
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    NetworkMonitorManager.detachEventSink(applicationContext, boundSink)
+                    if (networkEventSink === boundSink) {
+                        networkEventSink = null
+                    }
+                    boundSink = null
+                }
+            })
     }
 
     override fun onDestroy() {
+        NetworkMonitorManager.detachEventSink(applicationContext, networkEventSink)
+        networkEventSink = null
         BackgroundKeepAliveManager.detachActivity(this)
         super.onDestroy()
     }

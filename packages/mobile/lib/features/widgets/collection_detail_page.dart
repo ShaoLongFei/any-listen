@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/app_providers.dart';
+import '../../core/errors/friendly_error.dart';
 import '../../core/models/music_models.dart';
 import '../../theme/app_skin.dart';
 import '../../theme/skin_background_shell.dart';
@@ -93,8 +94,14 @@ class _CollectionDetailPageState extends ConsumerState<CollectionDetailPage> {
       }
     } catch (e) {
       if (!mounted) return;
+      final msg = FriendlyError.report(
+        e,
+        scope: 'collection',
+        db: ref.read(mobileServicesProvider).db,
+        fallback: '内容加载失败，请稍后重试',
+      );
       setState(() {
-        _error = e.toString();
+        _error = msg;
         _loading = false;
       });
     }
@@ -131,7 +138,7 @@ class _CollectionDetailPageState extends ConsumerState<CollectionDetailPage> {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text('加载失败：$_error', textAlign: TextAlign.center),
+                        Text(_error!, textAlign: TextAlign.center),
                         const SizedBox(height: 12),
                         FilledButton(onPressed: _load, child: const Text('重试')),
                       ],

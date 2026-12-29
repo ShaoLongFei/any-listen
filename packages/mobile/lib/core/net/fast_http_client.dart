@@ -119,6 +119,7 @@ class FastHttpPool {
   final FastDnsCache dnsCache;
   HttpClient? _sharedClient;
   bool _prewarmed = false;
+  final List<WeakReference<Dio>> _boundDios = [];
 
   static const List<String> _dnsWarmHosts = [
     'www2.kugou.kugou.com',
@@ -192,7 +193,34 @@ class FastHttpPool {
     dio.httpClientAdapter = IOHttpClientAdapter(
       createHttpClient: () => sharedHttpClient,
     );
+    _boundDios.removeWhere((ref) => ref.target == null);
+    _boundDios.add(WeakReference(dio));
     return dio;
+  }
+
+  /// Drops cached DNS entries, force-closes stale Keep-Alive sockets, and
+  /// rebinds all live [Dio] instances to a fresh [HttpClient] adapter.
+  /// Call on OS network transport transitions (e.g. Wi-Fi <-> cellular).
+  void resetConnections() {
+    dnsCache.clear();
+    final oldClient = _sharedClient;
+    _sharedClient = null;
+    try {
+      oldClient?.close(force: true);
+    } catch (_) {}
+
+    _boundDios.removeWhere((ref) => ref.target == null);
+    for (final ref in _boundDios) {
+      final dio = ref.target;
+      if (dio == null) continue;
+      final oldAdapter = dio.httpClientAdapter;
+      dio.httpClientAdapter = IOHttpClientAdapter(
+        createHttpClient: () => sharedHttpClient,
+      );
+      try {
+        oldAdapter.close(force: true);
+      } catch (_) {}
+    }
   }
 
   /// Fire-and-forget startup network warm-up:

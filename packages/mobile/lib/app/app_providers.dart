@@ -14,6 +14,7 @@ import '../core/diagnostics/crash_diagnostics.dart';
 import '../core/js_runtime/host_http.dart';
 import '../core/models/music_models.dart';
 import '../core/net/fast_http_client.dart';
+import '../core/net/network_probe.dart';
 import '../core/player/any_listen_audio_handler.dart';
 import '../core/player/background_keepalive.dart';
 import '../core/player/sound_effect_controller.dart';
@@ -43,12 +44,14 @@ class MobileAppServices {
     SoundEffectController? soundEffects,
     CrashDiagnosticsService? diagnostics,
     BackgroundKeepAliveService? keepAlive,
+    NetworkProbeService? networkProbe,
     this.dbFilePath,
     this.tempDirPath,
   })  : commentAggregator = commentAggregator ?? CommentAggregator(catalog: catalog),
         soundEffects = soundEffects ?? audioHandler.soundEffects,
         diagnostics = diagnostics ?? CrashDiagnosticsService.instance,
-        keepAlive = keepAlive ?? BackgroundKeepAliveService.instance;
+        keepAlive = keepAlive ?? BackgroundKeepAliveService.instance,
+        networkProbe = networkProbe ?? NetworkProbeService(useNativeChannel: false);
 
   static const int fixedMaxCacheBytes = 5 * 1024 * 1024 * 1024; // 5 GiB
 
@@ -65,6 +68,7 @@ class MobileAppServices {
   final SoundEffectController soundEffects;
   final CrashDiagnosticsService diagnostics;
   final BackgroundKeepAliveService keepAlive;
+  final NetworkProbeService networkProbe;
   final String? dbFilePath;
   final String? tempDirPath;
 
@@ -94,9 +98,15 @@ class MobileAppServices {
       db.appendLog(level, msg);
     }
 
+    final networkProbe = NetworkProbeService(
+      httpPool: httpPool,
+      onLog: logFn,
+    );
+
     final cacheProxy = AudioCacheProxy(
       cacheDirPath: p.join(cacheDir.path, 'audio_cache'),
       maxCacheBytes: fixedMaxCacheBytes,
+      onDownloadMeasured: networkProbe.recordDownloadMetrics,
     );
     final catalog = CatalogEngine(
       bundleCode: bundleCode,
@@ -122,6 +132,7 @@ class MobileAppServices {
       racer: racer,
       cacheProxy: cacheProxy,
       commentAggregator: commentAggregator,
+      networkProbe: networkProbe,
       onLog: logFn,
     );
 
@@ -162,6 +173,9 @@ class MobileAppServices {
     ]);
     final audioHandler = bootTasks[2] as AnyListenAudioHandler;
 
+    // Non-blocking startup network monitor + initial RTT probe
+    unawaited(networkProbe.start());
+
     // Compile the 17 LX audio source scripts in the background right away while Home
     // mounts and permission onboarding runs.
     Timer(const Duration(milliseconds: 20), () {
@@ -186,6 +200,7 @@ class MobileAppServices {
       commentAggregator: commentAggregator,
       soundEffects: soundEffects,
       diagnostics: diagnostics,
+      networkProbe: networkProbe,
       dbFilePath: dbPath,
       tempDirPath: cacheDir.path,
     );
@@ -206,6 +221,12 @@ final soundEffectStateProvider = StreamProvider<SoundEffectState>((ref) async* {
   final fx = ref.watch(mobileServicesProvider).soundEffects;
   yield fx.state;
   yield* fx.stream;
+});
+
+final networkProbeSnapshotProvider = StreamProvider<NetworkProbeSnapshot>((ref) async* {
+  final probe = ref.watch(mobileServicesProvider).networkProbe;
+  yield probe.snapshot;
+  yield* probe.stream;
 });
 
 /// Simple counter to trigger reactive UI refreshes when playlists/settings mutate in SQLite.

@@ -7,7 +7,12 @@ import '../../theme/journal_theme.dart';
 import '../../theme/skin_registry.dart';
 
 class SkinGallerySection extends ConsumerWidget {
-  const SkinGallerySection({super.key});
+  const SkinGallerySection({
+    super.key,
+    this.showHeader = true,
+  });
+
+  final bool showHeader;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -19,13 +24,14 @@ class SkinGallerySection extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: Text(
-            '外观与皮肤',
-            style: JournalTheme.displaySerif(fontSize: 17, color: tokens.ink),
+        if (showHeader)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Text(
+              '外观与皮肤',
+              style: JournalTheme.displaySerif(fontSize: 17, color: tokens.ink),
+            ),
           ),
-        ),
         _GroupLabel(title: '质感风格', count: styleSkins.length),
         const SizedBox(height: 8),
         _SkinCardGrid(
@@ -44,6 +50,122 @@ class SkinGallerySection extends ConsumerWidget {
           ),
         ],
       ],
+    );
+  }
+}
+
+/// Compact square thumbnail preview for a skin (IP artwork or style swatch).
+class SkinPreviewThumbnail extends StatelessWidget {
+  const SkinPreviewThumbnail({
+    super.key,
+    required this.skin,
+    this.size = 42,
+    this.borderRadius = 11,
+  });
+
+  final AppSkinSpec skin;
+  final double size;
+  final double borderRadius;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.skinTokens;
+    final radius = BorderRadius.circular(borderRadius);
+
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        border: Border.all(
+          color: tokens.line.withValues(alpha: 0.85),
+          width: 1,
+        ),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular((borderRadius - 1).clamp(0, borderRadius)),
+        child: skin.hasBackdrop && skin.thumbAsset != null
+            ? _IpThumbPreview(skin: skin)
+            : _CompactStyleSwatch(skin: skin),
+      ),
+    );
+  }
+}
+
+class _CompactStyleSwatch extends StatelessWidget {
+  const _CompactStyleSwatch({required this.skin});
+
+  final AppSkinSpec skin;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      color: skin.paper,
+      padding: const EdgeInsets.all(5),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 11,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: skin.accent,
+                  borderRadius: BorderRadius.circular(99),
+                ),
+              ),
+              const Spacer(),
+              Container(
+                width: 6,
+                height: 6,
+                decoration: BoxDecoration(
+                  color: skin.wash,
+                  shape: BoxShape.circle,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Expanded(
+            child: Container(
+              width: double.infinity,
+              decoration: BoxDecoration(
+                color: skin.surface,
+                borderRadius: BorderRadius.circular(4),
+                border: Border.all(
+                  color: skin.line.withValues(alpha: 0.65),
+                  width: 0.6,
+                ),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Container(
+                    width: 16,
+                    height: 3,
+                    decoration: BoxDecoration(
+                      color: skin.ink.withValues(alpha: 0.72),
+                      borderRadius: BorderRadius.circular(99),
+                    ),
+                  ),
+                  const SizedBox(height: 2.5),
+                  Container(
+                    width: 10,
+                    height: 2.5,
+                    decoration: BoxDecoration(
+                      color: skin.muted.withValues(alpha: 0.55),
+                      borderRadius: BorderRadius.circular(99),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

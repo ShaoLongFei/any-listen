@@ -108,6 +108,7 @@ class _AnyListenMobileAppState extends ConsumerState<AnyListenMobileApp>
     if (state == AppLifecycleState.resumed && mounted) {
       final services = ref.read(mobileServicesProvider);
       unawaited(services.keepAlive.runAutoOnboardingOnceIfNeeded(services.db));
+      unawaited(services.networkProbe.probeIfStale());
     }
   }
 

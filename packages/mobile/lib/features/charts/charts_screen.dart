@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/app_providers.dart';
+import '../../core/errors/friendly_error.dart';
 import '../../core/models/music_models.dart';
 import '../../theme/journal_theme.dart';
 import '../widgets/collection_detail_page.dart';
@@ -81,8 +82,14 @@ class _ChartsScreenState extends ConsumerState<ChartsScreen> {
       }
     } catch (e) {
       if (!mounted || _loadedPlatform != platform) return;
+      final msg = FriendlyError.report(
+        e,
+        scope: 'charts',
+        db: ref.read(mobileServicesProvider).db,
+        fallback: '排行榜加载失败，请稍后重试',
+      );
       setState(() {
-        _error = e.toString();
+        _error = msg;
         _loading = false;
       });
     }
@@ -151,16 +158,19 @@ class _ChartsScreenState extends ConsumerState<ChartsScreen> {
             ? Center(child: CircularProgressIndicator(color: Theme.of(context).colorScheme.primary))
             : _error != null && _charts.isEmpty
                 ? Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text('加载失败：$_error'),
-                        const SizedBox(height: 12),
-                        FilledButton(
-                          onPressed: () => _load(platform, force: true),
-                          child: const Text('重试'),
-                        ),
-                      ],
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(_error!, textAlign: TextAlign.center),
+                          const SizedBox(height: 12),
+                          FilledButton(
+                            onPressed: () => _load(platform, force: true),
+                            child: const Text('重试'),
+                          ),
+                        ],
+                      ),
                     ),
                   )
                 : ListView(

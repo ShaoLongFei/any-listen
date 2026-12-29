@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:just_audio/just_audio.dart';
 
 import '../diagnostics/crash_diagnostics.dart';
+import '../errors/friendly_error.dart';
 import '../models/music_models.dart';
 import '../storage/mobile_database.dart';
 import 'background_keepalive.dart';
@@ -581,13 +582,19 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
         'player',
         'jdsp error: ${evt.error}',
       );
+      final friendlyErr = FriendlyError.report(
+        evt.error,
+        scope: 'player.jdsp',
+        db: db,
+        fallback: '音频播放失败，请稍后重试',
+      );
       _consecutiveLoadErrors += 1;
       _emit(
         _snapshot.copyWith(
           isPlaying: false,
           resolveStatus: PlaybackResolveStatus(
             stage: 'error',
-            error: evt.error,
+            error: friendlyErr,
           ),
         ),
       );
@@ -985,12 +992,18 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
         'player',
         'resolve error id=${track.id}: $e',
       );
+      final friendlyErr = FriendlyError.report(
+        e,
+        scope: 'player.resolve',
+        db: db,
+        fallback: '歌曲加载失败，请稍后重试',
+      );
       _consecutiveLoadErrors += 1;
       _emit(
         _snapshot.copyWith(
           resolveStatus: PlaybackResolveStatus(
             stage: 'error',
-            error: e.toString(),
+            error: friendlyErr,
           ),
         ),
       );

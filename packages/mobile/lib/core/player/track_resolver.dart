@@ -7,6 +7,7 @@ import '../cache/audio_cache_proxy.dart';
 import '../catalog/catalog_engine.dart';
 import '../comments/comment_aggregator.dart';
 import '../models/music_models.dart';
+import '../net/network_probe.dart';
 import '../sources/lx_source_sandbox.dart';
 import '../sources/source_racer.dart';
 import '../sources/source_scorer.dart';
@@ -43,16 +44,27 @@ class TrackResolver {
     required this.racer,
     required this.cacheProxy,
     this.commentAggregator,
+    this.networkProbe,
     this.onLog,
   }) {
+    final initialPolicy = networkProbe?.currentPolicy;
     scheduler = PrefetchScheduler(
       prefetchAudio: prefetchTrack,
       prefetchAssets: _prefetchTrackAssets,
-      maxConcurrentAudio: 5,
-      maxConcurrentAssets: 4,
+      maxConcurrentAudio: initialPolicy?.maxConcurrentAudio ?? 5,
+      maxConcurrentAssets: initialPolicy?.maxConcurrentAssets ?? 4,
     );
+    if (networkProbe != null) {
+      _lastNetworkTier = networkProbe!.snapshot.tier;
+      _lastLookahead = networkProbe!.currentPolicy.queuePrefetchLookahead;
+      if (networkProbe!.snapshot.tier != NetworkQualityTier.offline) {
+        _lastOnlineMaxAutoQuality = networkProbe!.currentPolicy.maxAutoQuality;
+      }
+      _networkSub = networkProbe!.stream.listen(_onNetworkSnapshot);
+    }
   }
 
+  static const String autoQualityDowngradeSettingKey = 'auto_quality_downgrade';
   static const int urgentPrimaryLimit = 6;
   static const int urgentHedgeLimit = 4;
   static const Duration urgentHedgeDelay = Duration(milliseconds: 350);
@@ -67,8 +79,63 @@ class TrackResolver {
   final SourceRacer racer;
   final AudioCacheProxy cacheProxy;
   final CommentAggregator? commentAggregator;
+  final NetworkProbeService? networkProbe;
   final void Function(String level, String message)? onLog;
   late final PrefetchScheduler scheduler;
+
+  StreamSubscription<NetworkProbeSnapshot>? _networkSub;
+  String? _lastOnlineMaxAutoQuality;
+  NetworkQualityTier? _lastNetworkTier;
+  int _lastLookahead = queuePrefetchLookahead;
+  List<MusicTrack>? _lastPrefetchQueue;
+  int _lastPrefetchQueueIndex = 0;
+
+  static int _qualityCapRank(String? cap) {
+    if (cap == null) return 999;
+    final idx = kQualityOrder.indexOf(cap);
+    return idx >= 0 ? idx : 999;
+  }
+
+  void _onNetworkSnapshot(NetworkProbeSnapshot snap) {
+    final policy = snap.policy;
+    final prevTier = _lastNetworkTier;
+    final prevLookahead = _lastLookahead;
+    _lastNetworkTier = snap.tier;
+    _lastLookahead = policy.queuePrefetchLookahead;
+
+    scheduler.updateConcurrency(
+      maxConcurrentAudio: policy.maxConcurrentAudio,
+      maxConcurrentAssets: policy.maxConcurrentAssets,
+    );
+
+    var shouldResetCache = false;
+    if (prevTier == NetworkQualityTier.offline &&
+        snap.tier != NetworkQualityTier.offline) {
+      shouldResetCache = true;
+    }
+    if (snap.tier != NetworkQualityTier.offline) {
+      final prevRank = _qualityCapRank(_lastOnlineMaxAutoQuality);
+      final nextRank = _qualityCapRank(policy.maxAutoQuality);
+      _lastOnlineMaxAutoQuality = policy.maxAutoQuality;
+      if (nextRank > prevRank) {
+        shouldResetCache = true;
+      }
+    }
+    if (shouldResetCache) {
+      scheduler.resetQualityCache();
+    }
+    if (policy.queuePrefetchLookahead > prevLookahead &&
+        _lastPrefetchQueue != null &&
+        _lastPrefetchQueue!.isNotEmpty) {
+      prefetchUpcoming(_lastPrefetchQueue!, _lastPrefetchQueueIndex);
+    }
+  }
+
+  void dispose() {
+    unawaited(_networkSub?.cancel());
+    _networkSub = null;
+    scheduler.dispose();
+  }
 
   final Set<String> _prefetchInFlight = {};
   final Map<String, Future<ResolvedPlayableMedia>> _inFlightAudio = {};
@@ -82,6 +149,19 @@ class TrackResolver {
   static const int _maxConcurrentUrlPreResolves = 4;
 
   String get preferredQuality => db.getSetting('preferred_quality') ?? '128k';
+
+  bool get autoQualityDowngradeEnabled =>
+      (db.getSetting(autoQualityDowngradeSettingKey) ?? 'true') != 'false';
+
+  String effectiveNetworkQuality({String? preferred}) {
+    final base = preferred ?? preferredQuality;
+    final probe = networkProbe;
+    if (probe == null) return base;
+    return probe.currentPolicy.resolveEffectiveQuality(
+      base,
+      autoDowngradeEnabled: autoQualityDowngradeEnabled,
+    );
+  }
 
   ({String url, String sourceId})? _getCachedPlayUrl(String trackId, String quality) {
     final key = '$trackId::$quality';
@@ -125,9 +205,15 @@ class TrackResolver {
   }
 
   /// Returns true if [track] already has a complete local cache file or an active
-  /// stream-while-cache download ready for zero-latency playback.
+  /// stream-while-cache download ready for zero-latency playback (including any
+  /// higher-quality cached tier already stored on disk).
   bool hasInstantCache(MusicTrack track, {String? desiredQuality}) {
-    final tiers = _fallbackTiersFor(desiredQuality ?? preferredQuality);
+    final target = desiredQuality ?? preferredQuality;
+    final idx = kQualityOrder.indexOf(target);
+    final tiers = <String>{
+      ..._fallbackTiersFor(target),
+      if (idx >= 0) ...kQualityOrder.sublist(idx),
+    };
     for (final q in tiers) {
       final key = AudioCacheProxy.cacheKey(track.id, q);
       if (cacheProxy.getCompleteFile(key) != null || cacheProxy.isDownloading(key)) {
@@ -175,11 +261,11 @@ class TrackResolver {
     CancelToken? cancelToken,
     bool allowNegativeCache = false,
   }) async {
-    final requestedQuality = desiredQuality ?? preferredQuality;
-    final tiers = _fallbackTiersFor(requestedQuality);
+    final userPreferred = desiredQuality ?? preferredQuality;
+    final cacheTiers = _fallbackTiersFor(userPreferred);
 
     // 1. Offline-first direct file or in-flight prefetch stream hit across requested/fallback tiers
-    for (final q in tiers) {
+    for (final q in cacheTiers) {
       final key = AudioCacheProxy.cacheKey(track.id, q);
       final completeFile = cacheProxy.getCompleteFile(key);
       if (completeFile != null) {
@@ -210,11 +296,27 @@ class TrackResolver {
       }
     }
 
+    // 1a. Offline fast-fail without polluting SourceScorer or 5-min negative cache
+    if (networkProbe?.snapshot.tier == NetworkQualityTier.offline) {
+      throw const SocketException('Network offline');
+    }
+
     if (allowNegativeCache && isRecentlyUnplayable(track.id)) {
       onLog?.call('info', '[resolver] fast-skip recently unplayable ${track.name}');
       throw Exception('该曲目暂无可用音源 (${track.name})');
     }
     _unplayableUntilMs.remove(track.id);
+
+    final requestedQuality =
+        desiredQuality ?? effectiveNetworkQuality(preferred: userPreferred);
+    if (requestedQuality != userPreferred && networkProbe != null) {
+      final snap = networkProbe!.snapshot;
+      onLog?.call(
+        'info',
+        '[resolver] adaptive quality: $userPreferred -> $requestedQuality (${snap.tier.name}, score=${snap.score})',
+      );
+    }
+    final tiers = _fallbackTiersFor(requestedQuality);
 
     // 1b. If a background prefetch race is already resolving this exact track+quality,
     //     join it briefly (up to 700ms) so an already-nearly-done prefetch is reused
@@ -684,7 +786,15 @@ class TrackResolver {
   /// - Schedules bundled asset prefetch (cover + synced lyric + Top 50 hot comments) for current + next 3 tracks
   void prefetchUpcoming(List<MusicTrack> queue, int currentIndex) {
     if (queue.isEmpty) {
+      _lastPrefetchQueue = null;
       scheduler.release('queue');
+      return;
+    }
+    _lastPrefetchQueue = List<MusicTrack>.of(queue);
+    _lastPrefetchQueueIndex = currentIndex;
+    final lookahead =
+        networkProbe?.currentPolicy.queuePrefetchLookahead ?? queuePrefetchLookahead;
+    if (lookahead <= 0) {
       return;
     }
     final upcoming = <MusicTrack>[];
@@ -697,7 +807,7 @@ class TrackResolver {
       scheduler.scheduleAssets(queue[start], includeComments: true);
     }
 
-    for (var offset = 1; offset <= queuePrefetchLookahead && offset < count; offset++) {
+    for (var offset = 1; offset <= lookahead && offset < count; offset++) {
       final idx = (start + offset) % count;
       final t = queue[idx];
       if (seen.add(t.id)) {
@@ -709,7 +819,7 @@ class TrackResolver {
         }
       }
     }
-    scheduler.claim('queue', upcoming, limit: queuePrefetchLookahead);
+    scheduler.claim('queue', upcoming, limit: lookahead);
   }
 
   /// Claims a page/owner's top tracks for two-tier background warmup:
@@ -728,7 +838,8 @@ class TrackResolver {
 
   /// Enqueues tracks for lightweight Tier-2 URL-only pre-resolution (no audio body download).
   void scheduleLightUrlPreResolve(Iterable<MusicTrack> tracks) {
-    final quality = preferredQuality;
+    if (networkProbe?.snapshot.tier == NetworkQualityTier.offline) return;
+    final quality = effectiveNetworkQuality();
     for (final t in tracks) {
       if (t.id.isEmpty) continue;
       if (hasInstantCache(t, desiredQuality: quality)) continue;
@@ -749,7 +860,8 @@ class TrackResolver {
   /// gaining ~100–150ms head start before finger lift (`onTap`).
   void speculativeTouchWarm(MusicTrack track) {
     if (track.id.isEmpty) return;
-    final quality = preferredQuality;
+    if (networkProbe?.snapshot.tier == NetworkQualityTier.offline) return;
+    final quality = effectiveNetworkQuality();
     if (hasInstantCache(track, desiredQuality: quality)) return;
     if (_getCachedPlayUrl(track.id, quality) != null) return;
     if (isRecentlyUnplayable(track.id)) return;
@@ -758,11 +870,12 @@ class TrackResolver {
 
   void _pumpLightUrlPreResolves() {
     if (scheduler.isUrgentPlayback) return;
+    if (networkProbe?.snapshot.tier == NetworkQualityTier.offline) return;
     while (_activeUrlPreResolves < _maxConcurrentUrlPreResolves &&
         _urlPreResolveQueue.isNotEmpty &&
         !scheduler.isUrgentPlayback) {
       final track = _urlPreResolveQueue.removeAt(0);
-      final quality = preferredQuality;
+      final quality = effectiveNetworkQuality();
       final key = '${track.id}::$quality';
       if (hasInstantCache(track, desiredQuality: quality) ||
           _getCachedPlayUrl(track.id, quality) != null ||
@@ -859,9 +972,12 @@ class TrackResolver {
 
   /// Prefetches a single track into local audio cache (shared with foreground playback via [_inFlightAudio]).
   Future<void> prefetchTrack(MusicTrack track) async {
-    final quality = preferredQuality;
-    final tiers = _fallbackTiersFor(quality);
-    for (final q in tiers) {
+    if (networkProbe?.snapshot.tier == NetworkQualityTier.offline) return;
+    final quality = effectiveNetworkQuality();
+    final targetIdx = kQualityOrder.indexOf(quality);
+    final satisfiedTiers =
+        targetIdx >= 0 ? kQualityOrder.sublist(targetIdx) : <String>[quality];
+    for (final q in satisfiedTiers) {
       final k = AudioCacheProxy.cacheKey(track.id, q);
       if (cacheProxy.getCompleteFile(k) != null ||
           cacheProxy.isDownloading(k) ||
@@ -869,6 +985,19 @@ class TrackResolver {
         return;
       }
     }
+    // Stop at the first already-cached tier so upgrading e.g. 320k -> flac
+    // only races strictly higher tiers (['flac']) and never downloads worse tiers ('128k').
+    final tiers = <String>[];
+    for (final q in _fallbackTiersFor(quality)) {
+      final k = AudioCacheProxy.cacheKey(track.id, q);
+      if (cacheProxy.getCompleteFile(k) != null ||
+          cacheProxy.isDownloading(k) ||
+          _prefetchInFlight.contains(k)) {
+        break;
+      }
+      tiers.add(q);
+    }
+    if (tiers.isEmpty) return;
     final flightKey = AudioCacheProxy.cacheKey(track.id, quality);
     _prefetchInFlight.add(flightKey);
     final completer = Completer<ResolvedPlayableMedia>();

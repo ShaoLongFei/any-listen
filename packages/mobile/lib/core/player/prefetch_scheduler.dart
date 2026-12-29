@@ -11,17 +11,49 @@ class PrefetchScheduler {
   PrefetchScheduler({
     required Future<void> Function(MusicTrack track) prefetchAudio,
     Future<void> Function(MusicTrack track, {required bool includeComments})? prefetchAssets,
-    this.maxConcurrentAudio = 6,
-    this.maxConcurrentAssets = 4,
+    int maxConcurrentAudio = 6,
+    int maxConcurrentAssets = 4,
     this.maxTracksPerOwner = 40,
   })  : _prefetchAudio = prefetchAudio,
-        _prefetchAssets = prefetchAssets;
+        _prefetchAssets = prefetchAssets,
+        _maxConcurrentAudio = math.max(0, maxConcurrentAudio),
+        _maxConcurrentAssets = math.max(0, maxConcurrentAssets);
 
   final Future<void> Function(MusicTrack track) _prefetchAudio;
   final Future<void> Function(MusicTrack track, {required bool includeComments})? _prefetchAssets;
-  final int maxConcurrentAudio;
-  final int maxConcurrentAssets;
+  int _maxConcurrentAudio;
+  int _maxConcurrentAssets;
   final int maxTracksPerOwner;
+
+  int get maxConcurrentAudio => _maxConcurrentAudio;
+  int get maxConcurrentAssets => _maxConcurrentAssets;
+
+  /// Dynamically adjusts audio & asset prefetch concurrency (e.g. from `NetworkProbeService`).
+  /// Values are clamped to >= 0 and active queues are immediately pumped if slots opened.
+  void updateConcurrency({
+    int? maxConcurrentAudio,
+    int? maxConcurrentAssets,
+  }) {
+    if (_disposed) return;
+    var pumpAudio = false;
+    var pumpAssets = false;
+    if (maxConcurrentAudio != null) {
+      final clamped = math.max(0, maxConcurrentAudio);
+      if (clamped != _maxConcurrentAudio) {
+        _maxConcurrentAudio = clamped;
+        pumpAudio = clamped > 0;
+      }
+    }
+    if (maxConcurrentAssets != null) {
+      final clamped = math.max(0, maxConcurrentAssets);
+      if (clamped != _maxConcurrentAssets) {
+        _maxConcurrentAssets = clamped;
+        pumpAssets = clamped > 0;
+      }
+    }
+    if (pumpAudio) _pumpAudio();
+    if (pumpAssets) _pumpAssets();
+  }
 
   final Map<String, List<MusicTrack>> _owners = {};
   final Set<String> _audioInFlight = {};
@@ -138,7 +170,7 @@ class PrefetchScheduler {
 
   void _pumpAudio() {
     if (_disposed || _urgentHoldCount > 0) return;
-    while (_activeAudio < maxConcurrentAudio && _urgentHoldCount == 0) {
+    while (_activeAudio < _maxConcurrentAudio && _urgentHoldCount == 0) {
       final next = _pickNextPendingAudio();
       if (next == null) break;
       _audioInFlight.add(next.id);
@@ -164,7 +196,7 @@ class PrefetchScheduler {
 
   void _pumpAssets() {
     if (_disposed || _prefetchAssets == null) return;
-    while (_activeAssets < maxConcurrentAssets && _assetQueue.isNotEmpty) {
+    while (_activeAssets < _maxConcurrentAssets && _assetQueue.isNotEmpty) {
       final item = _assetQueue.removeAt(0);
       _activeAssets++;
       unawaited(() async {

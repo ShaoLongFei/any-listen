@@ -68,6 +68,7 @@ class ValidatedAudioStream {
     required this.remainingStream,
     required this.cancelToken,
     required this.latencyMs,
+    this.streamTtfbMs,
   });
 
   final String sourceId;
@@ -79,6 +80,7 @@ class ValidatedAudioStream {
   final Stream<Uint8List> remainingStream;
   final CancelToken cancelToken;
   final int latencyMs;
+  final int? streamTtfbMs;
 
   Stream<Uint8List> combinedStream() async* {
     for (final c in prefixChunks) {
@@ -286,6 +288,7 @@ class SourceRacer {
       }
     });
 
+    final streamStartMs = DateTime.now().millisecondsSinceEpoch;
     final resp = await _dio
         .get<ResponseBody>(
           url,
@@ -301,6 +304,8 @@ class SourceRacer {
             throw TimeoutException('Audio stream open timed out');
           },
         );
+    final rawTtfb = DateTime.now().millisecondsSinceEpoch - streamStartMs;
+    final streamTtfbMs = rawTtfb > 0 ? rawTtfb : 1;
     final status = resp.statusCode ?? 0;
     final body = resp.data;
     final contentType = resp.headers.value('content-type') ?? 'audio/mpeg';
@@ -345,6 +350,7 @@ class SourceRacer {
       final controller = StreamController<Uint8List>();
       var pumpStarted = false;
       var iterClosed = false;
+      var completedNormally = false;
 
       Future<void> closeIterator() async {
         if (iterClosed) return;
@@ -375,6 +381,9 @@ class SourceRacer {
               }
               controller.add(iterator.current);
             }
+            if (!iterClosed && !httpCancel.isCancelled) {
+              completedNormally = true;
+            }
             await closeIterator();
           } catch (err, st) {
             if (!controller.isClosed) {
@@ -385,7 +394,7 @@ class SourceRacer {
         }());
       };
       controller.onCancel = () {
-        if (!httpCancel.isCancelled) {
+        if (!completedNormally && !httpCancel.isCancelled) {
           httpCancel.cancel('stream consumer canceled');
         }
         return closeIterator();
@@ -402,6 +411,7 @@ class SourceRacer {
         remainingStream: controller.stream,
         cancelToken: httpCancel,
         latencyMs: latency,
+        streamTtfbMs: streamTtfbMs,
       );
     } catch (e) {
       try {

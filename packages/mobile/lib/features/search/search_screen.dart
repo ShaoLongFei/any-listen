@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/app_providers.dart';
+import '../../core/errors/friendly_error.dart';
 import '../../core/models/music_models.dart';
 import '../../core/player/track_resolver.dart';
 import '../../theme/journal_theme.dart';
@@ -121,8 +122,14 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       }
     } catch (e) {
       if (!mounted || seq != _searchSeq) return;
+      final msg = FriendlyError.report(
+        e,
+        scope: 'search',
+        db: services.db,
+        fallback: '搜索失败，请稍后重试',
+      );
       setState(() {
-        _error = e.toString();
+        _error = msg;
         _searching = false;
       });
     }
@@ -276,7 +283,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text('搜索失败：$_error', textAlign: TextAlign.center),
+                            Text(_error!, textAlign: TextAlign.center),
                             const SizedBox(height: 12),
                             FilledButton(
                               onPressed: () => _executeSearch(_controller.text),

@@ -10,12 +10,15 @@ import '../../app/app_providers.dart';
 import '../../core/diagnostics/crash_diagnostics.dart';
 import '../../core/models/music_models.dart';
 import '../../core/player/background_keepalive.dart';
+import '../../core/player/track_resolver.dart';
 import '../../theme/app_skin.dart';
 import '../../theme/journal_theme.dart';
 import '../../theme/skin_background_shell.dart';
+import '../../theme/skin_registry.dart';
 import '../player_sheet/sound_effect_sheet.dart';
 import 'crash_reports_page.dart';
 import 'skin_gallery_section.dart';
+import 'skin_settings_page.dart';
 
 class _StorageBreakdown {
   const _StorageBreakdown({
@@ -50,6 +53,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
   CrashBuildInfo? _buildInfo;
   BackgroundKeepAliveStatus? _keepAliveStatus;
   bool _clearing = false;
+  bool _probingNetwork = false;
 
   @override
   void initState() {
@@ -172,12 +176,26 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
     }
   }
 
+  Future<void> _probeNetworkNow() async {
+    if (_probingNetwork) return;
+    setState(() => _probingNetwork = true);
+    try {
+      await ref.read(mobileServicesProvider).networkProbe.probeNow(force: true);
+    } finally {
+      if (mounted) setState(() => _probingNetwork = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.watch(settingsRevisionProvider);
     final services = ref.read(mobileServicesProvider);
     final preferredQuality = services.db.getSetting('preferred_quality') ?? '128k';
+    final autoDowngrade = services.resolver.autoQualityDowngradeEnabled;
+    final netSnap = ref.watch(networkProbeSnapshotProvider).asData?.value ??
+        services.networkProbe.snapshot;
     final fxState = ref.watch(soundEffectStateProvider).asData?.value ?? services.soundEffects.state;
+    final activeSkin = ref.watch(activeSkinProvider);
 
     final breakdown = _breakdown ??
         _StorageBreakdown(
@@ -197,18 +215,100 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
         body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
         children: [
-          const SkinGallerySection(),
+          const _SectionHeader('外观与皮肤'),
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: ListTile(
+              leading: SkinPreviewThumbnail(
+                skin: activeSkin,
+                size: 42,
+                borderRadius: 11,
+              ),
+              title: const Text('主题皮肤'),
+              subtitle: Text(
+                '当前：${activeSkin.name} · 共 ${SkinRegistry.all.length} 套风格与 IP 皮肤',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 12),
+              ),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const SkinSettingsPage()),
+              ),
+            ),
+          ),
           const SizedBox(height: 20),
           const _SectionHeader('播放音质'),
           Card(
             child: Padding(
               padding: const EdgeInsets.all(14),
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: const ['128k', '320k', 'flac', 'flac24bit'].map((q) {
-                  return _QualityChip(quality: q, selectedQuality: preferredQuality);
-                }).toList(),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: const ['128k', '320k', 'flac', 'flac24bit'].map((q) {
+                      return _QualityChip(quality: q, selectedQuality: preferredQuality);
+                    }).toList(),
+                  ),
+                  const Divider(height: 20),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              '弱网自动降音质',
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '当前：${netSnap.transportLabel} · ${netSnap.tierLabel} (${netSnap.score}分)'
+                              '${netSnap.throughputBps != null ? ' · ${netSnap.throughputLabel}' : (netSnap.rttMs != null ? ' · ${netSnap.rttMs}ms' : '')}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: '立即测速',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: _probingNetwork ? null : _probeNetworkNow,
+                        icon: _probingNetwork
+                            ? SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Theme.of(context).colorScheme.primary,
+                                ),
+                              )
+                            : const Icon(Icons.speed_rounded, size: 20),
+                      ),
+                      Switch(
+                        value: autoDowngrade,
+                        onChanged: (enabled) {
+                          services.db.setSetting(
+                            TrackResolver.autoQualityDowngradeSettingKey,
+                            enabled ? 'true' : 'false',
+                          );
+                          services.resolver.notifyQualityChanged();
+                          ref.read(settingsRevisionProvider.notifier).bump();
+                        },
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
           ),
@@ -476,6 +576,59 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
               ],
             ),
           ),
+
+          if (_buildInfo != null) ...[
+            const SizedBox(height: 20),
+            Center(
+              child: InkWell(
+                key: const Key('settings_build_footer'),
+                borderRadius: BorderRadius.circular(10),
+                onTap: () async {
+                  final info = _buildInfo!;
+                  await Clipboard.setData(ClipboardData(text: info.copyableSummary));
+                  if (!context.mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('已复制版本与构建信息'),
+                      duration: Duration(seconds: 2),
+                    ),
+                  );
+                },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  child: Column(
+                    children: [
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'Any Listen ${_buildInfo!.shortVersionLabel} (${_buildInfo!.buildType})',
+                            style: JournalTheme.monoMeta(
+                              fontSize: 11.5,
+                              color: tokens.muted,
+                            ),
+                          ),
+                          const SizedBox(width: 5),
+                          Icon(Icons.copy_rounded, size: 12.5, color: tokens.subtle),
+                        ],
+                      ),
+                      if (_buildInfo!.formattedBuildTime.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 3),
+                          child: Text(
+                            '编译时间 ${_buildInfo!.formattedBuildTime}',
+                            style: JournalTheme.monoMeta(
+                              fontSize: 11,
+                              color: tokens.subtle,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
         ],
       ),
       ),

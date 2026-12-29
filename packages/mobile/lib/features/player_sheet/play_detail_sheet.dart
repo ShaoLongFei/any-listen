@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/app_providers.dart';
+import '../../core/errors/friendly_error.dart';
 import '../../core/models/music_models.dart';
 import '../../theme/app_skin.dart';
 import '../../theme/journal_theme.dart';
@@ -260,7 +261,10 @@ class _PlayDetailSheetState extends ConsumerState<PlayDetailSheet> {
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text(
-                      '解析失败：${snap.resolveStatus.error}',
+                      FriendlyError.message(
+                        snap.resolveStatus.error,
+                        fallback: '歌曲加载失败，请稍后重试',
+                      ),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontSize: 12, color: tokens.error),

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/app_providers.dart';
 import '../../core/catalog/catalog_engine.dart';
+import '../../core/errors/friendly_error.dart';
 import '../../core/models/music_models.dart';
 import '../../theme/app_skin.dart';
 import '../../theme/journal_theme.dart';
@@ -101,8 +102,14 @@ class _SonglistsScreenState extends ConsumerState<SonglistsScreen> {
       });
     } catch (e) {
       if (!mounted || _loadedPlatform != platform) return;
+      final msg = FriendlyError.report(
+        e,
+        scope: 'songlists',
+        db: ref.read(mobileServicesProvider).db,
+        fallback: '歌单加载失败，请稍后重试',
+      );
       setState(() {
-        _error = e.toString();
+        _error = msg;
         _loading = false;
       });
     }
@@ -137,8 +144,14 @@ class _SonglistsScreenState extends ConsumerState<SonglistsScreen> {
       });
     } catch (e) {
       if (!mounted || _loadedPlatform != platform) return;
+      final msg = FriendlyError.report(
+        e,
+        scope: 'songlists',
+        db: ref.read(mobileServicesProvider).db,
+        fallback: '歌单加载失败，请稍后重试',
+      );
       setState(() {
-        _error = e.toString();
+        _error = msg;
         _loading = false;
       });
     }
@@ -384,16 +397,19 @@ class _SonglistsScreenState extends ConsumerState<SonglistsScreen> {
                   ? Center(child: CircularProgressIndicator(color: context.skinTokens.accent))
                   : _error != null && _items.isEmpty
                       ? Center(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text('加载失败：$_error'),
-                              const SizedBox(height: 12),
-                              FilledButton(
-                                onPressed: () => _loadInitial(platform, force: true),
-                                child: const Text('重试'),
-                              ),
-                            ],
+                          child: Padding(
+                            padding: const EdgeInsets.all(24),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(_error!, textAlign: TextAlign.center),
+                                const SizedBox(height: 12),
+                                FilledButton(
+                                  onPressed: () => _loadInitial(platform, force: true),
+                                  child: const Text('重试'),
+                                ),
+                              ],
+                            ),
                           ),
                         )
                       : CustomScrollView(

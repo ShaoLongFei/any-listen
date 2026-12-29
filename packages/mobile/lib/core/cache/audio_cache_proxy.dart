@@ -6,6 +6,7 @@ import 'dart:math';
 import 'package:path/path.dart' as p;
 
 import '../js_runtime/host_crypto.dart';
+import '../net/network_probe.dart';
 import '../sources/source_racer.dart';
 
 class CachedTrackEntry {
@@ -93,10 +94,12 @@ class AudioCacheProxy {
   AudioCacheProxy({
     required String cacheDirPath,
     this.maxCacheBytes = 5 * 1024 * 1024 * 1024, // 5 GiB fixed cap
+    this.onDownloadMeasured,
   }) : _cacheDir = Directory(cacheDirPath);
 
   final Directory _cacheDir;
   int maxCacheBytes;
+  final void Function(AudioDownloadMetrics metrics)? onDownloadMeasured;
 
   HttpServer? _server;
   Future<void>? _ensureRunningFuture;
@@ -205,8 +208,20 @@ class AudioCacheProxy {
     }
   }
 
+  void _emitDownloadMetrics(AudioDownloadMetrics metrics) {
+    final cb = onDownloadMeasured;
+    if (cb == null) return;
+    try {
+      cb(metrics);
+    } catch (_) {}
+  }
+
   Future<void> _pumpDownload(_ActiveDownload dl, ValidatedAudioStream validated) async {
     IOSink? sink;
+    final downloadStartMs = DateTime.now().millisecondsSinceEpoch;
+    var lastProgressReportMs = downloadStartMs;
+    var lastProgressBytes = 0;
+    var emittedMidStream = false;
     try {
       sink = File(dl.partPath).openWrite();
       var unflushedBytes = 0;
@@ -222,7 +237,36 @@ class AudioCacheProxy {
           dl.writtenBytes += unflushedBytes;
           unflushedBytes = 0;
           dl.notifyProgress();
+
+          if (onDownloadMeasured != null) {
+            final nowMs = DateTime.now().millisecondsSinceEpoch;
+            final totalElapsed = nowMs - downloadStartMs;
+            final deltaMs = nowMs - lastProgressReportMs;
+            final deltaBytes = dl.writtenBytes - lastProgressBytes;
+            final shouldEmitFirst =
+                !emittedMidStream && dl.writtenBytes >= 256 * 1024 && totalElapsed >= 1500;
+            final shouldEmitPeriodic =
+                emittedMidStream && deltaMs >= 3000 && deltaBytes >= 32 * 1024;
+            if (shouldEmitFirst || shouldEmitPeriodic) {
+              emittedMidStream = true;
+              lastProgressReportMs = nowMs;
+              lastProgressBytes = dl.writtenBytes;
+              _emitDownloadMetrics(
+                AudioDownloadMetrics(
+                  bytes: deltaBytes,
+                  durationMs: max(1, deltaMs),
+                  ttfbMs: null,
+                  completed: false,
+                  success: true,
+                  startedAtMs: downloadStartMs,
+                ),
+              );
+            }
+          }
         }
+      }
+      if (validated.cancelToken.isCancelled) {
+        throw Exception('Download canceled');
       }
       if (unflushedBytes > 0) {
         await sink.flush();
@@ -239,6 +283,11 @@ class AudioCacheProxy {
       if (size <= 0) {
         throw Exception('Empty audio stream');
       }
+      if (dl.expectedLength != null &&
+          dl.expectedLength! > 0 &&
+          size < dl.expectedLength!) {
+        throw Exception('Incomplete audio stream ($size/${dl.expectedLength})');
+      }
       final finalFile = File(dl.finalPath);
       if (finalFile.existsSync()) finalFile.deleteSync();
       partFile.renameSync(dl.finalPath);
@@ -252,6 +301,22 @@ class AudioCacheProxy {
       );
       _persistIndex();
       evictToQuota();
+
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      final reportBytes = emittedMidStream ? max(0, size - lastProgressBytes) : size;
+      final reportDurationMs = emittedMidStream
+          ? max(1, nowMs - lastProgressReportMs)
+          : max(1, nowMs - downloadStartMs);
+      _emitDownloadMetrics(
+        AudioDownloadMetrics(
+          bytes: reportBytes,
+          durationMs: reportDurationMs,
+          ttfbMs: validated.streamTtfbMs,
+          completed: true,
+          success: true,
+          startedAtMs: downloadStartMs,
+        ),
+      );
       dl.finish();
     } catch (e) {
       try {
@@ -263,6 +328,19 @@ class AudioCacheProxy {
           partFile.deleteSync();
         } catch (_) {}
       }
+
+      final totalElapsed = max(1, DateTime.now().millisecondsSinceEpoch - downloadStartMs);
+      _emitDownloadMetrics(
+        AudioDownloadMetrics(
+          bytes: dl.writtenBytes,
+          durationMs: totalElapsed,
+          ttfbMs: validated.streamTtfbMs,
+          completed: false,
+          success: false,
+          canceled: validated.cancelToken.isCancelled,
+          startedAtMs: downloadStartMs,
+        ),
+      );
       dl.finish(e);
     } finally {
       _active.remove(dl.key);

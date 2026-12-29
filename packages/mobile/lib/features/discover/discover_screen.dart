@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/app_providers.dart';
 import '../../core/catalog/catalog_engine.dart';
+import '../../core/errors/friendly_error.dart';
 import '../../core/models/music_models.dart';
 import '../../theme/journal_theme.dart';
 import '../widgets/collection_detail_page.dart';
@@ -120,9 +121,15 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
       _claimDiscoverHeads(platform);
     } catch (e) {
       if (!mounted || _loadedPlatform != platform) return;
+      final msg = FriendlyError.report(
+        e,
+        scope: 'discover',
+        db: ref.read(mobileServicesProvider).db,
+        fallback: '发现页加载失败，请稍后重试',
+      );
       if (_recommendedSonglists.isEmpty && _featuredCharts.isEmpty) {
         setState(() {
-          _error = e.toString();
+          _error = msg;
           _loading = false;
         });
       }
@@ -209,7 +216,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text('加载失败：$_error', textAlign: TextAlign.center),
+                    Text(_error!, textAlign: TextAlign.center),
                     const SizedBox(height: 12),
                     FilledButton(
                       onPressed: () => _loadForPlatform(platform, force: true),

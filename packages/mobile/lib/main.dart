@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'app/app_providers.dart';
 import 'app/mobile_app.dart';
 import 'core/diagnostics/crash_diagnostics.dart';
+import 'core/errors/friendly_error.dart';
 import 'theme/journal_theme.dart';
 import 'theme/skin_registry.dart';
 import 'theme/skin_theme_builder.dart';
@@ -108,7 +109,12 @@ class _BootstrapAppState extends State<_BootstrapApp> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      _error != null ? '引擎初始化失败：$_error' : '正在初始化本地音乐引擎…',
+                      _error != null
+                          ? FriendlyError.message(
+                              _error,
+                              fallback: '引擎初始化失败，请点击重试',
+                            )
+                          : '正在初始化本地音乐引擎…',
                       textAlign: TextAlign.center,
                       style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
                     ),

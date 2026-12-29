@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/app_providers.dart';
+import '../errors/friendly_error.dart';
 import '../models/music_models.dart';
 import '../player/any_listen_audio_handler.dart';
 import 'roam_models.dart';
@@ -264,9 +265,15 @@ class RoamController extends Notifier<RoamUiState> {
       refreshProfile();
       return true;
     } catch (e) {
+      final msg = FriendlyError.report(
+        e,
+        scope: 'roam',
+        db: services.db,
+        fallback: '启动漫游失败，请稍后重试',
+      );
       state = state.copyWith(
         loading: false,
-        error: '启动漫游失败：$e',
+        error: msg,
       );
       return false;
     }

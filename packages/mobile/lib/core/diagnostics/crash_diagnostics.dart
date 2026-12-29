@@ -64,6 +64,27 @@ class CrashBuildInfo {
     return 'v$versionName+$versionCode$commitPart';
   }
 
+  /// Formats ISO-8601 [buildTime] into local `YYYY-MM-DD HH:mm:ss` for display.
+  String get formattedBuildTime {
+    final raw = buildTime.trim();
+    if (raw.isEmpty) return '';
+    final dt = DateTime.tryParse(raw)?.toLocal();
+    if (dt == null) return raw;
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${dt.year}-${two(dt.month)}-${two(dt.day)} '
+        '${two(dt.hour)}:${two(dt.minute)}:${two(dt.second)}';
+  }
+
+  /// Single-line build fingerprint suitable for clipboard copying & issue reports.
+  String get copyableSummary {
+    final parts = <String>[
+      'Any Listen $shortVersionLabel ($buildType)',
+      if (formattedBuildTime.isNotEmpty) '编译时间 $formattedBuildTime',
+      if (abi.isNotEmpty) abi,
+    ];
+    return parts.join(' · ');
+  }
+
   static CrashBuildInfo fromEnvironment() {
     const versionName = String.fromEnvironment('APP_VERSION', defaultValue: '1.1.0');
     const buildCodeStr = String.fromEnvironment('APP_BUILD_CODE', defaultValue: '111');

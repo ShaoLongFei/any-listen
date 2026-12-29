@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/app_providers.dart';
 import '../../core/diagnostics/crash_diagnostics.dart';
+import '../../core/errors/friendly_error.dart';
 import '../../theme/app_skin.dart';
 import '../../theme/journal_theme.dart';
 import '../../theme/skin_background_shell.dart';
@@ -50,8 +51,14 @@ class _CrashReportsPageState extends ConsumerState<CrashReportsPage> {
       );
     } catch (e) {
       if (!mounted) return;
+      final msg = FriendlyError.report(
+        e,
+        scope: 'diagnostics.export',
+        db: ref.read(mobileServicesProvider).db,
+        fallback: '导出失败，请稍后重试',
+      );
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('导出失败：$e')),
+        SnackBar(content: Text(msg)),
       );
     } finally {
       if (mounted) setState(() => _exporting = false);
@@ -119,14 +126,15 @@ class _CrashReportsPageState extends ConsumerState<CrashReportsPage> {
                                 color: tokens.ink,
                               ),
                             ),
-                            if (buildInfo.buildTime.isNotEmpty || buildInfo.device.isNotEmpty)
+                            if (buildInfo.formattedBuildTime.isNotEmpty || buildInfo.device.isNotEmpty)
                               Padding(
                                 padding: const EdgeInsets.only(top: 4),
                                 child: Text(
                                   [
                                     if (buildInfo.device.isNotEmpty) buildInfo.device,
                                     if (buildInfo.osVersion.isNotEmpty) buildInfo.osVersion,
-                                    if (buildInfo.buildTime.isNotEmpty) buildInfo.buildTime,
+                                    if (buildInfo.formattedBuildTime.isNotEmpty)
+                                      buildInfo.formattedBuildTime,
                                   ].join(' · '),
                                   style: TextStyle(fontSize: 11.5, color: tokens.subtle),
                                 ),
@@ -326,8 +334,14 @@ class _CrashReportDetailPageState extends ConsumerState<CrashReportDetailPage> {
       );
     } catch (e) {
       if (!mounted) return;
+      final msg = FriendlyError.report(
+        e,
+        scope: 'diagnostics.export',
+        db: ref.read(mobileServicesProvider).db,
+        fallback: '导出失败，请稍后重试',
+      );
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('导出失败：$e')),
+        SnackBar(content: Text(msg)),
       );
     } finally {
       if (mounted) setState(() => _exporting = false);

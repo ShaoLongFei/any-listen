@@ -15,6 +15,8 @@ import 'package:any_listen_mobile/core/sources/source_scorer.dart';
 import 'package:any_listen_mobile/core/storage/mobile_database.dart';
 import 'package:any_listen_mobile/features/library/library_screen.dart';
 import 'package:any_listen_mobile/features/settings/settings_screen.dart';
+import 'package:any_listen_mobile/features/settings/skin_gallery_section.dart';
+import 'package:any_listen_mobile/features/settings/skin_settings_page.dart';
 import 'package:any_listen_mobile/theme/app_skin.dart';
 import 'package:any_listen_mobile/theme/skin_background_shell.dart';
 import 'package:any_listen_mobile/theme/skin_registry.dart';
@@ -169,7 +171,9 @@ void main() {
     expect(offenders, isEmpty, reason: 'Hardcoded JournalColors found in: ${offenders.join(', ')}');
   });
 
-  testWidgets('SettingsScreen mounts grouped skin gallery at top and switches skins live', (tester) async {
+  testWidgets(
+      'SettingsScreen shows compact skin entry and navigates to SkinSettingsPage for live switching',
+      (tester) async {
     final tmpDir = Directory.systemTemp.createTempSync('any_listen_skin_widget_');
     addTearDown(() => tmpDir.deleteSync(recursive: true));
 
@@ -194,37 +198,74 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    // Top-level Settings shows a compact skin entry, NOT the full inline gallery wall
     expect(find.text('外观与皮肤'), findsOneWidget);
-    expect(find.text('质感风格'), findsOneWidget);
-    expect(find.text('IP 联名'), findsOneWidget);
-    expect(find.text('深夜黑胶'), findsOneWidget);
-
-    // Confirm skin gallery is mounted at the top (above 播放音质)
-    expect(find.text('外观与皮肤'), findsOneWidget);
-    expect(find.text('播放音质'), findsNothing);
-    await tester.scrollUntilVisible(find.text('播放音质'), 240);
+    expect(find.text('主题皮肤'), findsOneWidget);
+    expect(find.textContaining('当前：唱片月刊'), findsOneWidget);
+    expect(find.byType(SkinGallerySection), findsNothing);
+    expect(find.text('质感风格'), findsNothing);
+    expect(find.text('IP 联名'), findsNothing);
+    expect(find.text('深夜黑胶'), findsNothing);
+    // Playback quality is immediately visible without scrolling past a long skin grid
     expect(find.text('播放音质'), findsOneWidget);
 
-    // Scroll back up and tap 深夜黑胶 -> switches to dark skin immediately and persists
+    // Tap the compact entry -> opens dedicated SkinSettingsPage
+    await tester.tap(find.text('主题皮肤'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SkinSettingsPage), findsOneWidget);
+    expect(find.byType(SkinGallerySection), findsOneWidget);
+    expect(
+      find.descendant(of: find.byType(SkinGallerySection), matching: find.text('质感风格')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: find.byType(SkinGallerySection), matching: find.text('IP 联名')),
+      findsOneWidget,
+    );
+    expect(find.text('深夜黑胶'), findsOneWidget);
+    expect(find.text('恢复默认'), findsNothing);
+
+    // Tap 深夜黑胶 -> switches to dark skin immediately, persists, and exposes 恢复默认
     await tester.ensureVisible(find.text('深夜黑胶'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('深夜黑胶'));
     await tester.pumpAndSettle();
 
     expect(db.getSetting('skin_id'), 'midnight_vinyl');
-    final darkScaffoldCtx = tester.element(find.byType(SettingsScreen));
-    expect(Theme.of(darkScaffoldCtx).brightness, Brightness.dark);
+    final darkPageCtx = tester.element(find.byType(SkinSettingsPage));
+    expect(Theme.of(darkPageCtx).brightness, Brightness.dark);
+    expect(find.text('恢复默认'), findsOneWidget);
 
-    // Tap 海绵宝宝 -> switches to light IP skin immediately and persists
+    // Tap 海绵宝宝 -> switches to light IP skin immediately, persists, and shows IP nav preview
     await tester.ensureVisible(find.text('海绵宝宝'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('海绵宝宝'));
     await tester.pumpAndSettle();
 
     expect(db.getSetting('skin_id'), 'ip_spongebob');
-    final ipScaffoldCtx = tester.element(find.byType(SettingsScreen));
-    expect(Theme.of(ipScaffoldCtx).brightness, Brightness.light);
-    expect(ipScaffoldCtx.skinTokens.hasBackdrop, isTrue);
+    final ipPageCtx = tester.element(find.byType(SkinSettingsPage));
+    expect(Theme.of(ipPageCtx).brightness, Brightness.light);
+    expect(ipPageCtx.skinTokens.hasBackdrop, isTrue);
+    expect(find.text('专属导航图标'), findsOneWidget);
+    expect(find.text('发现'), findsOneWidget);
+    expect(find.text('收藏'), findsOneWidget);
+
+    // Navigate back to SettingsScreen -> reflects newly selected skin in compact entry
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SkinSettingsPage), findsNothing);
+    expect(find.byType(SettingsScreen), findsOneWidget);
+    expect(find.textContaining('当前：海绵宝宝'), findsOneWidget);
+
+    // Re-enter and tap 恢复默认 -> restores default skin
+    await tester.tap(find.text('主题皮肤'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('恢复默认'));
+    await tester.pumpAndSettle();
+    expect(db.getSetting('skin_id'), SkinRegistry.defaultSkinId);
+    expect(find.text('恢复默认'), findsNothing);
   });
 
   testWidgets('Library playlist detail route wraps Scaffold in SkinBackgroundShell under IP skins', (tester) async {
