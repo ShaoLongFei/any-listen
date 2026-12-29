@@ -71,6 +71,7 @@ class JamesDspExoPlayer(private val context: Context) {
 
         player = ExoPlayer.Builder(context, renderersFactory)
             .setLoadControl(loadControl)
+            .setWakeMode(C.WAKE_MODE_NETWORK)
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA)

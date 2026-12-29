@@ -35,6 +35,7 @@ class MainActivity : AudioServiceActivity() {
         private const val JDSP_PLAYER_CHANNEL = "com.anylisten.android/jdsp_player"
         private const val JDSP_PLAYER_EVENTS = "com.anylisten.android/jdsp_player_events"
         private const val DIAGNOSTICS_CHANNEL = "com.anylisten.android/diagnostics"
+        private const val KEEPALIVE_CHANNEL = "com.anylisten.android/keepalive"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -86,5 +87,21 @@ class MainActivity : AudioServiceActivity() {
             .setMethodCallHandler { call, result ->
                 CrashDiagnosticsManager.handleMethodCall(call, result)
             }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, KEEPALIVE_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                BackgroundKeepAliveManager.handleMethodCall(this, call, result)
+            }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        if (BackgroundKeepAliveManager.onRequestPermissionsResult(this, requestCode, grantResults)) {
+            return
+        }
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
     }
 }
