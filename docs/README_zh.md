@@ -1,4 +1,4 @@
-# Any Listen · 唱片月刊定制版
+# Any Listen
 
 中文主文档已直接位于仓库根目录：[README.md](../README.md)。
 

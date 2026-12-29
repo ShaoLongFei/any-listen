@@ -61,7 +61,7 @@ test('isolates playlists, dislikes, and edited lyrics per device while sharing m
     await init(dataPath, nativeBindingRel, 'machine-1')
 
     await runWithAccount('dev_device_alpha_1', async () => {
-      await createUserLists(0, [{ id: 'list_alpha', name: 'Alpha Mix', type: 'local', meta: { deviceId: 'dev_device_alpha_1', folderPath: '' } }])
+      await createUserLists(0, [{ id: 'list_alpha', name: 'Alpha Mix', type: 'general', meta: {} }])
       await dislikeInfoAdd([{ name: 'SkipSong', singer: 'ArtistA' }])
       await editedLyricSave('song_shared', { name: 'Song', singer: 'Singer', interval: '03:00', lyric: '[00:00.00]Alpha custom' })
       await musicUrlSave([{ id: 'song_shared__128k', url: 'https://cdn.example/alpha.mp3' }])

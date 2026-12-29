@@ -10,16 +10,16 @@
   </a>
 </p>
 
-<h3>唱片月刊定制版 · 跨平台私人音乐播放服务</h3>
+<h3>跨平台私人音乐播放服务</h3>
 
 <p>
-  以纸本唱片刊物为灵感的私人音乐播放器与自托管 Web 服务，专注<strong>秒开播放、流畅无断流、沉浸乐评与零配置纯净听歌体验</strong>。
+  支持多风格与 IP 联名换肤的私人音乐播放器与自托管 Web 服务，专注<strong>秒开播放、流畅无断流、沉浸乐评与零配置纯净听歌体验</strong>。
 </p>
 
 <p>
-  <img src="https://img.shields.io/badge/Style-%E6%B8%A9%E7%BA%B8%E5%A2%A8%E8%89%B2%E5%94%B1%E7%89%87%E6%9C%88%E5%88%8A-883449?style=flat-square" alt="温纸墨色唱片月刊" />
+  <img src="https://img.shields.io/badge/Skins-17%20%E5%A5%97%E9%A3%8E%E6%A0%BC%E4%B8%8E%20IP%20%E7%9A%AE%E8%82%A4-883449?style=flat-square" alt="17 套风格与 IP 皮肤" />
   <img src="https://img.shields.io/badge/Targets-Desktop%20%C2%B7%20Web%20%C2%B7%20Android-322d29?style=flat-square" alt="Desktop · Web · Android" />
-  <img src="https://img.shields.io/badge/Stack-Svelte%205%20%C2%B7%20Electron%20%C2%B7%20Node.js%20%C2%B7%20Android-71645c?style=flat-square" alt="Tech Stack" />
+  <img src="https://img.shields.io/badge/Stack-Svelte%205%20%C2%B7%20Electron%20%C2%B7%20Node.js%20%C2%B7%20Flutter-71645c?style=flat-square" alt="Tech Stack" />
   <img src="https://img.shields.io/badge/License-AGPL%20v3.0%20(Non--Commercial)-52684d?style=flat-square" alt="License" />
 </p>
 
@@ -61,10 +61,10 @@
 
 ## 核心特性
 
-### 1. 温纸墨色杂志感界面
-- **纸本刊物视觉美学**：采用温纸（`#faf6ed`）、温墨（`#322d29`）与酒红点缀（`#883449`）搭配衬线标题排版、统一线稿图标与细微棉纸纹理，首帧内联样式 Token，无换肤闪烁与视觉割裂。
+### 1. 多风格与 IP 联名换肤系统
+- **17 套精选皮肤**：内置 7 套风格主题（唱片月刊、深夜黑胶、晨雾极简、霓虹夜幕、森语松雾、宣纸水墨、复古磁带）与 10 套 IP 联名皮肤（海绵宝宝、哆啦A梦、王者荣耀、凡人修仙传、宫崎骏、皮卡丘、星穹铁道、海贼王、原神、炉石传说），配备专属背景与导航 Q 版角色贴纸图标，Web / 桌面端与移动端独立适配、无换肤闪烁。
 - **黑胶唱盘与歌词诗笺**：播放详情页默认采用带唱臂的旋转黑胶唱盘视图（可在设置中切换回唱片封套样式），并内置「歌词诗笺」生成器，支持挑选歌词段落一键导出 2× 高清 PNG 卡片。
-- **清爽无冗余**：Web 默认全屏布局，精简扩展管理、网络代理、自动更新、同步/备份、回收站与访客页等用户无感知入口，保留纯粹的听歌与歌单管理体验。
+- **专注在线音源与本地缓存**：Web 默认全屏免密直达，全面移除本地音乐扫描、WebDAV 与远程列表等冗余入口，只保留纯粹的在线音源聚合与本地缓存听歌体验。
 - **居中进度条**：底栏播放条采用「当前时间 — 居中进度条 — 总时长」布局，操作直观平衡。
 
 ### 2. 秒开播放、多源竞速与全链路预缓存
@@ -82,7 +82,7 @@
 
 ### 4. 全平台独立运行（Desktop · Web · Android）
 - **无账号、免密按设备隔离**：无需注册、无需密码，按设备自动生成隔离的本地 SQLite 数据库（歌单、播放历史与月度听歌统计互不干扰），同时全局共享音频与元数据缓存以最大化命中率。
-- **独立运行 Android ARM64 客户端**：不依赖外部自建服务器，通过 JNI 内嵌 Node.js 运行时与交叉编译的原生 SQLite，在手机本地完整复用音源竞速、预加载与 20 GiB 缓存引擎；内置前台播放保活、通知栏/锁屏 `MediaSession` 联动、进程级 WebView 复用秒开与窄屏/音效弹窗适配。
+- **独立运行 Android ARM64 客户端（Flutter + QuickJS）**：零服务器依赖，采用纯 Dart + 无 JIT QuickJS + 本地 SQLite WAL + 原生 `just_audio` / Media3 ExoPlayer 引擎，内置全端统一的 JamesDSP 音效引擎、私人漫游电台、多厂商后台保活引导与本地崩溃/ANR 诊断。
 
 ---
 
@@ -90,8 +90,9 @@
 
 ```mermaid
 flowchart LR
-  UI["view-main & view-lyric<br/>(Svelte 5 · 温纸墨色界面)"]
-  Host["Desktop (Electron) / Web Server / Android (Embedded Node)"]
+  UI["view-main & view-lyric<br/>(Svelte 5 · 多皮肤界面)"]
+  Host["Desktop (Electron) / Web Server"]
+  Mobile["Mobile (Flutter + QuickJS)<br/>(独立本地引擎 / Media3 / JamesDSP)"]
   Catalog["BuiltInCatalog<br/>(搜索 / 榜单 / 歌单 / 封面 / 歌词 / 热评)"]
   Sources["BuiltInSourceEngine<br/>(node:vm 沙箱 · 多源竞速与评分)"]
   Prefetch["TrackPrefetch + PrepareHost<br/>(4 级预热 · 跨平台歌词兜底)"]
@@ -107,6 +108,7 @@ flowchart LR
   Prefetch --> Cache
   Host --> Cache
   Host --> DB
+  Mobile -. 同步内置目录与音源脚本 .-> Catalog
 ```
 
 ### 目录结构
@@ -116,13 +118,13 @@ flowchart LR
 ├── packages/
 │   ├── desktop/        # Electron 桌面端主进程、Preload 与窗口管理（macOS / Windows / Linux）
 │   ├── web-server/     # Node.js 自托管 Web 服务端（HTTP / WebSocket / 免密设备配对）
-│   ├── android/        # 独立离线 Android 客户端（JNI 内嵌 Node.js、前台保活、MediaSession 与复用 WebView）
-│   ├── view-main/      # Svelte 5 主界面（温纸墨色排版、黑胶唱盘、乐评墙、歌词诗笺、双轨 Crossfade）
+│   ├── mobile/         # 独立离线 Flutter 客户端（QuickJS、Material 3 皮肤系统、JamesDSP、后台保活）
+│   ├── view-main/      # Svelte 5 主界面（多皮肤系统、黑胶唱盘、乐评墙、歌词诗笺、JamesDSP / Crossfade）
 │   ├── view-lyric/     # 独立歌词视图
 │   └── shared/
 │       ├── app/        # 核心业务：catalog、sources、cache、proxyServer、resources、dbService
 │       ├── common/     # 跨端共享常量、默认配置与工具函数
-│       ├── theme/      # 主题 Design Tokens 与校验测试
+│       ├── theme/      # 主题与 17 套皮肤 Design Tokens 及校验测试
 │       ├── i18n/       # 多语言文案（zh-cn / zh-tw / en-us）
 │       └── scripts/    # 双端构建、统一测试入口、Canary 验收与生产发布脚本
 └── docs/
@@ -174,7 +176,7 @@ pnpm -F @shared/scripts build:desktop:mac
 # 打包 Windows x64 安装包
 pnpm -F @shared/scripts build:desktop:win
 
-# 打包独立运行 Android ARM64 APK（需配置 ANDROID_HOME 与 NDK 27+）
+# 打包独立运行 Android ARM64 APK（Flutter + QuickJS）
 pnpm build:android
 
 # 构建 Web 产物并执行隔离 Canary 端到端健康检查与主题 Token 审计

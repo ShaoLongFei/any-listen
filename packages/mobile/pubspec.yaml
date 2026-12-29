@@ -1,7 +1,7 @@
 name: any_listen_mobile
 description: "Any Listen standalone mobile client (Flutter + QuickJS) for Android and iOS."
 publish_to: 'none'
-version: 1.1.0+111
+version: 1.2.0+120
 
 environment:
   sdk: ^3.13.0
