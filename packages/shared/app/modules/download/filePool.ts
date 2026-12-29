@@ -27,6 +27,7 @@ export interface ReusableAudioMatch {
 }
 
 const VALID_KINDS = new Set<string>(['audio', 'covers'])
+const LINK_FALLBACK_ERRNO_CODES = new Set(['EXDEV', 'EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'EMLINK'])
 const REF_INDEX_FILENAME = 'global-ref-index.json'
 const ACTIVE_ACCOUNTS_FILENAME = 'active-accounts.json'
 
@@ -34,6 +35,12 @@ const isValidKind = (kind: string): kind is DownloadAssetKind => VALID_KINDS.has
 
 const isErrnoCode = (err: unknown, code: string): boolean =>
   typeof err === 'object' && err !== null && (err as NodeJS.ErrnoException).code === code
+
+const isLinkFallbackError = (err: unknown): boolean => {
+  if (typeof err !== 'object' || err === null) return false
+  const code = (err as NodeJS.ErrnoException).code
+  return typeof code === 'string' && LINK_FALLBACK_ERRNO_CODES.has(code)
+}
 
 const computeFileSha256 = async (filePath: string): Promise<string> => {
   const hash = createHash('sha256')
@@ -85,7 +92,11 @@ const moveFileAtomic = async (srcPath: string, targetPath: string): Promise<void
   }
 }
 
-const linkOrCopyAtomic = async (srcPath: string, targetPath: string): Promise<void> => {
+export const linkOrCopyAtomic = async (
+  srcPath: string,
+  targetPath: string,
+  linkFn: typeof fs.link = fs.link
+): Promise<void> => {
   const srcStat = await fs.stat(srcPath)
   try {
     const existingStat = await fs.stat(targetPath)
@@ -98,9 +109,9 @@ const linkOrCopyAtomic = async (srcPath: string, targetPath: string): Promise<vo
   await fs.unlink(stagingPath).catch(() => {})
   try {
     try {
-      await fs.link(srcPath, stagingPath)
+      await linkFn(srcPath, stagingPath)
     } catch (err) {
-      if (!isErrnoCode(err, 'EXDEV')) throw err
+      if (!isLinkFallbackError(err)) throw err
       await fs.copyFile(srcPath, stagingPath)
     }
     await fs.rename(stagingPath, targetPath)
@@ -177,16 +188,28 @@ export class GlobalDownloadFilePool {
     await this.writeJsonAtomic(this.activeAccountsPath, [...this.activeAccounts].sort())
   }
 
-  private retainInMemory(kind: DownloadAssetKind, fileKey: string, accountScope: string): boolean {
+  private async commitRetain(
+    kind: DownloadAssetKind,
+    fileKey: string,
+    accountScope: string,
+    forcePersist: boolean
+  ): Promise<void> {
     const bucket = this.refIndex[kind]
-    let accounts = bucket.get(fileKey)
-    if (!accounts) {
-      accounts = new Set<string>()
-      bucket.set(fileKey, accounts)
+    const prev = bucket.get(fileKey)
+    if (prev?.has(accountScope)) {
+      if (forcePersist) await this.persistRefIndex()
+      return
     }
-    if (accounts.has(accountScope)) return false
-    accounts.add(accountScope)
-    return true
+    const next = prev ? new Set(prev) : new Set<string>()
+    next.add(accountScope)
+    bucket.set(fileKey, next)
+    try {
+      await this.persistRefIndex()
+    } catch (err) {
+      if (prev) bucket.set(fileKey, prev)
+      else bucket.delete(fileKey)
+      throw err
+    }
   }
 
   init(): Promise<void> {
@@ -268,8 +291,7 @@ export class GlobalDownloadFilePool {
       await fs.mkdir(this.getDir(kind), { recursive: true })
       const targetPath = this.resolvePath(kind, targetFileKey)!
       await moveFileAtomic(tempPath, targetPath)
-      this.retainInMemory(kind, targetFileKey, accountScope)
-      await this.persistRefIndex()
+      await this.commitRetain(kind, targetFileKey, accountScope, true)
       return { fileKey: targetFileKey, sizeBytes: stat.size }
     })
   }
@@ -298,8 +320,7 @@ export class GlobalDownloadFilePool {
       await fs.mkdir(this.audioDir, { recursive: true })
       const targetPath = this.resolvePath('audio', targetFileKey)!
       await linkOrCopyAtomic(sharedCacheFilePath, targetPath)
-      this.retainInMemory('audio', targetFileKey, accountScope)
-      await this.persistRefIndex()
+      await this.commitRetain('audio', targetFileKey, accountScope, true)
       return { fileKey: targetFileKey, sizeBytes: stat.size }
     })
   }
@@ -339,10 +360,7 @@ export class GlobalDownloadFilePool {
     this.assertSafeFileKey(fileKey)
     this.assertAccountScope(accountScope)
 
-    return this.run(async () => {
-      const changed = this.retainInMemory(kind, fileKey, accountScope)
-      if (changed) await this.persistRefIndex()
-    })
+    return this.run(() => this.commitRetain(kind, fileKey, accountScope, false))
   }
 
   release(kind: DownloadAssetKind, fileKey: string, accountScope: string): Promise<boolean> {
@@ -352,11 +370,19 @@ export class GlobalDownloadFilePool {
 
     return this.run(async () => {
       const bucket = this.refIndex[kind]
-      const accounts = bucket.get(fileKey)
-      if (!accounts) return false
-      if (!accounts.delete(accountScope)) return false
-      if (accounts.size > 0) {
-        await this.persistRefIndex()
+      const prev = bucket.get(fileKey)
+      if (!prev || !prev.has(accountScope)) return false
+
+      const next = new Set(prev)
+      next.delete(accountScope)
+      if (next.size > 0) {
+        bucket.set(fileKey, next)
+        try {
+          await this.persistRefIndex()
+        } catch (err) {
+          bucket.set(fileKey, prev)
+          throw err
+        }
         return false
       }
 
@@ -369,7 +395,12 @@ export class GlobalDownloadFilePool {
         if (!isErrnoCode(err, 'ENOENT')) throw err
       }
       bucket.delete(fileKey)
-      await this.persistRefIndex()
+      try {
+        await this.persistRefIndex()
+      } catch (err) {
+        bucket.set(fileKey, prev)
+        throw err
+      }
       return unlinked
     })
   }
@@ -411,16 +442,22 @@ export class GlobalDownloadFilePool {
   setAccountHasPendingTasks(accountScope: string, active: boolean): Promise<void> {
     this.assertAccountScope(accountScope)
     return this.run(async () => {
-      let changed = false
+      const prev = this.activeAccounts
+      const next = new Set(prev)
       if (active) {
-        if (!this.activeAccounts.has(accountScope)) {
-          this.activeAccounts.add(accountScope)
-          changed = true
-        }
+        if (prev.has(accountScope)) return
+        next.add(accountScope)
       } else {
-        changed = this.activeAccounts.delete(accountScope)
+        if (!prev.has(accountScope)) return
+        next.delete(accountScope)
       }
-      if (changed) await this.persistActiveAccounts()
+      this.activeAccounts = next
+      try {
+        await this.persistActiveAccounts()
+      } catch (err) {
+        this.activeAccounts = prev
+        throw err
+      }
     })
   }
 }

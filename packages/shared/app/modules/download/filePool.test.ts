@@ -6,7 +6,7 @@ import path from 'node:path'
 import test, { type TestContext } from 'node:test'
 
 import { KNOWN_ERROR_AUDIO_HASHES } from '../proxyServer/cache'
-import { GlobalDownloadFilePool } from './filePool'
+import { GlobalDownloadFilePool, linkOrCopyAtomic } from './filePool'
 import {
   DOWNLOAD_QUALITIES,
   buildAudioFileKey,
@@ -285,4 +285,130 @@ test('concurrent retain calls are serialized without losing index entries', asyn
   assert.equal(await reloaded.hasFile('audio', fileKey), true)
   assert.equal(await reloaded.release('audio', fileKey, 'device-10'), true)
   assert.equal(await reloaded.hasFile('audio', fileKey), false)
+})
+
+test('release preserves ref state on unlink error and allows subsequent retry to succeed', async (t) => {
+  const { dir, pool } = await createPoolFixture(t)
+  const tmp = path.join(dir, 'retry-unlink.part')
+  await fs.writeFile(tmp, Buffer.from('retry-audio-bytes'))
+  const fileKey = buildAudioFileKey('tx:retry-unlink', 'flac', 'flac')
+  await pool.adoptFromTemp('audio', tmp, fileKey, 'deviceA')
+  const targetPath = pool.resolvePath('audio', fileKey)!
+
+  const origUnlink = fs.unlink
+  let failOnce = true
+  fs.unlink = (async (p: Parameters<typeof fs.unlink>[0]) => {
+    if (failOnce && String(p) === targetPath) {
+      failOnce = false
+      const err = Object.assign(new Error('resource busy'), { code: 'EBUSY' })
+      throw err
+    }
+    return origUnlink(p)
+  }) as typeof fs.unlink
+  t.after(() => {
+    fs.unlink = origUnlink
+  })
+
+  await assert.rejects(pool.release('audio', fileKey, 'deviceA'), { code: 'EBUSY' })
+  assert.equal(await pool.hasFile('audio', fileKey), true)
+  assert.ok(await pool.findReusableAudio('tx:retry-unlink', 'flac'))
+
+  // Retry succeeds cleanly and unlinks the file + cleans up the index.
+  assert.equal(await pool.release('audio', fileKey, 'deviceA'), true)
+  assert.equal(await pool.hasFile('audio', fileKey), false)
+  assert.equal(await pool.findReusableAudio('tx:retry-unlink', 'flac'), null)
+})
+
+test('persist failures roll back in-memory state across retain, release, adopt, promote, and activeAccounts', async (t) => {
+  const { dir, pool } = await createPoolFixture(t)
+  const tmp = path.join(dir, 'persist-fail.part')
+  await fs.writeFile(tmp, Buffer.from('persist-audio-bytes'))
+  const fileKey = buildAudioFileKey('tx:persist-fail', '320k', 'mp3')
+  await pool.adoptFromTemp('audio', tmp, fileKey, 'deviceA')
+
+  const refIndexPath = path.join(dir, 'global-ref-index.json')
+  const activeAccountsPath = path.join(dir, 'active-accounts.json')
+  const origRename = fs.rename
+  const failTargets = new Set<string>()
+  fs.rename = (async (oldPath: Parameters<typeof fs.rename>[0], newPath: Parameters<typeof fs.rename>[1]) => {
+    if (failTargets.has(String(newPath))) {
+      throw Object.assign(new Error('simulated persist failure'), { code: 'EIO' })
+    }
+    return origRename(oldPath, newPath)
+  }) as typeof fs.rename
+  t.after(() => {
+    fs.rename = origRename
+  })
+
+  // 1. retain rollback
+  failTargets.add(refIndexPath)
+  await assert.rejects(pool.retain('audio', fileKey, 'deviceB'), { code: 'EIO' })
+  failTargets.clear()
+  // deviceB was rolled back, so releasing deviceA alone must unlink the file.
+  assert.equal(await pool.release('audio', fileKey, 'deviceB'), false)
+  assert.equal(await pool.release('audio', fileKey, 'deviceA'), true)
+
+  // 2. adoptFromTemp rollback on ref index persist failure
+  const tmp2 = path.join(dir, 'adopt-fail.part')
+  await fs.writeFile(tmp2, Buffer.from('adopt-fail-bytes'))
+  const fileKey2 = buildAudioFileKey('tx:adopt-fail', '128k', 'mp3')
+  failTargets.add(refIndexPath)
+  await assert.rejects(pool.adoptFromTemp('audio', tmp2, fileKey2, 'deviceA'), { code: 'EIO' })
+  failTargets.clear()
+  assert.equal(await pool.findReusableAudio('tx:adopt-fail', '128k'), null)
+
+  // 3. promoteFromSharedCache rollback on ref index persist failure
+  const cacheFile = path.join(dir, 'cache-fail.mp3')
+  await fs.writeFile(cacheFile, Buffer.from('cache-fail-bytes'))
+  const fileKey3 = buildAudioFileKey('tx:promote-fail', '320k', 'mp3')
+  failTargets.add(refIndexPath)
+  await assert.rejects(pool.promoteFromSharedCache(cacheFile, fileKey3, 'deviceA'), { code: 'EIO' })
+  failTargets.clear()
+  assert.equal(await pool.findReusableAudio('tx:promote-fail', '320k'), null)
+
+  // 4. release rollback on ref index persist failure (multi-ref and last-ref)
+  await pool.promoteFromSharedCache(cacheFile, fileKey3, 'deviceA')
+  await pool.retain('audio', fileKey3, 'deviceB')
+  failTargets.add(refIndexPath)
+  await assert.rejects(pool.release('audio', fileKey3, 'deviceA'), { code: 'EIO' })
+  failTargets.clear()
+  assert.equal(await pool.release('audio', fileKey3, 'deviceA'), false)
+  failTargets.add(refIndexPath)
+  await assert.rejects(pool.release('audio', fileKey3, 'deviceB'), { code: 'EIO' })
+  failTargets.clear()
+  // File was already unlinked on the failed persist attempt; retry cleans up index cleanly.
+  assert.equal(await pool.release('audio', fileKey3, 'deviceB'), false)
+  assert.equal(await pool.findReusableAudio('tx:promote-fail', '320k'), null)
+
+  // 5. setAccountHasPendingTasks rollback on active-accounts persist failure
+  failTargets.add(activeAccountsPath)
+  await assert.rejects(pool.setAccountHasPendingTasks('deviceZ', true), { code: 'EIO' })
+  failTargets.clear()
+  assert.deepEqual(pool.getActiveAccounts(), [])
+})
+
+test('linkOrCopyAtomic falls back to copyFile on EXDEV, EPERM, ENOTSUP, EOPNOTSUPP, and EMLINK', async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'al-dl-link-'))
+  t.after(() => fs.rm(dir, { recursive: true, force: true }))
+  const srcPath = path.join(dir, 'src.flac')
+  const payload = Buffer.from('link-fallback-payload')
+  await fs.writeFile(srcPath, payload)
+
+  for (const code of ['EXDEV', 'EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'EMLINK']) {
+    const targetPath = path.join(dir, `target-${code}.flac`)
+    await linkOrCopyAtomic(srcPath, targetPath, async () => {
+      throw Object.assign(new Error(`simulated ${code}`), { code })
+    })
+    assert.deepEqual(await fs.readFile(targetPath), payload)
+  }
+
+  // Non-fallback error must still be rethrown without copying.
+  const failTarget = path.join(dir, 'target-EACCES.flac')
+  await assert.rejects(
+    linkOrCopyAtomic(srcPath, failTarget, async () => {
+      throw Object.assign(new Error('simulated EACCES'), { code: 'EACCES' })
+    }),
+    { code: 'EACCES' }
+  )
+  await assert.rejects(fs.stat(failTarget), { code: 'ENOENT' })
 })
