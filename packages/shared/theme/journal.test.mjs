@@ -397,3 +397,45 @@ test('all 8 icon-ready IP skins provide all 5 transparent WebP nav icons on disk
     }
   }
 })
+
+test('web view-main is permanently fullscreen and passwordless with no top-right control buttons', async () => {
+  const { access } = await import('node:fs/promises')
+  const removedPaths = [
+    '../../view-main/src/components/layout/Header/ControlBtnsWeb.svelte',
+    '../../view-main/src/shared/browser/widnow.svelte.ts',
+    '../../view-main/src/views/Login/index.svelte',
+    '../../view-main/src/assets/svgs/logout.svg',
+    '../../view-main/src/assets/svgs/window-maximize.svg',
+    '../../view-main/src/assets/svgs/window-restore.svg',
+  ]
+  for (const rel of removedPaths) {
+    await assert.rejects(access(new URL(rel, import.meta.url)), `${rel} should be removed`)
+  }
+
+  const headerSrc = await readFile(new URL('../../view-main/src/components/layout/Header/index.svelte', import.meta.url), 'utf8')
+  assert.ok(!headerSrc.includes('windowDarg'), 'Header/index.svelte must not attach windowDarg')
+  assert.ok(headerSrc.includes('import.meta.env.VITE_IS_DESKTOP'), 'Header/index.svelte should guard right controls to desktop')
+
+  const ctrlBtnsSrc = await readFile(new URL('../../view-main/src/components/layout/Header/ControlBtns.svelte', import.meta.url), 'utf8')
+  assert.ok(!ctrlBtnsSrc.includes('ControlBtnsWeb'), 'ControlBtns.svelte must not render ControlBtnsWeb')
+
+  const playDetailHeader = await readFile(new URL('../../view-main/src/components/layout/PlayDetail/Header.svelte', import.meta.url), 'utf8')
+  assert.ok(!playDetailHeader.includes('setMaximized'), 'PlayDetail/Header.svelte must not render web maximize toggle')
+  assert.ok(!playDetailHeader.includes('windowDarg'), 'PlayDetail/Header.svelte must not attach windowDarg')
+
+  const appSrc = await readFile(new URL('../../view-main/src/App.svelte', import.meta.url), 'utf8')
+  assert.ok(!appSrc.includes('Login'), 'App.svelte must not mount Login view')
+  assert.ok(!appSrc.includes('useShowLogin'), 'App.svelte must not use useShowLogin')
+
+  const webBootstrap = await readFile(new URL('../../view-main/build-config/web.js', import.meta.url), 'utf8')
+  assert.ok(
+    webBootstrap.includes("classList.add('web', 'fullscreen')"),
+    'build-config/web.js must apply fullscreen class on initial load'
+  )
+
+  const stateSrc = await readFile(new URL('../../view-main/src/modules/app/store/state.ts', import.meta.url), 'utf8')
+  assert.ok(
+    stateSrc.includes('isFullscreen: Boolean(import.meta.env.VITE_IS_WEB)'),
+    'appState.isFullscreen must default to true on Web'
+  )
+})

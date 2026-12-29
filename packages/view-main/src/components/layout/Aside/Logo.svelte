@@ -1,26 +1,11 @@
-<script lang="ts">
-  import { windowDarg } from '@/shared/browser/widnow.svelte'
-</script>
-
-{#snippet logo()}
+<div class="aside-logo" class:drag-no-any-modal={import.meta.env.VITE_IS_DESKTOP}>
   <span class="brand-mark" aria-hidden="true">
     <svg viewBox="0 0 24 24" width="22" height="22">
       <use xlink:href="#icon-vinyl" />
     </svg>
   </span>
   <span class="brand-name">Any Listen</span>
-{/snippet}
-
-{#if import.meta.env.VITE_IS_DESKTOP}
-  <div class="aside-logo drag-no-any-modal">
-    {@render logo()}
-  </div>
-{/if}
-{#if import.meta.env.VITE_IS_WEB}
-  <div class="aside-logo" {@attach windowDarg}>
-    {@render logo()}
-  </div>
-{/if}
+</div>
 
 <style lang="less">
   .aside-logo {

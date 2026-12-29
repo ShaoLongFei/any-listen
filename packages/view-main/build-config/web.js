@@ -1,5 +1,5 @@
 window.dt = false
-document.documentElement.classList.add('web')
+document.documentElement.classList.add('web', 'fullscreen')
 const ua = navigator.userAgent
 let os
 if (/Windows/.test(ua)) {

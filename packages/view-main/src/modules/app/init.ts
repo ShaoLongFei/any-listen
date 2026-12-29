@@ -1,7 +1,5 @@
 // import { createUnsubscriptionSet } from '@/shared'
 import { setTitle } from '@/shared'
-import { handleConfigChange, handleRelease, initWindowInfo, setMaximized } from '@/shared/browser/widnow.svelte'
-import { closeWindow } from '@/shared/ipc/app'
 
 import { commandEvent } from '../command/event'
 import { keyboardEvent } from '../hotkey/keyboard'
@@ -19,14 +17,11 @@ import { appState } from './store/state'
 const init = async () => {
   const appInfo = await getAppInfo()
   setAppInfo(appInfo)
-  if (import.meta.env.VITE_IS_WEB) {
-    initWindowInfo()
-  }
 }
 // let unregistereds = createUnsubscriptionSet()
 export const initApp = () => {
   if (import.meta.env.VITE_IS_WEB) {
-    initWindowInfo()
+    document.documentElement.classList.add('fullscreen')
   }
   // onRelease(unregistereds.clear.bind(unregistereds))
   onConnected(() => {
@@ -76,7 +71,6 @@ export const initApp = () => {
         setFullScreen(settings['common.startInFullscreen'] || false)
       }
     }
-    if (import.meta.env.VITE_IS_WEB) handleConfigChange(keys, settings)
   })
 
   document.documentElement.addEventListener(
@@ -105,14 +99,6 @@ export const initApp = () => {
     if (kind === 'resource') clearPicCache()
     window.dispatchEvent(new CustomEvent('anylisten:cache-updated', { detail: kind }))
   })
-  if (import.meta.env.VITE_IS_WEB) {
-    commandEvent.register('logout', async () => {
-      await closeWindow()
-    })
-    commandEvent.register('maximizeToggle', async () => {
-      setMaximized(!appState.isFullscreen)
-    })
-  }
   if (import.meta.env.VITE_IS_DESKTOP) {
     keyboardEvent.on('f11_down', (evt) => {
       if (evt.inputing || evt.event?.repeat) return
@@ -127,7 +113,6 @@ export const initApp = () => {
   }
   if (import.meta.env.VITE_IS_WEB) {
     onRelease(() => {
-      handleRelease()
       document.documentElement.style.fontSize = '16px'
       document.body.classList.remove('no-animation')
     })

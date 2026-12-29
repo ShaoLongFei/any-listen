@@ -1,5 +1,4 @@
 export const LOCAL_STORE_KEYS = {
-  windowInfo: 'window_info',
   updateDownloadFailedTip: 'update__download_failed_tip',
   updateCheckFailedTip: 'update__check_failed_tip',
   lastUsedCommands: 'last_used_commands',

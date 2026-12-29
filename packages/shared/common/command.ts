@@ -1,5 +1,5 @@
 const VIEW_MAIN_DESKTOP_COMMANDS = [] as const
-const VIEW_MAIN_WEB_COMMANDS = ['logout', 'maximizeToggle'] as const
+const VIEW_MAIN_WEB_COMMANDS = [] as const
 const VIEW_MAIN_COMMON_COMMANDS = [
   'play',
   'pause',

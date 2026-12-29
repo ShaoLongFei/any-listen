@@ -56,29 +56,9 @@ html {
   }
 
   &.web {
+    min-width: 0;
+    min-height: 400px;
     background-color: var(--journal-paper) !important;
-
-    &:not(.fullscreen) {
-      // The web shell owns the viewport; padding here would add to the
-      // runtime-sized body and create horizontal overflow on narrow windows.
-      padding: 0;
-      body {
-        // The floating web window's inline left offset consumes available width.
-        max-width: -webkit-fill-available;
-        max-width: stretch;
-      }
-      #body {
-        border-radius: @radius-border;
-      }
-      #root {
-        border-radius: @radius-border;
-        box-shadow: 0 0 @shadow-app var(--journal-window-shadow);
-      }
-    }
-    &.fullscreen {
-      min-width: 0;
-      min-height: 400px;
-    }
   }
 
   &.disable-animation * {
@@ -105,7 +85,6 @@ body {
 }
 @media (max-width: 650px) {
   #app-right > .toolbar { padding-left:46px; }
-  html.web:not(.fullscreen) body { position:fixed !important; inset:0 !important; width:100% !important; height:100dvh !important; }
 }
 
 #root {

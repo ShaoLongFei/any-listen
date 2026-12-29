@@ -10,7 +10,6 @@
   import { type Snippet, onMount, tick } from 'svelte'
   import { MODAL_CLASSNAMES } from '@/shared/constants'
   import { domClick } from '@/shared/compositions/click.svelte'
-  import { windowDarg } from '@/shared/browser/widnow.svelte'
   let {
     visible = $bindable(),
     closebtn = true,
@@ -159,16 +158,9 @@
         }}
       >
         {#if title || closebtn}
-          {#if import.meta.env.VITE_IS_DESKTOP}
-            <header class="header" class:compact={!title} bind:this={headerEl}>
-              {@render header()}
-            </header>
-          {/if}
-          {#if import.meta.env.VITE_IS_WEB}
-            <header class="header" class:compact={!title} {@attach windowDarg}>
-              {@render header()}
-            </header>
-          {/if}
+          <header class="header" class:compact={!title} bind:this={headerEl}>
+            {@render header()}
+          </header>
         {/if}
         {@render children()}
       </div>

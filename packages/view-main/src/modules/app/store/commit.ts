@@ -23,6 +23,7 @@ export const setRootOffset = (x: number, y: number) => {
   appState.rootOffsetY = y
 }
 export const setFullScreen = (isFullscreen: boolean, isSync?: boolean) => {
+  if (import.meta.env.VITE_IS_WEB) return
   if (appState.isFullscreen == isFullscreen) return
   appState.isFullscreen = isFullscreen
   if (import.meta.env.VITE_IS_DESKTOP) {

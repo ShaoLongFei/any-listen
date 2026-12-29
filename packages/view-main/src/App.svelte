@@ -2,13 +2,11 @@
   import Icons from '@/components/layout/Icons.svelte'
   import AppLayout from '@/components/layout/index.svelte'
   import Loading from '@/components/layout/Loading.svelte'
-  import Login from '@/views/Login/index.svelte'
-  import { useAppAeady, useShowLogin } from '@/modules/app/reactive.svelte'
+  import { useAppAeady } from '@/modules/app/reactive.svelte'
   import { skinState } from '@/modules/theme/skinController.svelte'
   import { onMount } from 'svelte'
 
   const appReady = useAppAeady()
-  const showLogin = useShowLogin()
 
   onMount(() => {
     document.getElementById('root')!.style.display = 'block'
@@ -48,9 +46,6 @@
       <AppLayout />
     {:else}
       <Loading />
-    {/if}
-    {#if showLogin.showLogin}
-      <Login />
     {/if}
   {/if}
 </div>

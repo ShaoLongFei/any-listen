@@ -14,11 +14,11 @@ export interface InitState {
 export const appState: InitState = {
   machineId: '',
   proxyServerHost: '',
-  rootOffsetX: window.dt ? 0 : 8,
-  rootOffsetY: window.dt ? 0 : 8,
+  rootOffsetX: import.meta.env.VITE_IS_WEB || window.dt ? 0 : 8,
+  rootOffsetY: import.meta.env.VITE_IS_WEB || window.dt ? 0 : 8,
   isShowPact: false,
   isShowChangeLog: false,
-  isFullscreen: false,
+  isFullscreen: Boolean(import.meta.env.VITE_IS_WEB),
   workerInitPromiseMain: Promise.resolve(),
   os: window.os,
 }

@@ -2,21 +2,18 @@
   import Logo from './Logo.svelte'
   import ControlBtns from './ControlBtns.svelte'
   import SearchInput from './SearchInput.svelte'
-  import { windowDarg } from '@/shared/browser/widnow.svelte'
 </script>
 
-<header
-  class="toolbar"
-  class:drag-no-any-modal={import.meta.env.VITE_IS_DESKTOP}
-  {@attach import.meta.env.VITE_IS_WEB ? windowDarg : undefined}
->
+<header class="toolbar" class:drag-no-any-modal={import.meta.env.VITE_IS_DESKTOP}>
   <div class="search-tools">
     <SearchInput />
   </div>
-  {#if import.meta.env.VITE_IS_DESKTOP && import.meta.env.VITE_IS_MAC}
-    <Logo />
-  {:else}
-    <ControlBtns />
+  {#if import.meta.env.VITE_IS_DESKTOP}
+    {#if import.meta.env.VITE_IS_MAC}
+      <Logo />
+    {:else}
+      <ControlBtns />
+    {/if}
   {/if}
 </header>
 

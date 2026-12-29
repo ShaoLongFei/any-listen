@@ -79,12 +79,6 @@ class MainEvent extends ExecEvent {
     return this.executeEvent('focusSearchInput')
   }
 
-  async logout() {
-    return this.executeEvent('logout')
-  }
-  async maximizeToggle() {
-    return this.executeEvent('maximizeToggle')
-  }
   async cacheUpdated(kind?: string) {
     return this.executeEvent('cacheUpdated', kind)
   }
