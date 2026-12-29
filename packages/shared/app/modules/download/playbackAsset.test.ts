@@ -4,9 +4,12 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 
+import { setAccountScopeProvider } from '../../common/accountScope'
 import { GlobalDownloadFilePool } from './filePool'
 import {
   buildDownloadAssetUrl,
+  clearDownloadTrackMissing,
+  isDownloadTrackMissing,
   proxyDownloadAsset,
   resolveDownloadedCoverUrl,
   resolveDownloadedPlaybackUrl,
@@ -55,6 +58,7 @@ test('Review Focus #1 & #4: serves HTTP 206 Range for valid audio/cover, blocks 
   assert.equal(r200?.statusCode, 200)
   assert.equal(r200?.headers['accept-ranges'], 'bytes')
   assert.equal(r200?.headers['content-length'], '16')
+  assert.equal(r200?.headers['cache-control'], 'private, no-cache')
   assert.equal(r200?.headers['content-range'], undefined)
   assert.equal(await readStreamText(r200?.body), '0123456789abcdef')
 
@@ -103,6 +107,21 @@ test('Review Focus #1 & #4: serves HTTP 206 Range for valid audio/cover, blocks 
   assert.equal(await serveDownloadAsset(dir, 'audio', `audio/${validKey}`, {}), null)
   assert.equal(await serveDownloadAsset(dir, 'etc', validKey, {}), null)
   assert.equal(await serveDownloadAsset(dir, 'covers', coverKey, {}), null)
+
+  // Non-allowlisted and cross-kind extensions -> null even if file exists on disk
+  for (const badAudioExt of ['db', 'html', 'svg', 'js', 'txt', 'jpg']) {
+    const badKey = `22222222222222222222222222222222.${badAudioExt}`
+    await fs.writeFile(path.join(dir, 'audio', badKey), Buffer.from('nope'))
+    assert.equal(await serveDownloadAsset(dir, 'audio', badKey, {}), null)
+  }
+  for (const badCoverExt of ['db', 'html', 'svg', 'js', 'txt', 'mp3']) {
+    const badKey = `33333333333333333333333333333333.${badCoverExt}`
+    await fs.writeFile(path.join(dir, 'covers', badKey), Buffer.from('nope'))
+    assert.equal(await serveDownloadAsset(dir, 'cover', badKey, {}), null)
+  }
+  const avifKey = '44444444444444444444444444444444.avif'
+  await fs.writeFile(path.join(dir, 'covers', avifKey), Buffer.from('avif-data'))
+  assert.equal((await serveDownloadAsset(dir, 'cover', avifKey, {}))?.statusCode, 200)
 
   // Symlink escaping asset root -> null
   const secretPath = path.join(dir, 'secret.txt')
@@ -189,12 +208,39 @@ test('resolveDownloadedPlaybackUrl and resolveDownloadedCoverUrl handle uninitia
   assert.equal(proxied?.statusCode, 206)
   assert.equal(await readStreamText(proxied?.body), 'flac')
 
-  // Delete physical files on disk while DB record remains -> warn + return null
+  // Delete physical files on disk while DB record remains -> mark stale, warn once, return null
   await fs.unlink(path.join(dir, 'audio', audioKey))
   await fs.unlink(path.join(dir, 'covers', coverKey))
+  assert.equal(isDownloadTrackMissing('__default__', 'wy:101'), false)
+  assert.equal(await resolveDownloadedPlaybackUrl(track), null)
   assert.equal(await resolveDownloadedPlaybackUrl(track), null)
   assert.equal(await resolveDownloadedCoverUrl(track), null)
+  assert.equal(await resolveDownloadedCoverUrl(track), null)
+  assert.equal(isDownloadTrackMissing('__default__', 'wy:101'), true)
   assert.equal(warnings.length, 2)
   assert.match(warnings[0], /audio/i)
   assert.match(warnings[1], /cover/i)
+
+  // Missing marker is per-scope and clears cleanly on restore/re-download
+  let activeScope = 'device-b'
+  setAccountScopeProvider({
+    getScope: () => activeScope,
+    runInScope: (_scope, fn) => fn(),
+  })
+  t.after(() => setAccountScopeProvider(null))
+  assert.equal(isDownloadTrackMissing('device-b', 'wy:101'), false)
+  assert.equal(await resolveDownloadedPlaybackUrl(track), null)
+  assert.equal(isDownloadTrackMissing('device-b', 'wy:101'), true)
+  assert.equal(warnings.length, 3)
+
+  clearDownloadTrackMissing('device-b', 'wy:101')
+  assert.equal(isDownloadTrackMissing('device-b', 'wy:101'), false)
+  assert.equal(isDownloadTrackMissing('__default__', 'wy:101'), true)
+
+  // Restoring the audio file clears missing state for the active scope
+  activeScope = '__default__'
+  await fs.writeFile(path.join(dir, 'audio', audioKey), Buffer.from('restored'))
+  const restored = await resolveDownloadedPlaybackUrl(track)
+  assert.equal(restored?.url, `al-ps-host:/api/download-asset/audio/${audioKey}`)
+  assert.equal(isDownloadTrackMissing('__default__', 'wy:101'), false)
 })

@@ -4,10 +4,11 @@ import type { IncomingHttpHeaders } from 'node:http'
 import path from 'node:path'
 import type { Readable } from 'node:stream'
 
-import { DOWNLOAD_ASSET_PATH, PROXY_SERVER_PATH } from '@any-listen/common/constants'
+import { DOWNLOAD_ASSET_PATH, MEDIA_FILE_TYPES, PIC_FILE_TYPES, PROXY_SERVER_PATH } from '@any-listen/common/constants'
 import { getMimeType } from '@any-listen/common/mime'
 import { buildVirtualPublicPath } from '@any-listen/common/tools'
 
+import { getCurrentAccountScope } from '../../common/accountScope'
 import { parseRange } from '../proxyServer/shared'
 import { proxyServerState } from '../proxyServer/state'
 import type { DownloadAssetKind, GlobalDownloadFilePool } from './filePool'
@@ -35,12 +36,60 @@ const ROUTE_KIND_TO_DIR: Record<DownloadRouteAssetKind, DownloadAssetKind> = {
   cover: 'covers',
 }
 
+const ALLOWED_AUDIO_EXTS = new Set<string>(MEDIA_FILE_TYPES)
+const ALLOWED_COVER_EXTS = new Set<string>([...PIC_FILE_TYPES, 'avif', 'bmp'])
+
 const STRICT_RANGE_RE = /^bytes=(\d*)-(\d*)$/i
 
 let runtime: DownloadAssetRuntime | null = null
+const missingAudioByScope = new Map<string, Set<string>>()
+const missingCoverByScope = new Map<string, Set<string>>()
+
+const markInMap = (store: Map<string, Set<string>>, scope: string, trackKey: string): boolean => {
+  let set = store.get(scope)
+  if (!set) {
+    set = new Set<string>()
+    store.set(scope, set)
+  }
+  if (set.has(trackKey)) return false
+  set.add(trackKey)
+  return true
+}
+
+const clearInMap = (store: Map<string, Set<string>>, scope: string, trackKey: string): void => {
+  const set = store.get(scope)
+  if (!set) return
+  set.delete(trackKey)
+  if (set.size === 0) store.delete(scope)
+}
+
+export const markDownloadTrackMissing = (scope: string, trackKey: string): boolean => {
+  return markInMap(missingAudioByScope, scope, trackKey)
+}
+
+export const isDownloadTrackMissing = (scope: string, trackKey: string): boolean => {
+  return missingAudioByScope.get(scope)?.has(trackKey) ?? false
+}
+
+export const clearDownloadTrackMissing = (scope: string, trackKey: string): void => {
+  clearInMap(missingAudioByScope, scope, trackKey)
+  clearInMap(missingCoverByScope, scope, trackKey)
+}
+
+const markDownloadCoverMissing = (scope: string, trackKey: string): boolean => {
+  return markInMap(missingCoverByScope, scope, trackKey)
+}
+
+const clearDownloadCoverMissing = (scope: string, trackKey: string): void => {
+  clearInMap(missingCoverByScope, scope, trackKey)
+}
 
 export const setDownloadAssetRuntime = (next: DownloadAssetRuntime | null): void => {
   runtime = next
+  if (!next) {
+    missingAudioByScope.clear()
+    missingCoverByScope.clear()
+  }
 }
 
 export const tryGetDownloadManager = (): DownloadManager | null => {
@@ -56,6 +105,13 @@ const warnMissingAsset = (message: string): void => {
 }
 
 const isRouteAssetKind = (kind: string): kind is DownloadRouteAssetKind => kind === 'audio' || kind === 'cover'
+
+const isAllowedAssetExt = (kind: DownloadRouteAssetKind, fileKey: string): boolean => {
+  const dotIdx = fileKey.lastIndexOf('.')
+  if (dotIdx <= 0 || dotIdx === fileKey.length - 1) return false
+  const ext = fileKey.slice(dotIdx + 1).toLowerCase()
+  return kind === 'audio' ? ALLOWED_AUDIO_EXTS.has(ext) : ALLOWED_COVER_EXTS.has(ext)
+}
 
 const resolveDownloadAssetBaseUrl = (): string => {
   const baseUrl = proxyServerState.proxyBaseUrl
@@ -88,6 +144,7 @@ export const serveDownloadAsset = async (
 ): Promise<DownloadAssetResult | null> => {
   if (!isRouteAssetKind(kind)) return null
   if (!isSafeAssetFileKey(fileKey)) return null
+  if (!isAllowedAssetExt(kind, fileKey)) return null
 
   const baseDir = path.resolve(downloadsRootDir, ROUTE_KIND_TO_DIR[kind])
   const candidatePath = path.resolve(baseDir, fileKey)
@@ -141,7 +198,7 @@ export const serveDownloadAsset = async (
     'accept-ranges': 'bytes',
     'content-type': getMimeType(fileKey),
     'content-length': String(finalEnd - finalStart + 1),
-    'cache-control': 'private, max-age=31536000, immutable',
+    'cache-control': 'private, no-cache',
     'last-modified': stat.mtime.toUTCString(),
   }
   if (statusCode === 206) {
@@ -168,6 +225,7 @@ export const resolveDownloadedPlaybackUrl = async (
   musicInfo: AnyListen.Music.MusicInfo
 ): Promise<{ url: string; quality: string } | null> => {
   if (!runtime) return null
+  const scope = getCurrentAccountScope()
   const trackKey = buildDownloadTrackKey(musicInfo)
   let record: AnyListen.DownloadV2.DownloadedTrackRecord | null
   try {
@@ -177,11 +235,14 @@ export const resolveDownloadedPlaybackUrl = async (
   }
   if (!record?.audioFileKey) return null
   if (!(await runtime.filePool.hasFile('audio', record.audioFileKey))) {
-    warnMissingAsset(
-      `[download] Missing audio file on disk for track "${trackKey}" (${record.audioFileKey}); falling back to online playback`
-    )
+    if (markDownloadTrackMissing(scope, trackKey)) {
+      warnMissingAsset(
+        `[download] Missing audio file on disk for track "${trackKey}" (${record.audioFileKey}); falling back to online playback`
+      )
+    }
     return null
   }
+  clearDownloadTrackMissing(scope, trackKey)
   return {
     url: buildDownloadAssetUrl('audio', record.audioFileKey),
     quality: record.actualQuality,
@@ -190,6 +251,7 @@ export const resolveDownloadedPlaybackUrl = async (
 
 export const resolveDownloadedCoverUrl = async (musicInfo: AnyListen.Music.MusicInfo): Promise<string | null> => {
   if (!runtime) return null
+  const scope = getCurrentAccountScope()
   const trackKey = buildDownloadTrackKey(musicInfo)
   let record: AnyListen.DownloadV2.DownloadedTrackRecord | null
   try {
@@ -199,10 +261,13 @@ export const resolveDownloadedCoverUrl = async (musicInfo: AnyListen.Music.Music
   }
   if (!record?.coverFileKey) return null
   if (!(await runtime.filePool.hasFile('covers', record.coverFileKey))) {
-    warnMissingAsset(
-      `[download] Missing cover file on disk for track "${trackKey}" (${record.coverFileKey}); falling back to online cover`
-    )
+    if (markDownloadCoverMissing(scope, trackKey)) {
+      warnMissingAsset(
+        `[download] Missing cover file on disk for track "${trackKey}" (${record.coverFileKey}); falling back to online cover`
+      )
+    }
     return null
   }
+  clearDownloadCoverMissing(scope, trackKey)
   return buildDownloadAssetUrl('cover', record.coverFileKey)
 }

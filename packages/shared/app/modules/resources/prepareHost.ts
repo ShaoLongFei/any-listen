@@ -66,13 +66,15 @@ const beginForegroundPlayback = () => {
 }
 
 export const sessionMusicUrl = async (scope: string, info: AnyListen.IPCMusic.GetMusicUrlInfo, fallback: (info: AnyListen.IPCMusic.GetMusicUrlInfo) => Promise<AnyListen.IPCMusic.MusicUrlInfo>) => {
-  const downloaded = await resolveDownloadedPlaybackUrl(info.musicInfo)
-  if (downloaded) {
-    return {
-      url: downloaded.url,
-      quality: downloaded.quality,
-      isFromCache: true,
-      ...(info.traceId ? { traceId: info.traceId } : {}),
+  if (!info.isRefresh) {
+    const downloaded = await resolveDownloadedPlaybackUrl(info.musicInfo)
+    if (downloaded) {
+      return {
+        url: downloaded.url,
+        quality: downloaded.quality,
+        isFromCache: true,
+        ...(info.traceId ? { traceId: info.traceId } : {}),
+      }
     }
   }
   const settings = getSettings()

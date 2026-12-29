@@ -29,6 +29,7 @@ declare namespace AnyListen {
       singleAddedAt?: number | null
       downloadedAt: number
       updatedAt: number
+      fileMissing?: boolean
     }
 
     interface DownloadCollectionRecord {

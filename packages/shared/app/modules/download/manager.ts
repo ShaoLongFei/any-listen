@@ -4,6 +4,7 @@ import path from 'node:path'
 
 import { LIST_IDS } from '@any-listen/common/constants'
 
+import { clearDownloadTrackMissing, isDownloadTrackMissing } from './playbackAsset'
 import { buildAudioFileKey, buildCoverFileKey, buildDownloadTrackKey, qualityFallbackChain, qualityRank } from './quality'
 import type { DownloadDependencies, DownloadStateListener, FetchedCover, ResolvedAudioStream } from './types'
 
@@ -236,7 +237,13 @@ export class DownloadManager {
   }
 
   async getOverview(scope: string): Promise<AnyListen.DownloadV2.DownloadOverview> {
-    return this.runInScope(scope, () => this.deps.db.dlGetOverview())
+    const overview = await this.runInScope(scope, () => this.deps.db.dlGetOverview())
+    return {
+      ...overview,
+      singles: overview.singles.map((track) =>
+        isDownloadTrackMissing(scope, track.trackKey) ? { ...track, fileMissing: true } : track
+      ),
+    }
   }
 
   async getCollection(
@@ -278,7 +285,12 @@ export class DownloadManager {
     scope: string,
     collectionId: string
   ): Promise<AnyListen.DownloadV2.DownloadCollectionTrackRecord[]> {
-    return this.runInScope(scope, () => this.deps.db.dlGetCollectionTracks(collectionId))
+    const tracks = await this.runInScope(scope, () => this.deps.db.dlGetCollectionTracks(collectionId))
+    return tracks.map((ct) =>
+      ct.track && isDownloadTrackMissing(scope, ct.trackKey)
+        ? { ...ct, track: { ...ct.track, fileMissing: true } }
+        : ct
+    )
   }
 
   async enqueueTracks(scope: string, req: AnyListen.DownloadV2.EnqueueTracksRequest): Promise<void> {
@@ -655,6 +667,7 @@ export class DownloadManager {
       qualityRank(existing.actualQuality) >= requestedRank &&
       (await this.deps.filePool.hasFile('audio', existing.audioFileKey))
     ) {
+      clearDownloadTrackMissing(scope, trackKey)
       await this.withScopeMutationLock(scope, async () => {
         if (target.asSingle) {
           await this.deps.db.dlMarkSingle(trackKey)
@@ -775,6 +788,7 @@ export class DownloadManager {
         await this.deps.db.dlUpdateCollectionTrackStatus(opts.target.collectionId, trackKey, 'completed')
       }
       await this.cleanupSatisfiedTaskInScope(trackKey, opts.actualQuality)
+      clearDownloadTrackMissing(scope, trackKey)
       return replaced.audioFileKey && replaced.audioFileKey !== opts.audioFileKey ? replaced.audioFileKey : null
     })
   }
@@ -1254,6 +1268,7 @@ export class DownloadManager {
       })
 
       committed = true
+      clearDownloadTrackMissing(scope, task.trackKey)
       for (const item of releaseAfterCommit) {
         await this.deps.filePool.release(item.kind, item.fileKey, scope).catch(() => {})
       }
@@ -1385,6 +1400,7 @@ export class DownloadManager {
 
   private async releaseOrphanAssets(scope: string, orphans: AnyListen.DownloadV2.DownloadOrphanAsset[]): Promise<void> {
     for (const orphan of orphans) {
+      clearDownloadTrackMissing(scope, orphan.trackKey)
       if (orphan.audioFileKey) {
         await this.deps.filePool.release('audio', orphan.audioFileKey, scope)
       }

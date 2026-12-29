@@ -19,13 +19,15 @@ import { getLyricInfo as getOnlineLyric, getMusicUrl as getOnlineMusicUrl, getMu
 import { buildLyricInfo } from './shared'
 
 export const getMusicUrl = async (info: AnyListen.IPCMusic.GetMusicUrlInfo): Promise<AnyListen.IPCMusic.MusicUrlInfo> => {
-  const downloaded = await resolveDownloadedPlaybackUrl(info.musicInfo)
-  if (downloaded) {
-    return {
-      url: downloaded.url,
-      quality: downloaded.quality,
-      isFromCache: true,
-      ...(info.traceId ? { traceId: info.traceId } : {}),
+  if (!info.isRefresh) {
+    const downloaded = await resolveDownloadedPlaybackUrl(info.musicInfo)
+    if (downloaded) {
+      return {
+        url: downloaded.url,
+        quality: downloaded.quality,
+        isFromCache: true,
+        ...(info.traceId ? { traceId: info.traceId } : {}),
+      }
     }
   }
   return getOnlineMusicUrl(info)
@@ -38,11 +40,13 @@ export const getMusicPic = async ({
   musicInfo: AnyListen.Music.MusicInfo
   isRefresh?: boolean
 }): Promise<AnyListen.IPCMusic.MusicPicInfo> => {
-  const downloadedCover = await resolveDownloadedCoverUrl(musicInfo)
-  if (downloadedCover) {
-    return {
-      url: downloadedCover,
-      isFromCache: true,
+  if (!isRefresh) {
+    const downloadedCover = await resolveDownloadedCoverUrl(musicInfo)
+    if (downloadedCover) {
+      return {
+        url: downloadedCover,
+        isFromCache: true,
+      }
     }
   }
   return getOnlinePicUrl({ musicInfo, isRefresh })

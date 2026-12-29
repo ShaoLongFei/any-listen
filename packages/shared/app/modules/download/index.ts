@@ -306,6 +306,9 @@ export type { AdoptedAssetResult, DownloadAssetKind, GlobalRefIndex, ReusableAud
 export { DISK_LOW_ERROR_MESSAGE, DownloadManager } from './manager'
 export {
   buildDownloadAssetUrl,
+  clearDownloadTrackMissing,
+  isDownloadTrackMissing,
+  markDownloadTrackMissing,
   proxyDownloadAsset,
   resolveDownloadedCoverUrl,
   resolveDownloadedPlaybackUrl,
