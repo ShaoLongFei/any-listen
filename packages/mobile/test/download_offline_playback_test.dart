@@ -476,4 +476,90 @@ void main() {
     expect(snap.collections, isEmpty);
     expect(snap.tasks, isEmpty);
   });
+
+  test(
+    'resolveAudioStreamForDownload releases track-wide cooldown on total failure and skips foreground flag & AudioCacheProxy',
+    () async {
+      final tmpDir = Directory.systemTemp.createTempSync('dl_cooldown_');
+      addTearDown(() => tmpDir.deleteSync(recursive: true));
+
+      final db = MobileDatabase.open(':memory:');
+      addTearDown(db.close);
+      final cacheProxy = AudioCacheProxy(cacheDirPath: '${tmpDir.path}/cache');
+      addTearDown(cacheProxy.dispose);
+      final probe = NetworkProbeService(useNativeChannel: false);
+      addTearDown(probe.dispose);
+      probe.applyNativeStatus({
+        'transport': 'wifi',
+        'isMetered': false,
+        'hasInternet': true,
+      });
+
+      final scorer = SourceScorer(db: db);
+      for (final tier in const ['flac', '320k', '128k']) {
+        for (var i = 0; i < 3; i++) {
+          scorer.recordAttempt(
+            sourceId: 'fake_src',
+            platform: trackX.source,
+            quality: tier,
+            outcome: 'success',
+            latencyMs: 120,
+          );
+        }
+      }
+      // One prior miss on 320k means a second unreleased miss would trigger cooldown.
+      scorer.recordAttempt(
+        sourceId: 'fake_src',
+        platform: trackX.source,
+        quality: '320k',
+        outcome: 'failure',
+        latencyMs: 120,
+      );
+      expect(scorer.getStats('fake_src', trackX.source, '320k')!.cooldownUntil, 0);
+
+      final attemptedQualities = <String>[];
+      late final TrackResolver resolver;
+      final sourcePool = _ControlledSourcePool(
+        onWaitUntilPlayable: () async {
+          expect(resolver.isForegroundResolving, isFalse);
+        },
+        urlBuilder: (_, quality) async {
+          expect(resolver.isForegroundResolving, isFalse);
+          attemptedQualities.add(quality);
+          throw Exception('copyright blocked');
+        },
+      );
+      resolver = TrackResolver(
+        db: db,
+        catalog: _TrackingCatalogEngine(),
+        sourcePool: sourcePool,
+        scorer: scorer,
+        racer: SourceRacer(),
+        cacheProxy: cacheProxy,
+        networkProbe: probe,
+      );
+      addTearDown(resolver.dispose);
+
+      await expectLater(
+        resolver.resolveAudioStreamForDownload(trackX, 'flac'),
+        throwsA(isA<Exception>()),
+      );
+
+      expect(attemptedQualities, const ['flac', '320k', '128k']);
+      expect(resolver.isForegroundResolving, isFalse);
+      for (final tier in const ['flac', '320k', '128k']) {
+        expect(
+          cacheProxy.getCompleteFile(AudioCacheProxy.cacheKey(trackX.id, tier)),
+          isNull,
+        );
+        expect(
+          scorer.getStats('fake_src', trackX.source, tier)!.cooldownUntil,
+          0,
+        );
+      }
+      expect(scorer.getStats('fake_src', trackX.source, 'flac')!.consecutiveFailures, 0);
+      expect(scorer.getStats('fake_src', trackX.source, '320k')!.consecutiveFailures, 1);
+      expect(scorer.getStats('fake_src', trackX.source, '128k')!.consecutiveFailures, 0);
+    },
+  );
 }

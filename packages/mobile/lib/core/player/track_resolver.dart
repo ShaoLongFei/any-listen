@@ -1170,6 +1170,7 @@ class TrackResolver {
     await sourcePool.waitUntilPlayable(track.source);
     var initAttempted = false;
     final chain = downloadQualityFallbackChain(requestedQuality);
+    final triedByTier = <String, Set<String>>{};
     Object? lastError;
 
     for (final quality in chain) {
@@ -1209,6 +1210,11 @@ class TrackResolver {
           )
           .toList();
 
+      final tierTried = triedByTier.putIfAbsent(quality, () => <String>{});
+      for (final spec in specs) {
+        tierTried.add(spec.sourceId);
+      }
+
       try {
         final winner = await racer.race(
           candidates: specs,
@@ -1246,6 +1252,14 @@ class TrackResolver {
           'warn',
           '[resolver][download] quality $quality failed for ${track.name}: $e',
         );
+      }
+    }
+
+    // All quality tiers failed for this track: release track-wide cooldowns
+    // per tier so one unplayable song never poisons healthy sources for foreground playback.
+    for (final entry in triedByTier.entries) {
+      if (entry.value.isNotEmpty) {
+        scorer.releaseTrackWideCooldown(entry.value, track.source, entry.key);
       }
     }
 
