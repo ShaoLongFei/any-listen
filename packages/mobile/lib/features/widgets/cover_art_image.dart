@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
@@ -10,6 +12,7 @@ class CoverArtImage extends StatelessWidget {
   const CoverArtImage({
     super.key,
     required this.url,
+    this.localFilePath,
     this.width,
     this.height,
     this.borderRadius = 8,
@@ -19,6 +22,7 @@ class CoverArtImage extends StatelessWidget {
   });
 
   final String? url;
+  final String? localFilePath;
   final double? width;
   final double? height;
   final double borderRadius;
@@ -74,6 +78,18 @@ class CoverArtImage extends StatelessWidget {
     return headers;
   }
 
+  static File? _existingLocalFile(String? rawPath) {
+    final trimmed = rawPath?.trim();
+    if (trimmed == null || trimmed.isEmpty) return null;
+    try {
+      final file = File(trimmed);
+      if (file.existsSync() && file.lengthSync() > 0) {
+        return file;
+      }
+    } catch (_) {}
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final normalized = normalizeUrl(url, thumbnailSize: thumbnailSize);
@@ -90,7 +106,7 @@ class CoverArtImage extends StatelessWidget {
       ),
     );
 
-    final Widget content = normalized == null
+    final Widget networkOrPlaceholder = normalized == null
         ? placeholder
         : CachedNetworkImage(
             imageUrl: normalized,
@@ -102,6 +118,17 @@ class CoverArtImage extends StatelessWidget {
             placeholder: (_, _) => placeholder,
             errorWidget: (_, _, _) => placeholder,
           );
+
+    final localFile = _existingLocalFile(localFilePath);
+    final Widget content = localFile != null
+        ? Image.file(
+            localFile,
+            width: width,
+            height: height,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => networkOrPlaceholder,
+          )
+        : networkOrPlaceholder;
 
     if (isCircle) {
       return ClipOval(child: content);

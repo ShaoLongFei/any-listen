@@ -6,6 +6,8 @@ import 'package:dio/dio.dart';
 import '../cache/audio_cache_proxy.dart';
 import '../catalog/catalog_engine.dart';
 import '../comments/comment_aggregator.dart';
+import '../download/download_models.dart';
+import '../download/download_store.dart';
 import '../models/music_models.dart';
 import '../net/network_probe.dart';
 import '../sources/lx_source_sandbox.dart';
@@ -43,6 +45,7 @@ class TrackResolver {
     required this.scorer,
     required this.racer,
     required this.cacheProxy,
+    this.downloadStore,
     this.commentAggregator,
     this.networkProbe,
     this.onLog,
@@ -78,6 +81,7 @@ class TrackResolver {
   final SourceScorer scorer;
   final SourceRacer racer;
   final AudioCacheProxy cacheProxy;
+  final DownloadStore? downloadStore;
   final CommentAggregator? commentAggregator;
   final NetworkProbeService? networkProbe;
   final void Function(String level, String message)? onLog;
@@ -144,9 +148,36 @@ class TrackResolver {
   final Set<String> _urlPreResolveInFlight = {};
   final List<MusicTrack> _urlPreResolveQueue = [];
   int _activeUrlPreResolves = 0;
+  int _foregroundResolveCount = 0;
   static const int _unplayableTtlMs = 5 * 60 * 1000;
   static const int _urlCacheTtlMs = 10 * 60 * 1000;
   static const int _maxConcurrentUrlPreResolves = 4;
+
+  /// True while a foreground [resolveForPlayback] call is performing network resolution.
+  bool get isForegroundResolving => _foregroundResolveCount > 0;
+
+  ({DownloadedTrackRecord record, File file})? _getValidDownloadedAudio(MusicTrack track) {
+    final store = downloadStore;
+    if (store == null) return null;
+    final record = store.getDownloadedTrack(buildTrackKey(track));
+    if (record == null) return null;
+    try {
+      final file = store.audioFileFor(record.audioFileKey);
+      if (file.existsSync() && file.lengthSync() > 0) {
+        return (record: record, file: file);
+      }
+      onLog?.call(
+        'warn',
+        '[resolver] downloaded audio missing or empty for ${track.name} (${record.audioFileKey}), falling back',
+      );
+    } catch (e) {
+      onLog?.call(
+        'warn',
+        '[resolver] downloaded audio check failed for ${track.name} (${record.audioFileKey}): $e',
+      );
+    }
+    return null;
+  }
 
   String get preferredQuality => db.getSetting('preferred_quality') ?? '128k';
 
@@ -208,6 +239,9 @@ class TrackResolver {
   /// stream-while-cache download ready for zero-latency playback (including any
   /// higher-quality cached tier already stored on disk).
   bool hasInstantCache(MusicTrack track, {String? desiredQuality}) {
+    if (_getValidDownloadedAudio(track) != null) {
+      return true;
+    }
     final target = desiredQuality ?? preferredQuality;
     final idx = kQualityOrder.indexOf(target);
     final tiers = <String>{
@@ -264,6 +298,22 @@ class TrackResolver {
     final userPreferred = desiredQuality ?? preferredQuality;
     final cacheTiers = _fallbackTiersFor(userPreferred);
 
+    // 0. Offline-first downloaded track hit (checked before AudioCacheProxy and network)
+    final downloaded = _getValidDownloadedAudio(track);
+    if (downloaded != null) {
+      final rec = downloaded.record;
+      _unplayableUntilMs.remove(track.id);
+      onLog?.call('info', '[resolver] download hit ${track.name} (${rec.actualQuality})');
+      return ResolvedPlayableMedia(
+        uri: Uri.file(downloaded.file.path),
+        cacheKey: 'download:${rec.trackKey}:${rec.actualQuality}',
+        quality: rec.actualQuality,
+        fromCache: true,
+        localFile: downloaded.file,
+        sourceName: 'download',
+      );
+    }
+
     // 1. Offline-first direct file or in-flight prefetch stream hit across requested/fallback tiers
     for (final q in cacheTiers) {
       final key = AudioCacheProxy.cacheKey(track.id, q);
@@ -318,88 +368,175 @@ class TrackResolver {
     }
     final tiers = _fallbackTiersFor(requestedQuality);
 
-    // 1b. If a background prefetch race is already resolving this exact track+quality,
-    //     join it briefly (up to 700ms) so an already-nearly-done prefetch is reused
-    //     without ever letting a slow background wave stall a foreground user click!
-    final joinKey = AudioCacheProxy.cacheKey(track.id, requestedQuality);
-    final pendingPrefetch = _inFlightAudio[joinKey];
-    if (pendingPrefetch != null) {
-      try {
-        final joined = await pendingPrefetch.timeout(const Duration(milliseconds: 700));
-        if (cancelToken?.isCancelled != true) {
-          cacheProxy.setPinnedKey(joined.cacheKey);
-          onLog?.call('info', '[resolver] joined in-flight prefetch ${track.name} (${joined.quality})');
-          return joined;
-        }
-      } catch (_) {
-        // Fall through to full 6+4 urgent race immediately if background race failed or took >700ms
-      }
-    }
-
-    // 1c. Tier-2 light URL cache hit: skip 1.3s multi-wave QuickJS source racing and
-    //     open + validate the pre-resolved direct audio URL straight into stream-while-cache!
-    for (final q in tiers) {
-      final cachedUrl = _getCachedPlayUrl(track.id, q);
-      if (cachedUrl == null) continue;
-      try {
-        final validated = await racer.openAndValidateUrl(
-          sourceId: '${cachedUrl.sourceId}@$q',
-          url: cachedUrl.url,
-          trackInterval: track.interval,
-          cancelToken: cancelToken,
-        );
-        if (cancelToken?.isCancelled == true) {
-          validated.cancelToken.cancel('canceled after url-cache open');
-          throw Exception('Race canceled');
-        }
-        final cacheKey = AudioCacheProxy.cacheKey(track.id, q);
-        final proxyUri = await cacheProxy.startCachingStream(cacheKey, validated);
-        cacheProxy.setPinnedKey(cacheKey);
-        onLog?.call(
-          'info',
-          '[resolver] url-cache fast-start ${track.name} via ${cachedUrl.sourceId} ($q/${validated.fileType}, ${validated.latencyMs} ms)',
-        );
-        return ResolvedPlayableMedia(
-          uri: proxyUri,
-          cacheKey: cacheKey,
-          quality: q,
-          fromCache: false,
-          sourceName: cachedUrl.sourceId,
-        );
-      } catch (_) {
-        if (cancelToken?.isCancelled == true) rethrow;
-        // Cached URL expired or rejected: evict immediately and fall back to fresh multi-wave race
-        _evictCachedPlayUrl(track.id, q);
-      }
-    }
-
-    // 2. Yield background prefetch launches while foreground playback resolves
-    scheduler.beginUrgentPlayback();
+    _foregroundResolveCount++;
     try {
-      await sourcePool.waitUntilPlayable(track.source);
-      var poolSources = sourcePool.eligibleSourcesFor(track.source, requestedQuality);
-      if (poolSources.isEmpty) {
-        await sourcePool.init();
-        poolSources = sourcePool.eligibleSourcesFor(track.source, requestedQuality);
-      }
-      if (poolSources.isEmpty) {
-        throw Exception('暂无可用音源支持平台 ${track.source}');
-      }
-
-      final triedComposite = <String>{};
-      Object? lastError;
-
-      // Multi-wave fallback + cross-platform same-song fallback:
-      // Wave 0: 6 immediate primary + 4 hedged sources at 350ms (10-way coverage, 3s timeout)
-      // Cross-platform fallback: if Wave 0 exhausted on original platform, search alternative
-      //   platforms (wy/kw/tx/kg) for exact same song+singer before grinding leftover weak sources!
-      // Wave 1: try any remaining untried sources on original platform at 128k
-      for (var wave = 0; wave < 2; wave++) {
-        if (cancelToken?.isCancelled == true) {
-          throw Exception('Race canceled');
+      // 1b. If a background prefetch race is already resolving this exact track+quality,
+      //     join it briefly (up to 700ms) so an already-nearly-done prefetch is reused
+      //     without ever letting a slow background wave stall a foreground user click!
+      final joinKey = AudioCacheProxy.cacheKey(track.id, requestedQuality);
+      final pendingPrefetch = _inFlightAudio[joinKey];
+      if (pendingPrefetch != null) {
+        try {
+          final joined = await pendingPrefetch.timeout(const Duration(milliseconds: 700));
+          if (cancelToken?.isCancelled != true) {
+            cacheProxy.setPinnedKey(joined.cacheKey);
+            onLog?.call('info', '[resolver] joined in-flight prefetch ${track.name} (${joined.quality})');
+            return joined;
+          }
+        } catch (_) {
+          // Fall through to full 6+4 urgent race immediately if background race failed or took >700ms
         }
-        if (wave > 0) {
-          // Before slow Wave 2 on a likely copyright-blocked platform, try cross-platform fallback!
+      }
+
+      // 1c. Tier-2 light URL cache hit: skip 1.3s multi-wave QuickJS source racing and
+      //     open + validate the pre-resolved direct audio URL straight into stream-while-cache!
+      for (final q in tiers) {
+        final cachedUrl = _getCachedPlayUrl(track.id, q);
+        if (cachedUrl == null) continue;
+        try {
+          final validated = await racer.openAndValidateUrl(
+            sourceId: '${cachedUrl.sourceId}@$q',
+            url: cachedUrl.url,
+            trackInterval: track.interval,
+            cancelToken: cancelToken,
+          );
+          if (cancelToken?.isCancelled == true) {
+            validated.cancelToken.cancel('canceled after url-cache open');
+            throw Exception('Race canceled');
+          }
+          final cacheKey = AudioCacheProxy.cacheKey(track.id, q);
+          final proxyUri = await cacheProxy.startCachingStream(cacheKey, validated);
+          cacheProxy.setPinnedKey(cacheKey);
+          onLog?.call(
+            'info',
+            '[resolver] url-cache fast-start ${track.name} via ${cachedUrl.sourceId} ($q/${validated.fileType}, ${validated.latencyMs} ms)',
+          );
+          return ResolvedPlayableMedia(
+            uri: proxyUri,
+            cacheKey: cacheKey,
+            quality: q,
+            fromCache: false,
+            sourceName: cachedUrl.sourceId,
+          );
+        } catch (_) {
+          if (cancelToken?.isCancelled == true) rethrow;
+          // Cached URL expired or rejected: evict immediately and fall back to fresh multi-wave race
+          _evictCachedPlayUrl(track.id, q);
+        }
+      }
+
+      // 2. Yield background prefetch launches while foreground playback resolves
+      scheduler.beginUrgentPlayback();
+      try {
+        await sourcePool.waitUntilPlayable(track.source);
+        var poolSources = sourcePool.eligibleSourcesFor(track.source, requestedQuality);
+        if (poolSources.isEmpty) {
+          await sourcePool.init();
+          poolSources = sourcePool.eligibleSourcesFor(track.source, requestedQuality);
+        }
+        if (poolSources.isEmpty) {
+          throw Exception('暂无可用音源支持平台 ${track.source}');
+        }
+
+        final triedComposite = <String>{};
+        Object? lastError;
+
+        // Multi-wave fallback + cross-platform same-song fallback:
+        // Wave 0: 6 immediate primary + 4 hedged sources at 350ms (10-way coverage, 3s timeout)
+        // Cross-platform fallback: if Wave 0 exhausted on original platform, search alternative
+        //   platforms (wy/kw/tx/kg) for exact same song+singer before grinding leftover weak sources!
+        // Wave 1: try any remaining untried sources on original platform at 128k
+        for (var wave = 0; wave < 2; wave++) {
+          if (cancelToken?.isCancelled == true) {
+            throw Exception('Race canceled');
+          }
+          if (wave > 0) {
+            // Before slow Wave 2 on a likely copyright-blocked platform, try cross-platform fallback!
+            final crossHit = await _tryCrossPlatformFallback(
+              track: track,
+              requestedQuality: requestedQuality,
+              tiers: tiers,
+              cancelToken: cancelToken,
+            );
+            if (crossHit != null) return crossHit;
+            if (cancelToken?.isCancelled == true) {
+              throw Exception('Race canceled');
+            }
+            await sourcePool.init();
+            poolSources = sourcePool.eligibleSourcesFor(track.source, requestedQuality);
+          }
+
+          final waveSpecs = _buildWaveSpecs(
+            track: track,
+            poolSources: poolSources,
+            requestedQuality: requestedQuality,
+            tiers: tiers,
+            triedComposite: triedComposite,
+            wave: wave,
+            urgent: true,
+          );
+          if (waveSpecs.isEmpty) break;
+
+          for (final spec in waveSpecs) {
+            triedComposite.add(spec.sourceId);
+          }
+
+          onLog?.call(
+            'info',
+            '[resolver] wave ${wave + 1} racing ${waveSpecs.map((e) => e.sourceId).join(", ")} for ${track.name}',
+          );
+
+          try {
+            final winner = await racer.race(
+              candidates: waveSpecs,
+              trackInterval: track.interval,
+              maxConcurrency: waveSpecs.length,
+              outerCancel: cancelToken,
+              onAttempt: (compositeId, outcome, latencyMs, err) {
+                final parts = compositeId.split('@');
+                final rawSourceId = parts.first;
+                final tier = parts.length > 1 ? parts[1] : requestedQuality;
+                scorer.recordAttempt(
+                  sourceId: rawSourceId,
+                  platform: track.source,
+                  quality: tier,
+                  outcome: outcome,
+                  latencyMs: latencyMs,
+                );
+                if (err != null) {
+                  onLog?.call('warn', '[resolver] $compositeId failed ($latencyMs ms): $err');
+                }
+              },
+            );
+
+            final winnerParts = winner.sourceId.split('@');
+            final winnerSource = winnerParts.first;
+            final winnerQuality = winnerParts.length > 1 ? winnerParts[1] : requestedQuality;
+            final cacheKey = AudioCacheProxy.cacheKey(track.id, winnerQuality);
+            _saveCachedPlayUrl(track.id, winnerQuality, winner.url, winnerSource);
+
+            final proxyUri = await cacheProxy.startCachingStream(cacheKey, winner);
+            cacheProxy.setPinnedKey(cacheKey);
+            onLog?.call(
+              'info',
+              '[resolver] winner=$winnerSource ($winnerQuality/${winner.fileType}, ${winner.latencyMs} ms)',
+            );
+            return ResolvedPlayableMedia(
+              uri: proxyUri,
+              cacheKey: cacheKey,
+              quality: winnerQuality,
+              fromCache: false,
+              sourceName: winnerSource,
+            );
+          } catch (e) {
+            if (cancelToken?.isCancelled == true) rethrow;
+            lastError = e;
+            onLog?.call('warn', '[resolver] wave ${wave + 1} exhausted for ${track.name}: $e');
+          }
+        }
+
+        // Final fallback attempt if Wave 0 broke early without entering Wave 1
+        if (cancelToken?.isCancelled != true) {
           final crossHit = await _tryCrossPlatformFallback(
             track: track,
             requestedQuality: requestedQuality,
@@ -407,103 +544,21 @@ class TrackResolver {
             cancelToken: cancelToken,
           );
           if (crossHit != null) return crossHit;
-          if (cancelToken?.isCancelled == true) {
-            throw Exception('Race canceled');
-          }
-          await sourcePool.init();
-          poolSources = sourcePool.eligibleSourcesFor(track.source, requestedQuality);
         }
 
-        final waveSpecs = _buildWaveSpecs(
-          track: track,
-          poolSources: poolSources,
-          requestedQuality: requestedQuality,
-          tiers: tiers,
-          triedComposite: triedComposite,
-          wave: wave,
-          urgent: true,
-        );
-        if (waveSpecs.isEmpty) break;
-
-        for (final spec in waveSpecs) {
-          triedComposite.add(spec.sourceId);
+        // All waves failed for this specific track: do NOT let one unplayable song
+        // leave healthy sources stuck in cooldown for the next track!
+        if (triedComposite.isNotEmpty) {
+          scorer.releaseTrackWideCooldown(triedComposite, track.source, requestedQuality);
+          _markUnplayable(track.id);
         }
-
-        onLog?.call(
-          'info',
-          '[resolver] wave ${wave + 1} racing ${waveSpecs.map((e) => e.sourceId).join(", ")} for ${track.name}',
-        );
-
-        try {
-          final winner = await racer.race(
-            candidates: waveSpecs,
-            trackInterval: track.interval,
-            maxConcurrency: waveSpecs.length,
-            outerCancel: cancelToken,
-            onAttempt: (compositeId, outcome, latencyMs, err) {
-              final parts = compositeId.split('@');
-              final rawSourceId = parts.first;
-              final tier = parts.length > 1 ? parts[1] : requestedQuality;
-              scorer.recordAttempt(
-                sourceId: rawSourceId,
-                platform: track.source,
-                quality: tier,
-                outcome: outcome,
-                latencyMs: latencyMs,
-              );
-              if (err != null) {
-                onLog?.call('warn', '[resolver] $compositeId failed ($latencyMs ms): $err');
-              }
-            },
-          );
-
-          final winnerParts = winner.sourceId.split('@');
-          final winnerSource = winnerParts.first;
-          final winnerQuality = winnerParts.length > 1 ? winnerParts[1] : requestedQuality;
-          final cacheKey = AudioCacheProxy.cacheKey(track.id, winnerQuality);
-          _saveCachedPlayUrl(track.id, winnerQuality, winner.url, winnerSource);
-
-          final proxyUri = await cacheProxy.startCachingStream(cacheKey, winner);
-          cacheProxy.setPinnedKey(cacheKey);
-          onLog?.call(
-            'info',
-            '[resolver] winner=$winnerSource ($winnerQuality/${winner.fileType}, ${winner.latencyMs} ms)',
-          );
-          return ResolvedPlayableMedia(
-            uri: proxyUri,
-            cacheKey: cacheKey,
-            quality: winnerQuality,
-            fromCache: false,
-            sourceName: winnerSource,
-          );
-        } catch (e) {
-          if (cancelToken?.isCancelled == true) rethrow;
-          lastError = e;
-          onLog?.call('warn', '[resolver] wave ${wave + 1} exhausted for ${track.name}: $e');
-        }
+        throw lastError ?? Exception('所有音源均未能解析 ${track.name}');
+      } finally {
+        scheduler.endUrgentPlayback();
+        _pumpLightUrlPreResolves();
       }
-
-      // Final fallback attempt if Wave 0 broke early without entering Wave 1
-      if (cancelToken?.isCancelled != true) {
-        final crossHit = await _tryCrossPlatformFallback(
-          track: track,
-          requestedQuality: requestedQuality,
-          tiers: tiers,
-          cancelToken: cancelToken,
-        );
-        if (crossHit != null) return crossHit;
-      }
-
-      // All waves failed for this specific track: do NOT let one unplayable song
-      // leave healthy sources stuck in cooldown for the next track!
-      if (triedComposite.isNotEmpty) {
-        scorer.releaseTrackWideCooldown(triedComposite, track.source, requestedQuality);
-        _markUnplayable(track.id);
-      }
-      throw lastError ?? Exception('所有音源均未能解析 ${track.name}');
     } finally {
-      scheduler.endUrgentPlayback();
-      _pumpLightUrlPreResolves();
+      _foregroundResolveCount--;
     }
   }
 
@@ -972,6 +1027,7 @@ class TrackResolver {
 
   /// Prefetches a single track into local audio cache (shared with foreground playback via [_inFlightAudio]).
   Future<void> prefetchTrack(MusicTrack track) async {
+    if (_getValidDownloadedAudio(track) != null) return;
     if (networkProbe?.snapshot.tier == NetworkQualityTier.offline) return;
     final quality = effectiveNetworkQuality();
     final targetIdx = kQualityOrder.indexOf(quality);
@@ -1099,7 +1155,109 @@ class TrackResolver {
     }
   }
 
+  /// Resolves a validated audio stream for background offline download across
+  /// [downloadQualityFallbackChain] without marking foreground playback busy
+  /// or writing into `AudioCacheProxy`.
+  Future<({ValidatedAudioStream validated, String actualQuality})?>
+      resolveAudioStreamForDownload(
+    MusicTrack track,
+    String requestedQuality, {
+    CancelToken? cancelToken,
+  }) async {
+    if (networkProbe?.snapshot.tier == NetworkQualityTier.offline) {
+      throw const SocketException('Network offline');
+    }
+    await sourcePool.waitUntilPlayable(track.source);
+    var initAttempted = false;
+    final chain = downloadQualityFallbackChain(requestedQuality);
+    Object? lastError;
+
+    for (final quality in chain) {
+      if (cancelToken?.isCancelled == true) {
+        return null;
+      }
+      var poolSources = sourcePool.eligibleSourcesFor(track.source, quality);
+      if (poolSources.isEmpty && !initAttempted) {
+        initAttempted = true;
+        await sourcePool.init();
+        poolSources = sourcePool.eligibleSourcesFor(track.source, quality);
+      }
+      if (poolSources.isEmpty) continue;
+
+      final picked = scorer.selectCandidates(
+        candidateSourceIds: poolSources,
+        platform: track.source,
+        quality: quality,
+        limit: 6,
+        urgent: false,
+        allowCooldownEscape: true,
+      );
+      if (picked.isEmpty) continue;
+
+      final specs = picked
+          .map(
+            (s) => RaceCandidateSpec(
+              sourceId: '${s.sourceId}@$quality',
+              delay: Duration.zero,
+              resolveUrl: (_) => sourcePool.getMusicUrl(
+                sourceId: s.sourceId,
+                track: track,
+                quality: quality,
+                timeout: const Duration(milliseconds: 4500),
+              ),
+            ),
+          )
+          .toList();
+
+      try {
+        final winner = await racer.race(
+          candidates: specs,
+          trackInterval: track.interval,
+          maxConcurrency: specs.length,
+          outerCancel: cancelToken,
+          onAttempt: (compositeId, outcome, latencyMs, err) {
+            final parts = compositeId.split('@');
+            final rawSourceId = parts.first;
+            final tier = parts.length > 1 ? parts[1] : quality;
+            scorer.recordAttempt(
+              sourceId: rawSourceId,
+              platform: track.source,
+              quality: tier,
+              outcome: outcome,
+              latencyMs: latencyMs,
+            );
+            if (err != null) {
+              onLog?.call(
+                'warn',
+                '[resolver][download] $compositeId failed ($latencyMs ms): $err',
+              );
+            }
+          },
+        );
+        if (cancelToken?.isCancelled == true) {
+          winner.cancelToken.cancel('canceled after download race win');
+          return null;
+        }
+        return (validated: winner, actualQuality: quality);
+      } catch (e) {
+        if (cancelToken?.isCancelled == true) return null;
+        lastError = e;
+        onLog?.call(
+          'warn',
+          '[resolver][download] quality $quality failed for ${track.name}: $e',
+        );
+      }
+    }
+
+    if (lastError != null) {
+      throw lastError;
+    }
+    return null;
+  }
+
   Future<LyricData?> resolveLyric(MusicTrack track) async {
+    final downloaded = db.getDownloadedLyric(track.id);
+    if (downloaded != null) return downloaded;
     final cached = db.getCachedLyric(track.id);
     if (cached != null) return cached;
     final fetched = await catalog.getMusicLyric(track);
