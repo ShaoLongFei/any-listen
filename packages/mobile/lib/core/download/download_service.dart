@@ -585,6 +585,78 @@ class DownloadService {
     return removed;
   }
 
+  /// Detaches a single track from a downloaded collection, canceling any
+  /// pending task that only targeted that collection, and runs orphan file GC.
+  Future<int> detachTrackFromCollection(
+    String collectionId,
+    String trackKey,
+  ) async {
+    if (_disposed) return 0;
+    for (final task in store.listTasks()) {
+      if (task.trackKey == trackKey &&
+          !task.targetSingle &&
+          task.targetCollections.length == 1 &&
+          task.targetCollections.first == collectionId) {
+        _cancelRetryTimer(task.taskId);
+        _cancelActiveTask(task.taskId, _CancelReason.canceled);
+      }
+    }
+    final removed = store.detachTrackFromCollection(collectionId, trackKey);
+    _emitNow();
+    return removed;
+  }
+
+  /// Retries all failed tracks belonging to [collectionId], re-enqueueing
+  /// tracks whose task row no longer exists without altering collection size.
+  Future<void> retryCollectionFailed(
+    String collectionId, {
+    String? onlyTrackKey,
+  }) async {
+    if (_disposed) return;
+    final col = store.getCollection(collectionId);
+    if (col == null) return;
+
+    final colTracks = store.getCollectionTracks(collectionId);
+    final failedRows = colTracks.where((ct) {
+      if (ct.status != DownloadTaskStatus.failed) return false;
+      return onlyTrackKey == null || ct.trackKey == onlyTrackKey;
+    }).toList();
+    if (failedRows.isEmpty) return;
+
+    final existingTasksByKey = <String, DownloadTaskRecord>{
+      for (final task in store.listTasks()) task.trackKey: task,
+    };
+    final now = DateTime.now().millisecondsSinceEpoch;
+
+    for (final ct in failedRows) {
+      final task = existingTasksByKey[ct.trackKey];
+      if (task != null && task.status == DownloadTaskStatus.failed) {
+        final nextStatus = _shouldWaitForWifi(allowCellular: task.allowCellular)
+            ? DownloadTaskStatus.waitingWifi
+            : DownloadTaskStatus.queued;
+        store.updateTaskStatus(
+          task.taskId,
+          nextStatus,
+          retryCount: 0,
+          clearError: true,
+        );
+        _syncCollectionStatusesForTask(task, nextStatus);
+      } else {
+        _enqueueOrBindTrack(
+          track: ct.toMusicTrack(),
+          requestedQuality: col.preferredQuality,
+          targetSingle: false,
+          targetCollectionId: collectionId,
+          allowCellular: false,
+          now: now,
+        );
+      }
+    }
+
+    _emitNow();
+    _pump();
+  }
+
   // ---- Public API: User Playlist Auto-Sync Hooks ----
 
   Future<void> onUserPlaylistTracksAdded(

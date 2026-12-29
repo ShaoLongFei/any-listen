@@ -11,6 +11,7 @@ import '../../theme/app_skin.dart';
 import '../../theme/journal_theme.dart';
 import '../../theme/skin_background_shell.dart';
 import '../downloads/download_quality_sheet.dart';
+import '../downloads/downloads_screen.dart';
 import '../widgets/collection_detail_page.dart';
 import '../widgets/cover_art_image.dart';
 import '../widgets/mobile_top_header.dart';
@@ -112,12 +113,28 @@ class LibraryScreen extends ConsumerWidget {
                               ),
                             ),
                             const SizedBox(height: 4),
-                            Text(
-                              '${love.trackCount} 首歌曲',
-                              style: JournalTheme.monoMeta(
-                                fontSize: 12.5,
-                                color: cs.onPrimaryContainer.withValues(alpha: 0.78),
-                              ),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 4,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(
+                                  '${love.trackCount} 首歌曲',
+                                  style: JournalTheme.monoMeta(
+                                    fontSize: 12.5,
+                                    color: cs.onPrimaryContainer
+                                        .withValues(alpha: 0.78),
+                                  ),
+                                ),
+                                if (syncedCollectionIds.contains('user:love'))
+                                  DownloadStatusBadge(
+                                    label: '已离线同步',
+                                    icon: Icons.cloud_done_rounded,
+                                    backgroundColor:
+                                        cs.surface.withValues(alpha: 0.72),
+                                    foregroundColor: cs.primary,
+                                  ),
+                              ],
                             ),
                           ],
                         ),
@@ -166,6 +183,20 @@ class LibraryScreen extends ConsumerWidget {
                   ),
                 ),
             ],
+          ),
+
+          // Full-width M3 tonal quick card: 我的下载
+          const SizedBox(height: 10),
+          _DownloadsEntryCard(
+            singleCount: overview.singles.where((r) => r.isSingle).length,
+            collectionCount: overview.collections.length,
+            totalBytes: overview.totalBytes,
+            activeTaskCount: overview.activeTaskCount,
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const DownloadsScreen(),
+              ),
+            ),
           ),
 
           // Custom playlists section ("自建歌单")
@@ -553,6 +584,117 @@ class _QuickCollectionTile extends StatelessWidget {
                   ],
                 ),
               ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DownloadsEntryCard extends StatelessWidget {
+  const _DownloadsEntryCard({
+    required this.singleCount,
+    required this.collectionCount,
+    required this.totalBytes,
+    required this.activeTaskCount,
+    required this.onTap,
+  });
+
+  final int singleCount;
+  final int collectionCount;
+  final int totalBytes;
+  final int activeTaskCount;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Material(
+      color: cs.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(18),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+          child: Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: cs.primaryContainer,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(
+                  Icons.download_for_offline_rounded,
+                  size: 22,
+                  color: cs.onPrimaryContainer,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '我的下载',
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w600,
+                        color: cs.onSurface,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '$singleCount 单曲 · $collectionCount 歌单 · ${formatDownloadBytes(totalBytes)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: JournalTheme.monoMeta(
+                        fontSize: 11.5,
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (activeTaskCount > 0) ...[
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: cs.primaryContainer.withValues(alpha: 0.78),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: cs.primary,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        '$activeTaskCount',
+                        style: JournalTheme.monoMeta(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: cs.onPrimaryContainer,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 4),
+              ],
+              Icon(Icons.chevron_right_rounded, color: cs.onSurfaceVariant),
             ],
           ),
         ),
