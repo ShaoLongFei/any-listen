@@ -76,6 +76,8 @@ src/**/*-internal.js
 .agents/
 .codex/
 .github/skills/
+.superpowers/
+.worktrees/
 docs/superpowers/
 **/key.properties
 *.jks
