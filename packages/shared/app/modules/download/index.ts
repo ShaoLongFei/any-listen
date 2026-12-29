@@ -19,6 +19,7 @@ import { attachPlaylistDownloadSync, type PlaylistListEventsLike } from './syncH
 import type {
   DownloadDbAdapter,
   DownloadDependencies,
+  DownloadStateListener,
   FetchedCover,
   ResolvedAudioStream,
   SharedCacheAudioMatch,
@@ -235,9 +236,22 @@ const createDbServiceAdapter = (dbService: DBSeriveTypes): DownloadDbAdapter => 
 let filePoolInstance: GlobalDownloadFilePool | null = null
 let managerInstance: DownloadManager | null = null
 let detachSyncHook: (() => void) | null = null
+let unsubscribeManagerState: (() => void) | null = null
+const stateListeners = new Set<DownloadStateListener>()
+
+export const onDownloadStateChanged = (listener: DownloadStateListener): (() => void) => {
+  stateListeners.add(listener)
+  return () => {
+    stateListeners.delete(listener)
+  }
+}
 
 export const disposeDownloadModule = (): void => {
   setDownloadAssetRuntime(null)
+  if (unsubscribeManagerState) {
+    unsubscribeManagerState()
+    unsubscribeManagerState = null
+  }
   if (detachSyncHook) {
     detachSyncHook()
     detachSyncHook = null
@@ -271,6 +285,15 @@ export const initDownloadModule = async (options: InitDownloadModuleOptions): Pr
 
   filePoolInstance = filePool
   managerInstance = manager
+  unsubscribeManagerState = manager.onStateChanged((scope, overview) => {
+    for (const listener of stateListeners) {
+      try {
+        listener(scope, overview)
+      } catch {
+        // Isolate faulty state listeners.
+      }
+    }
+  })
   setDownloadAssetRuntime({
     filePool,
     db: options.dbService,

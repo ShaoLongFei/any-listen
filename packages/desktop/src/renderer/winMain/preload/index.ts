@@ -8,6 +8,7 @@ import { createClientApp, createExposeApp } from './app'
 import { createClientData } from './data'
 import { createClientDiagnostics } from './diagnostics'
 import { createClientDislike, createExposeDislike } from './dislike'
+import { createClientDownload, createExposeDownload } from './download'
 import { createClientExtension, createExposeExtension } from './extension'
 import { createClientHotkey, createExposeHotkey } from './hotkey'
 import { createClientList, createExposeList } from './list'
@@ -48,6 +49,7 @@ const connectIPCService: AnyListen.IPC.ConnectIPCSrivice = ({ onConnected, clien
     ...createExposeHotkey(clientCall),
     ...createExposeList(clientCall),
     ...createExposeDislike(clientCall),
+    ...createExposeDownload(clientCall),
     ...createExposeExtension(clientCall),
   }
   const mainCallUtil = createMainCall<AnyListen.IPC.ServerIPC>(IPC_NAMES.VIEW_MAIN, exposeObj)
@@ -63,6 +65,7 @@ const connectIPCService: AnyListen.IPC.ConnectIPCSrivice = ({ onConnected, clien
     ...createClientMusic(mainCall),
     ...createClientResource(mainCall),
     ...createClientDislike(mainCall),
+    ...createClientDownload(mainCall),
     ...createClientTheme(mainCall),
     ...createClientExtension(mainCall),
     ...createClientSoundEffect(mainCall),

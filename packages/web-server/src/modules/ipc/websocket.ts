@@ -49,6 +49,7 @@ export interface ServerSocketWinMain extends ServerSocketBase {
   remoteQueuePlayer: AnyListen.IPCPlayer.ClientIPCActions
   remoteQueueList: AnyListen.IPCList.ClientIPCActions
   remoteQueueDislike: AnyListen.IPCDislikeList.ClientIPCActions
+  remoteQueueDownload: AnyListen.IPCDownload.ClientIPCActions
   remoteQueueExtension: AnyListen.IPCExtension.ClientIPCActions
   remoteExtension: AnyListen.IPCExtension.ClientIPCActions
 }

@@ -2,6 +2,7 @@
 import { setTitle } from '@/shared'
 
 import { commandEvent } from '../command/event'
+import { initDownloadStore } from '../download/store.svelte'
 import { keyboardEvent } from '../hotkey/keyboard'
 import { lyricEvent } from '../lyric/store/event'
 import { playerEvent } from '../player/store/event'
@@ -24,6 +25,7 @@ export const initApp = () => {
     document.documentElement.classList.add('fullscreen')
   }
   // onRelease(unregistereds.clear.bind(unregistereds))
+  initDownloadStore()
   onConnected(() => {
     void init()
   })

@@ -1,6 +1,7 @@
 import app from './app/remote'
 import command from './command/remote'
 import dislike from './dislike/remote'
+import { downloadClientRemote } from './download'
 import extension from './extension/remote'
 import hotkey from './hotkey/remote'
 import list from './list/remote'
@@ -24,6 +25,7 @@ export const connectIPC = (
   const exposeFuncs: AnyListen.IPC.ClientIPC = {
     ...app,
     ...dislike,
+    ...downloadClientRemote,
     ...extension,
     ...hotkey,
     ...list,

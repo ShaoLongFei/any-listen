@@ -9,6 +9,7 @@ import { createExposeApp, createServerApp } from './app'
 import { createExposeData } from './data'
 import { createExposeDiagnostics } from './diagnostics'
 import { createExposeDislike, createServerDislike } from './dislike'
+import { createExposeDownload, createServerDownload } from './download'
 import { createExposeExtension, createServerExtension } from './extension'
 import { createExposeHotkey, createServerHotkey } from './hotkey'
 import { createExposeList, createServerList } from './list'
@@ -59,6 +60,7 @@ export const init = () => {
     ...createExposeMusic(),
     ...createExposeResource(),
     ...createExposeDislike(),
+    ...createExposeDownload(),
     ...createExposeTheme(),
     ...createExposeExtension(),
     ...createExposeSoundEffect(),
@@ -91,6 +93,7 @@ export const init = () => {
     socket.remoteQueuePlayer = msg2call.createRemoteGroup('player', { queue: true, timeout: 0 })
     socket.remoteQueueList = msg2call.createRemoteGroup('list', { queue: true, timeout: 0 })
     socket.remoteQueueDislike = msg2call.createRemoteGroup('dislike', { queue: true, timeout: 0 })
+    socket.remoteQueueDownload = msg2call.createRemoteGroup('download', { queue: true, timeout: 0 })
     socket.remoteQueueExtension = msg2call.createRemoteGroup('extension_q', { queue: true, timeout: 0 })
     socket.remoteExtension = msg2call.createRemoteGroup('extension', { timeout: 60_000 })
     socket.onMessage = (message) => {
@@ -110,5 +113,6 @@ export const rendererIPC: ExposeServerFunctions = {
   ...createServerHotkey(),
   ...createServerList(),
   ...createServerDislike(),
+  ...createServerDownload(),
   ...createServerExtension(),
 }
