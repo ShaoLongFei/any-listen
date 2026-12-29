@@ -368,10 +368,12 @@ void main() {
       final t2FirstCanceled = Completer<void>();
       var t2Attempts = 0;
 
+      final notifier = _FakeForegroundNotifier();
       final service = DownloadService(
         store: store,
         db: db,
         networkProbe: networkProbe,
+        foregroundNotifier: notifier,
         retryDelay: Duration.zero,
         getFreeDiskBytes: () async => 5 * 1024 * 1024 * 1024,
         resolveAudioStream: (track, requestedQuality, cancelToken) async {
@@ -439,6 +441,7 @@ void main() {
         ),
       );
 
+      final stopCountBeforeCellular = notifier.stopCount;
       networkProbe.applyNativeStatus({
         'transport': 'cellular',
         'isMetered': true,
@@ -451,6 +454,10 @@ void main() {
         ),
       );
       expect(store.audioDir.listSync().where((e) => e.path.endsWith('.part')), isEmpty);
+      await _waitUntil(
+        () => notifier.stopCount > stopCountBeforeCellular,
+        reason: 'Foreground notifier should stop when cellular pause leaves no active tasks',
+      );
 
       // Emit wifi -> auto-resumes and finishes t2
       networkProbe.applyNativeStatus({
@@ -505,7 +512,7 @@ void main() {
       await service.init();
       addTearDown(service.dispose);
 
-      // Reject autoSync on default & last_played
+      // Reject default & last_played regardless of autoSync
       expect(
         () => service.enqueueCollection(
           const DownloadCollectionMeta(
@@ -523,6 +530,20 @@ void main() {
       expect(
         () => service.enqueueCollection(
           const DownloadCollectionMeta(
+            collectionId: 'user:default',
+            kind: 'user',
+            sourceListId: 'default',
+            name: '默认试听',
+          ),
+          [t3],
+          '320k',
+          autoSync: false,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => service.enqueueCollection(
+          const DownloadCollectionMeta(
             collectionId: 'user:last_played',
             kind: 'user',
             sourceListId: 'last_played',
@@ -531,6 +552,20 @@ void main() {
           [t3],
           '320k',
           autoSync: true,
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => service.enqueueCollection(
+          const DownloadCollectionMeta(
+            collectionId: 'user:last_played',
+            kind: 'user',
+            sourceListId: 'last_played',
+            name: '最近播放',
+          ),
+          [t3],
+          '320k',
+          autoSync: false,
         ),
         throwsArgumentError,
       );
@@ -868,5 +903,150 @@ void main() {
 
     await service.resumeTask(t1TaskId);
     await _waitUntil(() => store.getDownloadedTrack('wy:61') != null);
+  });
+
+  test('same-quality fallback during upgrade terminates after 1 attempt without retry loop', () async {
+    final t = _track('70');
+    final calls = <String>[];
+    final notifier = _FakeForegroundNotifier();
+
+    final service = DownloadService(
+      store: store,
+      db: db,
+      networkProbe: networkProbe,
+      foregroundNotifier: notifier,
+      retryDelay: Duration.zero,
+      getFreeDiskBytes: () async => 5 * 1024 * 1024 * 1024,
+      resolveAudioStream: (track, requestedQuality, cancelToken) async {
+        calls.add('${track.id}:$requestedQuality');
+        final bytes = _mp3Bytes(70, length: 96);
+        return ResolvedDownloadAudio(
+          stream: Stream.value(bytes),
+          fileType: 'mp3',
+          actualQuality: '320k',
+          contentLength: bytes.length,
+          cancelToken: cancelToken,
+        );
+      },
+    );
+    await service.init();
+    addTearDown(service.dispose);
+
+    await service.enqueueTracks([t], '320k');
+    await _waitUntil(() => store.getDownloadedTrack('wy:70')?.actualQuality == '320k');
+    final orig = store.getDownloadedTrack('wy:70')!;
+    final origFile = store.audioFileFor(orig.audioFileKey);
+    final origBytes = origFile.readAsBytesSync();
+
+    // Upgrade 320k -> flac when resolver falls back to 320k must finish in 1 call.
+    calls.clear();
+    final stopBefore = notifier.stopCount;
+    await service.enqueueTracks([t], 'flac');
+    await _waitUntil(() => service.snapshot.tasks.isEmpty);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+
+    expect(calls, ['wy_70:flac']);
+    expect(store.getDownloadedTrack('wy:70')!.audioFileKey, orig.audioFileKey);
+    expect(store.getDownloadedTrack('wy:70')!.actualQuality, '320k');
+    expect(origFile.readAsBytesSync(), origBytes);
+    expect(notifier.stopCount, greaterThan(stopBefore));
+  });
+
+  test('removeSingleTracks while shared single+collection upgrade is in flight does not resurrect isSingle', () async {
+    final t = _track('71');
+    final upgradeStarted = Completer<void>();
+    final upgradeRelease = Completer<void>();
+    var firstDownload = true;
+
+    final service = DownloadService(
+      store: store,
+      db: db,
+      networkProbe: networkProbe,
+      retryDelay: Duration.zero,
+      getFreeDiskBytes: () async => 5 * 1024 * 1024 * 1024,
+      resolveAudioStream: (track, requestedQuality, cancelToken) async {
+        if (firstDownload) {
+          firstDownload = false;
+          final bytes = _mp3Bytes(71, length: 64);
+          return ResolvedDownloadAudio(
+            stream: Stream.value(bytes),
+            fileType: 'mp3',
+            actualQuality: '128k',
+            contentLength: bytes.length,
+            cancelToken: cancelToken,
+          );
+        }
+        final ctrl = StreamController<List<int>>();
+        if (!upgradeStarted.isCompleted) upgradeStarted.complete();
+        unawaited(() async {
+          await upgradeRelease.future;
+          if (!ctrl.isClosed) {
+            ctrl.add(_flacBytes(71, length: 120));
+            await ctrl.close();
+          }
+        }());
+        return ResolvedDownloadAudio(
+          stream: ctrl.stream,
+          fileType: 'flac',
+          actualQuality: 'flac',
+          contentLength: 120,
+          cancelToken: cancelToken,
+        );
+      },
+    );
+    await service.init();
+    addTearDown(service.dispose);
+
+    // Seed track as both single and collection member at 128k.
+    await service.enqueueTracks([t], '128k');
+    await _waitUntil(() => store.getDownloadedTrack('wy:71')?.actualQuality == '128k');
+    await service.enqueueCollection(
+      const DownloadCollectionMeta(
+        collectionId: 'online:wy:77',
+        kind: 'online',
+        sourceListId: '77',
+        sourcePlatform: 'wy',
+        name: 'Shared Collection',
+      ),
+      [t],
+      '128k',
+    );
+    expect(store.getDownloadedTrack('wy:71')!.isSingle, isTrue);
+
+    // Start shared single + collection upgrade to flac.
+    await service.enqueueTracks([t], 'flac');
+    await service.enqueueCollection(
+      const DownloadCollectionMeta(
+        collectionId: 'online:wy:77',
+        kind: 'online',
+        sourceListId: '77',
+        sourcePlatform: 'wy',
+        name: 'Shared Collection',
+      ),
+      [t],
+      'flac',
+    );
+    await upgradeStarted.future.timeout(const Duration(seconds: 3));
+
+    // Remove single while upgrade is still streaming; collection keeps the task alive.
+    await service.removeSingleTracks(['wy:71']);
+    expect(store.getDownloadedTrack('wy:71')!.isSingle, isFalse);
+    expect(
+      service.snapshot.tasks.firstWhere((task) => task.trackKey == 'wy:71').targetSingle,
+      isFalse,
+    );
+
+    upgradeRelease.complete();
+    await _waitUntil(() => store.getDownloadedTrack('wy:71')?.actualQuality == 'flac');
+    await _waitUntil(() => service.snapshot.tasks.isEmpty);
+
+    final committed = store.getDownloadedTrack('wy:71')!;
+    expect(committed.isSingle, isFalse);
+    expect(committed.singleAddedAt, isNull);
+    expect(service.snapshot.singles.any((s) => s.trackKey == 'wy:71'), isFalse);
+    expect(
+      store.getCollectionTracks('online:wy:77').single.status,
+      DownloadTaskStatus.completed,
+    );
   });
 }

@@ -340,10 +340,9 @@ class DownloadService {
   }) async {
     if (_disposed) return;
     if (colMeta.kind == 'user' &&
-        _ignoredPlaylistIds.contains(colMeta.sourceListId) &&
-        autoSync) {
+        _ignoredPlaylistIds.contains(colMeta.sourceListId)) {
       throw ArgumentError(
-        'Auto-sync is not supported for playlist "${colMeta.sourceListId}"',
+        'Collection download is not supported for playlist "${colMeta.sourceListId}"',
       );
     }
 
@@ -1354,6 +1353,54 @@ class DownloadService {
       return;
     }
 
+    final latestExisting = store.getDownloadedTrack(task.trackKey);
+    final latestExistingValid =
+        latestExisting != null && _audioFileExists(latestExisting.audioFileKey);
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (latestExistingValid &&
+        downloadQualityRank(latestExisting.actualQuality) >
+            downloadQualityRank(actualQuality)) {
+      _deleteFileBestEffort(partFile);
+      if (latestTask.targetSingle && !latestExisting.isSingle) {
+        store.upsertDownloadedTrack(
+          latestExisting.copyWith(
+            isSingle: true,
+            singleAddedAt: latestExisting.singleAddedAt ?? now,
+            updatedAt: now,
+          ),
+        );
+      }
+      for (final colId in latestTask.targetCollections) {
+        store.updateCollectionTrackStatus(
+          colId,
+          task.trackKey,
+          DownloadTaskStatus.completed,
+        );
+      }
+      final needsHigherUpgrade =
+          downloadQualityRank(latestTask.requestedQuality) >
+                  downloadQualityRank(task.requestedQuality) &&
+              downloadQualityRank(latestTask.requestedQuality) >
+                  downloadQualityRank(latestExisting.actualQuality);
+      if (needsHigherUpgrade) {
+        final nextStatus = _shouldWaitForWifi(
+          allowCellular: latestTask.allowCellular,
+        )
+            ? DownloadTaskStatus.waitingWifi
+            : DownloadTaskStatus.queued;
+        store.updateTaskStatus(
+          latestTask.taskId,
+          nextStatus,
+          retryCount: 0,
+          clearError: true,
+        );
+      } else {
+        store.deleteTask(task.taskId);
+      }
+      _batchCompletedCount++;
+      return;
+    }
+
     final finalFile = store.audioFileFor(audioFileKey);
     if (finalFile.existsSync()) {
       finalFile.deleteSync();
@@ -1362,8 +1409,11 @@ class DownloadService {
 
     final mergedSingle = latestTask.targetSingle;
     final mergedCollections = latestTask.targetCollections;
-    final now = DateTime.now().millisecondsSinceEpoch;
-    final isSingle = mergedSingle || (existing?.isSingle ?? false);
+    final isSingle = mergedSingle || (latestExisting?.isSingle ?? false);
+    final mergedCoverFileKey =
+        _normalizeOptional(coverFileKey) ?? latestExisting?.coverFileKey;
+    final mergedCoverUrl = coverUrl ?? latestExisting?.coverUrl;
+    final mergedHasLyric = hasLyric || (latestExisting?.hasLyric ?? false);
 
     store.upsertDownloadedTrack(
       DownloadedTrackRecord(
@@ -1372,8 +1422,9 @@ class DownloadService {
         source: task.source,
         name: task.name,
         singer: task.singer,
-        albumName: track.albumName.isNotEmpty ? track.albumName : existing?.albumName,
-        interval: track.interval ?? existing?.interval,
+        albumName:
+            track.albumName.isNotEmpty ? track.albumName : latestExisting?.albumName,
+        interval: track.interval ?? latestExisting?.interval,
         trackJson: jsonEncode(track.toJson()),
         isSingle: isSingle,
         requestedQuality: task.requestedQuality,
@@ -1381,13 +1432,13 @@ class DownloadService {
         audioFileKey: audioFileKey,
         audioExt: audioExt,
         audioSizeBytes: audioSizeBytes,
-        coverFileKey: _normalizeOptional(coverFileKey),
-        coverUrl: coverUrl,
-        hasLyric: hasLyric,
+        coverFileKey: mergedCoverFileKey,
+        coverUrl: mergedCoverUrl,
+        hasLyric: mergedHasLyric,
         singleAddedAt: mergedSingle
-            ? (existing?.singleAddedAt ?? now)
-            : existing?.singleAddedAt,
-        downloadedAt: existing?.downloadedAt ?? now,
+            ? (latestExisting?.singleAddedAt ?? now)
+            : latestExisting?.singleAddedAt,
+        downloadedAt: latestExisting?.downloadedAt ?? now,
         updatedAt: now,
       ),
     );
@@ -1432,15 +1483,30 @@ class DownloadService {
     if (_disposed || latestTask == null || latestTask.taskId != task.taskId) {
       return;
     }
+    final latestExisting = store.getDownloadedTrack(task.trackKey);
+    if (latestExisting == null || !_audioFileExists(latestExisting.audioFileKey)) {
+      final nextStatus = _shouldWaitForWifi(
+        allowCellular: latestTask.allowCellular,
+      )
+          ? DownloadTaskStatus.waitingWifi
+          : DownloadTaskStatus.queued;
+      store.updateTaskStatus(
+        latestTask.taskId,
+        nextStatus,
+        retryCount: 0,
+        clearError: true,
+      );
+      return;
+    }
     final mergedSingle = latestTask.targetSingle;
     final mergedCollections = latestTask.targetCollections;
     final now = DateTime.now().millisecondsSinceEpoch;
 
-    if (mergedSingle && !existing.isSingle) {
+    if (mergedSingle && !latestExisting.isSingle) {
       store.upsertDownloadedTrack(
-        existing.copyWith(
+        latestExisting.copyWith(
           isSingle: true,
-          singleAddedAt: existing.singleAddedAt ?? now,
+          singleAddedAt: latestExisting.singleAddedAt ?? now,
           updatedAt: now,
         ),
       );
@@ -1455,7 +1521,9 @@ class DownloadService {
 
     final needsHigherUpgrade =
         downloadQualityRank(latestTask.requestedQuality) >
-            downloadQualityRank(existing.actualQuality);
+                downloadQualityRank(task.requestedQuality) &&
+            downloadQualityRank(latestTask.requestedQuality) >
+                downloadQualityRank(latestExisting.actualQuality);
     if (needsHigherUpgrade) {
       final nextStatus = _shouldWaitForWifi(
         allowCellular: latestTask.allowCellular,
