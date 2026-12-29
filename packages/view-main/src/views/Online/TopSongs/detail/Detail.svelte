@@ -51,6 +51,7 @@
     if (!activeSource.val || !searchInfo.id || listInfo.loading || listInfo.error || !list.length || preparingDownload) {
       return
     }
+    const reqSearchId = searchInfo.searchId
     const colId = `chart:${searchInfo.source}:${searchInfo.id}`
     const extId = searchInfo.extId
     const source = searchInfo.source
@@ -62,6 +63,7 @@
     preparingDownload = true
     try {
       const tracks = listInfo.total > list.length ? await topSongsDetailAll(extId, source, id, date) : list
+      if (searchInfo.searchId !== reqSearchId) return
       if (!tracks.length) {
         showNotify($t('download.empty_playlist'))
         return

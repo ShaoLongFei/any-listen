@@ -249,6 +249,7 @@
 >
   {#if activeRequest}
     <div class="dl-modal">
+      <div class="dl-body">
       <div class="target-summary">
         {#if activeRequest.kind === 'single' && singleTrack}
           <div class="target-head">
@@ -345,6 +346,7 @@
           <span>{$t('download.fallback_note')}</span>
         </p>
       </section>
+      </div>
 
       <footer class="footer" class:split={isSyncedUserPlaylist}>
         {#if isSyncedUserPlaylist}
@@ -368,10 +370,21 @@
 <style lang="less">
   .dl-modal {
     display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+    color: var(--journal-ink);
+  }
+
+  .dl-body {
+    display: flex;
+    flex: 1 1 auto;
     flex-direction: column;
     gap: 16px;
-    padding: 18px 20px 16px;
-    color: var(--journal-ink);
+    min-height: 0;
+    padding: 18px 20px 14px;
+    overflow-y: auto;
   }
 
   .target-summary {
@@ -579,11 +592,12 @@
 
   .footer {
     display: flex;
+    flex: none;
     flex-wrap: wrap;
     align-items: center;
     justify-content: flex-end;
     gap: 10px;
-    padding-top: 12px;
+    padding: 12px 20px 16px;
     border-top: 1px solid var(--journal-line);
 
     &.split {

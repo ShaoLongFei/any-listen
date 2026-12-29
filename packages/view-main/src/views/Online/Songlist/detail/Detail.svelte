@@ -49,6 +49,7 @@
     if (!activeSource.val || !searchInfo.id || listInfo.loading || listInfo.error || !list.length || preparingDownload) {
       return
     }
+    const reqSearchId = searchInfo.searchId
     const colId = `online:${searchInfo.source}:${searchInfo.id}`
     const extId = searchInfo.extId
     const source = searchInfo.source
@@ -59,6 +60,7 @@
     preparingDownload = true
     try {
       const tracks = listInfo.total > list.length ? await songlistDetailAll(extId, source, id) : list
+      if (searchInfo.searchId !== reqSearchId) return
       if (!tracks.length) {
         showNotify($t('download.empty_playlist'))
         return
