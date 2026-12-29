@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/app_providers.dart';
+import '../../core/download/download_models.dart';
 import '../../core/models/music_models.dart';
 import '../../theme/journal_theme.dart';
+import '../downloads/download_quality_sheet.dart';
 import 'add_to_playlist_sheet.dart';
 import 'cover_art_image.dart';
 
@@ -27,8 +31,11 @@ class TrackTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     ref.watch(libraryRevisionProvider);
+    ref.watch(downloadOverviewProvider);
     final services = ref.read(mobileServicesProvider);
     final isLoved = services.db.isTrackInPlaylist('love', track.id);
+    final downloaded = services.downloadStore.getDownloadedTrack(buildTrackKey(track));
+    final localCover = localDownloadCoverPath(services, downloaded);
     final cs = Theme.of(context).colorScheme;
 
     return Padding(
@@ -58,6 +65,7 @@ class TrackTile extends ConsumerWidget {
                   ),
                 CoverArtImage(
                   url: track.picUrl,
+                  localFilePath: localCover,
                   width: 48,
                   height: 48,
                   borderRadius: 12,
@@ -79,17 +87,31 @@ class TrackTile extends ConsumerWidget {
                         ),
                       ),
                       const SizedBox(height: 2),
-                      Text(
-                        [
-                          track.singer,
-                          if (track.albumName.isNotEmpty) track.albumName,
-                        ].join(' · '),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: cs.onSurfaceVariant,
-                        ),
+                      Row(
+                        children: [
+                          if (downloaded != null) ...[
+                            Icon(
+                              Icons.download_done_rounded,
+                              size: 13.5,
+                              color: cs.primary,
+                            ),
+                            const SizedBox(width: 3),
+                          ],
+                          Expanded(
+                            child: Text(
+                              [
+                                track.singer,
+                                if (track.albumName.isNotEmpty) track.albumName,
+                              ].join(' · '),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: cs.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
@@ -108,8 +130,16 @@ class TrackTile extends ConsumerWidget {
                   onPressed: () {
                     if (isLoved) {
                       services.db.removeTrackFromPlaylist('love', track.id);
+                      unawaited(
+                        services.downloadService
+                            .onUserPlaylistTracksRemoved('love', [track]),
+                      );
                     } else {
                       services.db.addTrackToPlaylist('love', track);
+                      unawaited(
+                        services.downloadService
+                            .onUserPlaylistTracksAdded('love', [track]),
+                      );
                     }
                     ref.read(libraryRevisionProvider.notifier).bump();
                   },
@@ -120,7 +150,7 @@ class TrackTile extends ConsumerWidget {
                   IconButton(
                     visualDensity: VisualDensity.compact,
                     icon: Icon(Icons.more_vert_rounded, size: 20, color: cs.onSurfaceVariant),
-                    onPressed: () => _showTrackMenu(context, ref),
+                    onPressed: () => _showTrackMenu(context, ref, downloaded, localCover),
                   ),
               ],
             ),
@@ -130,7 +160,12 @@ class TrackTile extends ConsumerWidget {
     );
   }
 
-  void _showTrackMenu(BuildContext context, WidgetRef ref) {
+  void _showTrackMenu(
+    BuildContext context,
+    WidgetRef ref,
+    DownloadedTrackRecord? downloaded,
+    String? localCover,
+  ) {
     final services = ref.read(mobileServicesProvider);
     final cs = Theme.of(context).colorScheme;
 
@@ -145,6 +180,7 @@ class TrackTile extends ConsumerWidget {
               ListTile(
                 leading: CoverArtImage(
                   url: track.picUrl,
+                  localFilePath: localCover,
                   width: 44,
                   height: 44,
                   borderRadius: 10,
@@ -168,6 +204,23 @@ class TrackTile extends ConsumerWidget {
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(content: Text('已加入下一首播放')),
                   );
+                },
+              ),
+              ListTile(
+                leading: Icon(
+                  downloaded != null
+                      ? Icons.download_done_rounded
+                      : Icons.download_rounded,
+                  color: downloaded != null ? cs.primary : cs.onSurface,
+                ),
+                title: Text(
+                  downloaded != null
+                      ? '已下载 · ${formatDownloadQualityBadge(downloaded.actualQuality)} / 切换音质'
+                      : '下载',
+                ),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  DownloadQualitySheet.showForTrack(context, ref, track);
                 },
               ),
               ListTile(

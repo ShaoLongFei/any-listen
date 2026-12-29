@@ -319,8 +319,14 @@ class RoamController extends Notifier<RoamUiState> {
     final alreadyLoved = services.db.isTrackInPlaylist('love', track.id);
     if (alreadyLoved) {
       services.db.removeTrackFromPlaylist('love', track.id);
+      unawaited(
+        services.downloadService.onUserPlaylistTracksRemoved('love', [track]),
+      );
     } else {
       services.db.addTrackToPlaylist('love', track, prepend: true);
+      unawaited(
+        services.downloadService.onUserPlaylistTracksAdded('love', [track]),
+      );
     }
     ref.read(libraryRevisionProvider.notifier).bump();
 

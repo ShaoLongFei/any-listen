@@ -312,6 +312,9 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                             title: board.name,
                             subtitle: '${platform.label}官方榜单',
                             coverUrl: board.pic,
+                            collectionKind: 'chart',
+                            sourcePlatform: board.source,
+                            sourceListId: board.id,
                             initialTracks: ref
                                 .read(mobileServicesProvider)
                                 .catalog

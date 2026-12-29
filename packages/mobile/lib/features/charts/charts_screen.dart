@@ -128,6 +128,9 @@ class _ChartsScreenState extends ConsumerState<ChartsScreen> {
           title: board.name,
           subtitle: '${platform.label}排行榜',
           coverUrl: board.pic,
+          collectionKind: 'chart',
+          sourcePlatform: board.source,
+          sourceListId: board.id,
           loader: () => ref.read(mobileServicesProvider).catalog.getTopSongsDetail(
                 source: board.source,
                 boardId: board.id,

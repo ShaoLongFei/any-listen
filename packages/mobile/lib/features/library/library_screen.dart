@@ -1,11 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/app_providers.dart';
+import '../../core/download/download_service.dart';
+import '../../core/errors/friendly_error.dart';
 import '../../core/models/music_models.dart';
 import '../../theme/app_skin.dart';
 import '../../theme/journal_theme.dart';
 import '../../theme/skin_background_shell.dart';
+import '../downloads/download_quality_sheet.dart';
 import '../widgets/collection_detail_page.dart';
 import '../widgets/cover_art_image.dart';
 import '../widgets/mobile_top_header.dart';
@@ -24,6 +29,11 @@ class LibraryScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     ref.watch(libraryRevisionProvider);
     final services = ref.read(mobileServicesProvider);
+    final overview = ref.watch(downloadOverviewProvider).asData?.value ??
+        services.downloadService.snapshot;
+    final syncedCollectionIds = overview.collections
+        .map((c) => c.collectionId)
+        .toSet();
     final playlists = services.db.getPlaylists();
 
     final love = playlists.where((p) => p.id == 'love').firstOrNull;
@@ -197,6 +207,8 @@ class LibraryScreen extends ConsumerWidget {
             ...userLists.map((pl) {
               final tracks = services.db.getPlaylistTracks(pl.id);
               final coverUrl = tracks.isNotEmpty ? tracks.first.picUrl : null;
+              final colId = 'user:${pl.id}';
+              final isSynced = syncedCollectionIds.contains(colId);
               return Padding(
                 padding: const EdgeInsets.only(bottom: 10),
                 child: Card(
@@ -214,21 +226,47 @@ class LibraryScreen extends ConsumerWidget {
                       style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
                     ),
                     subtitle: Text(
-                      '${pl.trackCount} 首曲目',
+                      isSynced
+                          ? '${pl.trackCount} 首曲目 · 已离线同步'
+                          : '${pl.trackCount} 首曲目',
                       style: JournalTheme.monoMeta(fontSize: 12),
                     ),
                     trailing: PopupMenuButton<String>(
                       onSelected: (action) {
-                        if (action == 'rename') {
+                        if (action == 'download') {
+                          final latestTracks = services.db.getPlaylistTracks(pl.id);
+                          DownloadQualitySheet.showForCollection(
+                            context,
+                            ref,
+                            collectionMeta: DownloadCollectionMeta(
+                              collectionId: colId,
+                              kind: 'user',
+                              sourceListId: pl.id,
+                              name: pl.name,
+                              coverUrl: latestTracks.isNotEmpty
+                                  ? latestTracks.first.picUrl
+                                  : null,
+                            ),
+                            tracks: latestTracks,
+                            isUserPlaylist: true,
+                          );
+                        } else if (action == 'rename') {
                           _showRenameDialog(context, ref, pl);
                         } else if (action == 'delete') {
                           services.db.deletePlaylist(pl.id);
+                          unawaited(
+                            services.downloadService.onUserPlaylistDeleted(pl.id),
+                          );
                           ref.read(libraryRevisionProvider.notifier).bump();
                         }
                       },
-                      itemBuilder: (_) => const [
-                        PopupMenuItem(value: 'rename', child: Text('重命名')),
-                        PopupMenuItem(value: 'delete', child: Text('删除歌单')),
+                      itemBuilder: (_) => [
+                        PopupMenuItem(
+                          value: 'download',
+                          child: Text(isSynced ? '管理离线同步' : '下载歌单'),
+                        ),
+                        const PopupMenuItem(value: 'rename', child: Text('重命名')),
+                        const PopupMenuItem(value: 'delete', child: Text('删除歌单')),
                       ],
                     ),
                     onTap: () => Navigator.of(context).push(
@@ -268,6 +306,8 @@ class LibraryScreen extends ConsumerWidget {
           else
             ...savedSonglists.map((item) {
               final platformLabel = MusicPlatform.fromId(item.source).label;
+              final savedColId = 'online:${item.source}:${item.id}';
+              final isSavedOffline = syncedCollectionIds.contains(savedColId);
               return Padding(
                 padding: const EdgeInsets.only(bottom: 10),
                 child: Card(
@@ -291,6 +331,7 @@ class LibraryScreen extends ConsumerWidget {
                         platformLabel,
                         if (item.author != null && item.author!.isNotEmpty) item.author!,
                         if (item.playCount != null && item.playCount!.isNotEmpty) item.playCount!,
+                        if (isSavedOffline) '已离线',
                       ].join(' · '),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -298,13 +339,19 @@ class LibraryScreen extends ConsumerWidget {
                     ),
                     trailing: PopupMenuButton<String>(
                       onSelected: (action) {
-                        if (action == 'remove') {
+                        if (action == 'download') {
+                          unawaited(_downloadSavedSonglist(context, ref, item));
+                        } else if (action == 'remove') {
                           services.db.removeSavedSonglist(item.source, item.id);
                           ref.read(libraryRevisionProvider.notifier).bump();
                         }
                       },
-                      itemBuilder: (_) => const [
-                        PopupMenuItem(value: 'remove', child: Text('取消收藏')),
+                      itemBuilder: (_) => [
+                        PopupMenuItem(
+                          value: 'download',
+                          child: Text(isSavedOffline ? '管理离线下载' : '下载歌单'),
+                        ),
+                        const PopupMenuItem(value: 'remove', child: Text('取消收藏')),
                       ],
                     ),
                     onTap: () => Navigator.of(context).push(
@@ -364,6 +411,61 @@ class LibraryScreen extends ConsumerWidget {
     );
   }
 
+  Future<void> _downloadSavedSonglist(
+    BuildContext context,
+    WidgetRef ref,
+    SonglistSummary item,
+  ) async {
+    final services = ref.read(mobileServicesProvider);
+    final messenger = ScaffoldMessenger.of(context);
+    final cached = services.catalog.peekSonglistDetail(item.source, item.id);
+    List<MusicTrack> tracks;
+    if (cached != null && cached.isNotEmpty) {
+      tracks = cached;
+    } else {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('正在获取歌单曲目…'),
+          duration: Duration(seconds: 1),
+        ),
+      );
+      try {
+        final (_, loaded) = await services.catalog.getSonglistDetail(
+          source: item.source,
+          id: item.id,
+        );
+        tracks = loaded;
+      } catch (e) {
+        if (!context.mounted) return;
+        final msg = FriendlyError.report(
+          e,
+          scope: 'library',
+          db: services.db,
+          fallback: '歌单加载失败，请稍后重试',
+        );
+        messenger.showSnackBar(SnackBar(content: Text(msg)));
+        return;
+      }
+    }
+    if (!context.mounted) return;
+    await DownloadQualitySheet.showForCollection(
+      context,
+      ref,
+      collectionMeta: DownloadCollectionMeta(
+        collectionId: 'online:${item.source}:${item.id}',
+        kind: 'online',
+        sourceListId: item.id,
+        sourcePlatform: item.source,
+        name: item.name,
+        author: item.author,
+        description: item.desc,
+        coverUrl: item.img,
+      ),
+      tracks: tracks,
+      isUserPlaylist: false,
+    );
+  }
+
   void _showRenameDialog(BuildContext context, WidgetRef ref, UserPlaylist pl) {
     final controller = TextEditingController(text: pl.name);
     showDialog<void>(
@@ -377,7 +479,11 @@ class LibraryScreen extends ConsumerWidget {
             onPressed: () {
               final name = controller.text.trim();
               if (name.isNotEmpty) {
-                ref.read(mobileServicesProvider).db.renamePlaylist(pl.id, name);
+                final services = ref.read(mobileServicesProvider);
+                services.db.renamePlaylist(pl.id, name);
+                unawaited(
+                  services.downloadService.onUserPlaylistRenamed(pl.id, name),
+                );
                 ref.read(libraryRevisionProvider.notifier).bump();
               }
               Navigator.pop(ctx);
@@ -491,22 +597,50 @@ class _PlaylistDetailPageState extends ConsumerState<_PlaylistDetailPage> {
     ref.watch(libraryRevisionProvider);
     final snap = ref.watch(playerSnapshotProvider).asData?.value;
     final services = _services;
+    final overview = ref.watch(downloadOverviewProvider).asData?.value ??
+        services.downloadService.snapshot;
     final tracks = services.db.getPlaylistTracks(playlist.id);
+    final isSystemTransient =
+        playlist.id == 'default' || playlist.id == 'last_played';
+    final colId = 'user:${playlist.id}';
+    final isSynced = overview.collections.any((c) => c.collectionId == colId);
+    final displayTitle = playlist.id == 'love' ? '我喜欢的音乐' : playlist.name;
 
     return SkinBackgroundShell(
       child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: AppBar(
-        title: Text(playlist.id == 'love' ? '我喜欢的音乐' : playlist.name),
-        actions: [
-          if (tracks.isNotEmpty)
-            TextButton.icon(
-              onPressed: () => services.audioHandler.playTracks(tracks, startIndex: 0),
-              icon: const Icon(Icons.play_arrow_rounded),
-              label: const Text('播放全部'),
-            ),
-        ],
-      ),
+          title: Text(displayTitle),
+          actions: [
+            if (tracks.isNotEmpty)
+              TextButton.icon(
+                onPressed: () => services.audioHandler.playTracks(tracks, startIndex: 0),
+                icon: const Icon(Icons.play_arrow_rounded),
+                label: const Text('播放全部'),
+              ),
+            if (!isSystemTransient)
+              IconButton(
+                tooltip: isSynced ? '管理离线同步' : '离线下载',
+                icon: Icon(
+                  isSynced ? Icons.cloud_done_rounded : Icons.download_rounded,
+                  color: isSynced ? Theme.of(context).colorScheme.primary : null,
+                ),
+                onPressed: () => DownloadQualitySheet.showForCollection(
+                  context,
+                  ref,
+                  collectionMeta: DownloadCollectionMeta(
+                    collectionId: colId,
+                    kind: 'user',
+                    sourceListId: playlist.id,
+                    name: displayTitle,
+                    coverUrl: tracks.isNotEmpty ? tracks.first.picUrl : null,
+                  ),
+                  tracks: tracks,
+                  isUserPlaylist: true,
+                ),
+              ),
+          ],
+        ),
       body: tracks.isEmpty
           ? Center(
               child: Padding(
@@ -549,6 +683,12 @@ class _PlaylistDetailPageState extends ConsumerState<_PlaylistDetailPage> {
                           ),
                           onPressed: () {
                             services.db.removeTrackFromPlaylist(playlist.id, track.id);
+                            unawaited(
+                              services.downloadService.onUserPlaylistTracksRemoved(
+                                playlist.id,
+                                [track],
+                              ),
+                            );
                             ref.read(libraryRevisionProvider.notifier).bump();
                           },
                         ),

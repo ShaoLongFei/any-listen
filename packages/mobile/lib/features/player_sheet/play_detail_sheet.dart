@@ -1,14 +1,17 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/app_providers.dart';
+import '../../core/download/download_models.dart';
 import '../../core/errors/friendly_error.dart';
 import '../../core/models/music_models.dart';
 import '../../theme/app_skin.dart';
 import '../../theme/journal_theme.dart';
 import '../../theme/skin_background_shell.dart';
+import '../downloads/download_quality_sheet.dart';
 import '../widgets/add_to_playlist_sheet.dart';
 import '../widgets/cover_art_image.dart';
 import 'hot_comments_view.dart';
@@ -43,6 +46,7 @@ class _PlayDetailSheetState extends ConsumerState<PlayDetailSheet> {
   @override
   Widget build(BuildContext context) {
     ref.watch(libraryRevisionProvider);
+    ref.watch(downloadOverviewProvider);
     final snap = ref.watch(playerSnapshotProvider).asData?.value;
     final services = ref.read(mobileServicesProvider);
     final handler = services.audioHandler;
@@ -59,6 +63,8 @@ class _PlayDetailSheetState extends ConsumerState<PlayDetailSheet> {
     }
 
     final isLoved = services.db.isTrackInPlaylist('love', track.id);
+    final downloaded = services.downloadStore.getDownloadedTrack(buildTrackKey(track));
+    final localCover = localDownloadCoverPath(services, downloaded);
     final fxState = ref.watch(soundEffectStateProvider).asData?.value ?? services.soundEffects.state;
     final totalSec = snap.duration.inMilliseconds / 1000.0;
     final curSec = _draggingSeconds ?? (snap.position.inMilliseconds / 1000.0);
@@ -139,7 +145,7 @@ class _PlayDetailSheetState extends ConsumerState<PlayDetailSheet> {
                           key: const ValueKey('cover_tap'),
                           behavior: HitTestBehavior.opaque,
                           onTap: () => setState(() => _activeTab = _PlayDetailTab.lyrics),
-                          child: _buildCoverPanel(track, snap.isPlaying),
+                          child: _buildCoverPanel(track, snap.isPlaying, localCover),
                         ),
                       _PlayDetailTab.lyrics => NetEaseLyricsView(
                           key: const ValueKey('lyrics'),
@@ -191,7 +197,8 @@ class _PlayDetailSheetState extends ConsumerState<PlayDetailSheet> {
                       ),
                     ),
                     IconButton(
-                      iconSize: 24,
+                      visualDensity: VisualDensity.compact,
+                      iconSize: 23,
                       tooltip: '音效设置',
                       icon: Icon(
                         Icons.equalizer_rounded,
@@ -200,7 +207,21 @@ class _PlayDetailSheetState extends ConsumerState<PlayDetailSheet> {
                       onPressed: () => SoundEffectSheet.open(context),
                     ),
                     IconButton(
-                      iconSize: 25,
+                      visualDensity: VisualDensity.compact,
+                      iconSize: 23,
+                      tooltip: downloaded != null ? '已下载 · 切换音质' : '下载',
+                      icon: Icon(
+                        downloaded != null
+                            ? Icons.download_done_rounded
+                            : Icons.download_rounded,
+                        color: downloaded != null ? cs.primary : tokens.ink,
+                      ),
+                      onPressed: () =>
+                          DownloadQualitySheet.showForTrack(context, ref, track),
+                    ),
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      iconSize: 24,
                       tooltip: '添加到歌单',
                       icon: Icon(
                         Icons.playlist_add_rounded,
@@ -209,7 +230,8 @@ class _PlayDetailSheetState extends ConsumerState<PlayDetailSheet> {
                       onPressed: () => AddToPlaylistSheet.open(context, track),
                     ),
                     IconButton(
-                      iconSize: 26,
+                      visualDensity: VisualDensity.compact,
+                      iconSize: 25,
                       tooltip: isLoved ? '取消喜欢' : '喜欢',
                       icon: Icon(
                         isLoved ? Icons.favorite_rounded : Icons.favorite_border_rounded,
@@ -218,8 +240,16 @@ class _PlayDetailSheetState extends ConsumerState<PlayDetailSheet> {
                       onPressed: () {
                         if (isLoved) {
                           services.db.removeTrackFromPlaylist('love', track.id);
+                          unawaited(
+                            services.downloadService
+                                .onUserPlaylistTracksRemoved('love', [track]),
+                          );
                         } else {
                           services.db.addTrackToPlaylist('love', track);
+                          unawaited(
+                            services.downloadService
+                                .onUserPlaylistTracksAdded('love', [track]),
+                          );
                         }
                         ref.read(libraryRevisionProvider.notifier).bump();
                       },
@@ -391,7 +421,11 @@ class _PlayDetailSheetState extends ConsumerState<PlayDetailSheet> {
       );
   }
 
-  Widget _buildCoverPanel(MusicTrack track, bool isPlaying) {
+  Widget _buildCoverPanel(
+    MusicTrack track,
+    bool isPlaying,
+    String? localCoverPath,
+  ) {
     final cs = Theme.of(context).colorScheme;
     return Center(
       key: const ValueKey('cover'),
@@ -417,6 +451,7 @@ class _PlayDetailSheetState extends ConsumerState<PlayDetailSheet> {
               ),
               child: CoverArtImage(
                 url: track.picUrl,
+                localFilePath: localCoverPath,
                 width: 278,
                 height: 278,
                 borderRadius: 28,
