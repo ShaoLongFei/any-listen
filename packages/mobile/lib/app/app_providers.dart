@@ -15,6 +15,7 @@ import '../core/js_runtime/host_http.dart';
 import '../core/models/music_models.dart';
 import '../core/net/fast_http_client.dart';
 import '../core/player/any_listen_audio_handler.dart';
+import '../core/player/background_keepalive.dart';
 import '../core/player/sound_effect_controller.dart';
 import '../core/player/track_resolver.dart';
 import '../core/roam/roam_engine.dart';
@@ -41,11 +42,13 @@ class MobileAppServices {
     CommentAggregator? commentAggregator,
     SoundEffectController? soundEffects,
     CrashDiagnosticsService? diagnostics,
+    BackgroundKeepAliveService? keepAlive,
     this.dbFilePath,
     this.tempDirPath,
   })  : commentAggregator = commentAggregator ?? CommentAggregator(catalog: catalog),
         soundEffects = soundEffects ?? audioHandler.soundEffects,
-        diagnostics = diagnostics ?? CrashDiagnosticsService.instance;
+        diagnostics = diagnostics ?? CrashDiagnosticsService.instance,
+        keepAlive = keepAlive ?? BackgroundKeepAliveService.instance;
 
   static const int fixedMaxCacheBytes = 5 * 1024 * 1024 * 1024; // 5 GiB
 
@@ -61,6 +64,7 @@ class MobileAppServices {
   final CommentAggregator commentAggregator;
   final SoundEffectController soundEffects;
   final CrashDiagnosticsService diagnostics;
+  final BackgroundKeepAliveService keepAlive;
   final String? dbFilePath;
   final String? tempDirPath;
 

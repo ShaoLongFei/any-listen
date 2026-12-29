@@ -10,6 +10,7 @@ import 'package:just_audio/just_audio.dart';
 import '../diagnostics/crash_diagnostics.dart';
 import '../models/music_models.dart';
 import '../storage/mobile_database.dart';
+import 'background_keepalive.dart';
 import 'jamesdsp_player_bridge.dart';
 import 'sound_effect_controller.dart';
 import 'track_resolver.dart';
@@ -85,6 +86,7 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
     SoundEffectController? soundEffects,
     AudioPlayer? player,
     Duration pauseKeepAliveDuration = defaultPauseKeepAliveDuration,
+    BackgroundKeepAliveService? keepAlive,
   }) {
     final fx = soundEffects ?? SoundEffectController(db: db);
     final audioPlayer = player ?? AudioPlayer(audioPipeline: fx.buildFallbackAudioPipeline());
@@ -94,6 +96,7 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
       soundEffects: fx,
       player: audioPlayer,
       pauseKeepAliveDuration: pauseKeepAliveDuration,
+      keepAlive: keepAlive ?? BackgroundKeepAliveService.instance,
     );
   }
 
@@ -103,7 +106,9 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
     required this.soundEffects,
     required AudioPlayer player,
     required this.pauseKeepAliveDuration,
-  }) : _player = player {
+    required BackgroundKeepAliveService keepAlive,
+  })  : _player = player,
+        _keepAlive = keepAlive {
     _init();
   }
 
@@ -111,6 +116,7 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
   final TrackResolver resolver;
   final SoundEffectController soundEffects;
   final AudioPlayer _player;
+  final BackgroundKeepAliveService _keepAlive;
   final Duration pauseKeepAliveDuration;
   final JamesDspPlayerBridge _jdspBridge = JamesDspPlayerBridge();
   final Completer<void> _engineReady = Completer<void>();
@@ -625,6 +631,7 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
     if (index < 0 || index >= _snapshot.queue.length) return;
     _cancelPauseKeepAliveTimer();
     if (!isAutoSkip) {
+      unawaited(_keepAlive.promptNotificationOnceIfNeeded(db));
       _consecutiveLoadErrors = 0;
     }
     _activeResolveCancel?.cancel('track switched');
@@ -827,6 +834,7 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
   @override
   Future<void> play() async {
     _cancelPauseKeepAliveTimer();
+    unawaited(_keepAlive.promptNotificationOnceIfNeeded(db));
     await _engineReady.future;
     final isIdle = _useJamesDsp
         ? _jdspLastState == 'idle'

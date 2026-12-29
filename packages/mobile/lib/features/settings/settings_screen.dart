@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/app_providers.dart';
 import '../../core/diagnostics/crash_diagnostics.dart';
 import '../../core/models/music_models.dart';
+import '../../core/player/background_keepalive.dart';
 import '../../theme/app_skin.dart';
 import '../../theme/journal_theme.dart';
 import '../../theme/skin_background_shell.dart';
@@ -42,17 +43,49 @@ class SettingsScreen extends ConsumerStatefulWidget {
   ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
 }
 
-class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+class _SettingsScreenState extends ConsumerState<SettingsScreen>
+    with WidgetsBindingObserver {
   _StorageBreakdown? _breakdown;
   int _crashReportCount = 0;
   CrashBuildInfo? _buildInfo;
+  BackgroundKeepAliveStatus? _keepAliveStatus;
   bool _clearing = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _refreshBreakdown();
     _refreshDiagnosticsSummary();
+    _refreshKeepAliveStatus();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _refreshKeepAliveStatus();
+    }
+  }
+
+  Future<void> _refreshKeepAliveStatus() async {
+    final status = await ref.read(mobileServicesProvider).keepAlive.getStatus();
+    if (!mounted) return;
+    setState(() => _keepAliveStatus = status);
+  }
+
+  Future<void> _handleNotificationTap() async {
+    final keepAlive = ref.read(mobileServicesProvider).keepAlive;
+    final granted = await keepAlive.requestNotificationPermission();
+    if (!granted) {
+      await keepAlive.openNotificationSettings();
+    }
+    await _refreshKeepAliveStatus();
   }
 
   Future<void> _refreshDiagnosticsSummary() async {
@@ -312,6 +345,95 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
           ),
 
+          if (_keepAliveStatus?.supported == true) ...[
+            const SizedBox(height: 20),
+            const _SectionHeader('后台播放保活'),
+            Card(
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                children: [
+                  ListTile(
+                    leading: Icon(
+                      Icons.notifications_active_outlined,
+                      color: _keepAliveStatus!.notificationGranted
+                          ? tokens.success
+                          : tokens.warning,
+                    ),
+                    title: const Text('媒体通知权限'),
+                    subtitle: Text(
+                      _keepAliveStatus!.notificationGranted
+                          ? '已开启 · 锁屏与通知栏播控正常'
+                          : '未开启 · 点击授权以保持前台媒体通知与锁屏控制',
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                    trailing: _KeepAliveStatusChip(
+                      active: _keepAliveStatus!.notificationGranted,
+                      activeLabel: '已开启',
+                      inactiveLabel: '去开启',
+                    ),
+                    onTap: _keepAliveStatus!.notificationGranted
+                        ? () => ref.read(mobileServicesProvider).keepAlive.openNotificationSettings()
+                        : _handleNotificationTap,
+                  ),
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: Icon(
+                      Icons.battery_saver_rounded,
+                      color: _keepAliveStatus!.ignoringBatteryOptimizations
+                          ? tokens.success
+                          : tokens.warning,
+                    ),
+                    title: const Text('忽略电池优化'),
+                    subtitle: Text(
+                      _keepAliveStatus!.ignoringBatteryOptimizations
+                          ? '已加入系统省电白名单'
+                          : '未加入白名单 · 锁屏切歌或后台易被冻结',
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                    trailing: _KeepAliveStatusChip(
+                      active: _keepAliveStatus!.ignoringBatteryOptimizations,
+                      activeLabel: '已开启',
+                      inactiveLabel: '去开启',
+                    ),
+                    onTap: () async {
+                      await ref
+                          .read(mobileServicesProvider)
+                          .keepAlive
+                          .requestIgnoreBatteryOptimizations();
+                      await _refreshKeepAliveStatus();
+                    },
+                  ),
+                  if (_keepAliveStatus!.isHyperOsOrMiui) ...[
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: Icon(Icons.shield_outlined, color: tokens.accent),
+                      title: const Text('小米 / HyperOS 省电策略'),
+                      subtitle: const Text(
+                        '建议前往设为「无限制」，防止锁屏被 SmartPower 冻结或杀后台',
+                        style: TextStyle(fontSize: 12),
+                      ),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () => ref
+                          .read(mobileServicesProvider)
+                          .keepAlive
+                          .openOemBatterySettings(),
+                    ),
+                  ],
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        '播放与切歌期间自动维持前台媒体服务；暂停 30 分钟无操作后自动释放省电',
+                        style: TextStyle(fontSize: 11.5, color: tokens.subtle),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+
           const SizedBox(height: 20),
           const _SectionHeader('运行诊断'),
           Card(
@@ -550,6 +672,40 @@ class _QualityChip extends ConsumerWidget {
         services.resolver.notifyQualityChanged();
         ref.read(settingsRevisionProvider.notifier).bump();
       },
+    );
+  }
+}
+
+class _KeepAliveStatusChip extends StatelessWidget {
+  const _KeepAliveStatusChip({
+    required this.active,
+    required this.activeLabel,
+    required this.inactiveLabel,
+  });
+
+  final bool active;
+  final String activeLabel;
+  final String inactiveLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.skinTokens;
+    final color = active ? tokens.success : tokens.warning;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+      ),
+      child: Text(
+        active ? activeLabel : inactiveLabel,
+        style: TextStyle(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w600,
+          color: color,
+        ),
+      ),
     );
   }
 }

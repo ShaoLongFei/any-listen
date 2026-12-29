@@ -1,15 +1,24 @@
 import 'dart:io';
 
+import 'package:any_listen_mobile/app/app_providers.dart';
 import 'package:any_listen_mobile/core/cache/audio_cache_proxy.dart';
 import 'package:any_listen_mobile/core/catalog/catalog_engine.dart';
 import 'package:any_listen_mobile/core/models/music_models.dart';
 import 'package:any_listen_mobile/core/player/any_listen_audio_handler.dart';
+import 'package:any_listen_mobile/core/player/background_keepalive.dart';
 import 'package:any_listen_mobile/core/player/track_resolver.dart';
+import 'package:any_listen_mobile/core/roam/roam_engine.dart';
+import 'package:any_listen_mobile/core/roam/wy_graph_client.dart';
 import 'package:any_listen_mobile/core/sources/lx_source_sandbox.dart';
 import 'package:any_listen_mobile/core/sources/source_racer.dart';
 import 'package:any_listen_mobile/core/sources/source_scorer.dart';
 import 'package:any_listen_mobile/core/storage/mobile_database.dart';
+import 'package:any_listen_mobile/features/settings/settings_screen.dart';
+import 'package:any_listen_mobile/theme/journal_theme.dart';
 import 'package:audio_service/audio_service.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -137,6 +146,119 @@ void main() {
         AnyListenAudioHandler.mapProcessingStateForService('ready', isSwitchingTrack: false),
         AudioProcessingState.ready,
       );
+    });
+  });
+
+  group('BackgroundKeepAliveService & SettingsScreen card', () {
+    test('prompts notification permission at most once per install', () async {
+      final db = MobileDatabase.open(':memory:');
+      addTearDown(db.close);
+
+      const ch = MethodChannel('com.anylisten.android/keepalive_test_once');
+      var reqCount = 0;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(ch, (call) async {
+        if (call.method == 'getStatus') {
+          return {
+            'notificationGranted': false,
+            'ignoringBatteryOptimizations': false,
+            'isHyperOsOrMiui': true,
+            'manufacturer': 'Xiaomi',
+            'sdkInt': 37,
+          };
+        }
+        if (call.method == 'requestNotificationPermission') {
+          reqCount++;
+          return false;
+        }
+        return true;
+      });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(ch, null);
+      });
+
+      final svc = BackgroundKeepAliveService(channelOverride: ch, useNativeChannel: true);
+      await svc.promptNotificationOnceIfNeeded(db);
+      await svc.promptNotificationOnceIfNeeded(db);
+      expect(reqCount, 1);
+    });
+
+    testWidgets('SettingsScreen renders 后台播放保活 card with HyperOS shortcut and live statuses',
+        (tester) async {
+      final tmpDir = Directory.systemTemp.createTempSync('any_listen_ka_ui_');
+      addTearDown(() => tmpDir.deleteSync(recursive: true));
+      final db = MobileDatabase.open(':memory:');
+      addTearDown(db.close);
+
+      const ch = MethodChannel('com.anylisten.android/keepalive_test_ui');
+      final invoked = <String>[];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(ch, (call) async {
+        invoked.add(call.method);
+        if (call.method == 'getStatus') {
+          return {
+            'notificationGranted': false,
+            'ignoringBatteryOptimizations': false,
+            'isHyperOsOrMiui': true,
+            'manufacturer': 'Xiaomi',
+            'sdkInt': 37,
+          };
+        }
+        return true;
+      });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(ch, null);
+      });
+
+      final keepAlive = BackgroundKeepAliveService(channelOverride: ch, useNativeChannel: true);
+      final cacheProxy = AudioCacheProxy(cacheDirPath: tmpDir.path);
+      final catalog = CatalogEngine(bundleCode: 'globalThis.initOnlineMetadataProvider = () => {};');
+      final sourcePool = LxSourcePool(loadAsset: (_) async => '');
+      final resolver = TrackResolver(
+        db: db,
+        catalog: catalog,
+        sourcePool: sourcePool,
+        scorer: SourceScorer(db: db),
+        racer: SourceRacer(),
+        cacheProxy: cacheProxy,
+      );
+      final services = MobileAppServices(
+        db: db,
+        catalog: catalog,
+        sourcePool: sourcePool,
+        scorer: SourceScorer(db: db),
+        racer: SourceRacer(),
+        cacheProxy: cacheProxy,
+        resolver: resolver,
+        audioHandler: AnyListenAudioHandler(db: db, resolver: resolver),
+        roamEngine: RoamEngine(db: db, graphClient: WyGraphClient(catalog: catalog)),
+        keepAlive: keepAlive,
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [mobileServicesProvider.overrideWithValue(services)],
+          child: MaterialApp(
+            theme: JournalTheme.light(),
+            home: const SettingsScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(find.text('小米 / HyperOS 省电策略'), 260);
+      await tester.ensureVisible(find.text('小米 / HyperOS 省电策略'));
+      await tester.pumpAndSettle();
+      expect(find.text('后台播放保活'), findsOneWidget);
+      expect(find.text('媒体通知权限'), findsOneWidget);
+      expect(find.text('忽略电池优化'), findsOneWidget);
+      expect(find.text('小米 / HyperOS 省电策略'), findsOneWidget);
+
+      await tester.tap(find.text('小米 / HyperOS 省电策略'));
+      await tester.pumpAndSettle();
+      expect(invoked, contains('openOemBatterySettings'));
     });
   });
 }
