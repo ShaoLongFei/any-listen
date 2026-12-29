@@ -1,4 +1,6 @@
 import java.io.FileInputStream
+import java.time.Instant
+import java.time.temporal.ChronoUnit
 import java.util.Properties
 
 plugins {
@@ -12,6 +14,32 @@ val keystorePropertiesFile = rootProject.file("key.properties")
 if (keystorePropertiesFile.exists()) {
     FileInputStream(keystorePropertiesFile).use { keystoreProperties.load(it) }
 }
+
+fun resolveGitCommit(): String {
+    return try {
+        val repoRoot = rootProject.projectDir.parentFile?.parentFile?.parentFile ?: rootProject.projectDir
+        val shaProc = ProcessBuilder("git", "rev-parse", "--short", "HEAD")
+            .directory(repoRoot)
+            .redirectErrorStream(true)
+            .start()
+        val sha = shaProc.inputStream.bufferedReader().readText().trim()
+        val shaOk = shaProc.waitFor() == 0 && sha.isNotEmpty()
+        if (!shaOk) return "unknown"
+        val statusProc = ProcessBuilder("git", "status", "--porcelain")
+            .directory(repoRoot)
+            .redirectErrorStream(true)
+            .start()
+        val dirty = statusProc.inputStream.bufferedReader().readText().trim().isNotEmpty()
+        statusProc.waitFor()
+        if (dirty) "$sha-dirty" else sha
+    } catch (_: Throwable) {
+        "unknown"
+    }
+}
+
+val resolvedGitCommit: String = System.getenv("GIT_COMMIT")?.takeIf { it.isNotBlank() } ?: resolveGitCommit()
+val resolvedBuildTime: String = System.getenv("BUILD_TIME")?.takeIf { it.isNotBlank() }
+    ?: Instant.now().truncatedTo(ChronoUnit.SECONDS).toString()
 
 val releaseStoreFilePath: String? =
     System.getenv("ANDROID_KEYSTORE_PATH") ?: keystoreProperties.getProperty("storeFile")
@@ -38,12 +66,19 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    buildFeatures {
+        buildConfig = true
+    }
+
     defaultConfig {
         applicationId = "com.anylisten.android"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+
+        buildConfigField("String", "GIT_COMMIT", "\"${resolvedGitCommit.replace("\"", "\\\"")}\"")
+        buildConfigField("String", "BUILD_TIME", "\"${resolvedBuildTime.replace("\"", "\\\"")}\"")
 
         ndk {
             abiFilters += listOf("arm64-v8a")
