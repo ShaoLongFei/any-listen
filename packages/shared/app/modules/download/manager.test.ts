@@ -160,7 +160,7 @@ const createInMemoryMultiScopeDb = () => {
     }
   }
 
-  const db: DownloadDbAdapter = {
+  const db = {
     dlGetOverview: () => {
       const s = getState()
       const singles = [...s.tracks.values()]
@@ -382,10 +382,10 @@ const createInMemoryMultiScopeDb = () => {
       }
       return count
     },
-    saveDownloadedLyric: (id, lyricInfo) => {
+    saveDownloadedLyric: (id: string, lyricInfo: AnyListen.Music.LyricInfo) => {
       getState().lyrics.set(id, clone(lyricInfo))
     },
-  }
+  } satisfies DownloadDbAdapter
 
   return { db, runInScope, getState }
 }

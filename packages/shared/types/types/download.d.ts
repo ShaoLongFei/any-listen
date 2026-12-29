@@ -123,6 +123,8 @@ declare namespace AnyListen {
       tracks: Music.MusicInfo[]
       quality: DownloadQuality
       autoSync?: boolean
+      /** Append only new tracks into an existing collection while preserving existing tracks, positions, and statuses. */
+      merge?: boolean
     }
   }
 }

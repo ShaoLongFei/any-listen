@@ -20,18 +20,22 @@ export interface FetchedCover {
   ext: string
 }
 
+export type MaybePromise<T> = T | Promise<T>
+
 export interface DownloadDbAdapter {
-  dlGetOverview: () => AnyListen.DownloadV2.DownloadOverview
-  dlTotalTrackCount: () => number
-  dlGetTrack: (trackKey: string) => AnyListen.DownloadV2.DownloadedTrackRecord | null
-  dlUpsertTrack: (record: AnyListen.DownloadV2.DownloadedTrackRecord) => AnyListen.DownloadV2.DownloadReplacedAssets
-  dlMarkSingle: (trackKey: string, now?: number) => AnyListen.DownloadV2.DownloadedTrackRecord | null
-  dlRemoveSingleAndCollectOrphans: (trackKeys: string[]) => AnyListen.DownloadV2.DownloadOrphanAsset[]
+  dlGetOverview: () => MaybePromise<AnyListen.DownloadV2.DownloadOverview>
+  dlTotalTrackCount: () => MaybePromise<number>
+  dlGetTrack: (trackKey: string) => MaybePromise<AnyListen.DownloadV2.DownloadedTrackRecord | null>
+  dlUpsertTrack: (
+    record: AnyListen.DownloadV2.DownloadedTrackRecord
+  ) => MaybePromise<AnyListen.DownloadV2.DownloadReplacedAssets>
+  dlMarkSingle: (trackKey: string, now?: number) => MaybePromise<AnyListen.DownloadV2.DownloadedTrackRecord | null>
+  dlRemoveSingleAndCollectOrphans: (trackKeys: string[]) => MaybePromise<AnyListen.DownloadV2.DownloadOrphanAsset[]>
   dlUpsertCollection: (
     col: AnyListen.DownloadV2.DownloadCollectionRecord,
     tracks: AnyListen.DownloadV2.DownloadCollectionTrackRecord[]
-  ) => void
-  dlGetCollection: (collectionId: string) => AnyListen.DownloadV2.DownloadCollectionRecord | null
+  ) => MaybePromise<void>
+  dlGetCollection: (collectionId: string) => MaybePromise<AnyListen.DownloadV2.DownloadCollectionRecord | null>
   dlUpdateCollectionMeta: (
     collectionId: string,
     patch: {
@@ -42,21 +46,25 @@ export interface DownloadDbAdapter {
       coverFileKey?: string | null
       coverUrl?: string | null
     }
-  ) => AnyListen.DownloadV2.DownloadCollectionRecord | null
-  dlGetCollectionTracks: (collectionId: string) => AnyListen.DownloadV2.DownloadCollectionTrackRecord[]
+  ) => MaybePromise<AnyListen.DownloadV2.DownloadCollectionRecord | null>
+  dlGetCollectionTracks: (
+    collectionId: string
+  ) => MaybePromise<AnyListen.DownloadV2.DownloadCollectionTrackRecord[]>
   dlUpdateCollectionTrackStatus: (
     collectionId: string,
     trackKey: string,
     status: AnyListen.DownloadV2.DownloadCollectionTrackStatus
-  ) => void
-  dlFindAutoSyncCollectionByUserListId: (userListId: string) => AnyListen.DownloadV2.DownloadCollectionRecord | null
-  dlRemoveCollectionAndCollectOrphans: (collectionId: string) => AnyListen.DownloadV2.DownloadOrphanAsset[]
+  ) => MaybePromise<void>
+  dlFindAutoSyncCollectionByUserListId: (
+    userListId: string
+  ) => MaybePromise<AnyListen.DownloadV2.DownloadCollectionRecord | null>
+  dlRemoveCollectionAndCollectOrphans: (collectionId: string) => MaybePromise<AnyListen.DownloadV2.DownloadOrphanAsset[]>
   dlDetachTrackFromCollectionAndCollectOrphans: (
     collectionId: string,
     trackKey: string
-  ) => AnyListen.DownloadV2.DownloadOrphanAsset[]
-  dlUpsertTask: (task: AnyListen.DownloadV2.DownloadTaskRecord) => AnyListen.DownloadV2.DownloadTaskRecord
-  dlUpdateTaskProgress: (taskId: string, progressBytes: number, totalBytes: number) => void
+  ) => MaybePromise<AnyListen.DownloadV2.DownloadOrphanAsset[]>
+  dlUpsertTask: (task: AnyListen.DownloadV2.DownloadTaskRecord) => MaybePromise<AnyListen.DownloadV2.DownloadTaskRecord>
+  dlUpdateTaskProgress: (taskId: string, progressBytes: number, totalBytes: number) => MaybePromise<void>
   dlUpdateTaskStatus: (
     taskId: string,
     patch: {
@@ -67,11 +75,11 @@ export interface DownloadDbAdapter {
       progressBytes?: number
       totalBytes?: number
     }
-  ) => void
-  dlDeleteTask: (taskId: string) => void
-  dlListTasks: () => AnyListen.DownloadV2.DownloadTaskRecord[]
-  dlResetInterruptedTasks: () => number
-  saveDownloadedLyric: (id: string, lyricInfo: AnyListen.Music.LyricInfo) => void
+  ) => MaybePromise<void>
+  dlDeleteTask: (taskId: string) => MaybePromise<void>
+  dlListTasks: () => MaybePromise<AnyListen.DownloadV2.DownloadTaskRecord[]>
+  dlResetInterruptedTasks: () => MaybePromise<number>
+  saveDownloadedLyric: (id: string, lyricInfo: AnyListen.Music.LyricInfo) => MaybePromise<void>
 }
 
 export interface DownloadDependencies {
