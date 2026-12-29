@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import '../core/cache/audio_cache_proxy.dart';
 import '../core/catalog/catalog_engine.dart';
 import '../core/comments/comment_aggregator.dart';
+import '../core/diagnostics/crash_diagnostics.dart';
 import '../core/js_runtime/host_http.dart';
 import '../core/models/music_models.dart';
 import '../core/net/fast_http_client.dart';
@@ -39,10 +40,12 @@ class MobileAppServices {
     required this.roamEngine,
     CommentAggregator? commentAggregator,
     SoundEffectController? soundEffects,
+    CrashDiagnosticsService? diagnostics,
     this.dbFilePath,
     this.tempDirPath,
   })  : commentAggregator = commentAggregator ?? CommentAggregator(catalog: catalog),
-        soundEffects = soundEffects ?? audioHandler.soundEffects;
+        soundEffects = soundEffects ?? audioHandler.soundEffects,
+        diagnostics = diagnostics ?? CrashDiagnosticsService.instance;
 
   static const int fixedMaxCacheBytes = 5 * 1024 * 1024 * 1024; // 5 GiB
 
@@ -57,6 +60,7 @@ class MobileAppServices {
   final RoamEngine roamEngine;
   final CommentAggregator commentAggregator;
   final SoundEffectController soundEffects;
+  final CrashDiagnosticsService diagnostics;
   final String? dbFilePath;
   final String? tempDirPath;
 
@@ -75,6 +79,10 @@ class MobileAppServices {
     final appDir = initIO[0] as Directory;
     final cacheDir = initIO[1] as Directory;
     final bundleCode = initIO[2] as String;
+
+    final diagnostics = CrashDiagnosticsService.instance;
+    diagnostics.attachFallbackDirectory(Directory(p.join(appDir.path, 'crash_reports')));
+    diagnostics.recordBreadcrumb('app', 'bootstrap start');
 
     final dbPath = p.join(appDir.path, 'any_listen_mobile.sqlite');
     final db = MobileDatabase.open(dbPath);
@@ -168,6 +176,7 @@ class MobileAppServices {
       roamEngine: roamEngine,
       commentAggregator: commentAggregator,
       soundEffects: soundEffects,
+      diagnostics: diagnostics,
       dbFilePath: dbPath,
       tempDirPath: cacheDir.path,
     );

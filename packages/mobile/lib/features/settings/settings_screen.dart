@@ -7,11 +7,13 @@ import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/app_providers.dart';
+import '../../core/diagnostics/crash_diagnostics.dart';
 import '../../core/models/music_models.dart';
 import '../../theme/app_skin.dart';
 import '../../theme/journal_theme.dart';
 import '../../theme/skin_background_shell.dart';
 import '../player_sheet/sound_effect_sheet.dart';
+import 'crash_reports_page.dart';
 import 'skin_gallery_section.dart';
 
 class _StorageBreakdown {
@@ -42,12 +44,28 @@ class SettingsScreen extends ConsumerStatefulWidget {
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   _StorageBreakdown? _breakdown;
+  int _crashReportCount = 0;
+  CrashBuildInfo? _buildInfo;
   bool _clearing = false;
 
   @override
   void initState() {
     super.initState();
     _refreshBreakdown();
+    _refreshDiagnosticsSummary();
+  }
+
+  Future<void> _refreshDiagnosticsSummary() async {
+    final diag = ref.read(mobileServicesProvider).diagnostics;
+    final results = await Future.wait<dynamic>([
+      diag.listReports(),
+      diag.getBuildInfo(),
+    ]);
+    if (!mounted) return;
+    setState(() {
+      _crashReportCount = (results[0] as List<CrashReport>).length;
+      _buildInfo = results[1] as CrashBuildInfo;
+    });
   }
 
   Future<void> _refreshBreakdown() async {
@@ -297,14 +315,42 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           const SizedBox(height: 20),
           const _SectionHeader('运行诊断'),
           Card(
-            child: ListTile(
-              leading: Icon(Icons.terminal_rounded, color: tokens.muted),
-              title: const Text('查看本地运行日志'),
-              subtitle: const Text('所有引擎与缓存完全在手机本地运行'),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => const _LogsViewerPage()),
-              ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                ListTile(
+                  leading: Icon(
+                    Icons.bug_report_outlined,
+                    color: _crashReportCount > 0 ? tokens.error : tokens.muted,
+                  ),
+                  title: const Text('崩溃与异常退出记录'),
+                  subtitle: Text(
+                    _crashReportCount > 0
+                        ? '已记录 $_crashReportCount 条 · ${_buildInfo?.shortVersionLabel ?? ''}'
+                        : '自动捕捉崩溃、ANR 与系统杀后台${_buildInfo != null ? ' · ${_buildInfo!.shortVersionLabel}' : ''}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () async {
+                    await Navigator.of(context).push(
+                      MaterialPageRoute<void>(builder: (_) => const CrashReportsPage()),
+                    );
+                    await _refreshDiagnosticsSummary();
+                  },
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: Icon(Icons.terminal_rounded, color: tokens.muted),
+                  title: const Text('查看本地运行日志'),
+                  subtitle: const Text('所有引擎与缓存完全在手机本地运行'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(builder: (_) => const _LogsViewerPage()),
+                  ),
+                ),
+              ],
             ),
           ),
         ],

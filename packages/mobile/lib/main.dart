@@ -1,21 +1,39 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app/app_providers.dart';
 import 'app/mobile_app.dart';
+import 'core/diagnostics/crash_diagnostics.dart';
 import 'theme/journal_theme.dart';
 import 'theme/skin_registry.dart';
 import 'theme/skin_theme_builder.dart';
 
 Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-  SystemChrome.setSystemUIOverlayStyle(
-    SkinThemeBuilder.overlayStyle(SkinRegistry.resolve(SkinRegistry.defaultSkinId)),
-  );
+  runZonedGuarded(
+    () async {
+      WidgetsFlutterBinding.ensureInitialized();
+      CrashDiagnosticsService.instance.installGlobalErrorHandlers();
+      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+      SystemChrome.setSystemUIOverlayStyle(
+        SkinThemeBuilder.overlayStyle(SkinRegistry.resolve(SkinRegistry.defaultSkinId)),
+      );
 
-  runApp(const _BootstrapApp());
+      runApp(const _BootstrapApp());
+    },
+    (Object error, StackTrace stack) {
+      unawaited(
+        CrashDiagnosticsService.instance.recordDartError(
+          error,
+          stack,
+          context: 'runZonedGuarded',
+          fatal: true,
+        ),
+      );
+    },
+  );
 }
 
 class _BootstrapApp extends StatefulWidget {
@@ -41,7 +59,15 @@ class _BootstrapAppState extends State<_BootstrapApp> {
       final services = await MobileAppServices.bootstrap();
       if (!mounted) return;
       setState(() => _services = services);
-    } catch (e) {
+    } catch (e, st) {
+      unawaited(
+        CrashDiagnosticsService.instance.recordDartError(
+          e,
+          st,
+          context: 'bootstrap',
+          fatal: true,
+        ),
+      );
       if (!mounted) return;
       setState(() => _error = e);
     }

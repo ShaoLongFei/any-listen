@@ -381,9 +381,10 @@ class CrashDiagnosticsService {
     CrashReportFileStore? fallbackStore,
     MethodChannel? channelOverride,
     bool? useNativeChannel,
-  })  : _fallbackStore = fallbackStore,
-        _channel = channelOverride ?? channel,
-        _useNative = useNativeChannel ?? Platform.isAndroid;
+  })  : _channel = channelOverride ?? channel,
+        _useNative = useNativeChannel ?? Platform.isAndroid {
+    _fallbackStore = fallbackStore;
+  }
 
   static const MethodChannel channel = MethodChannel('com.anylisten.android/diagnostics');
   static const int maxBreadcrumbs = 50;

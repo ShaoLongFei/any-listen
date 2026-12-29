@@ -6,6 +6,7 @@ import 'package:audio_session/audio_session.dart';
 import 'package:dio/dio.dart';
 import 'package:just_audio/just_audio.dart';
 
+import '../diagnostics/crash_diagnostics.dart';
 import '../models/music_models.dart';
 import '../storage/mobile_database.dart';
 import 'jamesdsp_player_bridge.dart';
@@ -315,6 +316,10 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
     );
 
     if (evt.error != null && evt.error!.isNotEmpty) {
+      CrashDiagnosticsService.instance.recordBreadcrumb(
+        'player',
+        'jdsp error: ${evt.error}',
+      );
       _consecutiveLoadErrors += 1;
       final failedIdx = _snapshot.currentIndex;
       _emit(
@@ -544,6 +549,10 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
     _activeResolveCancel = cancelToken;
 
     final track = _snapshot.queue[index];
+    CrashDiagnosticsService.instance.recordBreadcrumb(
+      'player',
+      'play id=${track.id} src=${track.source} q=${resolver.preferredQuality}',
+    );
     db.addTrackToPlaylist('last_played', track, prepend: true);
     db.setSetting('queue_current_index', index.toString());
 
@@ -645,6 +654,10 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
       resolver.prefetchUpcoming(_snapshot.queue, index);
     } catch (e) {
       if (cancelToken.isCancelled) return;
+      CrashDiagnosticsService.instance.recordBreadcrumb(
+        'player',
+        'resolve error id=${track.id}: $e',
+      );
       _consecutiveLoadErrors += 1;
       _emit(
         _snapshot.copyWith(
