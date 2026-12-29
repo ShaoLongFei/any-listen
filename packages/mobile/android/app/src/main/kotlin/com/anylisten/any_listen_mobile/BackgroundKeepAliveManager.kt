@@ -14,24 +14,69 @@ import android.provider.Settings
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import com.ryanheise.audioservice.AudioServiceReleaseHelper
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import java.lang.ref.WeakReference
 import java.util.Locale
 
 /**
- * Standards-compliant Android background playback permission & OEM power-policy helper.
+ * Standards-compliant Android background playback permission, OEM power-policy, and
+ * foreground-service release helper.
  */
 object BackgroundKeepAliveManager {
     private const val REQ_POST_NOTIFICATIONS = 10421
     private val pendingLock = Any()
 
     @Volatile
+    private var currentActivityRef: WeakReference<Activity>? = null
+
+    @Volatile
     private var pendingNotifResult: MethodChannel.Result? = null
+
+    @Volatile
+    private var pendingNotifHadRationale: Boolean = false
+
+    fun attachActivity(activity: Activity) {
+        currentActivityRef = WeakReference(activity)
+    }
+
+    fun detachActivity(activity: Activity) {
+        if (currentActivityRef?.get() === activity) {
+            currentActivityRef = null
+        }
+        val pending = synchronized(pendingLock) {
+            val r = pendingNotifResult
+            pendingNotifResult = null
+            r
+        }
+        try {
+            pending?.success("denied")
+        } catch (_: Throwable) {}
+    }
+
+    private fun activeActivity(): Activity? {
+        val act = currentActivityRef?.get() ?: return null
+        return if (act.isFinishing || act.isDestroyed) null else act
+    }
 
     internal fun detectHyperOsOrMiui(manufacturer: String, miuiVersionProp: String): Boolean {
         val m = manufacturer.trim().lowercase(Locale.US)
         if (m == "xiaomi" || m == "redmi" || m == "poco") return true
         return miuiVersionProp.trim().isNotEmpty()
+    }
+
+    internal fun classifyPermissionOutcome(
+        granted: Boolean,
+        hadRationaleBefore: Boolean,
+        shouldShowRationaleAfter: Boolean,
+    ): String {
+        if (granted) return "granted"
+        return if (!hadRationaleBefore && !shouldShowRationaleAfter) {
+            "permanently_denied"
+        } else {
+            "denied"
+        }
     }
 
     private fun readMiuiVersionProp(): String {
@@ -81,25 +126,38 @@ object BackgroundKeepAliveManager {
         )
     }
 
-    fun requestNotificationPermission(activity: Activity, result: MethodChannel.Result) {
-        if (isNotificationGranted(activity)) {
-            result.success(true)
+    fun requestNotificationPermission(context: Context, result: MethodChannel.Result) {
+        if (isNotificationGranted(context)) {
+            result.success("granted")
             return
         }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            openNotificationSettings(activity)
-            result.success(false)
+            result.success("unsupported")
+            return
+        }
+        val activity = activeActivity()
+        if (activity == null) {
+            result.success("denied")
             return
         }
 
+        val hadRationale = try {
+            ActivityCompat.shouldShowRequestPermissionRationale(
+                activity,
+                Manifest.permission.POST_NOTIFICATIONS,
+            )
+        } catch (_: Throwable) {
+            false
+        }
+
         synchronized(pendingLock) {
-            // Safely resolve any stale pending call before starting a new request
             pendingNotifResult?.let { stale ->
                 try {
-                    stale.success(isNotificationGranted(activity))
+                    stale.success(if (isNotificationGranted(activity)) "granted" else "denied")
                 } catch (_: Throwable) {}
             }
             pendingNotifResult = result
+            pendingNotifHadRationale = hadRationale
         }
         try {
             ActivityCompat.requestPermissions(
@@ -113,9 +171,8 @@ object BackgroundKeepAliveManager {
                 pendingNotifResult = null
                 r
             }
-            openNotificationSettings(activity)
             try {
-                pending?.success(false)
+                pending?.success("permanently_denied")
             } catch (_: Throwable) {}
         }
     }
@@ -126,7 +183,9 @@ object BackgroundKeepAliveManager {
         grantResults: IntArray,
     ): Boolean {
         if (requestCode != REQ_POST_NOTIFICATIONS) return false
+        val hadRationale: Boolean
         val pending = synchronized(pendingLock) {
+            hadRationale = pendingNotifHadRationale
             val r = pendingNotifResult
             pendingNotifResult = null
             r
@@ -134,25 +193,51 @@ object BackgroundKeepAliveManager {
         val granted = grantResults.isNotEmpty() &&
             grantResults[0] == PackageManager.PERMISSION_GRANTED &&
             isNotificationGranted(activity)
+        val shouldShowAfter = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            try {
+                ActivityCompat.shouldShowRequestPermissionRationale(
+                    activity,
+                    Manifest.permission.POST_NOTIFICATIONS,
+                )
+            } catch (_: Throwable) {
+                false
+            }
+        } else {
+            false
+        }
+        val outcome = classifyPermissionOutcome(
+            granted = granted,
+            hadRationaleBefore = hadRationale,
+            shouldShowRationaleAfter = shouldShowAfter,
+        )
         try {
-            pending?.success(granted)
+            pending?.success(outcome)
         } catch (_: Throwable) {}
         return true
     }
 
-    fun openNotificationSettings(activity: Activity): Boolean {
+    fun openNotificationSettings(context: Context): Boolean {
         val intents = listOf(
             Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-                putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName)
+                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
             },
-            appDetailsIntent(activity.packageName),
+            appDetailsIntent(context.packageName),
         )
-        return startFirstAvailable(activity, intents)
+        return startFirstAvailable(context, intents)
     }
 
     @SuppressLint("BatteryLife")
-    fun requestIgnoreBatteryOptimizations(activity: Activity): Boolean {
-        val pkg = activity.packageName
+    fun requestIgnoreBatteryOptimizations(context: Context): Boolean {
+        val pkg = context.packageName
+        if (isIgnoringBatteryOptimizations(context)) {
+            return startFirstAvailable(
+                context,
+                listOf(
+                    Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
+                    appDetailsIntent(pkg),
+                ),
+            )
+        }
         val intents = listOf(
             Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
                 data = Uri.parse("package:$pkg")
@@ -160,13 +245,13 @@ object BackgroundKeepAliveManager {
             Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
             appDetailsIntent(pkg),
         )
-        return startFirstAvailable(activity, intents)
+        return startFirstAvailable(context, intents)
     }
 
-    fun openOemBatterySettings(activity: Activity): Boolean {
-        val pkg = activity.packageName
+    fun openOemBatterySettings(context: Context): Boolean {
+        val pkg = context.packageName
         val label = try {
-            activity.applicationInfo.loadLabel(activity.packageManager)?.toString() ?: "Any Listen"
+            context.applicationInfo.loadLabel(context.packageManager).toString()
         } catch (_: Throwable) {
             "Any Listen"
         }
@@ -193,7 +278,7 @@ object BackgroundKeepAliveManager {
         }
         intents.add(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
         intents.add(appDetailsIntent(pkg))
-        return startFirstAvailable(activity, intents)
+        return startFirstAvailable(context, intents)
     }
 
     private fun appDetailsIntent(pkg: String): Intent =
@@ -201,10 +286,16 @@ object BackgroundKeepAliveManager {
             data = Uri.parse("package:$pkg")
         }
 
-    private fun startFirstAvailable(activity: Activity, intents: List<Intent>): Boolean {
+    private fun startFirstAvailable(context: Context, intents: List<Intent>): Boolean {
+        val act = activeActivity()
         for (intent in intents) {
             try {
-                activity.startActivity(intent)
+                if (act != null) {
+                    act.startActivity(intent)
+                } else {
+                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    context.startActivity(intent)
+                }
                 return true
             } catch (_: Throwable) {
                 // Try next fallback
@@ -213,22 +304,25 @@ object BackgroundKeepAliveManager {
         return false
     }
 
-    fun handleMethodCall(activity: Activity, call: MethodCall, result: MethodChannel.Result) {
+    fun handleMethodCall(appContext: Context, call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             "getStatus" -> {
-                result.success(getStatusMap(activity))
+                result.success(getStatusMap(appContext))
             }
             "requestNotificationPermission" -> {
-                requestNotificationPermission(activity, result)
+                requestNotificationPermission(appContext, result)
             }
             "openNotificationSettings" -> {
-                result.success(openNotificationSettings(activity))
+                result.success(openNotificationSettings(appContext))
             }
             "requestIgnoreBatteryOptimizations" -> {
-                result.success(requestIgnoreBatteryOptimizations(activity))
+                result.success(requestIgnoreBatteryOptimizations(appContext))
             }
             "openOemBatterySettings" -> {
-                result.success(openOemBatterySettings(activity))
+                result.success(openOemBatterySettings(appContext))
+            }
+            "releaseForegroundService" -> {
+                result.success(AudioServiceReleaseHelper.releaseForegroundAndWakeLock())
             }
             else -> result.notImplemented()
         }

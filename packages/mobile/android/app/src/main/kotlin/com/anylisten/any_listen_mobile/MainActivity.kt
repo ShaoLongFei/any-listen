@@ -40,6 +40,7 @@ class MainActivity : AudioServiceActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        BackgroundKeepAliveManager.attachActivity(this)
 
         WindowCompat.setDecorFitsSystemWindows(window, false)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -90,8 +91,13 @@ class MainActivity : AudioServiceActivity() {
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, KEEPALIVE_CHANNEL)
             .setMethodCallHandler { call, result ->
-                BackgroundKeepAliveManager.handleMethodCall(this, call, result)
+                BackgroundKeepAliveManager.handleMethodCall(applicationContext, call, result)
             }
+    }
+
+    override fun onDestroy() {
+        BackgroundKeepAliveManager.detachActivity(this)
+        super.onDestroy()
     }
 
     override fun onRequestPermissionsResult(

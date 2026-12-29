@@ -148,12 +148,27 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
   @visibleForTesting
   void cancelPauseKeepAliveTimerForTest() => _cancelPauseKeepAliveTimer();
 
+  @visibleForTesting
+  void setPendingResumeForTest(String trackId, Duration position) {
+    _pendingResumeTrackId = trackId;
+    _pendingResumePosition = position;
+  }
+
+  @visibleForTesting
+  Duration get pendingResumePositionForTest => _pendingResumePosition;
+
+  void _clearPendingResume() {
+    _pendingResumeTrackId = null;
+    _pendingResumePosition = Duration.zero;
+  }
+
   static AudioProcessingState mapProcessingStateForService(
     String state, {
     required bool isSwitchingTrack,
   }) {
     return switch (state) {
       'idle' => isSwitchingTrack ? AudioProcessingState.loading : AudioProcessingState.idle,
+      'loading' => AudioProcessingState.loading,
       'buffering' => AudioProcessingState.buffering,
       'ready' => AudioProcessingState.ready,
       'completed' => AudioProcessingState.completed,
@@ -205,6 +220,7 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
     try {
       await super.stop();
     } catch (_) {}
+    await _keepAlive.releaseForegroundService();
   }
 
   void _emit(PlayerSnapshot next) {
@@ -371,6 +387,17 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
       }
     }
 
+    final hasError = evt.error != null && evt.error!.isNotEmpty;
+    final failedIdx = _snapshot.currentIndex;
+    final willAutoSkip = hasError &&
+        failedIdx >= 0 &&
+        _snapshot.queue.length > 1 &&
+        (_consecutiveLoadErrors + 1) < 4 &&
+        ((failedIdx + 1) % _snapshot.queue.length) != failedIdx;
+    if (willAutoSkip) {
+      _isSwitchingTrack = true;
+    }
+
     if (evt.playing) {
       _cancelPauseKeepAliveTimer();
     } else if (!_isSwitchingTrack &&
@@ -403,13 +430,12 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
       ),
     );
 
-    if (evt.error != null && evt.error!.isNotEmpty) {
+    if (hasError) {
       CrashDiagnosticsService.instance.recordBreadcrumb(
         'player',
         'jdsp error: ${evt.error}',
       );
       _consecutiveLoadErrors += 1;
-      final failedIdx = _snapshot.currentIndex;
       _emit(
         _snapshot.copyWith(
           isPlaying: false,
@@ -419,19 +445,17 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
           ),
         ),
       );
-      if (failedIdx >= 0 &&
-          _snapshot.queue.length > 1 &&
-          _consecutiveLoadErrors < 4) {
+      if (willAutoSkip) {
         final nextIdx = (failedIdx + 1) % _snapshot.queue.length;
-        if (nextIdx != failedIdx) {
-          unawaited(
-            Future<void>.delayed(const Duration(milliseconds: 200), () {
-              if (!_disposed && _snapshot.currentIndex == failedIdx) {
-                unawaited(_loadAndPlayIndex(nextIdx, isAutoSkip: true));
-              }
-            }),
-          );
-        }
+        unawaited(
+          Future<void>.delayed(const Duration(milliseconds: 200), () {
+            if (!_disposed && _snapshot.currentIndex == failedIdx) {
+              unawaited(_loadAndPlayIndex(nextIdx, isAutoSkip: true));
+            } else {
+              _isSwitchingTrack = false;
+            }
+          }),
+        );
       }
       return;
     }
@@ -444,6 +468,20 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
 
   void _broadcastPlaybackState(PlaybackEvent event) {
     final playing = _player.playing;
+    final stateName = switch (_player.processingState) {
+      ProcessingState.idle => 'idle',
+      ProcessingState.loading => 'loading',
+      ProcessingState.buffering => 'buffering',
+      ProcessingState.ready => 'ready',
+      ProcessingState.completed => 'completed',
+    };
+    if (playing) {
+      _cancelPauseKeepAliveTimer();
+    } else if (!_isSwitchingTrack &&
+        _player.processingState == ProcessingState.ready &&
+        !hasActivePauseKeepAliveTimer) {
+      _armPauseKeepAliveTimer();
+    }
     playbackState.add(
       playbackState.value.copyWith(
         controls: [
@@ -457,13 +495,10 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
           MediaAction.seekBackward,
         },
         androidCompactActionIndices: const [0, 1, 2],
-        processingState: switch (_player.processingState) {
-          ProcessingState.idle => AudioProcessingState.idle,
-          ProcessingState.loading => AudioProcessingState.loading,
-          ProcessingState.buffering => AudioProcessingState.buffering,
-          ProcessingState.ready => AudioProcessingState.ready,
-          ProcessingState.completed => AudioProcessingState.completed,
-        },
+        processingState: mapProcessingStateForService(
+          stateName,
+          isSwitchingTrack: _isSwitchingTrack,
+        ),
         playing: playing,
         updatePosition: _player.position,
         bufferedPosition: _player.bufferedPosition,
@@ -627,9 +662,11 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
     int index, {
     bool isAutoSkip = false,
     bool allowNegativeCache = false,
+    Duration? resumePosition,
   }) async {
     if (index < 0 || index >= _snapshot.queue.length) return;
     _cancelPauseKeepAliveTimer();
+    _clearPendingResume();
     if (!isAutoSkip) {
       unawaited(_keepAlive.promptNotificationOnceIfNeeded(db));
       _consecutiveLoadErrors = 0;
@@ -638,15 +675,12 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
     final cancelToken = CancelToken();
     _activeResolveCancel = cancelToken;
     _isSwitchingTrack = true;
+    var scheduledAutoSkip = false;
 
     final track = _snapshot.queue[index];
-    final resumePos = (_pendingResumeTrackId == track.id && _pendingResumePosition > Duration.zero)
-        ? _pendingResumePosition
+    final resumePos = (resumePosition != null && resumePosition > Duration.zero)
+        ? resumePosition
         : null;
-    if (_pendingResumeTrackId != track.id) {
-      _pendingResumeTrackId = null;
-      _pendingResumePosition = Duration.zero;
-    }
     CrashDiagnosticsService.instance.recordBreadcrumb(
       'player',
       'play id=${track.id} src=${track.source} q=${resolver.preferredQuality}',
@@ -779,17 +813,20 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
       if (_snapshot.queue.length > 1 && _consecutiveLoadErrors < 4) {
         final nextIdx = (index + 1) % _snapshot.queue.length;
         if (nextIdx != index) {
+          scheduledAutoSkip = true;
           unawaited(
             Future<void>.delayed(const Duration(milliseconds: 150), () {
               if (!cancelToken.isCancelled && _snapshot.currentIndex == index) {
                 unawaited(_loadAndPlayIndex(nextIdx, isAutoSkip: true));
+              } else if (_activeResolveCancel == cancelToken) {
+                _isSwitchingTrack = false;
               }
             }),
           );
         }
       }
     } finally {
-      if (_activeResolveCancel == cancelToken) {
+      if (!scheduledAutoSkip && _activeResolveCancel == cancelToken) {
         _isSwitchingTrack = false;
       }
     }
@@ -840,9 +877,16 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
         ? _jdspLastState == 'idle'
         : _player.processingState == ProcessingState.idle;
     if (isIdle && _snapshot.currentIndex >= 0) {
-      await _loadAndPlayIndex(_snapshot.currentIndex);
+      final cur = _snapshot.currentTrack;
+      final resumePos = (cur != null &&
+              _pendingResumeTrackId == cur.id &&
+              _pendingResumePosition > Duration.zero)
+          ? _pendingResumePosition
+          : null;
+      await _loadAndPlayIndex(_snapshot.currentIndex, resumePosition: resumePos);
       return;
     }
+    _clearPendingResume();
     if (_useJamesDsp) {
       await _jdspBridge.play();
     } else {
@@ -870,6 +914,13 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
 
   @override
   Future<void> seek(Duration position) async {
+    if (_pendingResumeTrackId != null) {
+      if (position <= Duration.zero) {
+        _clearPendingResume();
+      } else {
+        _pendingResumePosition = position;
+      }
+    }
     await _engineReady.future;
     if (_useJamesDsp) {
       await _jdspBridge.seek(position);
@@ -899,13 +950,19 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
   @override
   Future<void> stop() async {
     _cancelPauseKeepAliveTimer();
+    _clearPendingResume();
     _activeResolveCancel?.cancel('stopped');
-    if (_useJamesDsp) {
-      await _jdspBridge.stop();
-    } else {
-      await _player.stop();
-    }
-    await super.stop();
+    try {
+      if (_useJamesDsp) {
+        await _jdspBridge.stop();
+      } else {
+        await _player.stop();
+      }
+    } catch (_) {}
+    try {
+      await super.stop();
+    } catch (_) {}
+    await _keepAlive.releaseForegroundService();
   }
 
   Future<void> disposeHandler() async {

@@ -81,8 +81,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
 
   Future<void> _handleNotificationTap() async {
     final keepAlive = ref.read(mobileServicesProvider).keepAlive;
-    final granted = await keepAlive.requestNotificationPermission();
-    if (!granted) {
+    final outcome = await keepAlive.requestNotificationPermission();
+    if (outcome == NotificationPermissionOutcome.permanentlyDenied ||
+        outcome == NotificationPermissionOutcome.unsupported) {
       await keepAlive.openNotificationSettings();
     }
     await _refreshKeepAliveStatus();

@@ -4,6 +4,13 @@ import 'package:flutter/services.dart';
 
 import '../storage/mobile_database.dart';
 
+enum NotificationPermissionOutcome {
+  granted,
+  denied,
+  permanentlyDenied,
+  unsupported,
+}
+
 class BackgroundKeepAliveStatus {
   const BackgroundKeepAliveStatus({
     required this.supported,
@@ -67,13 +74,16 @@ class BackgroundKeepAliveService {
     return BackgroundKeepAliveStatus.unsupported;
   }
 
-  Future<bool> requestNotificationPermission() async {
-    if (!_useNative) return true;
+  Future<NotificationPermissionOutcome> requestNotificationPermission() async {
+    if (!_useNative) return NotificationPermissionOutcome.granted;
     try {
-      final granted = await _channel.invokeMethod<bool>('requestNotificationPermission');
-      return granted == true;
+      final raw = await _channel.invokeMethod<dynamic>('requestNotificationPermission');
+      if (raw == true || raw == 'granted') return NotificationPermissionOutcome.granted;
+      if (raw == 'permanently_denied') return NotificationPermissionOutcome.permanentlyDenied;
+      if (raw == 'unsupported') return NotificationPermissionOutcome.unsupported;
+      return NotificationPermissionOutcome.denied;
     } catch (_) {
-      return false;
+      return NotificationPermissionOutcome.denied;
     }
   }
 
@@ -107,6 +117,15 @@ class BackgroundKeepAliveService {
     }
   }
 
+  /// Explicitly stops Android's foreground media service and releases AudioService's
+  /// PARTIAL_WAKE_LOCK when playback stops or the 30-minute pause timeout expires.
+  Future<void> releaseForegroundService() async {
+    if (!_useNative) return;
+    try {
+      await _channel.invokeMethod<bool>('releaseForegroundService');
+    } catch (_) {}
+  }
+
   /// Requests Android 13+ notification permission at most once per install when the user
   /// starts playback, so lock-screen media controls appear without nagging on every tap.
   Future<void> promptNotificationOnceIfNeeded(MobileDatabase db) async {
@@ -115,8 +134,9 @@ class BackgroundKeepAliveService {
     _promptInFlight = true;
     try {
       final status = await getStatus();
+      if (!status.supported) return;
       db.setSetting(_promptedSettingKey, '1');
-      if (status.supported && !status.notificationGranted) {
+      if (status.sdkInt >= 33 && !status.notificationGranted) {
         await requestNotificationPermission();
       }
     } catch (_) {

@@ -139,6 +139,10 @@ void main() {
         AudioProcessingState.idle,
       );
       expect(
+        AnyListenAudioHandler.mapProcessingStateForService('loading', isSwitchingTrack: false),
+        AudioProcessingState.loading,
+      );
+      expect(
         AnyListenAudioHandler.mapProcessingStateForService('buffering', isSwitchingTrack: true),
         AudioProcessingState.buffering,
       );
@@ -146,6 +150,59 @@ void main() {
         AnyListenAudioHandler.mapProcessingStateForService('ready', isSwitchingTrack: false),
         AudioProcessingState.ready,
       );
+    });
+
+    test('finding1: 30-min pause expiry explicitly releases Android foreground service & wakeLock', () async {
+      const ch = MethodChannel('com.anylisten.android/keepalive_test_release_fgs');
+      final invoked = <String>[];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(ch, (call) async {
+        invoked.add(call.method);
+        return true;
+      });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(ch, null);
+      });
+
+      final keepAlive = BackgroundKeepAliveService(channelOverride: ch, useNativeChannel: true);
+      final handler = AnyListenAudioHandler(
+        db: db,
+        resolver: resolver,
+        pauseKeepAliveDuration: const Duration(milliseconds: 60),
+        keepAlive: keepAlive,
+      );
+      addTearDown(handler.disposeHandler);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+
+      handler.armPauseKeepAliveTimerForTest();
+      await Future<void>.delayed(const Duration(milliseconds: 120));
+
+      expect(invoked, contains('releaseForegroundService'));
+    });
+
+    test('finding2: pending resume position clears on explicit seek or stop so replay starts at 00:00', () async {
+      final handler = AnyListenAudioHandler(
+        db: db,
+        resolver: resolver,
+        pauseKeepAliveDuration: const Duration(minutes: 30),
+      );
+      addTearDown(handler.disposeHandler);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+
+      handler.setPendingResumeForTest('wy_100', const Duration(seconds: 83));
+      expect(handler.pendingResumePositionForTest, const Duration(seconds: 83));
+
+      try {
+        await handler.seek(Duration.zero);
+      } catch (_) {}
+      expect(handler.pendingResumePositionForTest, Duration.zero);
+
+      handler.setPendingResumeForTest('wy_100', const Duration(seconds: 42));
+      try {
+        await handler.stop();
+      } catch (_) {}
+      expect(handler.pendingResumePositionForTest, Duration.zero);
     });
   });
 
@@ -182,6 +239,39 @@ void main() {
       await svc.promptNotificationOnceIfNeeded(db);
       await svc.promptNotificationOnceIfNeeded(db);
       expect(reqCount, 1);
+    });
+
+    test('finding5: does not prompt or open Settings on API < 33 during first play', () async {
+      final db = MobileDatabase.open(':memory:');
+      addTearDown(db.close);
+
+      const ch = MethodChannel('com.anylisten.android/keepalive_test_api32');
+      var reqCount = 0;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(ch, (call) async {
+        if (call.method == 'getStatus') {
+          return {
+            'notificationGranted': false,
+            'ignoringBatteryOptimizations': false,
+            'isHyperOsOrMiui': false,
+            'manufacturer': 'Google',
+            'sdkInt': 32,
+          };
+        }
+        if (call.method == 'requestNotificationPermission') {
+          reqCount++;
+          return 'unsupported';
+        }
+        return true;
+      });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(ch, null);
+      });
+
+      final svc = BackgroundKeepAliveService(channelOverride: ch, useNativeChannel: true);
+      await svc.promptNotificationOnceIfNeeded(db);
+      expect(reqCount, 0);
     });
 
     testWidgets('SettingsScreen renders 后台播放保活 card with HyperOS shortcut and live statuses',
