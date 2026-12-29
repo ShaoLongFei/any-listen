@@ -40,7 +40,7 @@
       url: `/library?id=${LIST_IDS.LAST_PLAYED}`,
       name: $t('list_name__last_play'),
       icon: 'memories',
-      navIconKey: undefined as SkinNavIconKey | undefined,
+      navIconKey: 'history' as SkinNavIconKey,
       count: undefined as number | undefined,
       listInfo: undefined as AnyListen.List.MyListInfo | undefined,
     },

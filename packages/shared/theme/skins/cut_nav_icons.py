@@ -127,38 +127,51 @@ def crop_and_center(rgba: Image.Image, target_size: int = TARGET_SIZE, padding_r
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Cut 2x2 chibi icon sprite sheet into 4 transparent WebP icons.")
-    parser.add_argument("skin_id", help="Skin ID, e.g. ip_spongebob")
+    parser.add_argument("skin_id", help="Skin ID (e.g. ip_spongebob) or 'multi' when using --targets")
     parser.add_argument("source", type=Path, help="Source 2x2 image path")
     parser.add_argument("--preview", type=Path, default=None, help="Optional preview PNG over light & dark strips")
+    parser.add_argument(
+        "--targets",
+        type=str,
+        default=None,
+        help="Optional comma-separated 4 targets as skin_id:icon_key for TL,TR,BL,BR",
+    )
+    parser.add_argument("--web-only", action="store_true", help="Write only to shared Web/Desktop nav assets")
     args = parser.parse_args()
 
     src = Image.open(args.source).convert("RGBA")
     w, h = src.size
     hw, hh = w // 2, h // 2
     boxes = (
-        (0, 0, hw, hh),      # TL: discover
-        (hw, 0, w, hh),      # TR: charts
-        (0, hh, hw, h),      # BL: songlists
-        (hw, hh, w, h),      # BR: favorites
+        (0, 0, hw, hh),      # TL
+        (hw, 0, w, hh),      # TR
+        (0, hh, hw, h),      # BL
+        (hw, hh, w, h),      # BR
     )
 
-    web_dir = WEB_OUT_BASE / args.skin_id
-    mobile_dir = MOBILE_OUT_BASE / args.skin_id
-    web_dir.mkdir(parents=True, exist_ok=True)
-    mobile_dir.mkdir(parents=True, exist_ok=True)
+    if args.targets:
+        parsed_targets = [tuple(item.split(":", 1)) for item in args.targets.split(",")]
+        if len(parsed_targets) != 4 or any(len(pair) != 2 for pair in parsed_targets):
+            raise ValueError("--targets must contain exactly 4 skin_id:icon_key pairs")
+    else:
+        parsed_targets = [(args.skin_id, name) for name in QUADRANT_NAMES]
 
     results: list[tuple[str, Image.Image]] = []
-    for name, box in zip(QUADRANT_NAMES, boxes):
+    for (target_skin, icon_key), box in zip(parsed_targets, boxes):
         quad = src.crop(box)
         transparent = remove_outer_white_background(quad)
         icon = crop_and_center(transparent, TARGET_SIZE)
-        results.append((name, icon))
+        results.append((f"{target_skin}/{icon_key}", icon))
 
-        for out_dir in (web_dir, mobile_dir):
-            out_path = out_dir / f"{name}.webp"
+        out_dirs = [WEB_OUT_BASE / target_skin]
+        if not args.web_only:
+            out_dirs.append(MOBILE_OUT_BASE / target_skin)
+        for out_dir in out_dirs:
+            out_dir.mkdir(parents=True, exist_ok=True)
+            out_path = out_dir / f"{icon_key}.webp"
             icon.save(out_path, format="WEBP", quality=92, method=6, lossless=False)
-        size_kb = (web_dir / f"{name}.webp").stat().st_size / 1024
-        print(f"wrote {args.skin_id}/{name}.webp ({TARGET_SIZE}x{TARGET_SIZE}, {size_kb:.1f} KB)")
+        size_kb = (WEB_OUT_BASE / target_skin / f"{icon_key}.webp").stat().st_size / 1024
+        print(f"wrote {target_skin}/{icon_key}.webp ({TARGET_SIZE}x{TARGET_SIZE}, {size_kb:.1f} KB)")
 
     if args.preview:
         # Render 4 icons on top light bar (#FAF5E4) and bottom dark bar (#181822)

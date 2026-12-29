@@ -340,12 +340,12 @@ test('dark-skin contrast and desktop transparent clipping regression checks pass
   )
 })
 
-test('all 8 IP skins provide all 4 transparent WebP nav icons on disk and in built web bundle', async () => {
+test('all 8 IP skins provide all 5 transparent WebP nav icons on disk and in built web bundle', async () => {
   const { stat } = await import('node:fs/promises')
   const { SKIN_LIST } = await import('./skins-meta.js')
   const ipSkins = SKIN_LIST.filter((s) => s.group === 'ip')
   assert.equal(ipSkins.length, 8)
-  const navKeys = ['discover', 'charts', 'songlists', 'favorites']
+  const navKeys = ['discover', 'charts', 'songlists', 'favorites', 'history']
 
   let expectedEmittedCount = 0
   for (const skin of ipSkins) {
