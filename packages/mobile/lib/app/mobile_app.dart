@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -70,13 +72,16 @@ class AnyListenMobileApp extends ConsumerStatefulWidget {
   ConsumerState<AnyListenMobileApp> createState() => _AnyListenMobileAppState();
 }
 
-class _AnyListenMobileAppState extends ConsumerState<AnyListenMobileApp> {
+class _AnyListenMobileAppState extends ConsumerState<AnyListenMobileApp>
+    with WidgetsBindingObserver {
   BackgroundKeepAliveService? _keepAlive;
 
   @override
   void initState() {
     super.initState();
-    final keepAlive = ref.read(mobileServicesProvider).keepAlive;
+    WidgetsBinding.instance.addObserver(this);
+    final services = ref.read(mobileServicesProvider);
+    final keepAlive = services.keepAlive;
     _keepAlive = keepAlive;
     keepAlive.isForegroundCheck = () {
       final state = WidgetsBinding.instance.lifecycleState;
@@ -87,10 +92,23 @@ class _AnyListenMobileAppState extends ConsumerState<AnyListenMobileApp> {
       if (navCtx == null || !navCtx.mounted) return false;
       return showKeepAliveOemGuideDialog(navCtx, status);
     };
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(keepAlive.runAutoOnboardingOnceIfNeeded(services.db));
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      final services = ref.read(mobileServicesProvider);
+      unawaited(services.keepAlive.runAutoOnboardingOnceIfNeeded(services.db));
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _keepAlive?.onPromptOemGuide = null;
     _keepAlive?.isForegroundCheck = null;
     super.dispose();

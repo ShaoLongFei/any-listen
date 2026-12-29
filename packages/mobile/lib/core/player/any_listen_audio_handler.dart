@@ -668,7 +668,6 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
     _cancelPauseKeepAliveTimer();
     _clearPendingResume();
     if (!isAutoSkip) {
-      unawaited(_keepAlive.runAutoOnboardingOnceIfNeeded(db));
       _consecutiveLoadErrors = 0;
     }
     _activeResolveCancel?.cancel('track switched');
@@ -871,7 +870,6 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
   @override
   Future<void> play() async {
     _cancelPauseKeepAliveTimer();
-    unawaited(_keepAlive.runAutoOnboardingOnceIfNeeded(db));
     await _engineReady.future;
     final isIdle = _useJamesDsp
         ? _jdspLastState == 'idle'

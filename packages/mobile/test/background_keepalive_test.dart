@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:any_listen_mobile/app/app_providers.dart';
+import 'package:any_listen_mobile/app/mobile_app.dart';
 import 'package:any_listen_mobile/core/cache/audio_cache_proxy.dart';
 import 'package:any_listen_mobile/core/catalog/catalog_engine.dart';
 import 'package:any_listen_mobile/core/models/music_models.dart';
@@ -548,6 +549,92 @@ void main() {
       await tester.scrollUntilVisible(find.text('华为 / HarmonyOS 应用启动管理'), 260);
       expect(find.text('华为 / HarmonyOS 应用启动管理'), findsOneWidget);
       expect(find.text('小米 / HyperOS 省电策略'), findsNothing);
+    });
+
+    testWidgets('AnyListenMobileApp triggers chained onboarding immediately on launch without playing music',
+        (tester) async {
+      final tmpDir = Directory.systemTemp.createTempSync('any_listen_ka_launch_');
+      addTearDown(() => tmpDir.deleteSync(recursive: true));
+      final db = MobileDatabase.open(':memory:');
+      addTearDown(db.close);
+
+      const ch = MethodChannel('com.anylisten.android/keepalive_test_launch');
+      final sequence = <String>[];
+      var notifGranted = false;
+      var batteryIgnored = false;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(ch, (call) async {
+        sequence.add(call.method);
+        if (call.method == 'getStatus') {
+          return {
+            'notificationGranted': notifGranted,
+            'ignoringBatteryOptimizations': batteryIgnored,
+            'oemFamily': 'vivo',
+            'hasOemBatterySettings': true,
+            'isHyperOsOrMiui': false,
+            'manufacturer': 'vivo',
+            'sdkInt': 35,
+          };
+        }
+        if (call.method == 'requestNotificationPermission') {
+          notifGranted = true;
+          return 'granted';
+        }
+        if (call.method == 'requestIgnoreBatteryOptimizations') {
+          batteryIgnored = true;
+          return true;
+        }
+        return true;
+      });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(ch, null);
+      });
+
+      final keepAlive = BackgroundKeepAliveService(channelOverride: ch, useNativeChannel: true);
+      final cacheProxy = AudioCacheProxy(cacheDirPath: tmpDir.path);
+      final catalog = CatalogEngine(bundleCode: 'globalThis.initOnlineMetadataProvider = () => {};');
+      final sourcePool = LxSourcePool(loadAsset: (_) async => '');
+      final resolver = TrackResolver(
+        db: db,
+        catalog: catalog,
+        sourcePool: sourcePool,
+        scorer: SourceScorer(db: db),
+        racer: SourceRacer(),
+        cacheProxy: cacheProxy,
+      );
+      final services = MobileAppServices(
+        db: db,
+        catalog: catalog,
+        sourcePool: sourcePool,
+        scorer: SourceScorer(db: db),
+        racer: SourceRacer(),
+        cacheProxy: cacheProxy,
+        resolver: resolver,
+        audioHandler: AnyListenAudioHandler(db: db, resolver: resolver),
+        roamEngine: RoamEngine(db: db, graphClient: WyGraphClient(catalog: catalog)),
+        keepAlive: keepAlive,
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [mobileServicesProvider.overrideWithValue(services)],
+          child: const AnyListenMobileApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Immediately after entering app, Steps 1 & 2 ran and Step 3 OEM guide dialog is visible
+      expect(
+        sequence.where((e) => e != 'getStatus').toList(),
+        ['requestNotificationPermission', 'requestIgnoreBatteryOptimizations'],
+      );
+      expect(find.text('完成后台播放保活'), findsOneWidget);
+      expect(find.text('最后一步 · vivo / iQOO 后台高耗电管理'), findsOneWidget);
+
+      await tester.tap(find.text('前往设置'));
+      await tester.pumpAndSettle();
+      expect(sequence, contains('openOemBatterySettings'));
     });
   });
 }
