@@ -154,6 +154,7 @@ class BackgroundKeepAliveService {
   BackgroundKeepAliveService({
     MethodChannel? channelOverride,
     bool? useNativeChannel,
+    this.onPromptIntroConsent,
     this.onPromptOemGuide,
     this.isForegroundCheck,
   })  : _channel = channelOverride ?? channel,
@@ -168,6 +169,11 @@ class BackgroundKeepAliveService {
   final MethodChannel _channel;
   final bool _useNative;
   bool _promptInFlight = false;
+
+  /// Optional pre-flight consent dialog shown BEFORE firing any system permission dialogs,
+  /// explaining what permissions will be requested and why. Returns `true` if the user
+  /// agreed to proceed, `false` to skip onboarding without popping system dialogs.
+  Future<bool> Function(BackgroundKeepAliveStatus status)? onPromptIntroConsent;
 
   /// Optional UI hook presented as Step 3 of automatic chained onboarding on OEM ROMs
   /// (Xiaomi/HyperOS, Huawei/HarmonyOS, Honor/MagicOS, OPPO/OnePlus/Realme, vivo/iQOO,
@@ -267,9 +273,10 @@ class BackgroundKeepAliveService {
 
   /// Runs the automatic chained keep-alive onboarding at most once per install while in
   /// foreground:
+  ///   0. Pre-flight consent dialog explaining why these permissions are needed (if registered)
   ///   1. System notification permission dialog (Android 13+, if not yet granted)
   ///   2. System "ignore battery optimizations" dialog (awaiting user choice, if not whitelisted)
-  ///   3. Multi-OEM battery policy guide dialog (for Xiaomi/Huawei/Honor/OPPO/vivo/Samsung/etc.)
+  ///   3. Multi-OEM battery policy guide (for Xiaomi/Huawei/Honor/OPPO/vivo/Samsung/Meizu/ASUS)
   Future<void> runAutoOnboardingOnceIfNeeded(MobileDatabase db) async {
     if (!_useNative || _promptInFlight) return;
     if (db.getSetting(onboardingSettingKey) == '1') return;
@@ -280,18 +287,34 @@ class BackgroundKeepAliveService {
       var status = await getStatus();
       if (!status.supported) return;
 
-      // Mark prompted once we actually begin in foreground so we never nag repeatedly.
+      final needsNotif = status.sdkInt >= 33 && !status.notificationGranted;
+      final needsBattery = !status.ignoringBatteryOptimizations;
+      final needsOem = status.hasOemBatterySettings;
+
+      // Mark prompted once we actually evaluate in foreground so we never nag repeatedly.
       db.setSetting(onboardingSettingKey, '1');
       db.setSetting(_promptedSettingKey, '1');
 
-      if (status.notificationGranted &&
-          status.ignoringBatteryOptimizations &&
-          !status.hasOemBatterySettings) {
+      if (!needsNotif && !needsBattery && !needsOem) {
+        return;
+      }
+
+      // Step 0: Show clear explanation & ask user consent before firing any system dialogs.
+      if (onPromptIntroConsent != null) {
+        if (isForegroundCheck != null && !isForegroundCheck!()) return;
+        final agreed = await onPromptIntroConsent!(status);
+        if (!agreed) return;
+      }
+
+      // If Step 1 & Step 2 are already granted and only OEM settings remain, jump directly
+      // after the user consented in Step 0 instead of showing a second redundant dialog.
+      if (!needsNotif && !needsBattery && needsOem) {
+        await openOemBatterySettings();
         return;
       }
 
       // Step 1: Notification permission (Android 13+)
-      if (status.sdkInt >= 33 && !status.notificationGranted) {
+      if (needsNotif) {
         await requestNotificationPermission();
         status = await getStatus();
       }

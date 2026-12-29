@@ -624,7 +624,16 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Immediately after entering app, Steps 1 & 2 ran and Step 3 OEM guide dialog is visible
+      // Step 0: Pre-flight consent dialog appears FIRST before any system permission calls
+      expect(find.text('开启后台听歌防中断'), findsOneWidget);
+      expect(find.text('同意并开始配置'), findsOneWidget);
+      expect(find.text('暂不开启'), findsOneWidget);
+      expect(sequence.where((e) => e != 'getStatus').toList(), isEmpty);
+
+      // User taps "同意并开始配置" -> chains Notification -> Battery -> OEM guide dialog
+      await tester.tap(find.text('同意并开始配置'));
+      await tester.pumpAndSettle();
+
       expect(
         sequence.where((e) => e != 'getStatus').toList(),
         ['requestNotificationPermission', 'requestIgnoreBatteryOptimizations'],
@@ -635,6 +644,128 @@ void main() {
       await tester.tap(find.text('前往设置'));
       await tester.pumpAndSettle();
       expect(sequence, contains('openOemBatterySettings'));
+    });
+
+    testWidgets('Declining pre-flight consent dialog skips all system permission requests',
+        (tester) async {
+      final tmpDir = Directory.systemTemp.createTempSync('any_listen_ka_decline_');
+      addTearDown(() => tmpDir.deleteSync(recursive: true));
+      final db = MobileDatabase.open(':memory:');
+      addTearDown(db.close);
+
+      const ch = MethodChannel('com.anylisten.android/keepalive_test_decline');
+      final sequence = <String>[];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(ch, (call) async {
+        sequence.add(call.method);
+        if (call.method == 'getStatus') {
+          return {
+            'notificationGranted': false,
+            'ignoringBatteryOptimizations': false,
+            'oemFamily': 'xiaomi',
+            'hasOemBatterySettings': true,
+            'isHyperOsOrMiui': true,
+            'manufacturer': 'Xiaomi',
+            'sdkInt': 37,
+          };
+        }
+        return true;
+      });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(ch, null);
+      });
+
+      final keepAlive = BackgroundKeepAliveService(channelOverride: ch, useNativeChannel: true);
+      final cacheProxy = AudioCacheProxy(cacheDirPath: tmpDir.path);
+      final catalog = CatalogEngine(bundleCode: 'globalThis.initOnlineMetadataProvider = () => {};');
+      final sourcePool = LxSourcePool(loadAsset: (_) async => '');
+      final resolver = TrackResolver(
+        db: db,
+        catalog: catalog,
+        sourcePool: sourcePool,
+        scorer: SourceScorer(db: db),
+        racer: SourceRacer(),
+        cacheProxy: cacheProxy,
+      );
+      final services = MobileAppServices(
+        db: db,
+        catalog: catalog,
+        sourcePool: sourcePool,
+        scorer: SourceScorer(db: db),
+        racer: SourceRacer(),
+        cacheProxy: cacheProxy,
+        resolver: resolver,
+        audioHandler: AnyListenAudioHandler(db: db, resolver: resolver),
+        roamEngine: RoamEngine(db: db, graphClient: WyGraphClient(catalog: catalog)),
+        keepAlive: keepAlive,
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [mobileServicesProvider.overrideWithValue(services)],
+          child: const AnyListenMobileApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('开启后台听歌防中断'), findsOneWidget);
+      await tester.tap(find.text('暂不开启'));
+      await tester.pumpAndSettle();
+
+      // Zero system permission calls should have fired, and onboarding is marked done
+      expect(sequence.where((e) => e != 'getStatus').toList(), isEmpty);
+      expect(db.getSetting(BackgroundKeepAliveService.onboardingSettingKey), '1');
+    });
+
+    test('OEM-only remaining step jumps directly after intro consent without redundant second dialog',
+        () async {
+      final db = MobileDatabase.open(':memory:');
+      addTearDown(db.close);
+
+      const ch = MethodChannel('com.anylisten.android/keepalive_oem_only');
+      final sequence = <String>[];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(ch, (call) async {
+        sequence.add(call.method);
+        if (call.method == 'getStatus') {
+          return {
+            'notificationGranted': true,
+            'ignoringBatteryOptimizations': true,
+            'oemFamily': 'xiaomi',
+            'hasOemBatterySettings': true,
+            'isHyperOsOrMiui': true,
+            'manufacturer': 'Xiaomi',
+            'sdkInt': 37,
+          };
+        }
+        return true;
+      });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(ch, null);
+      });
+
+      var introCount = 0;
+      var oemSecondDialogCount = 0;
+      final svc = BackgroundKeepAliveService(
+        channelOverride: ch,
+        useNativeChannel: true,
+        isForegroundCheck: () => true,
+        onPromptIntroConsent: (_) async {
+          introCount++;
+          return true;
+        },
+        onPromptOemGuide: (_) async {
+          oemSecondDialogCount++;
+          return true;
+        },
+      );
+
+      await svc.runAutoOnboardingOnceIfNeeded(db);
+      expect(introCount, 1);
+      expect(oemSecondDialogCount, 0);
+      expect(sequence.where((e) => e != 'getStatus').toList(), ['openOemBatterySettings']);
     });
   });
 }

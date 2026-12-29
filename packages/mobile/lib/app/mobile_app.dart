@@ -87,6 +87,11 @@ class _AnyListenMobileAppState extends ConsumerState<AnyListenMobileApp>
       final state = WidgetsBinding.instance.lifecycleState;
       return state == null || state == AppLifecycleState.resumed;
     };
+    keepAlive.onPromptIntroConsent = (status) async {
+      final navCtx = rootNavigatorKey.currentContext;
+      if (navCtx == null || !navCtx.mounted) return false;
+      return showKeepAliveIntroConsentDialog(navCtx, status);
+    };
     keepAlive.onPromptOemGuide = (status) async {
       final navCtx = rootNavigatorKey.currentContext;
       if (navCtx == null || !navCtx.mounted) return false;
@@ -109,6 +114,7 @@ class _AnyListenMobileAppState extends ConsumerState<AnyListenMobileApp>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _keepAlive?.onPromptIntroConsent = null;
     _keepAlive?.onPromptOemGuide = null;
     _keepAlive?.isForegroundCheck = null;
     super.dispose();
