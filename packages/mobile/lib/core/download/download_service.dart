@@ -630,7 +630,9 @@ class DownloadService {
 
     for (final ct in failedRows) {
       final task = existingTasksByKey[ct.trackKey];
-      if (task != null && task.status == DownloadTaskStatus.failed) {
+      if (task != null &&
+          task.status == DownloadTaskStatus.failed &&
+          task.targetCollections.contains(collectionId)) {
         final nextStatus = _shouldWaitForWifi(allowCellular: task.allowCellular)
             ? DownloadTaskStatus.waitingWifi
             : DownloadTaskStatus.queued;

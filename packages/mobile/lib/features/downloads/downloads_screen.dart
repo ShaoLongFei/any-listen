@@ -182,7 +182,13 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen>
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text('下载中 (${tasks.length})'),
+                    Flexible(
+                      child: Text(
+                        '下载中 (${tasks.length})',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
                     if (overview.activeTaskCount > 0) ...[
                       const SizedBox(width: 5),
                       Container(
@@ -659,32 +665,27 @@ class _CollectionsTab extends ConsumerWidget {
                                 ],
                               ),
                               const SizedBox(height: 5),
-                              Row(
-                                children: [
-                                  Text(
-                                    progressText,
-                                    style: JournalTheme.monoMeta(
-                                      fontSize: 11.5,
-                                      color: cs.onSurfaceVariant,
-                                    ),
+                              Text.rich(
+                                TextSpan(
+                                  style: JournalTheme.monoMeta(
+                                    fontSize: 11.5,
+                                    color: cs.onSurfaceVariant,
                                   ),
-                                  if (col.failedCount > 0) ...[
-                                    Text(
-                                      ' · ${col.failedCount} 首失败',
-                                      style: JournalTheme.monoMeta(
-                                        fontSize: 11.5,
-                                        color: cs.error,
+                                  children: [
+                                    TextSpan(text: progressText),
+                                    if (col.failedCount > 0)
+                                      TextSpan(
+                                        text: ' · ${col.failedCount} 首失败',
+                                        style: TextStyle(color: cs.error),
                                       ),
+                                    TextSpan(
+                                      text:
+                                          ' · ${formatDownloadBytes(col.totalSizeBytes)}',
                                     ),
                                   ],
-                                  Text(
-                                    ' · ${formatDownloadBytes(col.totalSizeBytes)}',
-                                    style: JournalTheme.monoMeta(
-                                      fontSize: 11.5,
-                                      color: cs.onSurfaceVariant,
-                                    ),
-                                  ),
-                                ],
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                               ),
                             ],
                           ),
@@ -755,12 +756,28 @@ class _QueueTab extends ConsumerWidget {
         tasks.any((t) => t.status == DownloadTaskStatus.waitingWifi);
     final hasPaused = tasks.any((t) => t.status == DownloadTaskStatus.paused);
     final snap = services.networkProbe.snapshot;
-    final restricted = services.downloadService.wifiOnlyEnabled &&
-        (snap.transport == NetworkTransport.cellular ||
-            snap.transport == NetworkTransport.offline ||
-            snap.isMetered);
+    final isOffline = snap.transport == NetworkTransport.offline;
+    final isCellularOrMetered = !isOffline &&
+        (snap.transport == NetworkTransport.cellular || snap.isMetered);
 
-    if (hasWaitingWifi && !hasPaused && restricted) {
+    if (hasWaitingWifi && services.downloadService.wifiOnlyEnabled && isOffline) {
+      if (hasPaused) {
+        await services.downloadService.resumeTask('all');
+      }
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(content: Text('当前处于离线状态，联网后将自动继续')),
+          );
+      }
+      return;
+    }
+
+    if (hasWaitingWifi &&
+        !hasPaused &&
+        services.downloadService.wifiOnlyEnabled &&
+        isCellularOrMetered) {
       await services.downloadService.resumeTask('all', allowCellular: true);
       if (context.mounted) {
         ScaffoldMessenger.of(context)
@@ -772,6 +789,35 @@ class _QueueTab extends ConsumerWidget {
       return;
     }
     await services.downloadService.resumeTask('all');
+  }
+
+  Future<void> _resumeSingleTask(
+    BuildContext context,
+    MobileAppServices services,
+    DownloadTaskRecord task,
+  ) async {
+    if (task.status == DownloadTaskStatus.waitingWifi) {
+      final snap = services.networkProbe.snapshot;
+      if (snap.transport == NetworkTransport.offline) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(
+              const SnackBar(content: Text('当前处于离线状态，联网后将自动继续')),
+            );
+        }
+        return;
+      }
+      final isCellularOrMetered =
+          snap.transport == NetworkTransport.cellular || snap.isMetered;
+      await services.downloadService.resumeTask(
+        task.taskId,
+        allowCellular:
+            services.downloadService.wifiOnlyEnabled && isCellularOrMetered,
+      );
+      return;
+    }
+    await services.downloadService.resumeTask(task.taskId);
   }
 
   @override
@@ -851,11 +897,7 @@ class _QueueTab extends ConsumerWidget {
                   cs: cs,
                   tokens: tokens,
                   onPause: () => services.downloadService.pauseTask(task.taskId),
-                  onResume: () => services.downloadService.resumeTask(
-                    task.taskId,
-                    allowCellular:
-                        task.status == DownloadTaskStatus.waitingWifi,
-                  ),
+                  onResume: () => _resumeSingleTask(context, services, task),
                   onRetry: () => services.downloadService.retryTask(task.taskId),
                   onCancel: () =>
                       services.downloadService.cancelTask(task.taskId),

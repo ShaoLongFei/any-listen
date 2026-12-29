@@ -789,4 +789,170 @@ void main() {
       isFalse,
     );
   });
+
+  testWidgets(
+      'Queue tab does not flip allowCellular when completely offline under wifiOnly',
+      (tester) async {
+    final completer = Completer<ResolvedDownloadAudio?>();
+    final env = await _TestEnv.create(
+      resolveAudioStream: (_, _, _) => completer.future,
+    );
+    addTearDown(() async {
+      if (!completer.isCompleted) completer.complete(null);
+      await env.dispose();
+    });
+
+    final wifiTrack = _track('701', '离线等待曲目');
+    env.seedTask(wifiTrack, status: DownloadTaskStatus.waitingWifi);
+    env.networkProbe.applyNativeStatus({
+      'transport': 'offline',
+      'isMetered': false,
+      'isConnected': false,
+    });
+    env.downloadService.setWifiOnly(true);
+
+    await tester.pumpWidget(
+      _wrapApp(env.services, const DownloadsScreen(initialTabIndex: 2)),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+
+    // Resume all while offline keeps allowCellular=false and waitingWifi
+    await tester.tap(find.text('全部继续'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    final afterAll = env.store.listTasks().single;
+    expect(afterAll.allowCellular, isFalse);
+    expect(afterAll.status, DownloadTaskStatus.waitingWifi);
+    expect(find.text('当前处于离线状态，联网后将自动继续'), findsOneWidget);
+
+    // Per-task waitingWifi resume while offline also keeps allowCellular=false
+    await tester.tap(find.byTooltip('流量继续'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    final afterSingle = env.store.listTasks().single;
+    expect(afterSingle.allowCellular, isFalse);
+    expect(afterSingle.status, DownloadTaskStatus.waitingWifi);
+  });
+
+  test('retryCollectionFailed merges collectionId into existing unlinked failed task',
+      () async {
+    final completer = Completer<ResolvedDownloadAudio?>();
+    final env = await _TestEnv.create(
+      resolveAudioStream: (_, _, _) => completer.future,
+    );
+    addTearDown(() async {
+      if (!completer.isCompleted) completer.complete(null);
+      await env.dispose();
+    });
+
+    final sharedTrack = _track('801', '跨列表失败曲目');
+    final now = DateTime.now().millisecondsSinceEpoch;
+    env.store.upsertCollection(
+      DownloadCollectionRecord(
+        collectionId: 'online:wy:801col',
+        kind: 'online',
+        sourceListId: '801col',
+        sourcePlatform: 'wy',
+        name: '重试关联测试歌单',
+        preferredQuality: 'flac',
+        autoSync: false,
+        totalCount: 1,
+        createdAt: now,
+        updatedAt: now,
+      ),
+      [
+        DownloadCollectionTrackRecord(
+          collectionId: 'online:wy:801col',
+          trackKey: buildTrackKey(sharedTrack),
+          position: 0,
+          trackJson: jsonEncode(sharedTrack.toJson()),
+          status: DownloadTaskStatus.failed,
+          addedAt: now,
+        ),
+      ],
+    );
+    // Existing failed task only targeted singles (missing collectionId)
+    env.seedTask(
+      sharedTrack,
+      status: DownloadTaskStatus.failed,
+      targetSingle: true,
+      targetCollections: const [],
+      requestedQuality: '320k',
+      errorMessage: '网络中断',
+    );
+    env.downloadService.setWifiOnly(false);
+
+    await env.downloadService.retryCollectionFailed('online:wy:801col');
+
+    final task = env.store.listTasks().single;
+    expect(task.targetSingle, isTrue);
+    expect(task.targetCollections, contains('online:wy:801col'));
+    expect(task.requestedQuality, 'flac');
+    expect(task.status, isNot(DownloadTaskStatus.failed));
+
+    final colRow = env.store.getCollectionTracks('online:wy:801col').single;
+    expect(colRow.status, isNot(DownloadTaskStatus.failed));
+  });
+
+  testWidgets('Collections tab renders cleanly at 320x640 with large counts and failed badge',
+      (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final env = await _TestEnv.create();
+    addTearDown(env.dispose);
+
+    final track = _track('901', '大体积曲目');
+    env.seedTrack(
+      track,
+      actualQuality: 'flac24bit',
+      audioSizeBytes: 1234 * 1024 * 1024,
+    );
+    final now = DateTime.now().millisecondsSinceEpoch;
+    env.store.upsertCollection(
+      DownloadCollectionRecord(
+        collectionId: 'online:wy:901col',
+        kind: 'online',
+        sourceListId: '901col',
+        sourcePlatform: 'wy',
+        name: '超长标题歌单在320像素窄屏下不应该发生任何横向溢出',
+        preferredQuality: 'flac24bit',
+        autoSync: false,
+        totalCount: 9999,
+        createdAt: now,
+        updatedAt: now,
+      ),
+      [
+        DownloadCollectionTrackRecord(
+          collectionId: 'online:wy:901col',
+          trackKey: buildTrackKey(track),
+          position: 0,
+          trackJson: jsonEncode(track.toJson()),
+          status: DownloadTaskStatus.completed,
+          addedAt: now,
+        ),
+        for (var i = 0; i < 12; i++)
+          DownloadCollectionTrackRecord(
+            collectionId: 'online:wy:901col',
+            trackKey: 'wy:fail_$i',
+            position: i + 1,
+            trackJson: jsonEncode(_track('fail_$i', '失败$i').toJson()),
+            status: DownloadTaskStatus.failed,
+            addedAt: now,
+          ),
+      ],
+    );
+    env.downloadService.setWifiOnly(false);
+
+    await tester.pumpWidget(
+      _wrapApp(env.services, const DownloadsScreen(initialTabIndex: 1)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.textContaining('12 首失败'), findsOneWidget);
+  });
 }
