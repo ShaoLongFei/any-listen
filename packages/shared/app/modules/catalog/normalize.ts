@@ -110,7 +110,6 @@ export const verifyOnlineMusicArray = (
         meta.year = Math.trunc(meta.year)
       }
       meta.qualitys = qualityFilter(meta.qualitys ?? {})
-      if (meta.filePath != null) meta.filePath = substrLength(String(meta.filePath), 2048)
       if (meta.bitrateLabel != null) meta.bitrateLabel = substrLength(String(meta.bitrateLabel), 50)
       if (meta.sizeStr != null) meta.sizeStr = substrLength(String(meta.sizeStr), 50)
       if (meta.ext != null) meta.ext = substrLength(String(meta.ext), 50)
@@ -121,7 +120,6 @@ export const verifyOnlineMusicArray = (
         name: trackName,
         singer,
         interval,
-        isLocal: false,
         meta,
       }
     } catch {

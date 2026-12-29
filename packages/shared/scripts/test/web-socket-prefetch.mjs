@@ -16,7 +16,7 @@ const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH 
 const base = await realpath(tmpdir()), dir = await mkdtemp(path.join(base, 'anylisten-ws-'))
 const data = path.join(dir, 'data'), release = path.join(dir, 'release'), password = randomUUID()
 const ids = ['fixture-a', 'fixture-b', 'fixture-c'], prefix = 16384, wav = makeWav(1)
-const track = id => ({ id, name: id, singer: 'Fixture', isLocal: false, meta: { source: 'kw', musicId: id, qualitys: { '128k': {} } } })
+const track = id => ({ id, name: id, singer: 'Fixture', meta: { source: 'kw', musicId: id, qualitys: { '128k': {} } } })
 const requests = [], streams = new Map()
 async function until(check, label, ms = 10000) {
   const end = Date.now() + ms

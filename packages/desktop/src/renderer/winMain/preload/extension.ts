@@ -78,11 +78,5 @@ export const createClientExtension = (main: MainCall) => {
     async updateExtensionSettings(extId, config) {
       return main.updateExtensionSettings(extId, config)
     },
-    async listProviderAction<T extends keyof AnyListen.IPCExtension.ListProviderAction>(
-      action: T,
-      params: Parameters<AnyListen.IPCExtension.ListProviderAction[T]>[0]
-    ): Promise<Awaited<ReturnType<AnyListen.IPCExtension.ListProviderAction[T]>>> {
-      return main.listProviderAction(action, params)
-    },
   } satisfies Partial<AnyListen.IPC.ServerIPC>
 }

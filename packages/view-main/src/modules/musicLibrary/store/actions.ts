@@ -25,9 +25,7 @@ import { musicLibraryState } from './state'
 
 export { getSubUserLists, setFetchingListStatus, setUserListInited, userListExist, clearListCover, setListCover } from './commit'
 export {
-  parseMusicMetadata,
   removeUserList,
-  sortListMusics,
   syncUserList,
   updateListMusicsPosition,
   getListPrevSelectId,
@@ -65,48 +63,6 @@ export const createUserList = async (position: number, info: AnyListen.List.User
         type: info.type,
         name: info.name,
         // TODO
-        parentId: null,
-        meta: {
-          ...info.meta,
-          createTime: Date.now(),
-          playCount: 0,
-          songCount: 0,
-          posTime: Date.now(),
-          updateTime: Date.now(),
-        },
-      }
-      await createUserListFromRemote({
-        position,
-        listInfos: [listInfo],
-      })
-      return listInfo.id
-    }
-    case 'local': {
-      const listInfo: AnyListen.List.LocalListInfo = {
-        id: generateIdSimple(),
-        type: info.type,
-        name: info.name,
-        parentId: null,
-        meta: {
-          ...info.meta,
-          createTime: Date.now(),
-          playCount: 0,
-          songCount: 0,
-          posTime: Date.now(),
-          updateTime: Date.now(),
-        },
-      }
-      await createUserListFromRemote({
-        position,
-        listInfos: [listInfo],
-      })
-      return listInfo.id
-    }
-    case 'remote': {
-      const listInfo = {
-        id: generateIdSimple(),
-        type: info.type,
-        name: info.name,
         parentId: null,
         meta: {
           ...info.meta,
@@ -167,32 +123,6 @@ export const updateUserList = async (info: AnyListen.List.UserListInfo) => {
         ],
       })
       break
-    case 'local': {
-      const listInfo = {
-        ...targetList,
-        name: info.name,
-        meta: {
-          ...targetList.meta,
-          ...info.meta,
-          updateTime: Date.now(),
-        },
-      }
-      await updateUserListFromRemote({ lists: [listInfo] })
-      break
-    }
-    case 'remote': {
-      const listInfo = {
-        ...targetList,
-        name: info.name,
-        meta: {
-          ...targetList.meta,
-          ...info.meta,
-          updateTime: Date.now(),
-        },
-      }
-      await updateUserListFromRemote({ lists: [listInfo] })
-      break
-    }
     case 'online': {
       const listInfo = {
         ...targetList,

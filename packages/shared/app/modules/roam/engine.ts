@@ -313,7 +313,7 @@ export class RoamEngine {
             name: req.musicInfo.name,
             singer: req.musicInfo.singer,
             musicId: req.musicInfo.id,
-            source: req.musicInfo.isLocal ? 'local' : req.musicInfo.meta.source,
+            source: req.musicInfo.meta.source,
             event: req.event,
             ratio: Number(ratio.toFixed(2)),
             ts: now,
@@ -346,7 +346,7 @@ export class RoamEngine {
               score: Math.max(-6, Math.min(8, Number((decayed + delta).toFixed(3)))),
               updatedAt: now,
               wyArtistId:
-                (!req.musicInfo.isLocal && typeof req.musicInfo.meta.wyArtistId === 'string'
+                (typeof req.musicInfo.meta.wyArtistId === 'string'
                   ? req.musicInfo.meta.wyArtistId
                   : prev?.wyArtistId) ?? undefined,
             }

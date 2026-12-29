@@ -57,20 +57,13 @@
       onsourcechange(null)
       return
     }
-    if (_musicInfo.isLocal) {
-      if (!currentSource) {
-        currentSource = sourceList.val[0]
-        selectedSourceId = currentSource.sId
-      }
-    } else {
-      const targetSource = sourceList.val.find((item) => item.id === _musicInfo?.meta.source)
-      if (targetSource && currentSource?.id !== targetSource.id) {
-        selectedSourceId = targetSource.sId
-        currentSource = targetSource
-      } else if (!currentSource) {
-        currentSource = sourceList.val[0]
-        selectedSourceId = currentSource.sId
-      }
+    const targetSource = sourceList.val.find((item) => item.id === _musicInfo?.meta.source)
+    if (targetSource && currentSource?.id !== targetSource.id) {
+      selectedSourceId = targetSource.sId
+      currentSource = targetSource
+    } else if (!currentSource) {
+      currentSource = sourceList.val[0]
+      selectedSourceId = currentSource.sId
     }
     onsourcechange(currentSource ?? sourceList.val[0])
   }

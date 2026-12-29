@@ -79,7 +79,6 @@ export const logs: Record<AnyListen.LogType, ReturnType<typeof createLogcat>> = 
   App: createLogcat('App'),
   ExtensionService: createLogcat('ExtensionService'),
   ProxyService: createLogcat('ProxyService'),
-  WebdavSync: createLogcat('WebdavSync'),
 }
 export const initAppLog = async (dataPath: string) => {
   const logPath = joinPath(dataPath, LOG_NAMES.LOG_DIR)
@@ -87,7 +86,6 @@ export const initAppLog = async (dataPath: string) => {
   await logs.App.init(logPath, LOG_NAMES.APP)
   await logs.ExtensionService.init(logPath, LOG_NAMES.EXTENSION_SERVICE)
   await logs.ProxyService.init(logPath, LOG_NAMES.PROXY)
-  await logs.WebdavSync.init(logPath, LOG_NAMES.WEBDAV_SYNC)
 }
 
 export { appLogEvent } from './event'

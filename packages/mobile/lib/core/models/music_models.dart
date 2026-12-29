@@ -54,7 +54,6 @@ class MusicTrack {
     this.picUrl,
     this.qualitys = const {},
     this.extraMeta = const {},
-    this.isLocal = false,
   });
 
   final String id;
@@ -68,7 +67,6 @@ class MusicTrack {
   final String? picUrl;
   final Map<String, Map<String, dynamic>> qualitys;
   final Map<String, dynamic> extraMeta;
-  final bool isLocal;
 
   Map<String, dynamic> toMetaMap() {
     return {
@@ -88,7 +86,6 @@ class MusicTrack {
       'name': name,
       'singer': singer,
       'interval': interval,
-      'isLocal': isLocal,
       'meta': toMetaMap(),
     };
   }
@@ -152,7 +149,6 @@ class MusicTrack {
       picUrl: picUrl ?? this.picUrl,
       qualitys: qualitys ?? this.qualitys,
       extraMeta: extraMeta,
-      isLocal: isLocal,
     );
   }
 
@@ -199,7 +195,6 @@ class MusicTrack {
       picUrl: rawMeta['picUrl']?.toString(),
       qualitys: qualitys,
       extraMeta: extra,
-      isLocal: json['isLocal'] == true || json['is_local'] == 1,
     );
   }
 
@@ -211,7 +206,6 @@ class MusicTrack {
       'name': row['name'],
       'singer': row['singer'],
       'interval': row['interval'],
-      'isLocal': row['is_local'] == 1,
       'meta': meta,
     }, meta['source']?.toString() ?? 'wy');
   }

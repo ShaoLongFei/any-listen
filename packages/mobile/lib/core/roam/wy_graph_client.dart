@@ -143,7 +143,7 @@ MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDgtQn2JZ34ZC28NWYpAUd98iZ37BUrX/aKzmFbt7cl
   }
 
   Future<({String wySongId, String? wyArtistId})?> resolveWySong(MusicTrack track) async {
-    if (!track.isLocal && track.source == 'wy' && track.musicId.isNotEmpty) {
+    if (track.source == 'wy' && track.musicId.isNotEmpty) {
       final artistId = track.extraMeta['wyArtistId']?.toString();
       return (wySongId: track.musicId, wyArtistId: artistId);
     }

@@ -65,7 +65,7 @@ const toDBMusicInfo = (musicInfos: AnyListen.Music.MusicInfo[], listId: string, 
     return {
       id: info.id,
       interval: info.interval,
-      is_local: info.isLocal ? 1 : 0,
+      is_local: 0,
       list_id: listId,
       name: info.name,
       singer: info.singer,
@@ -110,14 +110,18 @@ const initListInfo = (force = false): MusicLibraryState => {
   }
 
   state.rawPoss.clear()
-  state.userLists = queryAllUserList().map((l) => parseList<AnyListen.List.UserListInfo>(state, l))
+  state.userLists = queryAllUserList()
+    .filter((l) => l.type === 'general' || l.type === 'online')
+    .map((l) => parseList<AnyListen.List.UserListInfo>(state, l))
   return state
 }
 const initUserList = (force = false): MusicLibraryState => {
   const state = getState()
   if (!force && state.userLists.length) return state
   state.rawPoss.clear()
-  state.userLists = queryAllUserList().map((l) => parseList<AnyListen.List.UserListInfo>(state, l))
+  state.userLists = queryAllUserList()
+    .filter((l) => l.type === 'general' || l.type === 'online')
+    .map((l) => parseList<AnyListen.List.UserListInfo>(state, l))
   return state
 }
 
@@ -302,16 +306,17 @@ export const getListMusics = (listId: string): AnyListen.Music.MusicInfo[] => {
   const state = getState()
   let targetList: AnyListen.Music.MusicInfo[] | undefined = state.musicLists.get(listId)
   if (targetList == null) {
-    targetList = queryMusicInfoByListId(listId).map((info) => {
-      return {
-        id: info.id,
-        name: info.name,
-        singer: info.singer,
-        isLocal: info.is_local == 1,
-        interval: info.interval,
-        meta: JSON.parse(info.meta),
-      }
-    })
+    targetList = queryMusicInfoByListId(listId)
+      .filter((info) => info.is_local == 0)
+      .map((info) => {
+        return {
+          id: info.id,
+          name: info.name,
+          singer: info.singer,
+          interval: info.interval,
+          meta: JSON.parse(info.meta),
+        }
+      })
     state.musicLists.set(listId, targetList)
   }
 
@@ -482,7 +487,7 @@ export const musicsUpdate = (musicInfos: AnyListen.IPCList.ListActionMusicUpdate
       return {
         id: musicInfo.id,
         interval: musicInfo.interval,
-        is_local: musicInfo.isLocal ? 1 : 0,
+        is_local: 0,
         list_id: id,
         name: musicInfo.name,
         singer: musicInfo.singer,
@@ -498,7 +503,6 @@ export const musicsUpdate = (musicInfos: AnyListen.IPCList.ListActionMusicUpdate
     if (!targetMusic) continue
     targetMusic.name = musicInfo.name
     targetMusic.singer = musicInfo.singer
-    targetMusic.isLocal = musicInfo.isLocal
     targetMusic.interval = musicInfo.interval
     targetMusic.meta = musicInfo.meta
   }

@@ -8,7 +8,7 @@ import { addPlayLaterMusic, playList, playOnlineList } from '@/modules/player/st
 import type { OnlineListMetaInfo } from '@/modules/player/store/playerActions'
 import { settingState } from '@/modules/setting/store/state'
 import { i18n } from '@/plugins/i18n'
-import { clipboardWriteText, openDirInExplorer } from '@/shared/ipc/app'
+import { clipboardWriteText } from '@/shared/ipc/app'
 
 export const playLocalListMusic = async (listId: string, musicInfo: AnyListen.Music.MusicInfo, isClianHistory?: boolean) => {
   const list = await getListMusics(listId)
@@ -93,10 +93,6 @@ export const updateMusicPosition = async (listId: string, position: number, ids:
 
 export const copyName = (musicInfo: AnyListen.Music.MusicInfo) => {
   void clipboardWriteText(buildMusicName(settingState.setting['download.fileName'], musicInfo.name, musicInfo.singer))
-}
-
-export const locateMusic = (musicInfo: AnyListen.Music.MusicInfoLocal) => {
-  void openDirInExplorer(musicInfo.meta.filePath)
 }
 
 export const dislikeMusic = async (musicInfo: AnyListen.Music.MusicInfo) => {

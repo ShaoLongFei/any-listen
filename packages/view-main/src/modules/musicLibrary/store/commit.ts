@@ -92,10 +92,7 @@ const createUserList = (info: AnyListen.List.UserListInfo, position: number) => 
 
 const updateDefaultListInfo = (
   list: AnyListen.List.MyDefaultListInfo | AnyListen.List.MyLoveListInfo | AnyListen.List.MyLastPlayListInfo,
-  meta:
-    | AnyListen.List.UserListInfoByGeneralMeta
-    | AnyListen.List.UserListInfoByLocalMeta
-    | AnyListen.List.UserListInfoByOnlineMeta
+  meta: AnyListen.List.UserListInfoByGeneralMeta | AnyListen.List.UserListInfoByOnlineMeta
 ) => {
   list.meta.playCount = meta.playCount
   list.meta.updateTime = meta.updateTime

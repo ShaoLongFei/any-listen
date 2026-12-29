@@ -1,11 +1,10 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 
-import { MEDIA_FILE_TYPES, PIC_FILE_TYPES } from '@any-listen/common/constants'
+import { PIC_FILE_TYPES } from '@any-listen/common/constants'
 import { buildVirtualPublicPath } from '@any-listen/common/tools'
-import { extname, fileSha256, joinPath, normalizePath, toSha256 } from '@any-listen/nodejs'
+import { extname, fileSha256, joinPath, normalizePath } from '@any-listen/nodejs'
 
-import { appState } from '@/app/app/state'
 import { filterFileName } from '@/app/shared/utils'
 import { PUBLIC_RESOURCE_PATH } from '@/shared/constants'
 
@@ -39,48 +38,6 @@ export const removeExtensionIconPublicPath = async (filePath: string) => {
   const extName = extname(filePath).substring(1)
   const fileName = `${await fileSha256(filePath)}.${extName}`
   global.anylisten.publicStaticPaths.delete(fileName)
-}
-
-export const createMediaPublicPath = async (filePath: string) => {
-  const extName = extname(filePath).substring(1) as (typeof MEDIA_FILE_TYPES)[number]
-  if (MEDIA_FILE_TYPES.includes(extName)) {
-    checkAllowPathError(filePath)
-    const fileName = `${await fileSha256(filePath)}.${extName}`
-    global.anylisten.publicStaticPaths.set(fileName, filePath)
-    // if (import.meta.env.DEV) return `${devHost}${PUBLIC_RESOURCE_PATH}/${fileName}`
-    return buildVirtualPublicPath(PUBLIC_RESOURCE_PATH, fileName)
-  }
-}
-
-export const createPicFilePublicPath = async (rawPath: string, format: string, file: Uint8Array) => {
-  if (PIC_FILE_TYPES.includes(format as (typeof PIC_FILE_TYPES)[number])) {
-    checkAllowPathError(rawPath)
-    let fileName = `${toSha256(rawPath)}.${format}`
-    const filePath = joinPath(appState.tempDataPath, fileName)
-    try {
-      // TODO clear temp file
-      await fs.writeFile(filePath, file)
-      fileName = `${await fileSha256(filePath)}.${format}`
-      global.anylisten.publicStaticPaths.set(fileName, filePath)
-      // if (import.meta.env.DEV) return `${devHost}${PUBLIC_RESOURCE_PATH}/${fileName}`
-      return buildVirtualPublicPath(PUBLIC_RESOURCE_PATH, fileName)
-    } catch (err) {
-      console.log(err)
-    }
-  }
-  return null
-}
-
-export const createPicPublicPath = async (filePath: string) => {
-  checkAllowPathError(filePath)
-  const format = extname(filePath).substring(1)
-  if (PIC_FILE_TYPES.includes(format as (typeof PIC_FILE_TYPES)[number])) {
-    const fileName = `${await fileSha256(filePath)}.${format}`
-    global.anylisten.publicStaticPaths.set(fileName, filePath)
-    // if (import.meta.env.DEV) return `${devHost}${PUBLIC_RESOURCE_PATH}/${fileName}`
-    return buildVirtualPublicPath(PUBLIC_RESOURCE_PATH, fileName)
-  }
-  return null
 }
 
 const readRootDir = async () => {

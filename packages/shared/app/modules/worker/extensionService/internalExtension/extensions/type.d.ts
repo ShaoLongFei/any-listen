@@ -6,10 +6,6 @@ export interface ExtensionContext {
     action: T,
     params: Parameters<AnyListen.IPCExtension.ResourceAction[T]>[0]
   ) => Promise<Awaited<ReturnType<AnyListen.IPCExtension.ResourceAction[T]>>>
-  listProviderAction?: <T extends keyof AnyListen.IPCExtension.ListProviderAction>(
-    action: T,
-    params: Parameters<AnyListen.IPCExtension.ListProviderAction[T]>[0]
-  ) => Promise<Awaited<ReturnType<AnyListen.IPCExtension.ListProviderAction[T]>>>
   executeCommand?: (commandName: string, args: any[]) => Promise<unknown>
 }
 

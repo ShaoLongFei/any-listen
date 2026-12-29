@@ -17,7 +17,6 @@ export {
   getResourceList,
   getNewVersionInfo,
   installExtension,
-  listProviderAction,
   restartExtension,
   restartExtensionHost,
   startExtension,

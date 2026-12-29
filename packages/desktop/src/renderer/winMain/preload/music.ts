@@ -41,9 +41,5 @@ export const createClientMusic = (main: MainCall) => {
     async clearMusicLyric() {
       return main.clearMusicLyric()
     },
-
-    async createLocalMusicInfos(paths) {
-      return main.createLocalMusicInfos(paths)
-    },
   } satisfies Partial<AnyListen.IPC.ServerIPC>
 }

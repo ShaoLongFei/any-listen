@@ -66,13 +66,11 @@ const handleGetMusicPic = async (info: GetMusicPicInfo) => {
   if (picRemoteGettingPromises.has(info.musicInfo.id)) return picRemoteGettingPromises.get(info.musicInfo.id)!
   const promise = handleGetMusicPicFromRemote(info)
     .then((urlInfo) => {
-      const isNotOtherDeviceLocal =
-        info.source == 'local' && !(info.musicInfo.isLocal && info.musicInfo.meta.deviceId != appState.machineId)
-      // console.log('urlInfo.url', urlInfo.url)
-      if (info.musicInfo.meta.picUrl != urlInfo.url && isNotOtherDeviceLocal) {
+      const isLibraryTrack = info.source == 'local'
+      if (info.musicInfo.meta.picUrl != urlInfo.url && isLibraryTrack) {
         info.musicInfo.meta.picUrl = urlInfo.url
       }
-      if (info.listId && isNotOtherDeviceLocal) {
+      if (info.listId && isLibraryTrack) {
         void updateListMusic(info.listId, info.musicInfo)
       }
       playerEvent.listMusicPicUpdated(info.musicInfo, info.listId, info.source)

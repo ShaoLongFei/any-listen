@@ -133,11 +133,7 @@ declare namespace AnyListen {
       getListScrollPosition: () => List.ListPositionInfo
       /** 保存列表滚动位置 */
       saveListScrollPosition: (id: string, position: number) => void
-      addFolderMusics: (listId: string, filePaths: string[], onEnd: (errorMessage?: string | null) => void) => string
-      cancelAddFolderMusics: (taskId: string) => void
       syncUserList: (id: string) => Promise<void>
-      parseMusicMetadata: (listId: string, musicInfo: Music.MusicInfo) => Promise<Music.MusicInfo | null>
-      sortListMusics: (listId: string, list: Music.MusicInfo[], type: List.SortFileType) => Promise<string[]>
     }>
     type ServerIPCActions<Socket = undefined> = IPC.WarpIPCHandlerActions<Socket, ServerActions>
 

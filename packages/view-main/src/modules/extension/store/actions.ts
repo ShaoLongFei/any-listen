@@ -31,7 +31,6 @@ export {
   getResourceList,
   getNewVersionInfo,
   installExtension,
-  listProviderAction,
   registerRemoteExtensionEvent,
   restartExtension,
   restartExtensionHost,

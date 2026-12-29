@@ -99,7 +99,6 @@ test('BuiltInSourceEngine verifies SHA-256 integrity, enumerates valid scripts, 
           name: 'Test Song',
           singer: 'Artist',
           interval: '03:30',
-          isLocal: false,
           meta: { source: 'kg', musicId: '42', hash: 'abc', albumName: '', qualitys: {} },
         } as any,
         'flac'

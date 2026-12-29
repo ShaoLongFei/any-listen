@@ -168,7 +168,7 @@
     }
     available = true
     lastInfo = { musicInfo, source }
-    if (musicInfo.isLocal || musicInfo.meta.source !== source.id) {
+    if (musicInfo.meta.source !== source.id) {
       currentMusicInfo = null
       commonState.loading = true
       currentMusicInfo = await findMusic({

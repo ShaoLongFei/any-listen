@@ -34,7 +34,6 @@ export interface TrackCacheDbHooks {
 }
 
 export const buildTrackBundleKey = (musicInfo: AnyListen.Music.MusicInfo): string => {
-  if (musicInfo.isLocal) return `local:${musicInfo.id}`
   return `${musicInfo.meta.source}:${musicInfo.meta.musicId || musicInfo.id}`
 }
 
@@ -132,11 +131,11 @@ export class UnifiedTrackCacheStore {
         musicId: musicInfo.id,
         name: musicInfo.name || '',
         singer: musicInfo.singer || '',
-        source: musicInfo.isLocal ? 'local' : musicInfo.meta.source,
+        source: musicInfo.meta.source,
         quality: '',
         audioKeys: [],
         playUrlKeys: [],
-        coverUrl: !musicInfo.isLocal && musicInfo.meta.picUrl ? musicInfo.meta.picUrl : undefined,
+        coverUrl: musicInfo.meta.picUrl ? musicInfo.meta.picUrl : undefined,
         hasLyric: false,
         createdAt: now,
         lastAccess: now,
@@ -147,7 +146,7 @@ export class UnifiedTrackCacheStore {
       if (!bundle.name && musicInfo.name) bundle.name = musicInfo.name
       if (!bundle.singer && musicInfo.singer) bundle.singer = musicInfo.singer
       if (!bundle.musicId && musicInfo.id) bundle.musicId = musicInfo.id
-      if (!bundle.coverUrl && !musicInfo.isLocal && musicInfo.meta.picUrl) {
+      if (!bundle.coverUrl && musicInfo.meta.picUrl) {
         bundle.coverUrl = musicInfo.meta.picUrl
       }
     }
@@ -241,13 +240,13 @@ export class UnifiedTrackCacheStore {
     const bundle = this.bundles.get(buildTrackBundleKey(musicInfo))
     if (!bundle || bundle.lastAccess < now - this.ttlMs) {
       return {
-        cover: Boolean(!musicInfo.isLocal && musicInfo.meta.picUrl),
+        cover: Boolean(musicInfo.meta.picUrl),
         lyric: false,
         comments: false,
       }
     }
     return {
-      cover: Boolean(bundle.coverUrl || (!musicInfo.isLocal && musicInfo.meta.picUrl)),
+      cover: Boolean(bundle.coverUrl || musicInfo.meta.picUrl),
       lyric: bundle.hasLyric,
       comments: Boolean(bundle.hotComments && bundle.hotCommentsAggregated && (bundle.hotComments.limit ?? 0) >= 50),
     }

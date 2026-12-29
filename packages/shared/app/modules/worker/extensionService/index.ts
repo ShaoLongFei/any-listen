@@ -32,7 +32,7 @@ import {
   updateResourceListThrottle,
 } from './shared'
 import { extensionState } from './state'
-import { listProviderAction, resourceAction, updateI18nMessage, updateLocale } from './vm'
+import { resourceAction, updateI18nMessage, updateLocale } from './vm'
 
 registerErrorHandler()
 
@@ -174,14 +174,6 @@ const extension = {
     const context = internalExtensionContextState.contexts.get(params.extensionId)
     if (context) return context.context.resourceAction!(action, params)
     return resourceAction(action, params)
-  },
-  async listProviderAction<T extends keyof AnyListen.IPCExtension.ListProviderAction>(
-    action: T,
-    params: Parameters<AnyListen.IPCExtension.ListProviderAction[T]>[0]
-  ): Promise<Awaited<ReturnType<AnyListen.IPCExtension.ListProviderAction[T]>>> {
-    const context = internalExtensionContextState.contexts.get(params.extensionId)
-    if (context) return context.context.listProviderAction!(action, params)
-    return listProviderAction(action, params)
   },
   async executeCommand(commandName: string, args: any[]) {
     return executeCommand(commandName, args)

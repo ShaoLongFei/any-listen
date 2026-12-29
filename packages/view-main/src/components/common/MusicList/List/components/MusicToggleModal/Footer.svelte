@@ -13,7 +13,7 @@
     onconfirm: () => void
   } = $props()
 
-  const getMusicSourceLabel = (musicInfo: AnyListen.Music.MusicInfo) => (musicInfo.isLocal ? 'local' : musicInfo.meta.source)
+  const getMusicSourceLabel = (musicInfo: AnyListen.Music.MusicInfo) => musicInfo.meta.source
   const confirmDisabled = $derived(!toggleMusicInfo || musicInfo.id == toggleMusicInfo.id)
 </script>
 

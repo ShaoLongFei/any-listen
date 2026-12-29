@@ -16,22 +16,8 @@ interface ListInfoBase<T extends 'default' | AnyListen.List.UserListType> {
   picIcon?: string
   saveable?: boolean
   type: T
-  getSortTimeFn?: () => ((list: AnyListen.Music.MusicInfo[], type: AnyListen.List.SortFileType) => Promise<string[]>) | null
 }
 
-interface ListInfoLocal extends ListInfoBase<'local'> {
-  listMeta: {
-    deviceId: string
-  }
-}
-
-interface ListInfoRemote extends ListInfoBase<'remote'> {
-  listMeta: {
-    extensionId: string
-    source: string
-    [key: string]: unknown
-  }
-}
 interface ListInfoOnline extends ListInfoBase<'online'> {
   listMeta: {
     extensionId: string
@@ -40,4 +26,4 @@ interface ListInfoOnline extends ListInfoBase<'online'> {
   }
 }
 
-export type ListInfo = ListInfoBase<'default' | 'general'> | ListInfoLocal | ListInfoRemote | ListInfoOnline
+export type ListInfo = ListInfoBase<'default' | 'general'> | ListInfoOnline

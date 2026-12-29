@@ -6,7 +6,6 @@ declare namespace AnyListen {
       name: string
       singer: string
       interval: string | null
-      isLocal: boolean
       meta: string
       order: number
     }

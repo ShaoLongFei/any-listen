@@ -441,3 +441,42 @@ test('web view-main is permanently fullscreen and passwordless with no top-right
     'appState.isFullscreen must default to true on Web'
   )
 })
+
+test('local music and WebDAV subsystems are cleanly removed across shared, web-server, desktop, and view-main', async () => {
+  const { access } = await import('node:fs/promises')
+  const removedPaths = [
+    '../nodejs/webdav-client',
+    '../nodejs/strm.ts',
+    '../nodejs/music-metadata.ts',
+    '../nodejs/music.ts',
+    '../nodejs/watcher.ts',
+    '../app/modules/worker/extensionService/internalExtension/extensions/webdav',
+    '../app/modules/musicList/localListProvider.ts',
+    '../app/modules/extension/remoteListProvider.ts',
+    '../../web-server/src/app/modules/music/local.ts',
+    '../../desktop/src/modules/music/local.ts',
+    '../../view-main/src/components/apis/listEditModal/LocalListForm.svelte',
+    '../../view-main/src/components/apis/listEditModal/remoteListForm',
+  ]
+  for (const rel of removedPaths) {
+    await assert.rejects(access(new URL(rel, import.meta.url)), `${rel} should be removed`)
+  }
+
+  const extIndex = await readFile(
+    new URL('../app/modules/worker/extensionService/internalExtension/extensions/index.ts', import.meta.url),
+    'utf8'
+  )
+  assert.ok(!extIndex.includes('webdav'), 'internal extensions index must not register webdav')
+
+  const logsView = await readFile(
+    new URL('../../view-main/src/views/Setting/Logs/useAppLog.svelte.ts', import.meta.url),
+    'utf8'
+  )
+  assert.ok(!logsView.includes('WebdavSync'), 'Logs view must not show WebdavSync tab')
+
+  const listTypeSelect = await readFile(
+    new URL('../../view-main/src/components/apis/listEditModal/ListTypeSelect.svelte', import.meta.url),
+    'utf8'
+  )
+  assert.ok(!listTypeSelect.includes("'local'") && !listTypeSelect.includes("'remote'"), 'ListTypeSelect must exclude local and remote')
+})

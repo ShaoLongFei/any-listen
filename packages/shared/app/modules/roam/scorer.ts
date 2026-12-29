@@ -111,10 +111,10 @@ export const buildWeightedSeeds = (snapshot: RoamSeedSnapshot, now = Date.now())
     if (opts.lastPlayedAt && opts.lastPlayedAt > existing.lastPlayedAt) {
       existing.lastPlayedAt = opts.lastPlayedAt
     }
-    // Prefer online track metadata (especially wy) when merging duplicates
-    const existingIsWy = !existing.musicInfo.isLocal && existing.musicInfo.meta.source === 'wy'
-    const candidateIsWy = !musicInfo.isLocal && musicInfo.meta.source === 'wy'
-    if ((!existingIsWy && candidateIsWy) || (existing.musicInfo.isLocal && !musicInfo.isLocal)) {
+    // Prefer NetEase (wy) metadata when merging duplicates
+    const existingIsWy = existing.musicInfo.meta.source === 'wy'
+    const candidateIsWy = musicInfo.meta.source === 'wy'
+    if (!existingIsWy && candidateIsWy) {
       existing.musicInfo = musicInfo
     }
   }

@@ -51,7 +51,7 @@ export function initChartPreparation() {
             .then((r) => r.list[0])
             .catch(() => undefined)
           if (rev !== revision) return
-          if (!first || first.isLocal) continue
+          if (!first) continue
           seen.add(key)
           if (claims.get(key)?.id !== first.id) {
             claims.get(key)?.release()

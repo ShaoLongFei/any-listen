@@ -41,8 +41,8 @@ export const usePlayDetailHotComments = () => {
 
   const loadForCurrentTrack = async () => {
     const musicInfo = playerState.playMusicInfo?.musicInfo ?? null
-    if (!musicInfo || musicInfo.isLocal || musicInfo.meta.source === 'webdav') {
-      state = { trackId: musicInfo?.id ?? '', loading: false, comments: [], musicInfo }
+    if (!musicInfo) {
+      state = { trackId: '', loading: false, comments: [], musicInfo: null }
       return
     }
     const cacheKey = `all:${musicInfo.meta.source}:${musicInfo.meta.musicId || musicInfo.id}`

@@ -185,7 +185,6 @@ export const writeWinnerToCache = async (url: string, stream: RaceStream, metada
         name: text(metadata.name),
         singer: text(metadata.singer),
         interval: null,
-        isLocal: false,
         meta: {
           source: text(metadata.source),
           musicId: text(metadata.musicId ?? metadata.id),

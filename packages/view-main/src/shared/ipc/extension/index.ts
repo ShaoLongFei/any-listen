@@ -77,14 +77,6 @@ export const updateExtensionSettings: AnyListen.IPC.ServerIPC['updateExtensionSe
   return ipc.updateExtensionSettings(extId, config)
 }
 
-type LPA = AnyListen.IPCExtension.ListProviderAction
-export const listProviderAction = async <T extends keyof LPA>(
-  action: T,
-  params: Parameters<LPA[T]>[0]
-): Promise<Awaited<ReturnType<LPA[T]>>> => {
-  return ipc.listProviderAction(action, params)
-}
-
 export const getExtensionLastLogs: AnyListen.IPC.ServerIPC['getExtensionLastLogs'] = async (extId) => {
   return ipc.getExtensionLastLogs(extId)
 }

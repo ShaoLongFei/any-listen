@@ -127,22 +127,6 @@ const handleFindMusic = async <T>(
   throw new Error('source not found')
 }
 
-const findMusicByLocal = async <T>(
-  musicInfo: AnyListen.Music.MusicInfoLocal,
-  handler: (info: AnyListen.Music.MusicInfoOnline) => Promise<T>
-) => {
-  return handleFindMusic(
-    {
-      name: musicInfo.name,
-      singer: musicInfo.singer,
-      albumName: musicInfo.meta.albumName,
-      interval: musicInfo.interval,
-      rawName: musicInfo.meta.filePath.split(/\/|\\/).at(-1),
-    },
-    handler
-  )
-}
-
 const findMusicByOnline = async <T>(
   musicInfo: AnyListen.Music.MusicInfoOnline,
   handler: (info: AnyListen.Music.MusicInfoOnline) => Promise<T>
@@ -164,9 +148,6 @@ export const findMusicAlternatives = async <T>(
   musicInfo: AnyListen.Music.MusicInfo,
   handler: (info: AnyListen.Music.MusicInfoOnline) => Promise<T>
 ) => {
-  if (musicInfo.isLocal) {
-    return findMusicByLocal(musicInfo, handler)
-  }
   return findMusicByOnline(musicInfo, handler)
 }
 
@@ -174,11 +155,6 @@ export const findMusic = async <T>(
   musicInfo: AnyListen.Music.MusicInfo,
   handler: (info: AnyListen.Music.MusicInfoOnline) => Promise<T>
 ) => {
-  if (musicInfo.isLocal) {
-    return findMusicByLocal(musicInfo, async (info) => {
-      return handler(info)
-    })
-  }
   try {
     return await handler(musicInfo)
   } catch {}

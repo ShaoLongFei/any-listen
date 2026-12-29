@@ -320,9 +320,9 @@ class RoamEngine {
         map[fp] = (track: track, weight: weight);
       } else {
         // Prefer wy track when merging duplicates so graph lookup needs zero extra search
-        final preferred = (!prev.track.isLocal && prev.track.source == 'wy')
+        final preferred = prev.track.source == 'wy'
             ? prev.track
-            : ((!track.isLocal && track.source == 'wy') ? track : prev.track);
+            : (track.source == 'wy' ? track : prev.track);
         map[fp] = (track: preferred, weight: prev.weight + weight);
       }
     }

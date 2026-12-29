@@ -101,12 +101,6 @@ const getFileLabel = (ext?: string, bitrateLabel?: string | null) => {
   return label
 }
 export const buildSourceLabel = (musicinfo: AnyListen.Music.MusicInfo): string[] => {
-  if (musicinfo.isLocal) {
-    const labels = ['local']
-    const label = getFileLabel(musicinfo.meta.ext, musicinfo.meta.bitrateLabel)
-    if (label) labels.push(label)
-    return labels
-  }
   const quality = QUALITYS_REV.find((q) => !!musicinfo.meta.qualitys?.[q])
   let label: string | undefined
   if (quality) label = labelMap[quality]

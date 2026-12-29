@@ -127,7 +127,7 @@ const pumpAssetQueue = () => {
 }
 
 export const scheduleTrackAssetPrefetch = (musicInfo: AnyListen.Music.MusicInfo): void => {
-  if (!musicInfo || musicInfo.isLocal || musicInfo.meta.source === 'webdav') return
+  if (!musicInfo) return
   const status = trackCacheStore.hasCompleteAssets(musicInfo)
   if (status.cover && status.lyric && status.comments) return
   const key = buildTrackBundleKey(musicInfo)

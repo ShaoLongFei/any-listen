@@ -70,7 +70,6 @@ test('BuiltInCatalog normalizes kw hotSearch and musicComment results using nati
       name: '晴天',
       singer: '周杰伦',
       interval: '04:29',
-      isLocal: false,
       meta: {
         source: 'kw',
         musicId: '123',

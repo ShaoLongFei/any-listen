@@ -41,7 +41,7 @@ const toDBList = (list: AnyListen.Player.PlayMusicInfo[], offset = 0): ListMusic
   return list.map((info, index) => {
     return {
       ...info.musicInfo,
-      is_local: Number(info.musicInfo.isLocal),
+      is_local: 0,
       meta: JSON.stringify(info.musicInfo.meta),
 
       item_id: info.itemId,
@@ -75,11 +75,11 @@ const initListInfo = (force = false): PlayListState => {
   state.rawPoss.clear()
   for (const info of list) {
     const { item_id, position, list_id, source, play_later, played, is_local, meta, ...mInfo } = info
+    if (is_local == 1) continue
     state.rawPoss.set(item_id, position)
     state.playList.push({
       musicInfo: {
         ...mInfo,
-        isLocal: is_local == 1,
         meta: JSON.parse(meta),
       },
       itemId: item_id,
@@ -169,7 +169,6 @@ export const playListUpdate = (info: AnyListen.Player.PlayMusicInfo[]) => {
     const nextInfo = musicMap.get(oInfo.itemId)!
     oInfo.musicInfo.name = nextInfo.musicInfo.name
     oInfo.musicInfo.singer = nextInfo.musicInfo.singer
-    oInfo.musicInfo.isLocal = nextInfo.musicInfo.isLocal
     oInfo.musicInfo.interval = nextInfo.musicInfo.interval
     oInfo.musicInfo.meta = nextInfo.musicInfo.meta
   }

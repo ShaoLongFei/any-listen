@@ -68,7 +68,7 @@ class PrefetchScheduler {
     final filtered = <MusicTrack>[];
     final seen = <String>{};
     for (final t in tracks) {
-      if (t.isLocal || t.id.isEmpty) continue;
+      if (t.id.isEmpty) continue;
       if (seen.add(t.id)) {
         filtered.add(t);
         if (filtered.length >= cap) break;
@@ -98,7 +98,7 @@ class PrefetchScheduler {
     MusicTrack track, {
     bool includeComments = false,
   }) {
-    if (_disposed || track.isLocal || track.id.isEmpty || _prefetchAssets == null) return;
+    if (_disposed || track.id.isEmpty || _prefetchAssets == null) return;
     final key = '${track.id}::${includeComments ? "full" : "lite"}';
     final fullKey = '${track.id}::full';
     if (_assetQueuedOrDone.contains(key) || _assetQueuedOrDone.contains(fullKey)) {

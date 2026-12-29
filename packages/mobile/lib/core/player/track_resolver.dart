@@ -730,7 +730,7 @@ class TrackResolver {
   void scheduleLightUrlPreResolve(Iterable<MusicTrack> tracks) {
     final quality = preferredQuality;
     for (final t in tracks) {
-      if (t.isLocal || t.id.isEmpty) continue;
+      if (t.id.isEmpty) continue;
       if (hasInstantCache(t, desiredQuality: quality)) continue;
       if (_getCachedPlayUrl(t.id, quality) != null) continue;
       if (isRecentlyUnplayable(t.id)) continue;
@@ -748,7 +748,7 @@ class TrackResolver {
   /// Speculatively warms a single track's URL immediately on touch-down (`onTapDown`),
   /// gaining ~100–150ms head start before finger lift (`onTap`).
   void speculativeTouchWarm(MusicTrack track) {
-    if (track.isLocal || track.id.isEmpty) return;
+    if (track.id.isEmpty) return;
     final quality = preferredQuality;
     if (hasInstantCache(track, desiredQuality: quality)) return;
     if (_getCachedPlayUrl(track.id, quality) != null) return;

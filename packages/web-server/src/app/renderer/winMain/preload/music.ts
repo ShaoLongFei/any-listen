@@ -41,9 +41,5 @@ export const createClientMusic = (ipcSocket: IPCSocket) => {
     async clearMusicLyric() {
       return ipcSocket.remote.clearMusicLyric()
     },
-
-    async createLocalMusicInfos(paths) {
-      return ipcSocket.remote.createLocalMusicInfos(paths)
-    },
   } satisfies Partial<AnyListen.IPC.ServerIPC>
 }

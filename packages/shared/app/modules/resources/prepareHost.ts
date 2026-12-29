@@ -10,14 +10,13 @@ import { scheduleTrackAssetPrefetch } from './trackPrefetch'
 import { createTraceId, sourceDiagnostics } from './sourceDiagnostics'
 import { preparationKey } from './winnerCache'
 
-const cacheable = (track: AnyListen.Music.MusicInfo): track is AnyListen.Music.MusicInfoOnline => !track.isLocal && track.meta.source !== 'webdav'
 const scheduler = createAudioScheduler(async (request) => {
   const prepared = await prepareMusicUrl({ ...request, type: getFileType(request.quality) })
   // Once audio starts buffering or hits warm cache, prefetch cover + synced lyric + hot comments together.
   scheduleTrackAssetPrefetch(request.musicInfo)
   return prepared
 },
-  undefined, (_scope, track, quality) => track.isLocal ? track.id : preparationKey(track, quality),
+  undefined, (_scope, track, quality) => preparationKey(track, quality),
   (cache, predicted, traceId) => sourceDiagnostics.record({ traceId: traceId ?? createTraceId(), at: Date.now(), stage: 'cache', cache, predicted, ok: cache !== 'cold' }),
   15_000)
 const sessions = new WeakMap<object, string>()
@@ -39,7 +38,7 @@ export const preparationSession = (connection: object, onClose: (release: () => 
 
 export const setSessionPrefetch = (scope: string, owner: string, tracks: AnyListen.Music.MusicInfo[]) => {
   const settings = getSettings()
-  scheduler.set(scope, owner, settings['player.audioPrefetch'] ? tracks.filter(cacheable) : [], settings['player.playQuality'])
+  scheduler.set(scope, owner, settings['player.audioPrefetch'] ? tracks : [], settings['player.playQuality'])
 }
 
 export const sessionPreparation = (scope: string, track: AnyListen.Music.MusicInfo) => scheduler.status(scope, track, getSettings()['player.playQuality'])
@@ -50,7 +49,7 @@ export const clearPreparedAudio = () => scheduler.clear()
 
 export const sessionMusicUrl = async (scope: string, info: AnyListen.IPCMusic.GetMusicUrlInfo, fallback: (info: AnyListen.IPCMusic.GetMusicUrlInfo) => Promise<AnyListen.IPCMusic.MusicUrlInfo>) => {
   const settings = getSettings()
-  if (!info.isRefresh && cacheable(info.musicInfo) && (settings['player.audioPrefetch'] || settings['player.sourceRacing'])) {
+  if (!info.isRefresh && (settings['player.audioPrefetch'] || settings['player.sourceRacing'])) {
     try {
       return await scheduler.play(scope, info.musicInfo, info.quality ?? settings['player.playQuality'], info.traceId, info.isRefresh)
     } catch {

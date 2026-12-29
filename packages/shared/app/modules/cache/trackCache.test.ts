@@ -14,7 +14,6 @@ const sampleTrack = (id = 'kw_100', source = 'kw'): AnyListen.Music.MusicInfoOnl
   name: '晴天',
   singer: '周杰伦',
   interval: '04:29',
-  isLocal: false,
   meta: {
     source,
     musicId: id.split('_')[1] || id,

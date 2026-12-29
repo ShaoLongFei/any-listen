@@ -24,6 +24,7 @@ interface RawListTrackRow {
 }
 
 const rowToMusicInfo = (row: RawListTrackRow): AnyListen.Music.MusicInfo | null => {
+  if (row.is_local == 1) return null
   try {
     const meta = JSON.parse(row.meta)
     return {
@@ -31,7 +32,6 @@ const rowToMusicInfo = (row: RawListTrackRow): AnyListen.Music.MusicInfo | null 
       name: row.name,
       singer: row.singer,
       interval: row.interval,
-      isLocal: Boolean(row.is_local),
       meta,
     } as AnyListen.Music.MusicInfo
   } catch {

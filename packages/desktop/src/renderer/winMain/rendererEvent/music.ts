@@ -1,5 +1,4 @@
 import { logs } from '@any-listen/app/modules/logs'
-import { appState } from '@/app'
 import { getLyricInfo, getMusicPic, getMusicUrl } from '@/modules/music'
 import { preparationSession, sessionMusicUrl, sessionPreparation, sessionPreparedUrl, setSessionPrefetch } from '@any-listen/app/modules/resources/prepareHost'
 import { workers } from '@/worker'
@@ -60,10 +59,6 @@ export const createExposeMusic = () => {
     },
     async clearMusicLyric(event) {
       return workers.dbService.rawLyricClear()
-    },
-
-    async createLocalMusicInfos(event, paths) {
-      return workers.utilService.createLocalMusicInfos(paths, appState.machineId, true)
     },
   } satisfies Partial<ExposeFunctions>
 }

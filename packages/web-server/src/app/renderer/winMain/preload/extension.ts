@@ -80,12 +80,6 @@ export const createClientExtension = (ipcSocket: IPCSocket) => {
     async updateExtensionSettings(extId, config) {
       return ipcSocket.remoteExtension.updateExtensionSettings(extId, config)
     },
-    async listProviderAction<T extends keyof AnyListen.IPCExtension.ListProviderAction>(
-      action: T,
-      params: Parameters<AnyListen.IPCExtension.ListProviderAction[T]>[0]
-    ): Promise<Awaited<ReturnType<AnyListen.IPCExtension.ListProviderAction[T]>>> {
-      return ipcSocket.remoteExtension.listProviderAction(action, params)
-    },
     async executeCommand(commandName: string, args: any[]) {
       return ipcSocket.remoteExtension.executeCommand(commandName, args)
     },

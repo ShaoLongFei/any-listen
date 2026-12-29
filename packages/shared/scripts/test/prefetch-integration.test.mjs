@@ -18,7 +18,7 @@ import { makeWav } from './playback-fixture.mjs'
 const root = fileURLToPath(new URL('../../../../', import.meta.url))
 const source = 'prefetch-fixture'
 const names = ['a', 'b', 'c']
-const track = (id) => ({ id, name: id, singer: 'Fixture', isLocal: false, meta: { source, musicId: id } })
+const track = (id) => ({ id, name: id, singer: 'Fixture', meta: { source, musicId: id } })
 const firstBytes = 16 * 1024
 const fixtureAudio = makeWav(0)
 const timeout = () => AbortSignal.timeout(4000)

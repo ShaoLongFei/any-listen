@@ -11,16 +11,6 @@ declare namespace AnyListen {
     }
     type ParentId = string | null
     interface UserListInfoByGeneralMeta extends UserListInfoBaseMeta {}
-    interface UserListInfoByLocalMeta extends UserListInfoBaseMeta {
-      deviceId: string
-      path: string
-      includeSubDir: boolean
-      lazzyParseMeta?: boolean
-      enabledRemove?: boolean
-      syncTime: number
-      usePolling?: boolean
-      ignorePermissionErrors?: boolean
-    }
     type SourceType = 'songlist' | 'topSongs' | 'search' | 'album'
     interface UserListInfoByOnlineMeta extends UserListInfoBaseMeta {
       extensionId: string
@@ -31,19 +21,10 @@ declare namespace AnyListen {
       sourceType: SourceType
       [key: string]: unknown
     }
-    interface UserListInfoByRemoteMeta extends UserListInfoBaseMeta {
-      extensionId: string
-      source: string
-      lazzyParseMeta?: boolean
-      syncTime: number
-      [key: string]: unknown
-    }
 
     interface UserListInfoMetas {
       general: UserListInfoByGeneralMeta
-      local: UserListInfoByLocalMeta
       online: UserListInfoByOnlineMeta
-      remote: UserListInfoByRemoteMeta
     }
     interface UserListInfoType<Type extends keyof UserListInfoMetas> {
       id: string
@@ -56,10 +37,8 @@ declare namespace AnyListen {
     type UserListType = keyof UserListInfoMetas
 
     type GeneralListInfo = UserListInfoType<'general'>
-    type LocalListInfo = UserListInfoType<'local'>
     type OnlineListInfo = UserListInfoType<'online'>
-    type RemoteListInfo = UserListInfoType<'remote'>
-    type UserListInfo = GeneralListInfo | LocalListInfo | OnlineListInfo | RemoteListInfo
+    type UserListInfo = GeneralListInfo | OnlineListInfo
 
     interface MyDefaultListInfo extends Omit<GeneralListInfo, 'type'> {
       id: 'default'
@@ -97,8 +76,6 @@ declare namespace AnyListen {
         isAutoUpdate: boolean
       }
     >
-
-    type SortFileType = 'ctime_desc' | 'ctime_asc' | 'mtime_desc' | 'mtime_asc' | 'size_asc' | 'size_desc'
 
     // type ListSaveType = 'myList' | 'downloadList'
     // type ListSaveInfo = {
@@ -179,16 +156,10 @@ declare namespace AnyListen {
     interface UserListInfoGeneralFull extends UserListInfoType<'general'> {
       list: Music.MusicInfo[]
     }
-    interface UserListInfoLocalFull extends UserListInfoType<'local'> {
-      list: Music.MusicInfo[]
-    }
-    interface UserListInfoRemoteFull extends UserListInfoType<'remote'> {
-      list: Music.MusicInfo[]
-    }
     interface UserListInfoOnlineFull extends UserListInfoType<'online'> {
       list: Music.MusicInfo[]
     }
-    type UserListInfoFull = UserListInfoGeneralFull | UserListInfoLocalFull | UserListInfoRemoteFull | UserListInfoOnlineFull
+    type UserListInfoFull = UserListInfoGeneralFull | UserListInfoOnlineFull
 
     interface ListDataFull {
       defaultList: MyDefaultListInfoFull

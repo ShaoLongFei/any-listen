@@ -80,7 +80,6 @@ export const normalizeWySong = (
     name: String(item.name),
     singer: singer || '未知歌手',
     interval: formatDurationMs(item.dt ?? item.duration),
-    isLocal: false,
     meta: {
       source: 'wy',
       musicId: idStr,
@@ -190,12 +189,12 @@ export class WyGraphClient {
   }
 
   /**
-   * Resolve any track (from wy, tx, kg, kw, mg, or local) to its NetEase songId + optional artistId.
+   * Resolve any track (from wy, tx, kg, kw, mg) to its NetEase songId + optional artistId.
    */
   async resolveWySong(
-    track: Pick<AnyListen.Music.MusicInfo, 'name' | 'singer' | 'isLocal' | 'meta'>
+    track: Pick<AnyListen.Music.MusicInfo, 'name' | 'singer' | 'meta'>
   ): Promise<{ wySongId: string; wyArtistId?: string } | null> {
-    if (!track.isLocal && track.meta.source === 'wy' && track.meta.musicId) {
+    if (track.meta.source === 'wy' && track.meta.musicId) {
       const wyArtistId = typeof track.meta.wyArtistId === 'string' ? track.meta.wyArtistId : undefined
       return { wySongId: String(track.meta.musicId), wyArtistId }
     }

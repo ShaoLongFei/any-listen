@@ -2,27 +2,21 @@
   import { tick } from 'svelte'
   import { t } from '@/plugins/i18n'
   import Menu, { type MenuList } from '@/components/base/Menu.svelte'
-  import { copyName, dislikeMusic, locateMusic, playMusicLater, removeMusic, updateMusicPosition } from './action'
+  import { copyName, dislikeMusic, playMusicLater, removeMusic, updateMusicPosition } from './action'
   import { hasDislike } from '@/modules/dislikeList/store/actions'
   import type { MenuSelectInfo } from '../type'
   import { showMusicAddModal } from '@/components/apis/musicAddModal'
   import { showMusicCommentModal } from '@/components/apis/musicCommentModal'
-  import { appState } from '@/modules/app/store/state'
   import { showMusicToggleModal } from './components/MusicToggleModal'
   import { showMusicSortModal } from './components/MusicSortModal'
 
-  type ListType = 'default' | AnyListen.List.UserListType
   let {
     source,
-    type,
-    deviceid,
     onplay,
     onhide,
     oncancelmulti,
   }: {
     source: AnyListen.Player.SourceType
-    type: ListType
-    deviceid: string | null
     onplay: (musicInfo: AnyListen.Music.MusicInfo) => Promise<void>
     onhide?: () => void
     oncancelmulti: () => void
@@ -41,7 +35,6 @@
     | 'copyName'
     | 'sourceDetail'
     | 'search'
-    | 'locate'
     | 'dislike'
     | 'remove'
   let menuVisible = $state.raw(false)
@@ -50,44 +43,23 @@
   let selectInfo: MenuSelectInfo
 
   const setMenu = () => {
-    // let sourceDetail = !!musicSdk[musicInfo.source]?.getMusicDetailPageUrl
-    // let download = assertApiSupport(musicInfo.source) && musicInfo.source != 'local'
     let dislike = hasDislike(selectInfo.musicInfo)
     const local = source === 'local'
-    const localList = deviceid != null
-    const notLocalList = localList && deviceid != appState.machineId
-    const notLocalMusic = notLocalList || selectInfo.musicInfo.meta.deviceId != appState.machineId
     const newMenu: Array<MenuList<MenuType>[number] | false> = [
       { action: 'play', label: $t('user_list_music_menu__play') },
       { action: 'playLater', label: $t('user_list_music_menu__play_later') },
       null,
-      // { action: 'download', label: $t('user_list_music_menu__download') },
       { action: 'addTo', label: $t('user_list_music_menu__add_to') },
-      local && !localList && { action: 'moveTo', label: $t('user_list_music_menu__move_to') },
+      local && { action: 'moveTo', label: $t('user_list_music_menu__move_to') },
       local && { action: 'sort', label: $t('user_list_music_menu__sort') },
-      local &&
-        !(['local', 'remote'] as ListType[]).includes(type) && {
-          action: 'toggleSource',
-          label: $t('user_list_music_menu__toggle_source'),
-        },
+      local && { action: 'toggleSource', label: $t('user_list_music_menu__toggle_source') },
       null,
       { action: 'comment', label: $t('user_list_music_menu__comment') },
       { action: 'copyName', label: $t('user_list_music_menu__copy_name') },
-      // { action: 'detail', label: $t('user_list_music_menu__detail') },
       null,
       { action: 'dislike', disabled: dislike, label: $t('user_list_music_menu__dislike') },
-      local && { action: 'remove', disabled: notLocalList, label: $t('user_list_music_menu__remove') },
+      local && { action: 'remove', label: $t('user_list_music_menu__remove') },
     ]
-    if (import.meta.env.VITE_IS_DESKTOP) {
-      if (selectInfo.musicInfo.isLocal) {
-        // eslint-disable-next-line @typescript-eslint/prefer-optional-chain
-        newMenu.splice(newMenu.findIndex((m) => m && m.action === 'comment') + 1, 0, {
-          action: 'locate',
-          disabled: notLocalMusic,
-          label: $t('user_list_music_menu__locate'),
-        })
-      }
-    }
     menus = newMenu.filter((m) => m !== false) as MenuList<MenuType>
   }
 
@@ -149,9 +121,6 @@
         break
       case 'copyName':
         copyName(selectInfo.musicInfo)
-        break
-      case 'locate':
-        locateMusic(selectInfo.musicInfo as AnyListen.Music.MusicInfoLocal)
         break
       case 'toggleSource':
         void showMusicToggleModal(selectInfo.musicInfo, selectInfo.listId)

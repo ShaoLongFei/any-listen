@@ -85,9 +85,6 @@ declare namespace AnyListen {
       getMusicLyricCount: () => number
       /** 清理歌词缓存 */
       clearMusicLyric: () => void
-
-      /** 批量创建本地音乐信息 */
-      createLocalMusicInfos: (filePaths: string[]) => Promise<Music.MusicInfoLocal[]>
     }>
     type ServerIPCActions<Socket = undefined> = IPC.WarpIPCHandlerActions<Socket, ServerActions>
   }

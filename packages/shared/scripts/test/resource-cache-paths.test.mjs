@@ -11,7 +11,7 @@ import { build } from 'esbuild'
 
 const root = fileURLToPath(new URL('../../../../', import.meta.url))
 const audio = Buffer.from('RIFFxxxxWAVEcontrolled-fixture-bytes')
-const song = { id: 'queue-item', name: 'fixture', isLocal: false, meta: { source: 'fixture', musicId: 'one' } }
+const song = { id: 'queue-item', name: 'fixture', meta: { source: 'fixture', musicId: 'one' } }
 const { outputFiles: [bundle] } = await build({
   stdin: { resolveDir: root, contents: `export { initCommon } from './packages/shared/app/common';
     export { initService } from './packages/shared/app/modules/resources/shared';
@@ -43,22 +43,21 @@ async function fixture(t, racing = true) {
   server.listen(0, '127.0.0.1'); await once(server, 'listening')
   t.after(() => { finish(); server.closeAllConnections(); return new Promise(resolve => server.close(resolve)) })
   const origin = `http://127.0.0.1:${server.address().port}`
-  const virtual = 'al-ps-host:/proxy/webdav.wav'
   async function start(pool) {
     const calls = []
     const module = { exports: {} }; new Function('module', 'exports', 'require', bundle.text)(module, module.exports, require)
     const h = module.exports
     const settings = { 'player.playQuality': '320k', 'player.audioPrefetch': true, 'player.sourceRacing': racing }
     h.initCommon({ getSettings: () => settings, logger: console }); await h.initProxyServer(origin, '/proxy', dir)
-    await h.initService({ getResourceList: async () => ({ resources: { musicUrl: ['webdav', 'fixture'].map(id => ({ id, extensionId: id })) } }),
+    await h.initService({ getResourceList: async () => ({ resources: { musicUrl: [{ id: 'fixture', extensionId: 'fixture' }] } }),
       getEnabledMusicUrlCandidates: async () => (pool ?? [{ scriptId: 'script' }]).map(c => ({ extensionId: 'fixture', sourceId: 'fixture', extensionVersion: candidateVersion, sourceScriptId: c.scriptId, ...c })),
       resolveMusicUrlByScriptId: async ({ scriptId, quality, type }) => { count.races++; calls.push([scriptId, quality, type]); return { url: origin, quality: pool ? quality : '128k', contentVersion: 'v1' } },
-      resourceAction: async (_action, { source }) => { count.resolutions++; return { url: source === 'webdav' ? virtual : origin, quality: '128k' } },
+      resourceAction: async () => { count.resolutions++; return { url: origin, quality: '128k' } },
     })
     const client = () => {
       let close; const scope = h.preparationSession({}, fn => { close = fn })
       return { close, set: s => h.setSessionPrefetch(scope, 'queue', [s]), status: s => h.sessionPreparation(scope, s),
-        play: (s, extra) => h.sessionMusicUrl(scope, { musicInfo: s, ...extra }, async info => { count.fallback++; return info.musicInfo.isLocal ? { url: '/local/media', quality: 'wav' } : h.getMusicUrl(info) }) }
+        play: (s, extra) => h.sessionMusicUrl(scope, { musicInfo: s, ...extra }, async info => { count.fallback++; return h.getMusicUrl(info) }) }
     }
     async function read(url, range) {
       assert.ok(url.startsWith('al-ps-host:/proxy/'), `expected shared media, got ${url}`)
@@ -69,7 +68,7 @@ async function fixture(t, racing = true) {
     }
     return { client, read, calls, scores: h.getSourceScores, quota: size => h.proxyServerState.sharedCache.setQuota(size) }
   }
-  return { start, finish, count, virtual, origin, upgrade: () => { candidateVersion = 'v2' }, invalidate: () => { invalid = true } }
+  return { start, finish, count, origin, upgrade: () => { candidateVersion = 'v2' }, invalidate: () => { invalid = true } }
 }
 
 test('prefetch alone downloads real media once, even without upstream Range support', async t => {
@@ -95,22 +94,12 @@ test('two socket owners share one gated HTTP GET; disconnecting one preserves th
   e.finish(); assert.deepEqual(await h.read(result.url), audio); assert.equal(e.count.gets, 1); b.close()
 })
 
-test('WebDAV virtual URLs and local files stay on the original host path, not fake-ready predictions', async t => {
-  const e = await fixture(t, false), h = await e.start(), a = h.client()
-  const dav = { ...song, meta: { source: 'webdav', musicId: 'dav' } }; a.set(dav)
-  await delay(30); assert.equal(a.status(dav), 'idle'); assert.equal((await a.play(dav)).url, e.virtual)
-  assert.deepEqual(e.count, { gets: 0, resolutions: 1, races: 0, fallback: 1 })
-})
-
-
-test('fallback preserves local URL, trace and unsupported online URL without a second race', async t => {
+test('fallback preserves trace and unsupported online URL without a second race', async t => {
   const e = await fixture(t), h = await e.start(), a = h.client()
-  const local = { ...song, isLocal: true, meta: { musicId: 'disk', filePath: '/fixture' } }
-  a.set(local); assert.equal(a.status(local), 'idle'); assert.equal((await a.play(local)).url, '/local/media')
   e.invalidate()
   const direct = await a.play(song, { traceId: 'direct' })
   assert.equal(direct.traceId, 'direct'); assert.equal(direct.url, e.origin)
-  assert.deepEqual(e.count, { gets: 1, races: 1, resolutions: 1, fallback: 2 })
+  assert.deepEqual(e.count, { gets: 1, races: 1, resolutions: 1, fallback: 1 })
 })
 
 test('evicted foreground media is not returned as a hit and cache refills once', async t => {

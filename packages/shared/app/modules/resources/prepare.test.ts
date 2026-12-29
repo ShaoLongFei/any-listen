@@ -3,7 +3,7 @@ import test from 'node:test'
 import { setImmediate } from 'node:timers/promises'
 import { createAudioScheduler, type PrepareRequest } from './prepare.ts'
 
-const track = (id: string, source = 'ext') => ({ id, isLocal: false, meta: { source, musicId: id } }) as AnyListen.Music.MusicInfo
+const track = (id: string, source = 'ext') => ({ id, meta: { source, musicId: id } }) as AnyListen.Music.MusicInfo
 const media = (completed = Promise.resolve()) => ({ url: '/partial', quality: '128k', completed })
 
 test('shared queue and chart ownership, growing playback, quality and session isolation', async () => {

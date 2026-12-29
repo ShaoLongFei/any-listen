@@ -285,7 +285,6 @@ export const prepareMusicUrl = async ({
   onBuffering?: (bytes: number) => void
   throttle?: (bytes: number) => Promise<void>
 }) => {
-  if (musicInfo.isLocal || musicInfo.meta.source === 'webdav') throw new Error('Track requires host playback')
   const racing = getSettings()['player.sourceRacing']
   const allCandidates = racing ? await services.extensionSerive.getEnabledMusicUrlCandidates() : []
   const sourceList = allCandidates.filter(source => source.sourceId === musicInfo.meta.source)

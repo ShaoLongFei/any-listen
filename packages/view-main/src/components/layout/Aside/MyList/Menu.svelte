@@ -3,10 +3,9 @@
   import { t } from '@/plugins/i18n'
   import Menu, { type MenuItem, type MenuList } from '@/components/base/Menu.svelte'
   import { LIST_IDS } from '@any-listen/common/constants'
-  import { importLocalFile, importLocalFileFolder, removeUserList, syncUserList } from './action'
+  import { removeUserList, syncUserList } from './action'
   import { showListEditModal } from '@/components/apis/listEditModal'
   import { musicLibraryEvent } from '@/modules/musicLibrary/store/event'
-  import { appState } from '@/modules/app/store/state'
   import { GENERAL_LIST_TYPES } from '@/shared/constants'
 
   let {
@@ -15,18 +14,7 @@
     onhide?: () => void
   } = $props()
 
-  type MenuType =
-    | 'create'
-    | 'edit'
-    | 'sort'
-    | 'duplicate'
-    | 'local_file'
-    | 'local_file_folder'
-    | 'update'
-    | 'sourceDetail'
-    | 'import'
-    | 'export'
-    | 'remove'
+  type MenuType = 'create' | 'edit' | 'sort' | 'duplicate' | 'update' | 'sourceDetail' | 'import' | 'export' | 'remove'
   let menuVisible = $state.raw(false)
   let menuLocation = $state.raw({ x: 0, y: 0 })
   let menus = $state.raw<MenuList<MenuType>>([])
@@ -56,22 +44,13 @@
     }
 
     const fetching = fetchingListStatus.has(info.id)
-    const disabledUpdate = fetching || (info.type == 'local' && info.meta.deviceId != appState.machineId)
     const isGeneral = GENERAL_LIST_TYPES.includes(info.type)
 
     menus = (
       [
-        !isGeneral && { action: 'update', disabled: disabledUpdate, label: $t('user_list_menu__sync') },
+        !isGeneral && { action: 'update', disabled: fetching, label: $t('user_list_menu__sync') },
         { action: 'create', label: $t('user_list_menu__create') },
         { action: 'edit', disabled: !edit, label: $t('user_list_menu__edit') },
-        isGeneral && { action: 'local_file', disabled: fetching, label: $t('user_list_menu__select_local_file') },
-        isGeneral && { action: 'local_file_folder', disabled: fetching, label: $t('user_list_menu__select_local_file_folder') },
-        // null,
-        // { action: 'sort', label: $t('user_list_menu__sort_list') },
-        // { action: 'duplicate', label: $t('user_list_menu__duplicate') },
-        // { action: 'sourceDetail', label: $t('user_list_menu__source_detail') },
-        // { action: 'import', label: $t('user_list_menu__import') },
-        // { action: 'export', label: $t('user_list_menu__export') },
         null,
         { action: 'remove', disabled: !remove || fetching, label: $t('user_list_menu__remove') },
       ] satisfies Array<MenuList<MenuType>[number] | false>
@@ -93,12 +72,6 @@
         break
       case 'edit':
         void showListEditModal(info!.id, true)
-        break
-      case 'local_file':
-        void importLocalFile(info!)
-        break
-      case 'local_file_folder':
-        void importLocalFileFolder(info!)
         break
       case 'update':
         void syncUserList(info!)

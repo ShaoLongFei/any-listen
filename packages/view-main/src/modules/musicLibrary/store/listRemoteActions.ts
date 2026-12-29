@@ -29,10 +29,8 @@ export {
   getListScrollPosition,
   getListCover,
   getMusicExistListIds,
-  parseMusicMetadata,
   saveListPrevSelectId,
   saveListScrollPosition,
-  sortListMusics,
   syncUserList,
 } from '@/shared/ipc/list'
 

@@ -1,15 +1,11 @@
 import {
-  addFolderMusics,
-  cancelAddFolderMusics,
   checkListExistMusic,
   getAllUserLists,
   getListMusics,
   getListScrollInfo,
   getMusicExistListIds,
-  parseMusicMetadata,
   saveListScrollPosition,
   sendMusicListAction,
-  sortListMusics,
   syncUserList,
 } from '@any-listen/app/modules/musicList'
 
@@ -45,20 +41,8 @@ export const createExposeList = () => {
       return saveListScrollPosition(id, position)
     },
 
-    async addFolderMusics(event, listId, filePaths, onEnd) {
-      return addFolderMusics(listId, filePaths, onEnd)
-    },
-    async cancelAddFolderMusics(event, taskId) {
-      return cancelAddFolderMusics(taskId)
-    },
     async syncUserList(event, id) {
       return syncUserList(id)
-    },
-    async parseMusicMetadata(event, listId, musicInfo) {
-      return parseMusicMetadata(listId, musicInfo)
-    },
-    async sortListMusics(event, id, list, type) {
-      return sortListMusics(id, list, type)
     },
   } satisfies Partial<ExposeFunctions>
 }

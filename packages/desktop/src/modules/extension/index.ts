@@ -186,12 +186,4 @@ export const updateExtensionSettings = async (extId: string, config: Record<stri
   return workers.extensionService.updateExtensionSettings(extId, config)
 }
 
-type LPA = AnyListen.IPCExtension.ListProviderAction
-export const listProviderAction = async <T extends keyof LPA>(
-  action: T,
-  params: Parameters<LPA[T]>[0]
-): Promise<Awaited<ReturnType<LPA[T]>>> => {
-  return workers.extensionService.listProviderAction(action, params)
-}
-
 export { extensionEvent, extensionState }

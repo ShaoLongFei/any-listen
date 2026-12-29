@@ -13,7 +13,6 @@ const makeTrack = (id: string, name: string, singer: string, source = 'wy'): Any
   name,
   singer,
   interval: '04:00',
-  isLocal: false,
   meta: {
     source,
     musicId: id,

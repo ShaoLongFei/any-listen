@@ -123,32 +123,15 @@ declare namespace AnyListen {
       [key: string]: string | number | boolean | null | undefined | object
     }
 
-    interface MusicInfoMeta_local extends MusicInfoMetaBase {
-      filePath: string
-      ext: string
-      bitrateLabel: string | null
-      sizeStr: string
-      deviceId: string
-    }
-
-    interface MusicInfoBase<IsLocal extends boolean> {
+    interface MusicInfoOnline {
       id: string
       name: string // 歌曲名
       singer: string // 艺术家名
       interval: string | null // 格式化后的歌曲时长，例：03:55
-      isLocal: IsLocal
-      meta: MusicInfoMetaBase
-    }
-
-    interface MusicInfoLocal extends MusicInfoBase<true> {
-      meta: MusicInfoMeta_local
-    }
-
-    interface MusicInfoOnline extends MusicInfoBase<false> {
       meta: MusicInfoMeta_online
     }
 
-    type MusicInfo = MusicInfoLocal | MusicInfoOnline
+    type MusicInfo = MusicInfoOnline
 
     interface LyricInfo {
       // 歌曲歌词
@@ -187,16 +170,6 @@ declare namespace AnyListen {
     }
     type ParentId = string | null
     interface UserListInfoByGeneralMeta extends UserListInfoBaseMeta {}
-    interface UserListInfoByLocalMeta extends UserListInfoBaseMeta {
-      deviceId: string
-      path: string
-      includeSubDir: boolean
-      lazzyParseMeta?: boolean
-      enabledRemove?: boolean
-      syncTime: number
-      usePolling?: boolean
-      ignorePermissionErrors?: boolean
-    }
     type SourceType = 'songlist' | 'topSongs' | 'search' | 'album'
     interface UserListInfoByOnlineMeta extends UserListInfoBaseMeta {
       extensionId: string
@@ -206,19 +179,10 @@ declare namespace AnyListen {
       sourceType: SourceType
       [key: string]: unknown
     }
-    interface UserListInfoByRemoteMeta extends UserListInfoBaseMeta {
-      extensionId: string
-      source: string
-      lazzyParseMeta?: boolean
-      syncTime: number
-      [key: string]: unknown
-    }
 
     interface UserListInfoMetas {
       general: UserListInfoByGeneralMeta
-      local: UserListInfoByLocalMeta
       online: UserListInfoByOnlineMeta
-      remote: UserListInfoByRemoteMeta
     }
     interface UserListInfoType<Type extends keyof UserListInfoMetas> {
       id: string
@@ -231,10 +195,8 @@ declare namespace AnyListen {
     type UserListType = keyof UserListInfoMetas
 
     type GeneralListInfo = UserListInfoType<'general'>
-    type LocalListInfo = UserListInfoType<'local'>
     type OnlineListInfo = UserListInfoType<'online'>
-    type RemoteListInfo = UserListInfoType<'remote'>
-    type UserListInfo = GeneralListInfo | LocalListInfo | OnlineListInfo | RemoteListInfo
+    type UserListInfo = GeneralListInfo | OnlineListInfo
 
     interface MyDefaultListInfo extends Omit<GeneralListInfo, 'type'> {
       id: 'default'
@@ -1051,28 +1013,6 @@ declare global {
       quality: string
     }
 
-    type BuildListProviderActionCommonParams<D> = CommonParams & {
-      data: D
-    }
-    type ListProviderActionParams = BuildListProviderActionCommonParams<AnyListen.List.RemoteListInfo>
-    interface ListProviderAction {
-      createList: (params: ListProviderActionParams) => Promise<void>
-      updateList: (params: ListProviderActionParams) => Promise<void>
-      deleteList: (params: ListProviderActionParams) => Promise<void>
-      getListMusicIds: (params: ListProviderActionParams) => Promise<string[]>
-      getMusicInfoByIds: (
-        params: BuildListProviderActionCommonParams<{
-          list: AnyListen.List.RemoteListInfo
-          ids: string[]
-        }>
-      ) => Promise<{
-        musics: AnyListen.Music.MusicInfoOnline[]
-        waitingParseMetadata?: boolean
-      }>
-      parseMusicInfoMetadata: (
-        params: BuildListProviderActionCommonParams<AnyListen.Music.MusicInfoOnline>
-      ) => Promise<AnyListen.Music.MusicInfoOnline>
-    }
     type MusicSearchResult = ListCommonResult<AnyListen.Music.MusicInfoOnline>
 
     interface ResourceAction {
@@ -1231,7 +1171,6 @@ declare global {
       storage: Storage
       configuration: Configuration
       registerResourceAction: (actions: Partial<ResourceAction>) => void
-      registerListProviderAction: (actions: Partial<ListProviderAction>) => void
       // TODO
       // backup: {
       //   runBackup: (opts: { backupData?: Array<'list' | 'dislike'> }) => Promise<void>

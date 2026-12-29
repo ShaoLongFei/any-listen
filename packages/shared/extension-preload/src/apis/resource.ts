@@ -178,8 +178,6 @@ export const verifyOnlineMusicArray = (
       }
       if (!meta.qualitys) throw new Error(withErrorReason(`${name} result.meta.qualitys is null`, meta.qualitys, `index=${i}`))
       meta.qualitys = qualityFilter(meta.qualitys)
-      // eslint-disable-next-line @typescript-eslint/no-base-to-string
-      if (meta.filePath != null) meta.filePath = substrLength(String(meta.filePath), 2048)
       if (meta.bitrateLabel != null) meta.bitrateLabel = substrLength(String(meta.bitrateLabel), 50)
       if (meta.sizeStr != null) meta.sizeStr = substrLength(String(meta.sizeStr), 50)
       if (meta.ext != null) meta.ext = substrLength(String(meta.ext), 50)
@@ -190,7 +188,6 @@ export const verifyOnlineMusicArray = (
         name: _name,
         singer,
         interval,
-        isLocal: false,
         meta,
       }
     } catch (e) {

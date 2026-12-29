@@ -36,7 +36,7 @@ interface Task {
   media?: PreparedAudio
 }
 const scopedKey = (scope: string, track: Track, quality: string) =>
-  JSON.stringify([scope, track.isLocal ? track.meta.filePath : track.meta.source, track.meta.musicId, track.id, quality])
+  JSON.stringify([scope, track.meta.source, track.meta.musicId, track.id, quality])
 const priority = (task: Task) => Math.min(...task.owners.values())
 const ownerPriority = (owner: string) => {
   if (owner === 'queue') return 0
@@ -118,7 +118,7 @@ export const createAudioScheduler = (resolve: Resolve, bytesPerSecond = 32 * 102
       if (!/^(queue|(?:playlist|chart)(?::.{1,256})?)$/.test(owner)) return
       const selected = new Set<string>()
       for (const [i, track] of tracks.slice(0, 40).entries()) {
-        if (!track?.meta || track.isLocal) continue
+        if (!track?.meta) continue
         const key = keyOf(scope, track, quality)
         selected.add(key)
         const task = tasks.get(key) ?? create(scope, track, quality)

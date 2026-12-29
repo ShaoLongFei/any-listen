@@ -34,7 +34,3 @@ export const getMusicLyricCount: AnyListen.IPC.ServerIPC['getMusicLyricCount'] =
 export const clearMusicLyric: AnyListen.IPC.ServerIPC['clearMusicLyric'] = async () => {
   return ipc.clearMusicLyric()
 }
-
-export const createLocalMusicInfos: AnyListen.IPC.ServerIPC['createLocalMusicInfos'] = async (paths) => {
-  return ipc.createLocalMusicInfos(paths)
-}

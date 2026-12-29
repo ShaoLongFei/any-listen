@@ -38,32 +38,15 @@ declare namespace AnyListen {
       [key: string]: string | number | boolean | null | undefined | object
     }
 
-    interface MusicInfoMeta_local extends MusicInfoMetaBase {
-      filePath: string
-      ext: string
-      bitrateLabel: string | null
-      sizeStr: string
-      deviceId: string
-    }
-
-    interface MusicInfoBase<IsLocal extends boolean> {
+    interface MusicInfoOnline {
       id: string
       name: string // 歌曲名
       singer: string // 艺术家名
       interval: string | null // 格式化后的歌曲时长，例：03:55
-      isLocal: IsLocal
-      meta: MusicInfoMetaBase
-    }
-
-    interface MusicInfoLocal extends MusicInfoBase<true> {
-      meta: MusicInfoMeta_local
-    }
-
-    interface MusicInfoOnline extends MusicInfoBase<false> {
       meta: MusicInfoMeta_online
     }
 
-    type MusicInfo = MusicInfoLocal | MusicInfoOnline
+    type MusicInfo = MusicInfoOnline
 
     interface LyricInfo {
       // 歌曲歌词

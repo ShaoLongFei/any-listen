@@ -10,7 +10,6 @@ import { dataConverter } from './dataConverter'
 import { env } from './env'
 import { iconv } from './iconv'
 import { createIsolateContext } from './isolateContext'
-import { registerListProviderAction } from './listProvider'
 import { logcat } from './logcat'
 // import { musicList } from './musicList'
 import { musicUtils } from './musicUtils'
@@ -31,7 +30,6 @@ export const getAPI = () => {
     configuration,
     musicUtils,
     registerResourceAction,
-    registerListProviderAction,
     command,
     constants,
     utils: {

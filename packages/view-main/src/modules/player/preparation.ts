@@ -25,7 +25,7 @@ function publish(owner: string, tracks: Track[]) {
 }
 export function claimTopTracks(owner: string, tracks: Track[], limit = 3) {
   if (!settingState.setting['player.audioPrefetch']) return
-  const targets = tracks.filter((track) => track && !track.isLocal).slice(0, limit)
+  const targets = tracks.filter(Boolean).slice(0, limit)
   if (!targets.length) return
   publish(owner, targets)
   return () => publish(owner, [])
@@ -56,7 +56,7 @@ export function claimListPreviews<T>(
       const tracks = await fetchTracks(item).catch(() => [])
       if (!active) return
       const first = tracks[0]
-      if (first && !first.isLocal && !collected.some((t) => t.id === first.id)) {
+      if (first && !collected.some((t) => t.id === first.id)) {
         collected.push(first)
         release = claimTopTracks(owner, collected, maxTracks)
       }
@@ -102,7 +102,7 @@ export function initQueuePreparation() {
     const rev = ++generation
     clearTimeout(pollTimer)
     nextPreparation.set({ track, status: 'idle' })
-    if (!track || track.isLocal) return
+    if (!track) return
     const poll = async () => {
       const status: Status = await getAudioPreparation(track).catch(() => 'idle' as const)
       if (!active || rev !== generation) return

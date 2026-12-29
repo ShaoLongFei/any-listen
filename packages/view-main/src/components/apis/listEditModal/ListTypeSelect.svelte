@@ -9,7 +9,7 @@
     disabled: boolean
   } = $props()
 
-  const listType: AnyListen.List.UserListType[] = ['general', 'local', 'remote', 'online']
+  const listType: AnyListen.List.UserListType[] = ['general', 'online']
 </script>
 
 <div class="container">

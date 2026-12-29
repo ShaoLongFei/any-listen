@@ -14,7 +14,6 @@ import {
   getResourceList,
   getNewVersionInfo,
   installExtension,
-  listProviderAction,
   restartExtension,
   restartExtensionHost,
   startExtension,
@@ -95,9 +94,6 @@ export const createExposeExtension = () => {
     },
     async updateExtensionSettings(event, extId, config) {
       return updateExtensionSettings(extId, config)
-    },
-    async listProviderAction(event, action, params) {
-      return listProviderAction(action, params)
     },
   } satisfies Partial<ExposeClientFunctions>
 }

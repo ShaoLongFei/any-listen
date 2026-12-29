@@ -1,6 +1,4 @@
 import { logs } from '@any-listen/app/modules/logs'
-import { appState } from '@/app/app'
-import { checkAllowPath } from '@/app/modules/fileSystem'
 import { getLyricInfo, getMusicPic, getMusicUrl } from '@/app/modules/music'
 import { clearPreparedAudio, preparationSession, sessionMusicUrl, sessionPreparation, sessionPreparedUrl, setSessionPrefetch } from '@any-listen/app/modules/resources/prepareHost'
 import { workers } from '@/app/worker'
@@ -69,15 +67,6 @@ export const createExposeMusic = () => {
         if (socket.winType != 'main' || !socket.isInited) return
         void socket.remote.executeCommand('cacheUpdated', ['lyric']).catch(() => {})
       })
-    },
-    async createLocalMusicInfos(event, paths) {
-      if (!import.meta.env.DEV) {
-        // 客户端路径来自受控的文件浏览，这里再检查一次，避免直接传任意路径探测文件
-        if (paths.some((p) => !checkAllowPath(p))) {
-          throw new Error('One or more paths are not allowed')
-        }
-      }
-      return workers.utilService.createLocalMusicInfos(paths, appState.machineId, true)
     },
   } satisfies Partial<ExposeClientFunctions>
 }

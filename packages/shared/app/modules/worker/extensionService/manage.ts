@@ -65,7 +65,7 @@ export const loadLocalExtensions = async () => {
     const tempList: AnyListen.Extension.Extension[] = []
     const removedExtension: AnyListen.Extension.Extension[] = []
     for (const ext of diskExtensions) {
-      // Built-in native modules (online-metadata, lx-api-source-loader, internal.webdav)
+      // Built-in native modules (online-metadata, lx-api-source-loader)
       // supersede any legacy unpacked .alix directories on disk.
       if (internalIds.has(ext.id)) continue
       const setting = settingMap.get(ext.id)

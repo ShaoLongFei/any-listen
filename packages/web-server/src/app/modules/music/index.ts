@@ -13,15 +13,10 @@
 //   getLyricInfo as getDownloadLyricInfo,
 // } from './download'
 
-import { getLyricInfo as getLocalLyric, getMusicUrl as getLocalMusicUrl, getMusicPicUrl as getLocalPicUrl } from './local'
 import { getLyricInfo as getOnlineLyric, getMusicUrl as getOnlineMusicUrl, getMusicPicUrl as getOnlinePicUrl } from './online'
 import { buildLyricInfo } from './shared'
 
 export const getMusicUrl = async (info: AnyListen.IPCMusic.GetMusicUrlInfo): Promise<AnyListen.IPCMusic.MusicUrlInfo> => {
-  if (info.musicInfo.isLocal) {
-    const local = await getLocalMusicUrl({ ...info, musicInfo: info.musicInfo })
-    if (local) return local
-  }
   return getOnlineMusicUrl(info)
 }
 
@@ -32,26 +27,7 @@ export const getMusicPic = async ({
   musicInfo: AnyListen.Music.MusicInfo
   isRefresh?: boolean
 }): Promise<AnyListen.IPCMusic.MusicPicInfo> => {
-  if (musicInfo.isLocal) {
-    const info = await getLocalPicUrl({
-      musicInfo,
-      isRefresh,
-    })
-    if (info) return info
-    // return getLocalPicUrl({ musicInfo, isRefresh, listId })
-  } else {
-    // return getOnlinePicUrl({ musicInfo, isRefresh, listId })
-  }
-  const info = await getOnlinePicUrl({ musicInfo, isRefresh })
-  return info
-
-  // if ('progress' in musicInfo) {
-  //   return getDownloadPicUrl({ musicInfo, isRefresh, listId })
-  // } else if (musicInfo.source == 'local') {
-  //   return getLocalPicUrl({ musicInfo, isRefresh, listId })
-  // } else {
-  //   return getOnlinePicUrl({ musicInfo, isRefresh, listId })
-  // }
+  return getOnlinePicUrl({ musicInfo, isRefresh })
 }
 
 export const getLyricInfo = async ({
@@ -61,23 +37,6 @@ export const getLyricInfo = async ({
   musicInfo: AnyListen.Music.MusicInfo
   isRefresh?: boolean
 }): Promise<AnyListen.IPCMusic.MusicLyricInfo> => {
-  if (musicInfo.isLocal) {
-    const info = await getLocalLyric({
-      musicInfo,
-      isRefresh,
-    })
-    if (info) return { ...info, info: await buildLyricInfo(info.info) }
-    // return getLocalLyricInfo({ musicInfo, isRefresh })
-  } else {
-    // return getOnlineLyricInfo({ musicInfo, isRefresh })
-  }
   const info = await getOnlineLyric({ musicInfo, isRefresh })
   return { ...info, info: await buildLyricInfo(info.info) }
-  // if ('progress' in musicInfo) {
-  //   return getDownloadLyricInfo({ musicInfo, isRefresh })
-  // } else if (musicInfo.source == 'local') {
-  //   return getLocalLyricInfo({ musicInfo, isRefresh })
-  // } else {
-  //   return getOnlineLyricInfo({ musicInfo, isRefresh })
-  // }
 }

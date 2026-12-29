@@ -324,7 +324,7 @@ class MobileDatabase {
 
   List<MusicTrack> getPlaylistTracks(String listId) {
     final rows = _db.select(
-      'SELECT * FROM my_list_music_info WHERE list_id = ? ORDER BY position ASC, rowid ASC',
+      'SELECT * FROM my_list_music_info WHERE list_id = ? AND is_local = 0 ORDER BY position ASC, rowid ASC',
       [listId],
     );
     return rows.map((r) => MusicTrack.fromDbRow(r)).toList();
@@ -357,7 +357,7 @@ class MobileDatabase {
         track.name,
         track.singer,
         track.interval,
-        track.isLocal ? 1 : 0,
+        0,
         jsonEncode(track.toMetaMap()),
         pos,
       ],
@@ -403,7 +403,7 @@ class MobileDatabase {
 
   List<MusicTrack> getPlayQueue() {
     final rows = _db.select(
-      'SELECT * FROM play_list_music_info ORDER BY position ASC',
+      'SELECT * FROM play_list_music_info WHERE is_local = 0 ORDER BY position ASC',
     );
     return rows.map((r) => MusicTrack.fromDbRow(r)).toList();
   }
@@ -427,7 +427,7 @@ class MobileDatabase {
             t.name,
             t.singer,
             t.interval,
-            t.isLocal ? 1 : 0,
+            0,
             jsonEncode(t.toMetaMap()),
           ],
         );

@@ -12,7 +12,6 @@ import { addInfo } from '@/modules/dislikeList/actions'
 import {
   addListMusics,
   getListMusics,
-  parseMusicMetadata,
   removeListMusics,
   updateListMusic,
 } from '@/modules/musicLibrary/store/actions'
@@ -253,15 +252,6 @@ export const loadMusicLyric = async (info: AnyListen.Player.PlayMusicInfo) => {
     })
 }
 const setMetadata = async (info: AnyListen.Player.PlayMusicInfo) => {
-  if (info.musicInfo.meta.unparsed) {
-    const newInfo = await parseMusicMetadata(info.listId, info.musicInfo)
-    // console.log(newInfo)
-    if (newInfo) {
-      info.musicInfo = newInfo
-      commit.setMusicInfo(buildPlayerMusicInfo(info.musicInfo))
-      void updateListMusic(info.listId, newInfo)
-    }
-  }
   void loadImageUrl(info)
   void loadMusicLyric(info)
 }

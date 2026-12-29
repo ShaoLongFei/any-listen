@@ -203,7 +203,6 @@ export const updatePlayListMusic = (info: AnyListen.Player.PlayMusicInfo[]) => {
     if (!info) return
     oInfo.musicInfo.name = info.musicInfo.name
     oInfo.musicInfo.singer = info.musicInfo.singer
-    oInfo.musicInfo.isLocal = info.musicInfo.isLocal
     oInfo.musicInfo.interval = info.musicInfo.interval
     oInfo.musicInfo.meta = info.musicInfo.meta
     oInfo.musicInfo = { ...oInfo.musicInfo }

@@ -6,9 +6,7 @@
   import { musicLibraryState } from '@/modules/musicLibrary/store/state'
   import GeneralListForm from './GeneralListForm.svelte'
   import type { ComponentExports } from 'svelte'
-  import RemoteListForm from './remoteListForm/RemoteListForm.svelte'
   import { showNotify } from '../notify'
-  import LocalListForm from './LocalListForm.svelte'
   import OnlineListForm from './OnlineListForm.svelte'
 
   let {
@@ -69,10 +67,6 @@
       <ListTypeSelect bind:value={listType} disabled={isEdit} />
       {#if listType == 'general'}
         <GeneralListForm bind:this={form} {targetId} item={targetInfo as AnyListen.List.GeneralListInfo | null} />
-      {:else if listType == 'local'}
-        <LocalListForm bind:this={form} {targetId} item={targetInfo as AnyListen.List.LocalListInfo | null} />
-      {:else if listType == 'remote'}
-        <RemoteListForm bind:this={form} {targetId} item={targetInfo as AnyListen.List.RemoteListInfo | null} />
       {:else if listType == 'online'}
         <OnlineListForm bind:this={form} {targetId} item={targetInfo as AnyListen.List.OnlineListInfo | null} />
       {/if}

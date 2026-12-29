@@ -20,18 +20,16 @@ export const getMusicLyricWithFallback = async (
   ) => Promise<T>
 ): Promise<AnyListen.Music.LyricInfo> => {
   let primaryFallback: AnyListen.Music.LyricInfo | null = null
-  if (!musicInfo.isLocal) {
-    try {
-      const primary = await fetchForOnlineTrack(musicInfo)
-      if (hasSyncedLyric(primary.lyric)) {
-        return primary
-      }
-      if (primary.lyric?.trim()) {
-        primaryFallback = primary
-      }
-    } catch {
-      // Fall through to cross-platform search.
+  try {
+    const primary = await fetchForOnlineTrack(musicInfo)
+    if (hasSyncedLyric(primary.lyric)) {
+      return primary
     }
+    if (primary.lyric?.trim()) {
+      primaryFallback = primary
+    }
+  } catch {
+    // Fall through to cross-platform search.
   }
 
   try {

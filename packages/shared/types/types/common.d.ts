@@ -170,7 +170,7 @@ declare global {
       songlist: SongListBackupData
       settings: SettingsBackupData
     }
-    type LogType = 'App' | 'ExtensionService' | 'ProxyService' | 'WebdavSync'
+    type LogType = 'App' | 'ExtensionService' | 'ProxyService'
     interface LogItem {
       log: string
       type: LogType

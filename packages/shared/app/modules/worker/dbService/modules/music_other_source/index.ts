@@ -30,7 +30,6 @@ export const getMusicInfoOtherSource = (id: string): AnyListen.Music.MusicInfoOn
         id: info.id,
         name: info.name,
         singer: info.singer,
-        isLocal: false,
         interval: info.interval,
         meta: JSON.parse(info.meta),
       } satisfies AnyListen.Music.MusicInfoOnline

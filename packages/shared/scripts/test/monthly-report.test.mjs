@@ -78,7 +78,6 @@ test('recordMonthlyPlay and getMonthlyReport aggregate monthly top tracks/artist
     name: '晴天',
     singer: '周杰伦',
     interval: '04:29',
-    isLocal: false,
     meta: { source: 'kw', musicId: '1', albumName: '叶惠美', qualitys: {} },
   }
   const songB = {
@@ -86,7 +85,6 @@ test('recordMonthlyPlay and getMonthlyReport aggregate monthly top tracks/artist
     name: '夜曲',
     singer: '周杰伦',
     interval: '03:46',
-    isLocal: false,
     meta: { source: 'wy', musicId: '2', albumName: '十一月的萧邦', qualitys: {} },
   }
   const songC = {
@@ -94,7 +92,6 @@ test('recordMonthlyPlay and getMonthlyReport aggregate monthly top tracks/artist
     name: '富士山下',
     singer: '陈奕迅',
     interval: '04:19',
-    isLocal: false,
     meta: { source: 'tx', musicId: '3', albumName: 'Whats Going On', qualitys: {} },
   }
 

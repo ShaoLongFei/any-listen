@@ -8,7 +8,6 @@ const makeTrack = (source = 'kg', id = 'kg_1'): AnyListen.Music.MusicInfoOnline 
   name: '晴天',
   singer: '周杰伦',
   interval: '04:29',
-  isLocal: false,
   meta: {
     source,
     musicId: '1001',

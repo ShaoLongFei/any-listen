@@ -1,14 +1,6 @@
-import { LIST_IDS } from '@any-listen/common/constants'
 import _Event, { type EventType } from '@any-listen/nodejs/Event'
 
-import { verifyListCreate, verifyListDelete, verifyListUpdate, verifyMusicRemove } from '../extension/remoteListProvider'
 import type { DBSeriveTypes } from '../worker/utils'
-import {
-  verifyLocalListCreate,
-  verifyLocalListDelete,
-  verifyLocalListMusicRemove,
-  verifyLocalListUpdate,
-} from './localListProvider'
 
 let dbService: DBSeriveTypes
 
@@ -60,18 +52,6 @@ export class Event extends _Event {
    * @param isRemote 是否属于远程操作
    */
   async list_create(position: number, lists: AnyListen.List.UserListInfo[], isRemote = false) {
-    for (const list of lists) {
-      switch (list.type) {
-        case 'local':
-          await verifyLocalListCreate(list)
-          break
-        case 'remote':
-          await verifyListCreate(list)
-          break
-        default:
-          break
-      }
-    }
     await dbService.createUserLists(position, lists)
     this.emitEvent('list_create', position, lists, isRemote)
     this.list_changed()
@@ -83,22 +63,6 @@ export class Event extends _Event {
    * @param isRemote 是否属于远程操作
    */
   async list_remove(ids: string[], isRemote = false) {
-    const userList = (await dbService.getAllUserLists()).userList
-    for (const id of ids) {
-      const targetList = userList.find((l) => l.id === id)
-      if (targetList) {
-        switch (targetList.type) {
-          case 'local':
-            await verifyLocalListDelete(targetList)
-            break
-          case 'remote':
-            await verifyListDelete(targetList)
-            break
-          default:
-            break
-        }
-      }
-    }
     await dbService.removeUserLists(ids)
     this.emitEvent('list_remove', ids, isRemote)
     this.list_changed()
@@ -112,18 +76,6 @@ export class Event extends _Event {
    */
   async list_update(lists: AnyListen.List.MyListInfo[], isSync = false, isRemote = false) {
     if (!isSync && !isRemote) {
-      for (const list of lists) {
-        switch (list.type) {
-          case 'local':
-            await verifyLocalListUpdate(list)
-            break
-          case 'remote':
-            await verifyListUpdate(list)
-            break
-          default:
-            break
-        }
-      }
       await dbService.updateUserLists(lists)
     }
     this.emitEvent('list_update', lists, isSync, isRemote)
@@ -251,34 +203,6 @@ export class Event extends _Event {
    * @param isRemote 是否属于远程操作
    */
   async list_music_remove(listId: string, ids: string[], isSync = false, isRemote = false) {
-    if (!isSync && !isRemote) {
-      switch (listId) {
-        case LIST_IDS.DEFAULT:
-        case LIST_IDS.LOVE:
-        case LIST_IDS.LAST_PLAYED:
-          break
-        default: {
-          const listInfo = await dbService.getUserListById(listId)
-          if (!listInfo) throw new Error('list not found')
-          switch (listInfo.type) {
-            case 'local':
-              await verifyLocalListMusicRemove(
-                listInfo,
-                (await dbService.getListMusicsByIds(listId, ids)) as AnyListen.Music.MusicInfoLocal[]
-              )
-              break
-            case 'remote':
-              await verifyMusicRemove(
-                listInfo,
-                (await dbService.getListMusicsByIds(listId, ids)) as AnyListen.Music.MusicInfoOnline[]
-              )
-              break
-            default:
-              break
-          }
-        }
-      }
-    }
     await dbService.musicsRemove(listId, ids)
     this.emitEvent('list_music_remove', listId, ids, isSync, isRemote)
     this.list_music_changed([listId])

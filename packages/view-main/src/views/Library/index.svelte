@@ -13,13 +13,11 @@
     getListScrollPosition,
     saveListScrollPosition,
     userListExist,
-    sortListMusics,
     getListPrevSelectId,
     saveListPrevSelectId,
   } from '@/modules/musicLibrary/store/actions'
   import { type ComponentExports, tick, untrack } from 'svelte'
   import { LIST_IDS } from '@any-listen/common/constants'
-  import { resourceList } from '@/modules/extension/reactive.svelte'
   import { LIST_PIC_ICON } from '@/shared/constants'
 
   let list = $state.raw<AnyListen.Music.MusicInfo[]>([])
@@ -28,11 +26,7 @@
   const getTargetActiveListInfo = (allList: typeof $userListsAll, activeId: string) => {
     return allList.find((l) => l.id == activeId)
   }
-  const buildActiveListInfo = (
-    resourceList: AnyListen.Extension.ResourceList,
-    info?: AnyListen.List.MyListInfo,
-    listCover?: string | null
-  ) => {
+  const buildActiveListInfo = (info?: AnyListen.List.MyListInfo, listCover?: string | null) => {
     if (!info) return undefined
     switch (info.type) {
       case 'default':
@@ -46,25 +40,7 @@
           picIcon: LIST_PIC_ICON[info.id as keyof typeof LIST_PIC_ICON],
           type: info.type,
         } satisfies ListInfo
-      case 'local':
-        return {
-          id: info.id,
-          name: info.name,
-          createTime: dateFormat(info.meta.createTime, 'Y-M-D'),
-          playCount: info.meta.playCount,
-          pic: info.meta.pic || listCover || '',
-          type: info.type,
-          listMeta: {
-            deviceId: info.meta.deviceId,
-          },
-          getSortTimeFn() {
-            return async (list, type) => {
-              return sortListMusics(info.id, list, type)
-            }
-          },
-        } satisfies ListInfo
       case 'online':
-      case 'remote':
         return {
           id: info.id,
           name: info.name,
@@ -76,24 +52,12 @@
             extensionId: info.meta.extensionId,
             source: info.meta.source,
           },
-          getSortTimeFn() {
-            if (
-              info.type === 'remote' &&
-              resourceList.listProvider.find((l) => l.extensionId === info.meta.extensionId && l.id === info.meta.source)
-                ?.fileSortable
-            ) {
-              return async (list, type) => {
-                return sortListMusics(info.id, list, type)
-              }
-            }
-            return null
-          },
         } satisfies ListInfo
     }
   }
   const targetListInfo = $derived(getTargetActiveListInfo($userListsAll, $query.id))
   const listCover = $derived(useListCover(targetListInfo))
-  const listInfo = $derived(buildActiveListInfo($resourceList, targetListInfo, listCover.val))
+  const listInfo = $derived(buildActiveListInfo(targetListInfo, listCover.val))
 
   const prefetch = useSettingValue('player.audioPrefetch')
   $effect(() => {

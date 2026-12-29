@@ -3,7 +3,6 @@ import { createMessage2Call } from 'message2call'
 
 import { executeCommand } from '@/apis/command'
 import { onIsolateContextMessage } from '@/apis/isolateContext'
-import { onListProviderAction } from '@/apis/listProvider'
 import { onResourceAction } from '@/apis/resource'
 import {
   configurationEvent,
@@ -45,12 +44,6 @@ const exposeObj = {
     params: Parameters<AnyListen.IPCExtension.ResourceAction[T]>[0]
   ): Promise<Awaited<ReturnType<AnyListen.IPCExtension.ResourceAction[T]>>> {
     return onResourceAction(action, params)
-  },
-  async listProviderAction<T extends keyof AnyListen.IPCExtension.ListProviderAction>(
-    action: T,
-    params: Parameters<AnyListen.IPCExtension.ListProviderAction[T]>[0]
-  ): Promise<Awaited<ReturnType<AnyListen.IPCExtension.ListProviderAction[T]>>> {
-    return onListProviderAction(action, params)
   },
   isolateContextMessage(id, message) {
     onIsolateContextMessage(id, message)

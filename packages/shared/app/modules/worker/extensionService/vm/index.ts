@@ -133,4 +133,4 @@ export const runExtension = async (vmContext: AnyListen.ExtensionVM.VMContext, e
 // }
 
 export { destroyContext } from './hostContext'
-export { listProviderAction, resourceAction, updateI18nMessage, updateLocale } from './hostContext/preloadFuncs'
+export { resourceAction, updateI18nMessage, updateLocale } from './hostContext/preloadFuncs'

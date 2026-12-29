@@ -130,45 +130,6 @@ declare namespace AnyListen {
       quality: string
     }
 
-    type BuildListProviderActionCommonParams<D> = CommonParams & {
-      data: D
-    }
-    type ListProviderActionParams = BuildListProviderActionCommonParams<List.RemoteListInfo>
-    interface ListProviderAction {
-      createList: (params: ListProviderActionParams) => Promise<void>
-      updateList: (params: ListProviderActionParams) => Promise<void>
-      deleteList: (params: ListProviderActionParams) => Promise<void>
-      sortListMusics: (
-        params: BuildListProviderActionCommonParams<{
-          list: List.RemoteListInfo
-          musics: Music.MusicInfoOnline[]
-          type: List.SortFileType
-        }>
-      ) => Promise<string[]>
-      /** 从列表中移除音乐文件 */
-      removeListMusics: (
-        params: BuildListProviderActionCommonParams<{
-          list: List.RemoteListInfo
-          musics: Music.MusicInfoOnline[]
-        }>
-      ) => Promise<void>
-      /** 获取列表中的音乐文件 ID */
-      getListMusicIds: (params: ListProviderActionParams) => Promise<string[]>
-      /** 通过音乐文件 ID 获取音乐信息 */
-      getMusicInfoByIds: (
-        params: BuildListProviderActionCommonParams<{
-          list: List.RemoteListInfo
-          ids: string[]
-        }>
-      ) => Promise<{
-        musics: Music.MusicInfoOnline[]
-        waitingParseMetadata?: boolean
-      }>
-      /** 解析音乐信息元数据 */
-      parseMusicInfoMetadata: (
-        params: BuildListProviderActionCommonParams<Music.MusicInfoOnline>
-      ) => Promise<Music.MusicInfoOnline>
-    }
     interface ResourceAction {
       tipSearch: (params: TipSearchParams) => Promise<string[]>
       hotSearch: (params: CommonParams) => Promise<string[]>
@@ -290,10 +251,6 @@ declare namespace AnyListen {
       getAllExtensionSettings: () => Promise<Extension.ExtensionSetting[]>
       getExtensionConfigValues: (extId: string, fields: string[]) => Promise<Record<string, unknown>>
       updateExtensionSettings: (extId: string, config: Record<string, any>) => Promise<void>
-      listProviderAction: <T extends keyof ListProviderAction>(
-        action: T,
-        params: Parameters<ListProviderAction[T]>[0]
-      ) => Promise<Awaited<ReturnType<ListProviderAction[T]>>>
     }>
     type ServerIPCActions<Socket = undefined> = IPC.WarpIPCHandlerActions<Socket, ServerActions>
 
@@ -506,10 +463,6 @@ declare namespace AnyListen {
         action: T,
         params: Parameters<ResourceAction[T]>[0]
       ) => Promise<Awaited<ReturnType<ResourceAction[T]>>>
-      listProviderAction: <T extends keyof ListProviderAction>(
-        action: T,
-        params: Parameters<ListProviderAction[T]>[0]
-      ) => Promise<Awaited<ReturnType<ListProviderAction[T]>>>
 
       executeCommand: (commandName: string, args: any[]) => Promise<unknown>
     }
