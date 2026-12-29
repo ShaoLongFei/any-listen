@@ -1114,3 +1114,127 @@ test('pauseTask all and resumeTask all', async (t) => {
     return ov.singles.length === 2 && ov.tasks.length === 0
   }, 4000, 'resumed all done')
 })
+
+test('concurrent pauseTask while pumpOnce awaits runInScope leaves task paused and never invokes resolveAudioStream', async (t) => {
+  const track = makeTrack('tx', 'race-pause')
+  let resolveCalls = 0
+  let armGate = false
+  let scopeCallsAfterArm = 0
+  const claimEntered = createDeferred<void>()
+  const claimGate = createDeferred<void>()
+
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'al-dl-mgr-race-'))
+  t.after(() => fs.rm(dir, { recursive: true, force: true }))
+  const filePool = new GlobalDownloadFilePool(dir)
+  await filePool.init()
+  const store = createInMemoryMultiScopeDb()
+
+  const manager = new DownloadManager({
+    runInScope: async (scope, fn) => {
+      if (armGate) {
+        scopeCallsAfterArm++
+        // Call #1 in pumpOnce scans queued tasks; call #2 claims the task and sets status='resolving'.
+        if (scopeCallsAfterArm === 2) {
+          claimEntered.resolve()
+          await claimGate.promise
+        }
+      }
+      return store.runInScope(scope, fn)
+    },
+    db: store.db,
+    filePool,
+    resolveAudioStream: async () => {
+      resolveCalls++
+      return { stream: bufferStream(Buffer.from('should-not-run')), ext: 'mp3', actualQuality: '128k' }
+    },
+    getFreeDiskBytes: async () => 10 * 1024 * 1024 * 1024,
+    retryDelayMs: 20,
+    emitThrottleMs: 20,
+  })
+  t.after(() => manager.dispose())
+
+  manager.notifyForegroundPlaybackActive(true)
+  await manager.enqueueTracks('default', { tracks: [track], quality: '128k', asSingle: true })
+  const taskId = (await manager.getOverview('default')).tasks[0].taskId
+
+  // Arm gate right as pumpOnce starts via notifyForegroundPlaybackActive(false)
+  armGate = true
+  manager.notifyForegroundPlaybackActive(false)
+  await claimEntered.promise
+
+  // Pause concurrently while pumpOnce's claim runInScope is still waiting.
+  await manager.pauseTask('default', taskId)
+  claimGate.resolve()
+  await new Promise((r) => setTimeout(r, 60))
+
+  const ov = await manager.getOverview('default')
+  assert.equal(ov.tasks.length, 1)
+  assert.equal(ov.tasks[0].status, 'paused')
+  assert.equal(resolveCalls, 0)
+})
+
+test('writeTempFileFromStream destroys readable stream on non-abort fs.open and handle.write errors', async (t) => {
+  const origOpen = fs.open
+  t.after(() => {
+    fs.open = origOpen
+  })
+
+  // Case 1: fs.open fails with ENOSPC
+  const openErrorStream = new Readable({ read() {} })
+  let openAttempts = 0
+  fs.open = (async (...args: Parameters<typeof fs.open>) => {
+    if (String(args[0]).endsWith('.part')) {
+      openAttempts++
+      throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' })
+    }
+    return origOpen(...args)
+  }) as typeof fs.open
+
+  const { manager: mgrOpen } = await createFixture(t, {
+    retryDelayMs: 5000,
+    resolveAudioStream: async () => {
+      if (openAttempts === 0) {
+        return { stream: openErrorStream, ext: 'mp3', actualQuality: '128k' }
+      }
+      throw new Error('stop')
+    },
+  })
+  await mgrOpen.enqueueTracks('default', { tracks: [makeTrack('tx', 'enospc-open')], quality: '128k', asSingle: true })
+  await waitFor(() => openAttempts === 1, 4000, 'fs.open error triggered')
+  await new Promise((r) => setTimeout(r, 30))
+  assert.equal(openErrorStream.destroyed, true)
+
+  // Case 2: handle.write fails with ENOSPC mid-stream
+  const writeErrorStream = new Readable({
+    read() {
+      this.push(Buffer.from('chunk-data'))
+      // Keep stream open without pushing null so only explicit destroy() closes it.
+    },
+  })
+  let writeAttempts = 0
+  fs.open = (async (...args: Parameters<typeof fs.open>) => {
+    const fileHandle = await origOpen(...args)
+    if (String(args[0]).endsWith('.part')) {
+      const origWrite = fileHandle.write.bind(fileHandle)
+      fileHandle.write = (async () => {
+        writeAttempts++
+        throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' })
+      }) as typeof origWrite
+    }
+    return fileHandle
+  }) as typeof fs.open
+
+  const { manager: mgrWrite } = await createFixture(t, {
+    retryDelayMs: 5000,
+    resolveAudioStream: async () => {
+      if (writeAttempts === 0) {
+        return { stream: writeErrorStream, ext: 'mp3', actualQuality: '128k' }
+      }
+      throw new Error('stop')
+    },
+  })
+  await mgrWrite.enqueueTracks('default', { tracks: [makeTrack('tx', 'enospc-write')], quality: '128k', asSingle: true })
+  await waitFor(() => writeAttempts === 1, 4000, 'handle.write error triggered')
+  await new Promise((r) => setTimeout(r, 30))
+  assert.equal(writeErrorStream.destroyed, true)
+})

@@ -89,6 +89,7 @@ const writeTempFileFromStream = async (
 
   let handle: fs.FileHandle | null = null
   let bytesWritten = 0
+  let completed = false
   try {
     handle = await fs.open(partPath, 'w')
     for await (const rawChunk of stream) {
@@ -99,9 +100,13 @@ const writeTempFileFromStream = async (
       bytesWritten += chunk.byteLength
       onProgress(bytesWritten)
     }
+    completed = true
     return bytesWritten
   } finally {
     signal.removeEventListener('abort', onAbort)
+    if (!completed && !stream.destroyed) {
+      stream.destroy()
+    }
     if (handle) {
       await handle.close().catch(() => {})
     }
@@ -831,14 +836,30 @@ export class DownloadManager {
         this.activeWorkers.set(key, worker)
         this.rrCursor = (idx + 1) % activeScopes.length
 
-        await this.deps.runInScope(scope, () => {
-          this.deps.db.dlUpdateTaskStatus(nextTask.taskId, { status: 'resolving', errorMessage: null })
-          for (const colId of nextTask.targetCollections) {
-            this.deps.db.dlUpdateCollectionTrackStatus(colId, nextTask.trackKey, 'downloading')
-          }
-        })
+        let claimedTask: AnyListen.DownloadV2.DownloadTaskRecord | null = null
+        try {
+          claimedTask = await this.deps.runInScope(scope, () => {
+            const latestTask = this.deps.db.dlListTasks().find((t) => t.taskId === nextTask.taskId)
+            if (this.disposed || worker.controller.signal.aborted || !latestTask || latestTask.status !== 'queued') {
+              return null
+            }
+            this.deps.db.dlUpdateTaskStatus(latestTask.taskId, { status: 'resolving', errorMessage: null })
+            for (const colId of latestTask.targetCollections) {
+              this.deps.db.dlUpdateCollectionTrackStatus(colId, latestTask.trackKey, 'downloading')
+            }
+            return latestTask
+          })
+        } catch (err) {
+          this.activeWorkers.delete(worker.key)
+          throw err
+        }
+        if (!claimedTask) {
+          this.activeWorkers.delete(worker.key)
+          if (this.disposed) return
+          continue
+        }
         await this.emitImmediate(scope)
-        void this.runWorker(worker, nextTask)
+        void this.runWorker(worker, claimedTask)
         dispatched = true
         break
       }
