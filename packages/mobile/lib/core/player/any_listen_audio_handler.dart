@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:just_audio/just_audio.dart';
 
 import '../diagnostics/crash_diagnostics.dart';
@@ -76,11 +77,14 @@ class PlayerSnapshot {
 /// Native OS media-service audio handler backed by `just_audio`
 /// (Media3/ExoPlayer on Android, AVPlayer on iOS) + `audio_session` focus management.
 class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
+  static const Duration defaultPauseKeepAliveDuration = Duration(minutes: 30);
+
   factory AnyListenAudioHandler({
     required MobileDatabase db,
     required TrackResolver resolver,
     SoundEffectController? soundEffects,
     AudioPlayer? player,
+    Duration pauseKeepAliveDuration = defaultPauseKeepAliveDuration,
   }) {
     final fx = soundEffects ?? SoundEffectController(db: db);
     final audioPlayer = player ?? AudioPlayer(audioPipeline: fx.buildFallbackAudioPipeline());
@@ -89,6 +93,7 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
       resolver: resolver,
       soundEffects: fx,
       player: audioPlayer,
+      pauseKeepAliveDuration: pauseKeepAliveDuration,
     );
   }
 
@@ -97,6 +102,7 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
     required this.resolver,
     required this.soundEffects,
     required AudioPlayer player,
+    required this.pauseKeepAliveDuration,
   }) : _player = player {
     _init();
   }
@@ -105,11 +111,16 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
   final TrackResolver resolver;
   final SoundEffectController soundEffects;
   final AudioPlayer _player;
+  final Duration pauseKeepAliveDuration;
   final JamesDspPlayerBridge _jdspBridge = JamesDspPlayerBridge();
   final Completer<void> _engineReady = Completer<void>();
   bool _useJamesDsp = false;
   String _jdspLastState = 'idle';
   bool _jdspCompletedHandled = false;
+  bool _isSwitchingTrack = false;
+  Timer? _pauseKeepAliveTimer;
+  String? _pendingResumeTrackId;
+  Duration _pendingResumePosition = Duration.zero;
 
   final StreamController<PlayerSnapshot> _stateController =
       StreamController<PlayerSnapshot>.broadcast();
@@ -123,6 +134,72 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
 
   PlayerSnapshot get snapshot => _snapshot;
   Stream<PlayerSnapshot> get snapshotStream => _stateController.stream;
+  bool get hasActivePauseKeepAliveTimer => _pauseKeepAliveTimer?.isActive == true;
+
+  @visibleForTesting
+  void armPauseKeepAliveTimerForTest() => _armPauseKeepAliveTimer();
+
+  @visibleForTesting
+  void cancelPauseKeepAliveTimerForTest() => _cancelPauseKeepAliveTimer();
+
+  static AudioProcessingState mapProcessingStateForService(
+    String state, {
+    required bool isSwitchingTrack,
+  }) {
+    return switch (state) {
+      'idle' => isSwitchingTrack ? AudioProcessingState.loading : AudioProcessingState.idle,
+      'buffering' => AudioProcessingState.buffering,
+      'ready' => AudioProcessingState.ready,
+      'completed' => AudioProcessingState.completed,
+      _ => isSwitchingTrack ? AudioProcessingState.loading : AudioProcessingState.idle,
+    };
+  }
+
+  void _armPauseKeepAliveTimer() {
+    _pauseKeepAliveTimer?.cancel();
+    if (_disposed || pauseKeepAliveDuration <= Duration.zero) return;
+    _pauseKeepAliveTimer = Timer(pauseKeepAliveDuration, () {
+      unawaited(_onPauseKeepAliveExpired());
+    });
+  }
+
+  void _cancelPauseKeepAliveTimer() {
+    _pauseKeepAliveTimer?.cancel();
+    _pauseKeepAliveTimer = null;
+  }
+
+  Future<void> _onPauseKeepAliveExpired() async {
+    _pauseKeepAliveTimer = null;
+    if (_disposed || _isSwitchingTrack || _isPlayerPlaying) return;
+    final currentTrack = _snapshot.currentTrack;
+    if (currentTrack != null && _snapshot.position > Duration.zero) {
+      _pendingResumeTrackId = currentTrack.id;
+      _pendingResumePosition = _snapshot.position;
+      db.setSetting('queue_position_ms', _snapshot.position.inMilliseconds.toString());
+    }
+    CrashDiagnosticsService.instance.recordBreadcrumb(
+      'player',
+      'pause keep-alive expired (${pauseKeepAliveDuration.inMinutes}m); releasing FGS',
+    );
+    try {
+      if (_useJamesDsp) {
+        await _jdspBridge.stop();
+      } else {
+        await _player.stop();
+      }
+    } catch (_) {}
+    _jdspLastState = 'idle';
+    _emit(_snapshot.copyWith(isPlaying: false));
+    playbackState.add(
+      playbackState.value.copyWith(
+        playing: false,
+        processingState: AudioProcessingState.idle,
+      ),
+    );
+    try {
+      await super.stop();
+    } catch (_) {}
+  }
 
   void _emit(PlayerSnapshot next) {
     _snapshot = next;
@@ -288,6 +365,14 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
       }
     }
 
+    if (evt.playing) {
+      _cancelPauseKeepAliveTimer();
+    } else if (!_isSwitchingTrack &&
+        evt.processingState == 'ready' &&
+        !hasActivePauseKeepAliveTimer) {
+      _armPauseKeepAliveTimer();
+    }
+
     playbackState.add(
       playbackState.value.copyWith(
         controls: [
@@ -301,13 +386,10 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
           MediaAction.seekBackward,
         },
         androidCompactActionIndices: const [0, 1, 2],
-        processingState: switch (evt.processingState) {
-          'idle' => AudioProcessingState.idle,
-          'buffering' => AudioProcessingState.buffering,
-          'ready' => AudioProcessingState.ready,
-          'completed' => AudioProcessingState.completed,
-          _ => AudioProcessingState.idle,
-        },
+        processingState: mapProcessingStateForService(
+          evt.processingState,
+          isSwitchingTrack: _isSwitchingTrack,
+        ),
         playing: evt.playing,
         updatePosition: evt.position,
         bufferedPosition: evt.bufferedPosition,
@@ -541,14 +623,23 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
     bool allowNegativeCache = false,
   }) async {
     if (index < 0 || index >= _snapshot.queue.length) return;
+    _cancelPauseKeepAliveTimer();
     if (!isAutoSkip) {
       _consecutiveLoadErrors = 0;
     }
     _activeResolveCancel?.cancel('track switched');
     final cancelToken = CancelToken();
     _activeResolveCancel = cancelToken;
+    _isSwitchingTrack = true;
 
     final track = _snapshot.queue[index];
+    final resumePos = (_pendingResumeTrackId == track.id && _pendingResumePosition > Duration.zero)
+        ? _pendingResumePosition
+        : null;
+    if (_pendingResumeTrackId != track.id) {
+      _pendingResumeTrackId = null;
+      _pendingResumePosition = Duration.zero;
+    }
     CrashDiagnosticsService.instance.recordBreadcrumb(
       'player',
       'play id=${track.id} src=${track.source} q=${resolver.preferredQuality}',
@@ -626,11 +717,20 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
         } else {
           await _jdspBridge.setSource(resolved.uri.toString(), isFile: false);
         }
+        if (resumePos != null) {
+          await _jdspBridge.seek(resumePos);
+          _pendingResumeTrackId = null;
+          _pendingResumePosition = Duration.zero;
+        }
       } else {
         final AudioSource source = resolved.localFile != null
             ? AudioSource.file(resolved.localFile!.path)
             : AudioSource.uri(resolved.uri);
-        await _player.setAudioSource(source);
+        await _player.setAudioSource(source, initialPosition: resumePos);
+        if (resumePos != null) {
+          _pendingResumeTrackId = null;
+          _pendingResumePosition = Duration.zero;
+        }
       }
       if (cancelToken.isCancelled) return;
 
@@ -681,6 +781,10 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
           );
         }
       }
+    } finally {
+      if (_activeResolveCancel == cancelToken) {
+        _isSwitchingTrack = false;
+      }
     }
   }
 
@@ -722,6 +826,7 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
 
   @override
   Future<void> play() async {
+    _cancelPauseKeepAliveTimer();
     await _engineReady.future;
     final isIdle = _useJamesDsp
         ? _jdspLastState == 'idle'
@@ -739,10 +844,14 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
 
   @override
   Future<void> pause() async {
+    _armPauseKeepAliveTimer();
     await _engineReady.future;
-    final posMs = _useJamesDsp
-        ? _jdspBridge.lastEvent.position.inMilliseconds
-        : _player.position.inMilliseconds;
+    final pos = _useJamesDsp ? _jdspBridge.lastEvent.position : _player.position;
+    final posMs = pos.inMilliseconds;
+    if (pos > Duration.zero && _snapshot.currentTrack != null) {
+      _pendingResumeTrackId = _snapshot.currentTrack!.id;
+      _pendingResumePosition = pos;
+    }
     db.setSetting('queue_position_ms', posMs.toString());
     if (_useJamesDsp) {
       await _jdspBridge.pause();
@@ -781,6 +890,7 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
 
   @override
   Future<void> stop() async {
+    _cancelPauseKeepAliveTimer();
     _activeResolveCancel?.cancel('stopped');
     if (_useJamesDsp) {
       await _jdspBridge.stop();
@@ -792,6 +902,7 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
 
   Future<void> disposeHandler() async {
     _disposed = true;
+    _cancelPauseKeepAliveTimer();
     _activeResolveCancel?.cancel('disposed');
     for (final sub in _subs) {
       await sub.cancel();

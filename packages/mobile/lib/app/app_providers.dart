@@ -138,8 +138,8 @@ class MobileAppServices {
           config: const AudioServiceConfig(
             androidNotificationChannelId: 'com.anylisten.android.playback',
             androidNotificationChannelName: 'Any Listen 播放控制',
-            androidNotificationOngoing: true,
-            androidStopForegroundOnPause: true,
+            androidNotificationOngoing: false,
+            androidStopForegroundOnPause: false,
           ),
         )
       else
