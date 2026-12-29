@@ -13,6 +13,9 @@ class MobileDatabase {
   final Database _db;
   static const int cacheTtlMs = 30 * 24 * 60 * 60 * 1000;
 
+  /// Raw SQLite handle for transactional companion stores (e.g. `DownloadStore`).
+  Database get rawDb => _db;
+
   static MobileDatabase open(String path) {
     if (path != ':memory:') {
       final parent = File(path).parent;
@@ -137,6 +140,83 @@ class MobileDatabase {
         payload_json TEXT NOT NULL,
         updated_at INTEGER NOT NULL
       );
+
+      CREATE TABLE IF NOT EXISTS downloaded_tracks (
+        track_key          TEXT NOT NULL PRIMARY KEY,
+        music_id           TEXT NOT NULL,
+        source             TEXT NOT NULL,
+        name               TEXT NOT NULL,
+        singer             TEXT NOT NULL,
+        album_name         TEXT,
+        interval           TEXT,
+        track_json         TEXT NOT NULL,
+        is_single          INTEGER NOT NULL DEFAULT 0,
+        requested_quality  TEXT NOT NULL,
+        actual_quality     TEXT NOT NULL,
+        audio_file_key     TEXT NOT NULL,
+        audio_ext          TEXT NOT NULL,
+        audio_size_bytes   INTEGER NOT NULL DEFAULT 0,
+        cover_file_key     TEXT,
+        cover_url          TEXT,
+        has_lyric          INTEGER NOT NULL DEFAULT 0,
+        single_added_at    INTEGER,
+        downloaded_at      INTEGER NOT NULL,
+        updated_at         INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_dl_tracks_single ON downloaded_tracks(is_single, single_added_at DESC);
+
+      CREATE TABLE IF NOT EXISTS download_collections (
+        collection_id      TEXT NOT NULL PRIMARY KEY,
+        kind               TEXT NOT NULL,
+        source_list_id     TEXT NOT NULL,
+        source_platform    TEXT,
+        name               TEXT NOT NULL,
+        author             TEXT,
+        description        TEXT,
+        cover_file_key     TEXT,
+        cover_url          TEXT,
+        preferred_quality  TEXT NOT NULL,
+        auto_sync          INTEGER NOT NULL DEFAULT 0,
+        total_count        INTEGER NOT NULL DEFAULT 0,
+        created_at         INTEGER NOT NULL,
+        updated_at         INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_dl_collections_updated ON download_collections(updated_at DESC);
+
+      CREATE TABLE IF NOT EXISTS download_collection_tracks (
+        collection_id      TEXT NOT NULL,
+        track_key          TEXT NOT NULL,
+        position           INTEGER NOT NULL,
+        track_json         TEXT NOT NULL,
+        status             TEXT NOT NULL DEFAULT 'queued',
+        added_at           INTEGER NOT NULL,
+        PRIMARY KEY (collection_id, track_key),
+        FOREIGN KEY (collection_id) REFERENCES download_collections(collection_id) ON DELETE CASCADE
+      );
+      CREATE INDEX IF NOT EXISTS idx_dl_col_tracks_order ON download_collection_tracks(collection_id, position);
+      CREATE INDEX IF NOT EXISTS idx_dl_col_tracks_ref   ON download_collection_tracks(track_key);
+
+      CREATE TABLE IF NOT EXISTS download_tasks (
+        task_id            TEXT NOT NULL PRIMARY KEY,
+        track_key          TEXT NOT NULL UNIQUE,
+        music_id           TEXT NOT NULL,
+        source             TEXT NOT NULL,
+        name               TEXT NOT NULL,
+        singer             TEXT NOT NULL,
+        track_json         TEXT NOT NULL,
+        requested_quality  TEXT NOT NULL,
+        target_single      INTEGER NOT NULL DEFAULT 0,
+        target_collections TEXT NOT NULL DEFAULT '[]',
+        status             TEXT NOT NULL,
+        progress_bytes     INTEGER NOT NULL DEFAULT 0,
+        total_bytes        INTEGER NOT NULL DEFAULT 0,
+        error_message      TEXT,
+        retry_count        INTEGER NOT NULL DEFAULT 0,
+        allow_cellular     INTEGER NOT NULL DEFAULT 0,
+        created_at         INTEGER NOT NULL,
+        updated_at         INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_dl_tasks_status ON download_tasks(status, created_at ASC);
     ''');
 
     final now = DateTime.now().millisecondsSinceEpoch;
@@ -144,10 +224,11 @@ class MobileDatabase {
         '{"playCount":0,"playTime":0,"createTime":$now,"updateTime":0,"posTime":0}';
     _db.execute('''
       INSERT OR IGNORE INTO metadata (field_name, field_value) VALUES
-        ('db_version', '5'),
+        ('db_version', '6'),
         ('preferred_quality', '128k'),
         ('max_cache_mb', '5120'),
-        ('loop_mode', 'listLoop');
+        ('loop_mode', 'listLoop'),
+        ('download_wifi_only', 'false');
       INSERT OR IGNORE INTO my_list (id, name, type, parent_id, meta, position) VALUES
         ('default', '默认试听', 'default', NULL, '$defaultMeta', 0),
         ('love', '我的收藏', 'default', NULL, '$defaultMeta', 1),
@@ -161,6 +242,14 @@ class MobileDatabase {
         setSetting('preferred_quality', '128k');
       }
       setSetting('db_version', '5');
+    }
+
+    // One-time v5 -> v6 migration: seed download_wifi_only and bump schema version
+    if (currentVersion < 6) {
+      _db.execute(
+        "INSERT OR IGNORE INTO metadata (field_name, field_value) VALUES ('download_wifi_only', 'false')",
+      );
+      setSetting('db_version', '6');
     }
   }
 
@@ -478,6 +567,59 @@ class MobileDatabase {
         type,
         DateTime.now().millisecondsSinceEpoch,
       ],
+    );
+  }
+
+  /// Stores an offline lyric exempt from 30-day cache pruning (`type = 'downloaded'`).
+  void saveDownloadedLyric(
+    String trackId, {
+    required String name,
+    String? singer,
+    String? interval,
+    required String lyric,
+    String? tlyric,
+    String? rlyric,
+  }) {
+    _db.execute(
+      '''
+      INSERT INTO lyric (id, name, singer, interval, lyric, tlyric, rlyric, type, time)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 'downloaded', ?)
+      ''',
+      [
+        trackId,
+        name,
+        singer,
+        interval,
+        lyric,
+        tlyric,
+        rlyric,
+        DateTime.now().millisecondsSinceEpoch,
+      ],
+    );
+  }
+
+  LyricData? getDownloadedLyric(String trackId) {
+    final rows = _db.select(
+      "SELECT lyric, tlyric, rlyric FROM lyric WHERE id = ? AND type = 'downloaded' LIMIT 1",
+      [trackId],
+    );
+    if (rows.isEmpty) return null;
+    final lrc = rows.first['lyric']?.toString() ?? '';
+    if (lrc.isEmpty) return null;
+    final tlrc = rows.first['tlyric']?.toString();
+    final rlrc = rows.first['rlyric']?.toString();
+    return LyricData(
+      lyric: lrc,
+      tlyric: tlrc,
+      rlyric: rlrc,
+      lines: LyricData.parseLrc(lrc, tlrc),
+    );
+  }
+
+  void deleteDownloadedLyric(String trackId) {
+    _db.execute(
+      "DELETE FROM lyric WHERE id = ? AND type = 'downloaded'",
+      [trackId],
     );
   }
 
