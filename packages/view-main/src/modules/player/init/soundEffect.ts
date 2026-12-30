@@ -5,16 +5,19 @@ import {
   freqs,
   getAudioContext,
   interpolate10To15Bands,
+  notifyLoudnessTrackChanged,
   setConvolver,
   setConvolverMainGain,
   setConvolverSendGain,
   setJamesDspConfig,
+  setLoudnessNormalization,
   setPitchShifter,
   type JamesDspConfig,
 } from '@/plugins/player'
 import { createUnsubscriptionSet } from '@/shared'
 
 import { onPlayerCreated } from '../shared'
+import { playerEvent } from '../store/event'
 
 const cache = new Map<string, AudioBuffer>()
 let cacheSampleRate = 0
@@ -115,6 +118,7 @@ const syncConvolverFile = (fileName: string | null) => {
 
 const init = () => {
   syncJamesDsp()
+  setLoudnessNormalization(Boolean(settingState.setting['player.loudnessNormalization']))
   if (settingState.setting['player.soundEffect.convolution.fileName']) {
     syncConvolverFile(settingState.setting['player.soundEffect.convolution.fileName'])
   }
@@ -134,9 +138,18 @@ export const initSoundEffect = () => {
   onPlayerCreated(() => {
     unregistered.register((unregistered) => {
       unregistered.add(
+        playerEvent.on('musicChanged', () => {
+          notifyLoudnessTrackChanged()
+        })
+      )
+      unregistered.add(
         settingEvent.on('updated', (keys) => {
           let needsDspSync = false
           for (const key of keys) {
+            if (key === 'player.loudnessNormalization') {
+              setLoudnessNormalization(Boolean(settingState.setting['player.loudnessNormalization']))
+              continue
+            }
             if (!key.startsWith('player.soundEffect.')) continue
             if (key === 'player.soundEffect.convolution.fileName') {
               const fileName = settingState.setting['player.soundEffect.convolution.fileName']

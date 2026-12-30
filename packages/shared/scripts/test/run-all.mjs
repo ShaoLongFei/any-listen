@@ -12,6 +12,7 @@ const tsxTests = [
   'packages/web-server/src/modules/ipc/auth.test.ts',
   'packages/web-server/src/modules/observability/observability.test.ts',
   'packages/shared/app/modules/catalog/catalog.test.ts',
+  'packages/shared/app/modules/catalog/searchAggregator.test.ts',
   'packages/shared/app/modules/sources/sources.test.ts',
   'packages/shared/app/modules/cache/trackCache.test.ts',
   'packages/shared/app/modules/download/downloadDb.test.ts',
@@ -39,6 +40,8 @@ const tsxTests = [
   'packages/shared/host-core/src/__tests__/preload.test.ts',
   'packages/view-main/src/components/CommandPalette/commandPalette.test.ts',
   'packages/view-main/src/utils/pwa.test.ts',
+  'packages/view-main/src/modules/player/audio/loudnessNormalizer.test.ts',
+  'packages/view-main/src/modules/player/audio/predictivePrefetch.test.ts',
   'packages/view-main/src/modules/player/store/queueNavigation.test.mjs',
 ]
 

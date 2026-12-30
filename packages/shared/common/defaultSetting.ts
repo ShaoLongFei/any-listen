@@ -34,6 +34,7 @@ const defaultSetting: AnyListen.AppSetting = {
   'player.audioPrefetch': true,
   'player.sourceRacing': true,
   'player.crossfadeSeconds': 0,
+  'player.loudnessNormalization': true,
   'player.waitPlayEndStop': true,
   'player.waitPlayEndStopTime': '',
   'player.autoSkipOnError': true,

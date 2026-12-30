@@ -21,14 +21,19 @@ export interface PlaylistLoaderDeps {
   handlePlay: () => void
 }
 
-const getOnlineListAll = async (listId: string, source: AnyListen.Player.SourceType, metaInfo: OnlineListMetaInfo) => {
+const getOnlineListAll = async (
+  listId: string,
+  source: AnyListen.Player.SourceType,
+  metaInfo: OnlineListMetaInfo
+): Promise<AnyListen.Music.MusicInfo[] | null> => {
   switch (source) {
     case 'songlist':
       return songlistDetailAll(metaInfo.extensionId, metaInfo.source, listId)
     case 'topSongs':
       return topSongsDetailAll(metaInfo.extensionId, metaInfo.source, listId, (metaInfo.date as string | undefined) ?? '')
     default:
-      throw new Error('unsupported source')
+      // Sources such as 'search', 'album', or 'local' already provide the complete targetList.
+      return null
   }
 }
 
@@ -38,7 +43,9 @@ const fetchOnlineListDetailAll = async (
   metaInfo: OnlineListMetaInfo,
   targetList: AnyListen.Music.MusicInfo[]
 ) => {
+  if (source !== 'songlist' && source !== 'topSongs') return
   const list = await getOnlineListAll(listId, source, metaInfo)
+  if (!list) return
   if (playerState.playInfo.listId != listId || playerState.playInfo.source != source) return
   if (list.length == targetList.length && list.every((m, idx) => m.id == targetList[idx].id)) return
   const musicMap = new Map<string, AnyListen.Player.PlayMusicInfo>()
@@ -144,7 +151,7 @@ export function createPlaylistLoader(deps: PlaylistLoaderDeps) {
     isClianHistory = false
   ) => {
     await handlePlayList(listId, source, targetList, index, isClianHistory)
-    void fetchOnlineListDetailAll(listId, source, metaInfo, targetList)
+    void fetchOnlineListDetailAll(listId, source, metaInfo, targetList).catch(() => {})
   }
 
   return {

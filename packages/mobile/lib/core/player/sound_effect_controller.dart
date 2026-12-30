@@ -7,6 +7,7 @@ import 'package:just_audio/just_audio.dart';
 
 import '../storage/mobile_database.dart';
 import 'jamesdsp_player_bridge.dart';
+import 'loudness_normalizer.dart';
 
 /// Standard 10-band center frequencies matching Desktop UI (`packages/view-main/src/plugins/player/index.ts`).
 const List<int> kDesktopEqFreqs = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
@@ -244,6 +245,8 @@ class SoundEffectState {
     this.postGainDb = 0.0,
     this.speed = 1.0,
     this.pitch = 1.0,
+    this.loudnessNormalizationEnabled = true,
+    this.loudnessTargetLufs = LoudnessConstants.defaultTargetLufs,
     this.customPresets = const [],
     this.jamesDspActive = false,
   });
@@ -278,6 +281,12 @@ class SoundEffectState {
 
   /// Native Media3 pitch shifter (0.50 .. 1.50x)
   final double pitch;
+
+  /// Unified loudness normalization (-14 LUFS + anti-clipping headroom limiter)
+  final bool loudnessNormalizationEnabled;
+
+  /// Target loudness in LUFS (default -14.0 LUFS)
+  final double loudnessTargetLufs;
 
   final List<EqPreset> customPresets;
   final bool jamesDspActive;
@@ -332,6 +341,8 @@ class SoundEffectState {
     double? postGainDb,
     double? speed,
     double? pitch,
+    bool? loudnessNormalizationEnabled,
+    double? loudnessTargetLufs,
     List<EqPreset>? customPresets,
     bool? jamesDspActive,
   }) {
@@ -350,6 +361,9 @@ class SoundEffectState {
       postGainDb: postGainDb ?? this.postGainDb,
       speed: speed ?? this.speed,
       pitch: pitch ?? this.pitch,
+      loudnessNormalizationEnabled:
+          loudnessNormalizationEnabled ?? this.loudnessNormalizationEnabled,
+      loudnessTargetLufs: loudnessTargetLufs ?? this.loudnessTargetLufs,
       customPresets: customPresets ?? this.customPresets,
       jamesDspActive: jamesDspActive ?? this.jamesDspActive,
     );
@@ -389,6 +403,8 @@ class SoundEffectController {
   JamesDspPlayerBridge? _jdspBridge;
   AudioPlayer? _fallbackPlayer;
   AndroidEqualizerParameters? _fallbackEqParams;
+  LoudnessNormalizationResult _loudnessResult = LoudnessNormalizationResult.unity;
+  final LoudnessNormalizer _loudnessNormalizer = const LoudnessNormalizer();
 
   final StreamController<SoundEffectState> _controller =
       StreamController<SoundEffectState>.broadcast();
@@ -445,16 +461,25 @@ class SoundEffectController {
       } catch (_) {}
     }
 
+    final rawLoudness = db.getSetting(LoudnessConstants.enabledSettingKey);
+    final loudnessEnabled = rawLoudness == null ? true : rawLoudness != 'false';
+
     final rawState = db.getSetting(_stateKey);
     if (rawState == null || rawState.isEmpty) {
-      _state = SoundEffectState(customPresets: customPresets);
+      _state = SoundEffectState(
+        loudnessNormalizationEnabled: loudnessEnabled,
+        customPresets: customPresets,
+      );
       return;
     }
 
     try {
       final decoded = jsonDecode(rawState);
       if (decoded is! Map) {
-        _state = SoundEffectState(customPresets: customPresets);
+        _state = SoundEffectState(
+          loudnessNormalizationEnabled: loudnessEnabled,
+          customPresets: customPresets,
+        );
         return;
       }
       final rawGains = (decoded['bandGainsDb'] is List)
@@ -478,10 +503,14 @@ class SoundEffectController {
         postGainDb: ((decoded['postGainDb'] as num?)?.toDouble() ?? 0.0).clamp(0.0, 12.0),
         speed: ((decoded['speed'] as num?)?.toDouble() ?? 1.0).clamp(0.5, 2.0),
         pitch: ((decoded['pitch'] as num?)?.toDouble() ?? 1.0).clamp(0.5, 1.5),
+        loudnessNormalizationEnabled: loudnessEnabled,
         customPresets: customPresets,
       );
     } catch (_) {
-      _state = SoundEffectState(customPresets: customPresets);
+      _state = SoundEffectState(
+        loudnessNormalizationEnabled: loudnessEnabled,
+        customPresets: customPresets,
+      );
     }
   }
 
@@ -507,22 +536,28 @@ class SoundEffectController {
     final bridge = _jdspBridge;
     if (bridge != null && bridge.isAvailable) {
       final hasEq = _state.bandGainsDb.any((g) => g.abs() > 0.05);
+      final effectivePostGainDb = _loudnessNormalizer.computeJamesDspPostGainDb(
+        userPostGainDb: _state.postGainDb,
+        result: _loudnessResult,
+      );
+      final loudnessBoostActive =
+          _state.loudnessNormalizationEnabled && _loudnessResult.gainDb > 0.05;
       try {
         await bridge.applyDsp({
-          'enabled': _state.enabled,
-          'eqEnabled': hasEq,
+          'enabled': _state.enabled || loudnessBoostActive,
+          'eqEnabled': _state.enabled && hasEq,
           'eqGains15': _state.toJamesDsp15Bands(),
-          'bassEnabled': _state.bassGainDb > 0.05,
-          'bassGainDb': _state.bassGainDb,
-          'stereoEnabled': _state.stereoLevel > 0.01,
-          'stereoLevel': _state.stereoLevel,
-          'crossfeedEnabled': _state.crossfeed != CrossfeedMode.off,
+          'bassEnabled': _state.enabled && _state.bassGainDb > 0.05,
+          'bassGainDb': _state.enabled ? _state.bassGainDb : 0.0,
+          'stereoEnabled': _state.enabled && _state.stereoLevel > 0.01,
+          'stereoLevel': _state.enabled ? _state.stereoLevel : 0.0,
+          'crossfeedEnabled': _state.enabled && _state.crossfeed != CrossfeedMode.off,
           'crossfeedMode': _state.crossfeed.code < 0 ? 0 : _state.crossfeed.code,
-          'reverbEnabled': _state.reverb != ReverbPreset.none,
+          'reverbEnabled': _state.enabled && _state.reverb != ReverbPreset.none,
           'reverbPreset': _state.reverb.code < 0 ? 0 : _state.reverb.code,
-          'tubeEnabled': _state.tubeDriveDb > 0.05,
-          'tubeDriveDb': _state.tubeDriveDb,
-          'postGainDb': _state.postGainDb,
+          'tubeEnabled': _state.enabled && _state.tubeDriveDb > 0.05,
+          'tubeDriveDb': _state.enabled ? _state.tubeDriveDb : 0.0,
+          'postGainDb': effectivePostGainDb,
           'convolverEnabled': false,
         });
       } catch (_) {}
@@ -646,6 +681,24 @@ class SoundEffectController {
     final clamped = double.parse(pitch.clamp(0.5, 1.5).toStringAsFixed(2));
     _emit(_state.copyWith(pitch: clamped));
     await _applySpeedAndPitch();
+  }
+
+  /// Toggles unified -14 LUFS loudness normalization and persists it locally in SQLite.
+  Future<void> setLoudnessNormalizationEnabled(bool enabled) async {
+    try {
+      db.setSetting(LoudnessConstants.enabledSettingKey, enabled ? 'true' : 'false');
+    } catch (_) {}
+    if (!enabled) {
+      _loudnessResult = LoudnessNormalizationResult.unity;
+    }
+    _emit(_state.copyWith(loudnessNormalizationEnabled: enabled), persist: false);
+    await _applyAll();
+  }
+
+  /// Updates the active track's loudness normalization result for JamesDSP JLimiter makeup gain.
+  Future<void> applyLoudnessNormalizationResult(LoudnessNormalizationResult result) async {
+    _loudnessResult = result;
+    await _applyAll();
   }
 
   void saveCustomPreset(String rawName) {

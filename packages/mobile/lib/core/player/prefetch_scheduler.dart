@@ -9,14 +9,12 @@ import '../models/music_models.dart';
 /// - Up to [maxConcurrentAssets] (default 4) parallel track asset prefetches (cover + lyric + hot comments)
 class PrefetchScheduler {
   PrefetchScheduler({
-    required Future<void> Function(MusicTrack track) prefetchAudio,
-    Future<void> Function(MusicTrack track, {required bool includeComments})? prefetchAssets,
+    required this._prefetchAudio,
+    this._prefetchAssets,
     int maxConcurrentAudio = 6,
     int maxConcurrentAssets = 4,
     this.maxTracksPerOwner = 40,
-  })  : _prefetchAudio = prefetchAudio,
-        _prefetchAssets = prefetchAssets,
-        _maxConcurrentAudio = math.max(0, maxConcurrentAudio),
+  })  : _maxConcurrentAudio = math.max(0, maxConcurrentAudio),
         _maxConcurrentAssets = math.max(0, maxConcurrentAssets);
 
   final Future<void> Function(MusicTrack track) _prefetchAudio;
@@ -123,6 +121,12 @@ class PrefetchScheduler {
   void resetQualityCache() {
     _audioDone.clear();
     _pumpAudio();
+  }
+
+  /// Removes a single track from completion memory so predictive next-track warmup can retry it cleanly.
+  void forgetCompleted(String trackId) {
+    if (trackId.isEmpty) return;
+    _audioDone.remove(trackId);
   }
 
   /// Schedules background asset prefetch (cover + synced lyric, and optionally full 5-platform Top 50 comments).
