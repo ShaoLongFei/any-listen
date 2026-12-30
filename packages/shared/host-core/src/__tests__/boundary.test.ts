@@ -60,10 +60,11 @@ const isNodeBuiltin = (specifier: string): boolean => {
 }
 
 test('host-core preload subpath has zero Node builtin or @any-listen/app imports', () => {
-  const files = collectTsFiles(preloadDir)
+  const preloadFiles = collectTsFiles(preloadDir)
+  assert.ok(preloadFiles.length >= 13, `Expected at least 13 preload files, got ${preloadFiles.length}`)
   const violations: string[] = []
 
-  for (const file of files) {
+  for (const file of preloadFiles) {
     const content = fs.readFileSync(file, 'utf8')
     for (const specifier of extractImportSpecifiers(content)) {
       if (isNodeBuiltin(specifier) || /^@any-listen\/app(?:\/|$)/.test(specifier)) {
