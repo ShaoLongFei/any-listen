@@ -9,6 +9,7 @@ import { getCurrentAccountScope, isDefaultAccountScope, runInAccountScope } from
 import { musicListEvent } from '../musicList/event'
 import { proxyServerState } from '../proxyServer'
 import { getMusicLyric } from '../resources/lyric'
+import { getMusicPic } from '../resources/musicPic'
 import { getMusicUrl } from '../resources/musicUrl'
 import type { DBSeriveTypes } from '../worker/utils'
 import { GlobalDownloadFilePool } from './filePool'
@@ -30,6 +31,7 @@ export interface InitDownloadModuleOptions {
   dbService: DBSeriveTypes
   listEvents?: PlaylistListEventsLike
   resolveAudioStream?: DownloadDependencies['resolveAudioStream']
+  resolveCoverUrl?: DownloadDependencies['resolveCoverUrl']
   fetchCover?: DownloadDependencies['fetchCover']
   fetchLyric?: DownloadDependencies['fetchLyric']
   findSharedCacheAudio?: DownloadDependencies['findSharedCacheAudio']
@@ -148,6 +150,15 @@ const defaultResolveAudioStream = async (
 }
 
 const MAX_COVER_BYTES = 10 * 1024 * 1024
+
+const defaultResolveCoverUrl = async (track: AnyListen.Music.MusicInfo): Promise<string | null> => {
+  try {
+    const pic = await getMusicPic({ musicInfo: track })
+    return typeof pic === 'string' && /^https?:\/\//i.test(pic.trim()) ? pic.trim() : null
+  } catch {
+    return null
+  }
+}
 
 const defaultFetchCover = async (url: string, signal: AbortSignal): Promise<FetchedCover | null> => {
   if (!/^https?:\/\//i.test(url)) return null
@@ -328,6 +339,7 @@ export const initDownloadModule = async (options: InitDownloadModuleOptions): Pr
     db: createDbServiceAdapter(options.dbService),
     filePool,
     resolveAudioStream: options.resolveAudioStream ?? defaultResolveAudioStream,
+    resolveCoverUrl: options.resolveCoverUrl ?? defaultResolveCoverUrl,
     fetchCover: options.fetchCover ?? defaultFetchCover,
     fetchLyric: options.fetchLyric ?? defaultFetchLyric,
     findSharedCacheAudio: options.findSharedCacheAudio ?? defaultFindSharedCacheAudio,

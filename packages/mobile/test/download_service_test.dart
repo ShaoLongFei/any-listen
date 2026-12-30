@@ -1267,4 +1267,127 @@ void main() {
       expect(failedTask.retryCount, 3);
     },
   );
+
+  test(
+    'resolves missing picUrl via resolveCoverUrl during download and backfills existing coverless tracks & collections',
+    () async {
+      final pngBytes = Uint8List.fromList([
+        0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+        0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+      ]);
+
+      // Seed a legacy already-downloaded track + user collection with NO cover
+      final legacyTrack = _track('95', picUrl: null);
+      store.audioDir.createSync(recursive: true);
+      store.audioFileFor('legacy_95.mp3').writeAsBytesSync(_mp3Bytes(95, length: 64));
+      final now = DateTime.now().millisecondsSinceEpoch;
+      store.upsertDownloadedTrack(
+        DownloadedTrackRecord(
+          trackKey: 'wy:95',
+          musicId: '95',
+          source: 'wy',
+          name: legacyTrack.name,
+          singer: legacyTrack.singer,
+          trackJson: jsonEncode(legacyTrack.toJson()),
+          isSingle: true,
+          requestedQuality: '320k',
+          actualQuality: '320k',
+          audioFileKey: 'legacy_95.mp3',
+          audioExt: 'mp3',
+          audioSizeBytes: 64,
+          coverFileKey: null,
+          coverUrl: null,
+          singleAddedAt: now,
+          downloadedAt: now,
+          updatedAt: now,
+        ),
+      );
+      store.upsertCollection(
+        DownloadCollectionRecord(
+          collectionId: 'user:love',
+          kind: 'user',
+          sourceListId: 'love',
+          name: '我喜欢的音乐',
+          preferredQuality: '320k',
+          autoSync: true,
+          totalCount: 1,
+          createdAt: now,
+          updatedAt: now,
+        ),
+        [
+          DownloadCollectionTrackRecord(
+            collectionId: 'user:love',
+            trackKey: 'wy:95',
+            position: 0,
+            trackJson: jsonEncode(legacyTrack.toJson()),
+            status: DownloadTaskStatus.completed,
+            addedAt: now,
+          ),
+        ],
+      );
+
+      final resolvedIds = <String>[];
+      final fetchedUrls = <String>[];
+
+      final service = DownloadService(
+        store: store,
+        db: db,
+        networkProbe: networkProbe,
+        retryDelay: Duration.zero,
+        getFreeDiskBytes: () async => 5 * 1024 * 1024 * 1024,
+        resolveCoverUrl: (track) async {
+          resolvedIds.add(track.musicId);
+          return 'https://cdn.example.com/covers/${track.musicId}.png';
+        },
+        fetchCoverBytes: (url) async {
+          fetchedUrls.add(url);
+          return pngBytes;
+        },
+        resolveAudioStream: (track, requestedQuality, cancelToken) async {
+          final bytes = _mp3Bytes(track.id.hashCode, length: 64);
+          return ResolvedDownloadAudio(
+            stream: Stream.value(bytes),
+            fileType: 'mp3',
+            actualQuality: requestedQuality,
+            contentLength: bytes.length,
+            cancelToken: cancelToken,
+          );
+        },
+      );
+      await service.init();
+      addTearDown(service.dispose);
+
+      // Wait for init's background backfill to populate legacy track & collection covers
+      await _waitUntil(() {
+        final rec = store.getDownloadedTrack('wy:95');
+        final col = store.getCollection('user:love');
+        return rec?.coverFileKey != null && col?.coverFileKey != null;
+      });
+
+      final backfilled = store.getDownloadedTrack('wy:95')!;
+      expect(backfilled.coverUrl, 'https://cdn.example.com/covers/95.png');
+      expect(store.coverFileFor(backfilled.coverFileKey!).existsSync(), isTrue);
+      expect(backfilled.toMusicTrack().picUrl, 'https://cdn.example.com/covers/95.png');
+      final backfilledCol = store.getCollection('user:love')!;
+      expect(backfilledCol.coverFileKey, backfilled.coverFileKey);
+
+      // Enqueue a brand-new track with picUrl == null -> resolves and saves cover on commit
+      final freshNoPic = _track('96', picUrl: null);
+      await service.enqueueTracks([freshNoPic], '128k');
+      await _waitUntil(() => service.snapshot.singles.any((s) => s.trackKey == 'wy:96'));
+
+      final freshRec = store.getDownloadedTrack('wy:96')!;
+      expect(freshRec.coverUrl, 'https://cdn.example.com/covers/96.png');
+      expect(freshRec.coverFileKey, isNotNull);
+      expect(store.coverFileFor(freshRec.coverFileKey!).existsSync(), isTrue);
+      expect(resolvedIds, containsAll(['95', '96']));
+      expect(
+        fetchedUrls,
+        containsAll([
+          'https://cdn.example.com/covers/95.png',
+          'https://cdn.example.com/covers/96.png',
+        ]),
+      );
+    },
+  );
 }

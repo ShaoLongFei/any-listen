@@ -6,10 +6,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/app_providers.dart';
 import '../../core/download/download_models.dart';
 import '../../core/download/download_service.dart';
+import '../../core/models/music_models.dart';
 import '../../core/net/network_probe.dart';
 import '../../theme/app_skin.dart';
 import '../../theme/journal_theme.dart';
 import '../../theme/skin_background_shell.dart';
+import '../player_sheet/play_detail_sheet.dart';
 import '../widgets/cover_art_image.dart';
 import 'download_quality_sheet.dart';
 import 'downloaded_collection_detail_page.dart';
@@ -41,6 +43,33 @@ String? localCollectionCoverPath(
   } catch (_) {
     return null;
   }
+}
+
+/// Resolves both network URL and local file path for a collection cover,
+/// falling back to the first track with a cover when the collection itself has
+/// none (common on user playlists).
+({String? url, String? localPath}) resolveCollectionCover(
+  MobileAppServices services,
+  DownloadCollectionRecord collection,
+) {
+  final directLocal = localCollectionCoverPath(services, collection);
+  final directUrl =
+      (collection.coverUrl?.trim().isNotEmpty ?? false) ? collection.coverUrl : null;
+  if (directLocal != null || directUrl != null) {
+    return (url: directUrl, localPath: directLocal);
+  }
+  final tracks = services.downloadStore.getCollectionTracks(collection.collectionId);
+  for (final ct in tracks) {
+    final dt = ct.downloadedTrack;
+    final trackLocal = localDownloadCoverPath(services, dt);
+    final trackUrl = (dt?.coverUrl?.trim().isNotEmpty ?? false)
+        ? dt!.coverUrl
+        : ct.toMusicTrack().picUrl;
+    if (trackLocal != null || (trackUrl != null && trackUrl.trim().isNotEmpty)) {
+      return (url: trackUrl, localPath: trackLocal);
+    }
+  }
+  return (url: null, localPath: null);
 }
 
 /// Returns the localized badge label for a downloaded collection's sync mode.
@@ -96,9 +125,11 @@ class DownloadStatusBadge extends StatelessWidget {
 }
 
 /// "我的下载" 3-tab screen:
-/// - `单曲 (N)`: strictly `isSingle == true` downloaded tracks with search & play-all
-/// - `歌单 (M)`: downloaded playlists/charts with offline covers & sync badges
-/// - `下载中 (K)`: active/queued/paused/failed task queue with batch & per-task controls
+/// - `单曲 (N)`: strictly `isSingle == true` downloaded tracks with search,
+///   tap-to-open play detail, inline play/pause button, and top-right multi-select delete
+/// - `歌单 (M)`: downloaded playlists/charts with offline covers, sync badges,
+///   quick play, and top-right multi-select delete
+/// - `下载中 (K)`: active/queued/paused/failed task queue with covers & batch controls
 class DownloadsScreen extends ConsumerStatefulWidget {
   const DownloadsScreen({
     super.key,
@@ -116,6 +147,9 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen>
   late final TabController _tabController;
   final TextEditingController _searchController = TextEditingController();
   String _query = '';
+  bool _selectionMode = false;
+  final Set<String> _selectedIds = <String>{};
+  bool _deleting = false;
 
   @override
   void initState() {
@@ -125,130 +159,93 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen>
       vsync: this,
       initialIndex: widget.initialTabIndex.clamp(0, 2),
     );
+    _tabController.addListener(_onTabChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(
+        ref.read(mobileServicesProvider).downloadService.backfillMissingCovers(),
+      );
+    });
+  }
+
+  void _onTabChanged() {
+    if (!mounted) return;
+    if (_selectionMode) {
+      setState(() {
+        _selectionMode = false;
+        _selectedIds.clear();
+      });
+    } else {
+      setState(() {});
+    }
   }
 
   @override
   void dispose() {
+    _tabController.removeListener(_onTabChanged);
     _tabController.dispose();
     _searchController.dispose();
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final services = ref.read(mobileServicesProvider);
-    final overview = ref.watch(downloadOverviewProvider).asData?.value ??
-        services.downloadService.snapshot;
-    final singles = overview.singles.where((r) => r.isSingle).toList();
-    final collections = overview.collections;
-    final tasks = overview.tasks;
-    final cs = Theme.of(context).colorScheme;
-
-    return SkinBackgroundShell(
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        appBar: AppBar(
-          title: const Text('我的下载'),
-          actions: [
-            Padding(
-              padding: const EdgeInsets.only(right: 16),
-              child: Center(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: cs.secondaryContainer.withValues(alpha: 0.72),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(
-                    formatDownloadBytes(overview.totalBytes),
-                    style: JournalTheme.monoMeta(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      color: cs.onSecondaryContainer,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-          bottom: TabBar(
-            controller: _tabController,
-            tabs: [
-              Tab(text: '单曲 (${singles.length})'),
-              Tab(text: '歌单 (${collections.length})'),
-              Tab(
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Flexible(
-                      child: Text(
-                        '下载中 (${tasks.length})',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    if (overview.activeTaskCount > 0) ...[
-                      const SizedBox(width: 5),
-                      Container(
-                        width: 7,
-                        height: 7,
-                        decoration: BoxDecoration(
-                          color: cs.primary,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-        body: TabBarView(
-          controller: _tabController,
-          children: [
-            _SinglesTab(
-              singles: singles,
-              query: _query,
-              searchController: _searchController,
-              onQueryChanged: (val) => setState(() => _query = val),
-            ),
-            _CollectionsTab(collections: collections),
-            _QueueTab(tasks: tasks),
-          ],
-        ),
-      ),
-    );
+  void _enterSelectionMode([String? initialId]) {
+    setState(() {
+      _selectionMode = true;
+      _selectedIds.clear();
+      if (initialId != null) {
+        _selectedIds.add(initialId);
+      }
+    });
   }
-}
 
-class _SinglesTab extends ConsumerWidget {
-  const _SinglesTab({
-    required this.singles,
-    required this.query,
-    required this.searchController,
-    required this.onQueryChanged,
-  });
+  void _exitSelectionMode() {
+    setState(() {
+      _selectionMode = false;
+      _selectedIds.clear();
+    });
+  }
 
-  final List<DownloadedTrackRecord> singles;
-  final String query;
-  final TextEditingController searchController;
-  final ValueChanged<String> onQueryChanged;
+  void _toggleSelection(String id) {
+    setState(() {
+      if (_selectedIds.contains(id)) {
+        _selectedIds.remove(id);
+      } else {
+        _selectedIds.add(id);
+      }
+    });
+  }
 
-  Future<void> _confirmDeleteSingle(
-    BuildContext context,
-    MobileAppServices services,
-    DownloadedTrackRecord record,
+  List<DownloadedTrackRecord> _filterSingles(List<DownloadedTrackRecord> singles) {
+    final normalizedQuery = _query.trim().toLowerCase();
+    if (normalizedQuery.isEmpty) return singles;
+    return singles.where((rec) {
+      return rec.name.toLowerCase().contains(normalizedQuery) ||
+          rec.singer.toLowerCase().contains(normalizedQuery) ||
+          (rec.albumName?.toLowerCase().contains(normalizedQuery) ?? false);
+    }).toList();
+  }
+
+  Future<void> _confirmDeleteSelectedSingles(
+    List<DownloadedTrackRecord> singles,
   ) async {
+    final validKeys = singles
+        .map((r) => r.trackKey)
+        .where(_selectedIds.contains)
+        .toList();
+    if (validKeys.isEmpty || _deleting) return;
+
+    final services = ref.read(mobileServicesProvider);
+    final singleName = validKeys.length == 1
+        ? singles.firstWhere((r) => r.trackKey == validKeys.first).name
+        : null;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('移除已下载单曲'),
+        title: const Text('删除已下载单曲'),
         content: Text(
-          '确定从单曲下载中移除「${record.name}」？若未被其他已下载歌单引用，将同时清理本地文件。',
+          singleName != null
+              ? '确定从单曲下载中移除「$singleName」？若未被其他已下载歌单引用，将同时清理本地文件。'
+              : '确定从单曲下载中移除选中的 ${validKeys.length} 首歌曲？未被其他已下载歌单引用的本地文件将一并清理。',
         ),
         actions: [
           TextButton(
@@ -266,46 +263,435 @@ class _SinglesTab extends ConsumerWidget {
         ],
       ),
     );
-    if (confirmed != true || !context.mounted) return;
-    final freed = await services.downloadService.removeSingleTracks([
-      record.trackKey,
-    ]);
-    if (!context.mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(
-            freed > 0
-                ? '已移除「${record.name}」，并清理本地文件'
-                : '已从单曲列表移除「${record.name}」',
+    if (confirmed != true || !mounted) return;
+    setState(() => _deleting = true);
+    try {
+      final freed = await services.downloadService.removeSingleTracks(validKeys);
+      if (!mounted) return;
+      _exitSelectionMode();
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              freed > 0
+                  ? '已删除 ${validKeys.length} 首单曲，并清理本地文件'
+                  : '已从单曲列表移除 ${validKeys.length} 首歌曲',
+            ),
+          ),
+        );
+    } finally {
+      if (mounted) setState(() => _deleting = false);
+    }
+  }
+
+  Future<void> _confirmDeleteSelectedCollections(
+    List<DownloadCollectionRecord> collections,
+  ) async {
+    final targetCols = collections
+        .where((c) => _selectedIds.contains(c.collectionId))
+        .toList();
+    if (targetCols.isEmpty || _deleting) return;
+
+    final services = ref.read(mobileServicesProvider);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(
+          targetCols.length == 1 && targetCols.first.autoSync
+              ? '关闭离线同步并删除'
+              : '删除已下载歌单',
+        ),
+        content: Text(
+          targetCols.length == 1
+              ? (targetCols.first.autoSync
+                  ? '确定关闭「${targetCols.first.name}」的离线同步并移除离线记录？仅清理未被其他歌单或单曲引用的本地文件。'
+                  : '确定删除离线歌单「${targetCols.first.name}」？仅清理未被其他歌单或单曲引用的本地文件。')
+              : '确定删除选中的 ${targetCols.length} 个已下载歌单？仅清理未被其他歌单或单曲引用的本地文件。',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(ctx).colorScheme.error,
+              foregroundColor: Theme.of(ctx).colorScheme.onError,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('删除'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _deleting = true);
+    try {
+      var totalFreed = 0;
+      for (final col in targetCols) {
+        totalFreed += await services.downloadService.removeCollection(
+          col.collectionId,
+        );
+      }
+      if (!mounted) return;
+      _exitSelectionMode();
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              totalFreed > 0
+                  ? '已删除 ${targetCols.length} 个歌单，释放 $totalFreed 个无引用文件'
+                  : '已删除 ${targetCols.length} 个歌单',
+            ),
+          ),
+        );
+    } finally {
+      if (mounted) setState(() => _deleting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final services = ref.read(mobileServicesProvider);
+    final overview = ref.watch(downloadOverviewProvider).asData?.value ??
+        services.downloadService.snapshot;
+    final singles = overview.singles.where((r) => r.isSingle).toList();
+    final filteredSingles = _filterSingles(singles);
+    final collections = overview.collections;
+    final tasks = overview.tasks;
+    final cs = Theme.of(context).colorScheme;
+    final activeTab = _tabController.index;
+
+    final canSelectCurrentTab =
+        (activeTab == 0 && singles.isNotEmpty) ||
+        (activeTab == 1 && collections.isNotEmpty);
+
+    // Prune stale IDs if items were removed externally
+    final currentVisibleIds = activeTab == 0
+        ? filteredSingles.map((r) => r.trackKey).toSet()
+        : activeTab == 1
+            ? collections.map((c) => c.collectionId).toSet()
+            : const <String>{};
+    final validUniverseIds = activeTab == 0
+        ? singles.map((r) => r.trackKey).toSet()
+        : activeTab == 1
+            ? collections.map((c) => c.collectionId).toSet()
+            : const <String>{};
+    final activeSelectedIds = _selectedIds.intersection(validUniverseIds);
+    final allVisibleSelected = currentVisibleIds.isNotEmpty &&
+        currentVisibleIds.every(activeSelectedIds.contains);
+
+    int selectedTotalBytes = 0;
+    if (activeTab == 0) {
+      for (final r in singles) {
+        if (activeSelectedIds.contains(r.trackKey)) {
+          selectedTotalBytes += r.audioSizeBytes;
+        }
+      }
+    } else if (activeTab == 1) {
+      for (final c in collections) {
+        if (activeSelectedIds.contains(c.collectionId)) {
+          selectedTotalBytes += c.totalSizeBytes;
+        }
+      }
+    }
+
+    return PopScope(
+      canPop: !_selectionMode,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _selectionMode) {
+          _exitSelectionMode();
+        }
+      },
+      child: SkinBackgroundShell(
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          appBar: AppBar(
+            leading: _selectionMode
+                ? IconButton(
+                    tooltip: '退出多选',
+                    icon: const Icon(Icons.close_rounded),
+                    onPressed: _exitSelectionMode,
+                  )
+                : null,
+            title: Text(
+              _selectionMode
+                  ? '已选 ${activeSelectedIds.length} 项'
+                  : '我的下载',
+            ),
+            actions: _selectionMode
+                ? [
+                    TextButton(
+                      onPressed: currentVisibleIds.isEmpty
+                          ? null
+                          : () {
+                              setState(() {
+                                if (allVisibleSelected) {
+                                  _selectedIds.removeAll(currentVisibleIds);
+                                } else {
+                                  _selectedIds.addAll(currentVisibleIds);
+                                }
+                              });
+                            },
+                      child: Text(allVisibleSelected ? '取消全选' : '全选'),
+                    ),
+                    const SizedBox(width: 6),
+                  ]
+                : [
+                    Padding(
+                      padding: EdgeInsets.only(
+                        right: canSelectCurrentTab ? 4 : 16,
+                      ),
+                      child: Center(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: cs.secondaryContainer.withValues(alpha: 0.72),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            formatDownloadBytes(overview.totalBytes),
+                            style: JournalTheme.monoMeta(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: cs.onSecondaryContainer,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (canSelectCurrentTab)
+                      IconButton(
+                        tooltip: '多选删除',
+                        icon: const Icon(Icons.checklist_rounded),
+                        onPressed: () => _enterSelectionMode(),
+                      ),
+                  ],
+            bottom: TabBar(
+              controller: _tabController,
+              tabs: [
+                Tab(text: '单曲 (${singles.length})'),
+                Tab(text: '歌单 (${collections.length})'),
+                Tab(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          '下载中 (${tasks.length})',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      if (overview.activeTaskCount > 0) ...[
+                        const SizedBox(width: 5),
+                        Container(
+                          width: 7,
+                          height: 7,
+                          decoration: BoxDecoration(
+                            color: cs.primary,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          body: TabBarView(
+            controller: _tabController,
+            children: [
+              _SinglesTab(
+                singles: singles,
+                filtered: filteredSingles,
+                query: _query,
+                searchController: _searchController,
+                onQueryChanged: (val) => setState(() => _query = val),
+                selectionMode: _selectionMode && activeTab == 0,
+                selectedKeys: activeSelectedIds,
+                onToggleSelect: _toggleSelection,
+                onEnterSelection: _enterSelectionMode,
+              ),
+              _CollectionsTab(
+                collections: collections,
+                selectionMode: _selectionMode && activeTab == 1,
+                selectedIds: activeSelectedIds,
+                onToggleSelect: _toggleSelection,
+                onEnterSelection: _enterSelectionMode,
+              ),
+              _QueueTab(tasks: tasks),
+            ],
+          ),
+          bottomNavigationBar: _selectionMode && (activeTab == 0 || activeTab == 1)
+              ? _SelectionDeleteBar(
+                  selectedCount: activeSelectedIds.length,
+                  selectedBytes: selectedTotalBytes,
+                  deleting: _deleting,
+                  actionLabel: activeSelectedIds.isEmpty
+                      ? '删除'
+                      : '删除 (${activeSelectedIds.length})',
+                  onDelete: activeTab == 0
+                      ? () => _confirmDeleteSelectedSingles(singles)
+                      : () => _confirmDeleteSelectedCollections(collections),
+                )
+              : null,
+        ),
+      ),
+    );
+  }
+}
+
+class _SelectionDeleteBar extends StatelessWidget {
+  const _SelectionDeleteBar({
+    required this.selectedCount,
+    required this.selectedBytes,
+    required this.deleting,
+    required this.actionLabel,
+    required this.onDelete,
+  });
+
+  final int selectedCount;
+  final int selectedBytes;
+  final bool deleting;
+  final String actionLabel;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Material(
+      color: cs.surfaceContainerHigh,
+      elevation: 4,
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      selectedCount > 0 ? '已选择 $selectedCount 项' : '请选择要删除的项目',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        color: cs.onSurface,
+                      ),
+                    ),
+                    if (selectedCount > 0 && selectedBytes > 0)
+                      Text(
+                        '共 ${formatDownloadBytes(selectedBytes)}',
+                        style: JournalTheme.monoMeta(
+                          fontSize: 11.5,
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: cs.error,
+                  foregroundColor: cs.onError,
+                ),
+                onPressed: selectedCount > 0 && !deleting ? onDelete : null,
+                icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                label: Text(actionLabel),
+              ),
+            ],
           ),
         ),
-      );
+      ),
+    );
+  }
+}
+
+class _SinglesTab extends ConsumerWidget {
+  const _SinglesTab({
+    required this.singles,
+    required this.filtered,
+    required this.query,
+    required this.searchController,
+    required this.onQueryChanged,
+    required this.selectionMode,
+    required this.selectedKeys,
+    required this.onToggleSelect,
+    required this.onEnterSelection,
+  });
+
+  final List<DownloadedTrackRecord> singles;
+  final List<DownloadedTrackRecord> filtered;
+  final String query;
+  final TextEditingController searchController;
+  final ValueChanged<String> onQueryChanged;
+  final bool selectionMode;
+  final Set<String> selectedKeys;
+  final ValueChanged<String> onToggleSelect;
+  final ValueChanged<String> onEnterSelection;
+
+  void _openDetailAndPlay(
+    BuildContext context,
+    MobileAppServices services,
+    List<MusicTrack> queue,
+    int index,
+    bool isActive,
+    bool isPlaying,
+  ) {
+    if (isActive) {
+      if (!isPlaying) {
+        unawaited(services.audioHandler.play());
+      }
+    } else {
+      unawaited(services.audioHandler.playTracks(queue, startIndex: index));
+    }
+    PlayDetailSheet.open(context);
+  }
+
+  void _toggleInlinePlay(
+    MobileAppServices services,
+    List<MusicTrack> queue,
+    int index,
+    bool isActive,
+    bool isPlaying,
+  ) {
+    if (isActive) {
+      if (isPlaying) {
+        unawaited(services.audioHandler.pause());
+      } else {
+        unawaited(services.audioHandler.play());
+      }
+    } else {
+      unawaited(services.audioHandler.playTracks(queue, startIndex: index));
+    }
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final services = ref.read(mobileServicesProvider);
-    final activeTrackId =
-        ref.watch(playerSnapshotProvider).asData?.value.currentTrack?.id;
+    final playerSnap = ref.watch(playerSnapshotProvider).asData?.value;
+    final activeTrackId = playerSnap?.currentTrack?.id;
+    final isPlaying = playerSnap?.isPlaying ?? false;
     final cs = Theme.of(context).colorScheme;
-    final normalizedQuery = query.trim().toLowerCase();
-    final filtered = normalizedQuery.isEmpty
-        ? singles
-        : singles.where((rec) {
-            return rec.name.toLowerCase().contains(normalizedQuery) ||
-                rec.singer.toLowerCase().contains(normalizedQuery) ||
-                (rec.albumName?.toLowerCase().contains(normalizedQuery) ?? false);
-          }).toList();
 
     if (singles.isEmpty) {
-      return _EmptyDownloadsState(
+      return const _EmptyDownloadsState(
         icon: Icons.music_note_rounded,
         title: '暂无已下载单曲',
         subtitle: '在歌曲菜单点击「下载」即可离线畅听',
       );
     }
+
+    final filteredTracks = filtered.map((r) => r.toMusicTrack()).toList();
 
     return Column(
       children: [
@@ -344,17 +730,19 @@ class _SinglesTab extends ConsumerWidget {
                   ),
                 ),
               ),
-              const SizedBox(width: 10),
-              FilledButton.tonalIcon(
-                onPressed: filtered.isEmpty
-                    ? null
-                    : () => services.audioHandler.playTracks(
-                          filtered.map((r) => r.toMusicTrack()).toList(),
-                          startIndex: 0,
-                        ),
-                icon: const Icon(Icons.play_arrow_rounded, size: 18),
-                label: const Text('播放全部'),
-              ),
+              if (!selectionMode) ...[
+                const SizedBox(width: 10),
+                FilledButton.tonalIcon(
+                  onPressed: filtered.isEmpty
+                      ? null
+                      : () => services.audioHandler.playTracks(
+                            filteredTracks,
+                            startIndex: 0,
+                          ),
+                  icon: const Icon(Icons.play_arrow_rounded, size: 18),
+                  label: const Text('播放全部'),
+                ),
+              ],
             ],
           ),
         ),
@@ -370,21 +758,41 @@ class _SinglesTab extends ConsumerWidget {
                   itemCount: filtered.length,
                   itemBuilder: (ctx, idx) {
                     final rec = filtered[idx];
-                    final track = rec.toMusicTrack();
+                    final track = filteredTracks[idx];
                     final isActive = activeTrackId == track.id;
+                    final isSelected = selectedKeys.contains(rec.trackKey);
+                    final coverUrl = (rec.coverUrl?.trim().isNotEmpty ?? false)
+                        ? rec.coverUrl
+                        : track.picUrl;
+
                     return Padding(
                       padding: const EdgeInsets.only(bottom: 4),
                       child: Material(
-                        color: isActive
-                            ? cs.secondaryContainer.withValues(alpha: 0.55)
-                            : Colors.transparent,
+                        color: (selectionMode && isSelected)
+                            ? cs.primaryContainer.withValues(alpha: 0.42)
+                            : isActive
+                                ? cs.secondaryContainer.withValues(alpha: 0.55)
+                                : Colors.transparent,
                         borderRadius: BorderRadius.circular(14),
                         clipBehavior: Clip.antiAlias,
                         child: InkWell(
-                          onTap: () => services.audioHandler.playTracks(
-                            filtered.map((r) => r.toMusicTrack()).toList(),
-                            startIndex: idx,
-                          ),
+                          onTap: () {
+                            if (selectionMode) {
+                              onToggleSelect(rec.trackKey);
+                            } else {
+                              _openDetailAndPlay(
+                                context,
+                                services,
+                                filteredTracks,
+                                idx,
+                                isActive,
+                                isPlaying,
+                              );
+                            }
+                          },
+                          onLongPress: selectionMode
+                              ? null
+                              : () => onEnterSelection(rec.trackKey),
                           child: Padding(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 10,
@@ -392,23 +800,34 @@ class _SinglesTab extends ConsumerWidget {
                             ),
                             child: Row(
                               children: [
-                                SizedBox(
-                                  width: 26,
-                                  child: Text(
-                                    '${idx + 1}'.padLeft(2, '0'),
-                                    style: JournalTheme.monoMeta(
-                                      fontSize: 12,
-                                      color: isActive
-                                          ? cs.primary
-                                          : cs.onSurfaceVariant,
-                                      fontWeight: isActive
-                                          ? FontWeight.w700
-                                          : FontWeight.w500,
+                                if (selectionMode)
+                                  Padding(
+                                    padding: const EdgeInsets.only(right: 4),
+                                    child: Checkbox(
+                                      value: isSelected,
+                                      visualDensity: VisualDensity.compact,
+                                      onChanged: (_) =>
+                                          onToggleSelect(rec.trackKey),
+                                    ),
+                                  )
+                                else
+                                  SizedBox(
+                                    width: 26,
+                                    child: Text(
+                                      '${idx + 1}'.padLeft(2, '0'),
+                                      style: JournalTheme.monoMeta(
+                                        fontSize: 12,
+                                        color: isActive
+                                            ? cs.primary
+                                            : cs.onSurfaceVariant,
+                                        fontWeight: isActive
+                                            ? FontWeight.w700
+                                            : FontWeight.w500,
+                                      ),
                                     ),
                                   ),
-                                ),
                                 CoverArtImage(
-                                  url: rec.coverUrl,
+                                  url: coverUrl,
                                   localFilePath:
                                       localDownloadCoverPath(services, rec),
                                   width: 48,
@@ -482,20 +901,28 @@ class _SinglesTab extends ConsumerWidget {
                                     ),
                                   ),
                                 ],
-                                IconButton(
-                                  tooltip: '删除下载',
-                                  visualDensity: VisualDensity.compact,
-                                  icon: Icon(
-                                    Icons.delete_outline_rounded,
-                                    size: 20,
-                                    color: cs.onSurfaceVariant,
+                                if (!selectionMode)
+                                  IconButton(
+                                    tooltip:
+                                        (isActive && isPlaying) ? '暂停' : '播放',
+                                    visualDensity: VisualDensity.compact,
+                                    icon: Icon(
+                                      (isActive && isPlaying)
+                                          ? Icons.pause_circle_filled_rounded
+                                          : Icons.play_circle_outline_rounded,
+                                      size: 24,
+                                      color: isActive
+                                          ? cs.primary
+                                          : cs.onSurfaceVariant,
+                                    ),
+                                    onPressed: () => _toggleInlinePlay(
+                                      services,
+                                      filteredTracks,
+                                      idx,
+                                      isActive,
+                                      isPlaying,
+                                    ),
                                   ),
-                                  onPressed: () => _confirmDeleteSingle(
-                                    context,
-                                    services,
-                                    rec,
-                                  ),
-                                ),
                               ],
                             ),
                           ),
@@ -511,56 +938,41 @@ class _SinglesTab extends ConsumerWidget {
 }
 
 class _CollectionsTab extends ConsumerWidget {
-  const _CollectionsTab({required this.collections});
+  const _CollectionsTab({
+    required this.collections,
+    required this.selectionMode,
+    required this.selectedIds,
+    required this.onToggleSelect,
+    required this.onEnterSelection,
+  });
 
   final List<DownloadCollectionRecord> collections;
+  final bool selectionMode;
+  final Set<String> selectedIds;
+  final ValueChanged<String> onToggleSelect;
+  final ValueChanged<String> onEnterSelection;
 
-  Future<void> _confirmDeleteCollection(
+  void _playCollection(
     BuildContext context,
     MobileAppServices services,
     DownloadCollectionRecord col,
-  ) async {
-    final title = col.autoSync ? '关闭离线同步并删除' : '删除已下载歌单';
-    final content = col.autoSync
-        ? '确定关闭「${col.name}」的离线同步并移除离线记录？仅清理未被其他歌单或单曲引用的本地文件。'
-        : '确定删除离线歌单「${col.name}」？仅清理未被其他歌单或单曲引用的本地文件。';
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(title),
-        content: Text(content),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(ctx).colorScheme.error,
-              foregroundColor: Theme.of(ctx).colorScheme.onError,
-            ),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('删除'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !context.mounted) return;
-    final freed = await services.downloadService.removeCollection(
-      col.collectionId,
-    );
-    if (!context.mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(
-            freed > 0
-                ? '已删除「${col.name}」，释放 $freed 个无引用文件'
-                : '已删除「${col.name}」',
-          ),
-        ),
-      );
+  ) {
+    final tracks = services.downloadStore
+        .getCollectionTracks(col.collectionId)
+        .where(
+          (ct) =>
+              ct.status == DownloadTaskStatus.completed &&
+              ct.downloadedTrack != null,
+        )
+        .map((ct) => ct.downloadedTrack!.toMusicTrack())
+        .toList();
+    if (tracks.isEmpty) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text('该歌单暂无已下载完成的曲目')));
+      return;
+    }
+    unawaited(services.audioHandler.playTracks(tracks, startIndex: 0));
   }
 
   @override
@@ -590,32 +1002,54 @@ class _CollectionsTab extends ConsumerWidget {
         final progressValue = col.totalCount > 0
             ? (col.completedCount / col.totalCount).clamp(0.0, 1.0)
             : 0.0;
+        final isSelected = selectedIds.contains(col.collectionId);
+        final cover = resolveCollectionCover(services, col);
 
         return Padding(
           padding: const EdgeInsets.only(bottom: 10),
           child: Material(
-            color: cs.surfaceContainerLow,
+            color: (selectionMode && isSelected)
+                ? cs.primaryContainer.withValues(alpha: 0.42)
+                : cs.surfaceContainerLow,
             borderRadius: BorderRadius.circular(18),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => DownloadedCollectionDetailPage(
-                    collectionId: col.collectionId,
-                    initialCollection: col,
-                  ),
-                ),
-              ),
+              onTap: () {
+                if (selectionMode) {
+                  onToggleSelect(col.collectionId);
+                } else {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => DownloadedCollectionDetailPage(
+                        collectionId: col.collectionId,
+                        initialCollection: col,
+                      ),
+                    ),
+                  );
+                }
+              },
+              onLongPress: selectionMode
+                  ? null
+                  : () => onEnterSelection(col.collectionId),
               child: Padding(
                 padding: const EdgeInsets.all(12),
                 child: Column(
                   children: [
                     Row(
                       children: [
+                        if (selectionMode)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 4),
+                            child: Checkbox(
+                              value: isSelected,
+                              visualDensity: VisualDensity.compact,
+                              onChanged: (_) =>
+                                  onToggleSelect(col.collectionId),
+                            ),
+                          ),
                         CoverArtImage(
-                          url: col.coverUrl,
-                          localFilePath:
-                              localCollectionCoverPath(services, col),
+                          url: cover.url,
+                          localFilePath: cover.localPath,
                           width: 58,
                           height: 58,
                           borderRadius: 14,
@@ -691,17 +1125,21 @@ class _CollectionsTab extends ConsumerWidget {
                             ],
                           ),
                         ),
-                        IconButton(
-                          tooltip: '删除已下载歌单',
-                          visualDensity: VisualDensity.compact,
-                          icon: Icon(
-                            Icons.delete_outline_rounded,
-                            size: 20,
-                            color: cs.onSurfaceVariant,
+                        if (!selectionMode)
+                          IconButton(
+                            tooltip: '播放歌单',
+                            visualDensity: VisualDensity.compact,
+                            icon: Icon(
+                              Icons.play_circle_outline_rounded,
+                              size: 24,
+                              color: col.completedCount > 0
+                                  ? cs.primary
+                                  : cs.onSurfaceVariant.withValues(alpha: 0.45),
+                            ),
+                            onPressed: col.completedCount > 0
+                                ? () => _playCollection(context, services, col)
+                                : null,
                           ),
-                          onPressed: () =>
-                              _confirmDeleteCollection(context, services, col),
-                        ),
                       ],
                     ),
                     if (!isComplete && col.totalCount > 0) ...[
@@ -891,10 +1329,20 @@ class _QueueTab extends ConsumerWidget {
             itemCount: sorted.length,
             itemBuilder: (ctx, idx) {
               final task = sorted[idx];
+              final existing = services.downloadStore.getDownloadedTrack(
+                task.trackKey,
+              );
+              final taskTrack = task.toMusicTrack();
+              final coverUrl =
+                  (existing?.coverUrl?.trim().isNotEmpty ?? false)
+                      ? existing!.coverUrl
+                      : taskTrack.picUrl;
               return Padding(
                 padding: const EdgeInsets.only(bottom: 10),
                 child: _TaskCard(
                   task: task,
+                  coverUrl: coverUrl,
+                  localCoverPath: localDownloadCoverPath(services, existing),
                   cs: cs,
                   tokens: tokens,
                   onPause: () => services.downloadService.pauseTask(task.taskId),
@@ -915,6 +1363,8 @@ class _QueueTab extends ConsumerWidget {
 class _TaskCard extends StatelessWidget {
   const _TaskCard({
     required this.task,
+    required this.coverUrl,
+    required this.localCoverPath,
     required this.cs,
     required this.tokens,
     required this.onPause,
@@ -924,6 +1374,8 @@ class _TaskCard extends StatelessWidget {
   });
 
   final DownloadTaskRecord task;
+  final String? coverUrl;
+  final String? localCoverPath;
   final ColorScheme cs;
   final AppSkinTokens tokens;
   final VoidCallback onPause;
@@ -948,7 +1400,8 @@ class _TaskCard extends StatelessWidget {
       case DownloadTaskStatus.queued:
         if (task.retryCount > 0) {
           return (
-            label: '等待重试 (${task.retryCount}/${DownloadService.defaultMaxRetries})',
+            label:
+                '等待重试 (${task.retryCount}/${DownloadService.defaultMaxRetries})',
             bg: cs.tertiaryContainer,
             fg: cs.onTertiaryContainer,
           );
@@ -1018,6 +1471,15 @@ class _TaskCard extends StatelessWidget {
         children: [
           Row(
             children: [
+              CoverArtImage(
+                url: coverUrl,
+                localFilePath: localCoverPath,
+                width: 44,
+                height: 44,
+                borderRadius: 10,
+                iconSize: 18,
+              ),
+              const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1163,25 +1625,25 @@ class _EmptyDownloadsState extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(28),
+        padding: const EdgeInsets.symmetric(horizontal: 32),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 60,
-              height: 60,
+              width: 64,
+              height: 64,
               decoration: BoxDecoration(
-                color: cs.surfaceContainerLow,
+                color: cs.surfaceContainerHigh,
                 borderRadius: BorderRadius.circular(20),
               ),
-              child: Icon(icon, size: 28, color: cs.onSurfaceVariant),
+              child: Icon(icon, size: 30, color: cs.onSurfaceVariant),
             ),
             const SizedBox(height: 14),
             Text(
               title,
               style: TextStyle(
                 fontSize: 15.5,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w700,
                 color: cs.onSurface,
               ),
             ),
@@ -1192,7 +1654,7 @@ class _EmptyDownloadsState extends StatelessWidget {
               style: TextStyle(
                 fontSize: 12.5,
                 color: cs.onSurfaceVariant,
-                height: 1.5,
+                height: 1.4,
               ),
             ),
           ],

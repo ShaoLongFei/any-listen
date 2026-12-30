@@ -249,6 +249,7 @@ class MobileAppServices {
         if (data == null || data.lyric.trim().isEmpty) return null;
         return (lyric: data.lyric, tlyric: data.tlyric, rlyric: data.rlyric);
       },
+      resolveCoverUrl: (track) => resolver.resolveCoverUrl(track),
       fetchCoverBytes: (url) async {
         const maxCoverBytes = 10 * 1024 * 1024;
         final normalized = CoverArtImage.normalizeUrl(url);
@@ -262,6 +263,18 @@ class MobileAppServices {
         );
         final body = resp.data;
         if (body == null) return null;
+        final contentType = (resp.headers.value(Headers.contentTypeHeader) ?? '')
+            .split(';')
+            .first
+            .trim()
+            .toLowerCase();
+        if (contentType.isNotEmpty &&
+            (contentType.startsWith('text/') ||
+                contentType == 'application/json' ||
+                contentType == 'application/xml')) {
+          await body.stream.listen((_) {}).cancel();
+          return null;
+        }
         final contentLengthRaw =
             resp.headers.value(Headers.contentLengthHeader);
         final contentLength = int.tryParse(contentLengthRaw ?? '');
@@ -289,8 +302,9 @@ class MobileAppServices {
           },
           onDone: () {
             if (!completer.isCompleted) {
+              final data = builder.isEmpty ? null : builder.takeBytes();
               completer.complete(
-                builder.isEmpty ? null : builder.takeBytes(),
+                data != null && _looksLikeImageBytes(data) ? data : null,
               );
             }
           },
@@ -402,6 +416,39 @@ final networkProbeSnapshotProvider = StreamProvider<NetworkProbeSnapshot>((ref) 
   yield probe.snapshot;
   yield* probe.stream;
 });
+
+bool _looksLikeImageBytes(Uint8List bytes) {
+  if (bytes.length < 4) return false;
+  // JPEG: FF D8 FF
+  if (bytes[0] == 0xff && bytes[1] == 0xd8 && bytes[2] == 0xff) return true;
+  // PNG: 89 50 4E 47
+  if (bytes[0] == 0x89 &&
+      bytes[1] == 0x50 &&
+      bytes[2] == 0x4e &&
+      bytes[3] == 0x47) {
+    return true;
+  }
+  // GIF: 47 49 46 38
+  if (bytes[0] == 0x47 &&
+      bytes[1] == 0x49 &&
+      bytes[2] == 0x46 &&
+      bytes[3] == 0x38) {
+    return true;
+  }
+  // WebP: RIFF....WEBP
+  if (bytes.length >= 12 &&
+      bytes[0] == 0x52 &&
+      bytes[1] == 0x49 &&
+      bytes[2] == 0x46 &&
+      bytes[3] == 0x46 &&
+      bytes[8] == 0x57 &&
+      bytes[9] == 0x45 &&
+      bytes[10] == 0x42 &&
+      bytes[11] == 0x50) {
+    return true;
+  }
+  return false;
+}
 
 final downloadOverviewProvider = StreamProvider<DownloadOverviewSnapshot>((ref) async* {
   final service = ref.watch(mobileServicesProvider).downloadService;

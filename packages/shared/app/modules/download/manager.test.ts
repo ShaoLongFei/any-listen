@@ -1597,3 +1597,37 @@ test('defaults to 5 concurrent workers and retries failed tasks up to 3 times wi
   assert.equal(failedTask?.status, 'failed')
   assert.equal(failedTask?.retryCount, 3)
 })
+
+test('resolves missing track.meta.picUrl via resolveCoverUrl before fetching cover', async (t) => {
+  const noPicTrack = makeTrack('kw', 'nopic_1', 'NoPic Track')
+  let resolvedCount = 0
+  let fetchedCoverUrl = ''
+
+  const { manager, filePool } = await createFixture(t, {
+    resolveAudioStream: async (_track, quality) => {
+      const buf = Buffer.from('audio-nopic-1')
+      return { stream: bufferStream(buf), ext: 'mp3', actualQuality: quality, totalBytes: buf.byteLength }
+    },
+    resolveCoverUrl: async (track) => {
+      resolvedCount++
+      return `https://cdn.example.com/resolved/${track.meta.musicId}.jpg`
+    },
+    fetchCover: async (url) => {
+      fetchedCoverUrl = url
+      return { bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0]), ext: 'jpg' }
+    },
+  })
+
+  await manager.enqueueTracks('default', { tracks: [noPicTrack], quality: '128k', asSingle: true })
+  await waitFor(async () => {
+    const ov = await manager.getOverview('default')
+    return ov.singles.length === 1 && ov.tasks.length === 0
+  }, 4000, 'nopic track completed')
+
+  const ov = await manager.getOverview('default')
+  assert.equal(resolvedCount, 1)
+  assert.equal(fetchedCoverUrl, 'https://cdn.example.com/resolved/nopic_1.jpg')
+  assert.equal(ov.singles[0].coverUrl, 'https://cdn.example.com/resolved/nopic_1.jpg')
+  assert.ok(ov.singles[0].coverFileKey)
+  assert.equal(await filePool.hasFile('covers', ov.singles[0].coverFileKey), true)
+})

@@ -766,10 +766,18 @@ export class DownloadManager {
     if (!existing || this.disposed) return
 
     let adoptedCoverKey: string | null = null
-    const coverUrl = track.meta.picUrl ?? existing.coverUrl ?? null
+    let coverUrl = track.meta.picUrl?.trim() || existing.coverUrl?.trim() || null
     const existingHasCover = existing.coverFileKey
       ? await this.deps.filePool.hasFile('covers', existing.coverFileKey)
       : false
+    if (!coverUrl && !existingHasCover && this.deps.resolveCoverUrl && !this.disposed) {
+      try {
+        const resolved = await this.deps.resolveCoverUrl(track, new AbortController().signal)
+        if (resolved && resolved.trim()) coverUrl = resolved.trim()
+      } catch {
+        // Best-effort only
+      }
+    }
     if (coverUrl && this.deps.fetchCover && !existingHasCover && !this.disposed) {
       let coverPart: string | null = null
       try {
@@ -1240,8 +1248,16 @@ export class DownloadManager {
         throw lastError ?? new Error(UNAVAILABLE_ERROR_MESSAGE)
       }
 
-      // Best-effort cover download
-      const coverUrl = track.meta.picUrl ?? existingSnapshot?.coverUrl ?? null
+      // Best-effort cover download (resolving picUrl via catalog when missing)
+      let coverUrl = track.meta.picUrl?.trim() || existingSnapshot?.coverUrl?.trim() || null
+      if (!coverUrl && this.deps.resolveCoverUrl && !controller.signal.aborted) {
+        try {
+          const resolved = await this.deps.resolveCoverUrl(track, controller.signal)
+          if (resolved && resolved.trim()) coverUrl = resolved.trim()
+        } catch {
+          // Best-effort only
+        }
+      }
       if (coverUrl && this.deps.fetchCover && !controller.signal.aborted) {
         let coverPart: string | null = null
         try {

@@ -91,6 +91,7 @@ export interface DownloadDependencies {
     quality: AnyListen.DownloadV2.DownloadQuality,
     signal: AbortSignal
   ) => Promise<ResolvedAudioStream | null>
+  resolveCoverUrl?: (track: AnyListen.Music.MusicInfo, signal: AbortSignal) => Promise<string | null>
   fetchCover?: (url: string, signal: AbortSignal) => Promise<FetchedCover | null>
   fetchLyric?: (track: AnyListen.Music.MusicInfo) => Promise<AnyListen.Music.LyricInfo | null>
   findSharedCacheAudio?: (

@@ -216,6 +216,64 @@ class DownloadStore {
     return DownloadedTrackRecord.fromDbRow(rows.first);
   }
 
+  List<DownloadedTrackRecord> listAllDownloadedTracks() {
+    final rows = _sql.select(
+      'SELECT * FROM downloaded_tracks ORDER BY updated_at DESC, downloaded_at DESC',
+    );
+    return rows.map(DownloadedTrackRecord.fromDbRow).toList();
+  }
+
+  void updateTrackCover(
+    String trackKey, {
+    String? coverFileKey,
+    String? coverUrl,
+    String? trackJson,
+  }) {
+    final sets = <String>[];
+    final args = <Object?>[];
+    if (coverFileKey != null && coverFileKey.isNotEmpty) {
+      sets.add('cover_file_key = ?');
+      args.add(coverFileKey);
+    }
+    if (coverUrl != null && coverUrl.isNotEmpty) {
+      sets.add('cover_url = ?');
+      args.add(coverUrl);
+    }
+    if (trackJson != null && trackJson.isNotEmpty) {
+      sets.add('track_json = ?');
+      args.add(trackJson);
+    }
+    if (sets.isEmpty) return;
+
+    final orphanCovers = <String>{};
+    _runInTransaction(() {
+      final rows = _sql.select(
+        'SELECT cover_file_key FROM downloaded_tracks WHERE track_key = ? LIMIT 1',
+        [trackKey],
+      );
+      if (rows.isEmpty) return;
+      final oldCoverKey = rows.first['cover_file_key']?.toString();
+
+      sets.add('updated_at = ?');
+      args.add(DateTime.now().millisecondsSinceEpoch);
+      args.add(trackKey);
+      _sql.execute(
+        'UPDATE downloaded_tracks SET ${sets.join(', ')} WHERE track_key = ?',
+        args,
+      );
+
+      if (oldCoverKey != null &&
+          oldCoverKey.isNotEmpty &&
+          coverFileKey != null &&
+          oldCoverKey != coverFileKey &&
+          !_isCoverKeyReferenced(oldCoverKey)) {
+        orphanCovers.add(oldCoverKey);
+      }
+    });
+
+    _deleteFilesBestEffort(const {}, orphanCovers);
+  }
+
   void upsertDownloadedTrack(DownloadedTrackRecord record) {
     final orphanAudioKeys = <String>{};
     final orphanCoverKeys = <String>{};

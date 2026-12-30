@@ -64,6 +64,8 @@ typedef DownloadLyricResolver = Future<
 
 typedef DownloadCoverFetcher = Future<Uint8List?> Function(String url);
 
+typedef DownloadCoverUrlResolver = Future<String?> Function(MusicTrack track);
+
 /// Metadata describing a playlist/chart collection being downloaded offline.
 class DownloadCollectionMeta {
   const DownloadCollectionMeta({
@@ -156,6 +158,7 @@ class DownloadService {
     this.networkProbe,
     this._resolveLyric,
     this._fetchCoverBytes,
+    this._resolveCoverUrl,
     this._isForegroundBusy,
     this._getFreeDiskBytes,
     this.foregroundNotifier,
@@ -188,6 +191,7 @@ class DownloadService {
   final DownloadAudioResolver _resolveAudioStream;
   final DownloadLyricResolver? _resolveLyric;
   final DownloadCoverFetcher? _fetchCoverBytes;
+  final DownloadCoverUrlResolver? _resolveCoverUrl;
   final bool Function()? _isForegroundBusy;
   final Future<int> Function()? _getFreeDiskBytes;
   final int maxConcurrent;
@@ -217,6 +221,7 @@ class DownloadService {
   bool _isPumping = false;
   bool _pumpRequested = false;
   bool _foregroundRunning = false;
+  bool _backfillingCovers = false;
   int _batchCompletedCount = 0;
   int _seq = 0;
 
@@ -251,6 +256,163 @@ class DownloadService {
 
     _emitNow();
     _pump();
+    unawaited(backfillMissingCovers());
+  }
+
+  /// Best-effort background backfill for already-downloaded tracks and
+  /// collections whose cover URL or local cover file was missing (e.g. tracks
+  /// from sources that omit `picUrl` in playlist/search responses).
+  Future<int> backfillMissingCovers({int maxPerRun = 80}) async {
+    if (_disposed || _backfillingCovers) return 0;
+    if (_fetchCoverBytes == null && _resolveCoverUrl == null) return 0;
+    final probe = networkProbe;
+    if (probe != null && probe.snapshot.transport == NetworkTransport.offline) {
+      return 0;
+    }
+
+    _backfillingCovers = true;
+    var updated = 0;
+    try {
+      final candidates = store
+          .listAllDownloadedTracks()
+          .where((rec) {
+            final hasLocal = rec.coverFileKey != null &&
+                rec.coverFileKey!.isNotEmpty &&
+                _coverFileExists(rec.coverFileKey!);
+            return !hasLocal;
+          })
+          .take(maxPerRun)
+          .toList();
+
+      const batchSize = 3;
+      for (var i = 0; i < candidates.length && !_disposed; i += batchSize) {
+        if (probe != null &&
+            probe.snapshot.transport == NetworkTransport.offline) {
+          break;
+        }
+        final batch = candidates.skip(i).take(batchSize).toList();
+        final results = await Future.wait<bool>(
+          batch.map((rec) async {
+            if (_disposed) return false;
+            final track = rec.toMusicTrack();
+            final resolvedUrl = await _resolveEffectiveCoverUrl(
+              track,
+              existingCoverUrl: rec.coverUrl,
+            );
+            if (_disposed || resolvedUrl == null) return false;
+
+            String? persistedKey;
+            final fetched = await _fetchAndPersistCoverWithStatus(resolvedUrl);
+            if (fetched != null) {
+              persistedKey = fetched.fileKey;
+            }
+            if (_disposed) {
+              if (fetched?.newlyCreated == true) {
+                _deleteUnreferencedCoverBestEffort(fetched!.fileKey);
+              }
+              return false;
+            }
+
+            final current = store.getDownloadedTrack(rec.trackKey);
+            if (current == null) {
+              if (fetched?.newlyCreated == true) {
+                _deleteUnreferencedCoverBestEffort(fetched!.fileKey);
+              }
+              return false;
+            }
+
+            final currentHasLocal = current.coverFileKey != null &&
+                current.coverFileKey!.isNotEmpty &&
+                _coverFileExists(current.coverFileKey!);
+            if (currentHasLocal &&
+                current.coverUrl != null &&
+                current.coverUrl!.isNotEmpty) {
+              if (fetched?.newlyCreated == true &&
+                  fetched!.fileKey != current.coverFileKey) {
+                _deleteUnreferencedCoverBestEffort(fetched.fileKey);
+              }
+              return false;
+            }
+
+            final nextTrackJson =
+                (track.picUrl == null || track.picUrl!.trim().isEmpty)
+                    ? jsonEncode(track.copyWith(picUrl: resolvedUrl).toJson())
+                    : null;
+            if (persistedKey == null &&
+                current.coverUrl == resolvedUrl &&
+                nextTrackJson == null) {
+              return false;
+            }
+
+            store.updateTrackCover(
+              rec.trackKey,
+              coverFileKey: persistedKey,
+              coverUrl: resolvedUrl,
+              trackJson: nextTrackJson,
+            );
+            return true;
+          }),
+        );
+        final batchUpdated = results.where((ok) => ok).length;
+        if (batchUpdated > 0) {
+          updated += batchUpdated;
+          _emitNow();
+        }
+      }
+
+      // Backfill collection covers (e.g. user playlists created without coverUrl)
+      if (!_disposed) {
+        var colUpdated = false;
+        for (final col in store.getOverview().collections) {
+          if (_disposed) break;
+          final hasLocalCol = col.coverFileKey != null &&
+              col.coverFileKey!.isNotEmpty &&
+              _coverFileExists(col.coverFileKey!);
+          if (hasLocalCol) continue;
+
+          String? colCoverUrl = _normalizeOptional(col.coverUrl);
+          String? colCoverKey;
+          if (colCoverUrl != null) {
+            colCoverKey = await _fetchAndPersistCover(colCoverUrl);
+          }
+          if (colCoverKey == null) {
+            final colTracks = store.getCollectionTracks(col.collectionId);
+            for (final ct in colTracks) {
+              final dt = ct.downloadedTrack;
+              if (dt == null) continue;
+              if (dt.coverFileKey != null &&
+                  dt.coverFileKey!.isNotEmpty &&
+                  _coverFileExists(dt.coverFileKey!)) {
+                colCoverKey = dt.coverFileKey;
+                colCoverUrl ??= _normalizeOptional(dt.coverUrl);
+                break;
+              }
+              colCoverUrl ??= _normalizeOptional(dt.coverUrl) ??
+                  _normalizeOptional(ct.toMusicTrack().picUrl);
+            }
+          }
+          if (_disposed) break;
+          if (colCoverKey != null ||
+              (colCoverUrl != null && colCoverUrl != col.coverUrl)) {
+            if (store.getCollection(col.collectionId) != null) {
+              store.updateCollectionMeta(
+                col.collectionId,
+                coverFileKey: colCoverKey,
+                coverUrl: colCoverUrl,
+              );
+              colUpdated = true;
+              updated++;
+            }
+          }
+        }
+        if (colUpdated && !_disposed) {
+          _emitNow();
+        }
+      }
+    } finally {
+      _backfillingCovers = false;
+    }
+    return updated;
   }
 
   Future<void> dispose() async {
@@ -1429,7 +1591,10 @@ class DownloadService {
 
     String? coverFileKey = existing?.coverFileKey;
     String? newlyCreatedCoverFileKey;
-    final coverUrl = _normalizeOptional(track.picUrl) ?? existing?.coverUrl;
+    final coverUrl = await _resolveEffectiveCoverUrl(
+      track,
+      existingCoverUrl: existing?.coverUrl,
+    );
     if (coverUrl != null &&
         (coverFileKey == null || !_coverFileExists(coverFileKey))) {
       final fetched = await _fetchAndPersistCoverWithStatus(coverUrl);
@@ -1533,6 +1698,11 @@ class DownloadService {
         _normalizeOptional(coverFileKey) ?? latestExisting?.coverFileKey;
     final mergedCoverUrl = coverUrl ?? latestExisting?.coverUrl;
     final mergedHasLyric = hasLyric || (latestExisting?.hasLyric ?? false);
+    final trackForJson =
+        (track.picUrl == null || track.picUrl!.trim().isEmpty) &&
+                mergedCoverUrl != null
+            ? track.copyWith(picUrl: mergedCoverUrl)
+            : track;
 
     store.upsertDownloadedTrack(
       DownloadedTrackRecord(
@@ -1544,7 +1714,7 @@ class DownloadService {
         albumName:
             track.albumName.isNotEmpty ? track.albumName : latestExisting?.albumName,
         interval: track.interval ?? latestExisting?.interval,
-        trackJson: jsonEncode(track.toJson()),
+        trackJson: jsonEncode(trackForJson.toJson()),
         isSingle: isSingle,
         requestedQuality: task.requestedQuality,
         actualQuality: actualQuality,
@@ -1568,6 +1738,19 @@ class DownloadService {
         task.trackKey,
         DownloadTaskStatus.completed,
       );
+      if (mergedCoverFileKey != null || mergedCoverUrl != null) {
+        final col = store.getCollection(colId);
+        if (col != null &&
+            (col.coverFileKey == null ||
+                col.coverFileKey!.isEmpty ||
+                !_coverFileExists(col.coverFileKey!))) {
+          store.updateCollectionMeta(
+            colId,
+            coverFileKey: mergedCoverFileKey,
+            coverUrl: col.coverUrl ?? mergedCoverUrl,
+          );
+        }
+      }
     }
 
     final needsHigherUpgrade =
@@ -1717,6 +1900,23 @@ class DownloadService {
       errorMessage: errorMessage,
     );
     _syncCollectionStatusesForTask(task, DownloadTaskStatus.failed);
+  }
+
+  Future<String?> _resolveEffectiveCoverUrl(
+    MusicTrack track, {
+    String? existingCoverUrl,
+  }) async {
+    final direct =
+        _normalizeOptional(track.picUrl) ?? _normalizeOptional(existingCoverUrl);
+    if (direct != null) return direct;
+    final resolver = _resolveCoverUrl;
+    if (resolver == null || _disposed) return null;
+    try {
+      final resolved = await resolver(track);
+      return _normalizeOptional(resolved);
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<String?> _fetchAndPersistCover(String url) async {

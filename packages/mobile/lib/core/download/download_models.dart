@@ -163,15 +163,25 @@ class DownloadedTrackRecord {
   final int downloadedAt;
   final int updatedAt;
 
-  MusicTrack toMusicTrack() => _decodeTrackSnapshot(
-        trackJson,
-        fallbackSource: source,
-        fallbackId: musicId,
-        fallbackName: name,
-        fallbackSinger: singer,
-        fallbackInterval: interval,
-        fallbackAlbumName: albumName ?? '',
-      );
+  MusicTrack toMusicTrack() {
+    final decoded = _decodeTrackSnapshot(
+      trackJson,
+      fallbackSource: source,
+      fallbackId: musicId,
+      fallbackName: name,
+      fallbackSinger: singer,
+      fallbackInterval: interval,
+      fallbackAlbumName: albumName ?? '',
+    );
+    final existingPic = decoded.picUrl?.trim();
+    final fallbackPic = coverUrl?.trim();
+    if ((existingPic == null || existingPic.isEmpty) &&
+        fallbackPic != null &&
+        fallbackPic.isNotEmpty) {
+      return decoded.copyWith(picUrl: fallbackPic);
+    }
+    return decoded;
+  }
 
   DownloadedTrackRecord copyWith({
     bool? isSingle,

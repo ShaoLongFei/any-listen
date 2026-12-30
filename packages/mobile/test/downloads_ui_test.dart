@@ -23,6 +23,7 @@ import 'package:any_listen_mobile/core/storage/mobile_database.dart';
 import 'package:any_listen_mobile/features/downloads/downloaded_collection_detail_page.dart';
 import 'package:any_listen_mobile/features/downloads/downloads_screen.dart';
 import 'package:any_listen_mobile/features/library/library_screen.dart';
+import 'package:any_listen_mobile/features/player_sheet/play_detail_sheet.dart';
 import 'package:any_listen_mobile/features/widgets/cover_art_image.dart';
 import 'package:any_listen_mobile/theme/journal_theme.dart';
 import 'package:any_listen_mobile/theme/skin_background_shell.dart';
@@ -476,11 +477,34 @@ void main() {
     expect(env.audioHandler.playCalls.length, 1);
     expect(env.audioHandler.playCalls.first.tracks.map((t) => t.musicId), ['102', '101']);
 
-    // Delete single with confirmation
-    final deleteButtons = find.byTooltip('删除下载');
-    await tester.tap(deleteButtons.first);
+    // Right-side row button is Play (not Delete); tapping it plays inline without opening PlayDetailSheet
+    expect(find.byTooltip('删除下载'), findsNothing);
+    expect(find.byTooltip('播放'), findsNWidgets(2));
+    await tester.tap(find.byTooltip('播放').last);
+    await tester.pump();
+    expect(env.audioHandler.playCalls.length, 2);
+    expect(env.audioHandler.playCalls.last.startIndex, 1);
+    expect(find.byType(PlayDetailSheet), findsNothing);
+
+    // Tapping a song row plays it AND opens PlayDetailSheet
+    await tester.tap(find.text('晴天'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(env.audioHandler.playCalls.length, 3);
+    expect(find.byType(PlayDetailSheet), findsOneWidget);
+    Navigator.of(tester.element(find.byType(PlayDetailSheet))).pop();
     await tester.pumpAndSettle();
-    expect(find.text('移除已下载单曲'), findsOneWidget);
+
+    // Multi-select delete from top-right AppBar button
+    await tester.tap(find.byTooltip('多选删除'));
+    await tester.pumpAndSettle();
+    expect(find.text('已选 0 项'), findsOneWidget);
+    await tester.tap(find.text('十年'));
+    await tester.pumpAndSettle();
+    expect(find.text('已选 1 项'), findsOneWidget);
+    await tester.tap(find.text('删除 (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('删除已下载单曲'), findsOneWidget);
     await tester.tap(find.text('删除'));
     await tester.pumpAndSettle();
     expect(find.text('十年'), findsNothing);
@@ -507,7 +531,7 @@ void main() {
     Navigator.of(tester.element(find.byType(DownloadedCollectionDetailPage))).pop();
     await tester.pumpAndSettle();
 
-    // Switch to Queue tab
+    // Switch to Queue tab (verify CoverArtImage is rendered on task cards too)
     await tester.tap(find.textContaining('下载中 (3)'));
     await tester.pumpAndSettle();
     expect(find.text('全部暂停'), findsOneWidget);
@@ -518,6 +542,7 @@ void main() {
     expect(find.text('稻香'), findsOneWidget);
     expect(find.text('暂无可用音源'), findsOneWidget);
     expect(find.textContaining('50%'), findsOneWidget);
+    expect(find.byType(CoverArtImage), findsNWidgets(3));
 
     // Per-task pause button pauses downloading task
     await tester.tap(find.byTooltip('暂停'));
@@ -633,10 +658,27 @@ void main() {
     final retriedRow = colTracksAfterRetry.firstWhere((r) => r.trackKey == buildTrackKey(failed));
     expect(retriedRow.status, isNot(DownloadTaskStatus.failed));
 
-    // Detach single track from non-autoSync snapshot playlist
-    await tester.tap(find.byTooltip('从歌单移除').first);
+    // Right-side row button is Play (not Detach); tapping a completed row opens PlayDetailSheet
+    expect(find.byTooltip('从歌单移除'), findsNothing);
+    expect(find.byTooltip('播放'), findsNWidgets(2));
+    await tester.tap(find.text('已完成曲目一'));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(env.audioHandler.playCalls.length, 2);
+    expect(find.byType(PlayDetailSheet), findsOneWidget);
+    Navigator.of(tester.element(find.byType(PlayDetailSheet))).pop();
+    await tester.pumpAndSettle();
+
+    // Multi-select remove track from non-autoSync snapshot playlist via top-right AppBar button
+    await tester.tap(find.byTooltip('多选删除'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('已完成曲目一'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('删除 (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('从离线歌单移除'), findsOneWidget);
+    await tester.tap(find.text('删除'));
+    await tester.pumpAndSettle();
     expect(find.text('已完成曲目一'), findsNothing);
     expect(env.store.getCollectionTracks('online:wy:999').length, 2);
   });
@@ -685,7 +727,7 @@ void main() {
 
     expect(find.text('自动同步'), findsOneWidget);
     expect(find.text('同步更新'), findsNothing);
-    expect(find.byTooltip('从歌单移除'), findsNothing);
+    expect(find.byTooltip('多选删除'), findsNothing);
   });
 
   testWidgets(
@@ -743,9 +785,15 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
 
-    // Delete chart collection with confirmation
+    // Delete chart collection via top-right multi-select mode with confirmation
     expect(find.text('榜单快照'), findsOneWidget);
-    await tester.tap(find.byTooltip('删除已下载歌单'));
+    await tester.tap(find.byTooltip('多选删除'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.tap(find.text('飙升榜快照'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.tap(find.text('删除 (1)'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
     expect(find.text('删除已下载歌单'), findsOneWidget);
