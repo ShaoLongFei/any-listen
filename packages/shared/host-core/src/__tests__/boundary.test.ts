@@ -39,7 +39,8 @@ const extractImportSpecifiers = (source: string): string[] => {
   const cleaned = stripComments(source)
   const specifiers: string[] = []
   const patterns = [
-    /\b(?:import|export)\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?['"]([^'"]+)['"]/g,
+    /\bimport\s+['"]([^'"]+)['"]/g,
+    /\b(?:import|export)\s+(?:type\s+)?[^;'"]*?\s+from\s+['"]([^'"]+)['"]/g,
     /\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)/g,
     /\brequire\s*\(\s*['"]([^'"]+)['"]\s*\)/g,
   ]
@@ -146,4 +147,33 @@ test('mockAdapter enforces strict account isolation on broadcastToAccount when a
 
   assert.equal(allCalled, true)
   assert.deepEqual(harness.records.allBroadcasts, [{ channel: 'extension_q' }])
+})
+
+test('extractImportSpecifiers detects side-effect imports placed above from-clause imports', () => {
+  const pkgElectron = ['elec', 'tron'].join('')
+  const pkgKoa = ['k', 'oa'].join('')
+  const pkgWs = ['w', 's'].join('')
+  const sample = [
+    "import 'node:fs'",
+    `import '${pkgElectron}'`,
+    "import { x } from './safe'",
+    `export { y } from '${pkgKoa}'`,
+    `const z = import('${pkgWs}')`,
+  ].join('\n')
+  const specifiers = extractImportSpecifiers(sample)
+  assert.ok(specifiers.includes('node:fs'), `expected node:fs in ${JSON.stringify(specifiers)}`)
+  assert.ok(specifiers.includes(pkgElectron), `expected ${pkgElectron} in ${JSON.stringify(specifiers)}`)
+  assert.ok(specifiers.includes('./safe'), `expected ./safe in ${JSON.stringify(specifiers)}`)
+  assert.ok(specifiers.includes(pkgKoa), `expected ${pkgKoa} in ${JSON.stringify(specifiers)}`)
+  assert.ok(specifiers.includes(pkgWs), `expected ${pkgWs} in ${JSON.stringify(specifiers)}`)
+})
+
+test('mockAdapter.getStoreData reflects store.override()', () => {
+  const harness = createMockHostAdapter()
+  const store = harness.adapter.stores.getStore('app_settings')
+  store.set('old', 1)
+  assert.deepEqual(harness.getStoreData('app_settings'), { old: 1 })
+
+  store.override({ foo: 'bar' })
+  assert.deepEqual(harness.getStoreData('app_settings'), { foo: 'bar' })
 })

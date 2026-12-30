@@ -65,8 +65,8 @@ const DEFAULT_VERSION: AnyListen.CurrentVersionInfo = {
   progress: null,
 }
 
-const createInMemoryStore = (backing: Record<string, unknown>): Store => {
-  let state = backing
+const createInMemoryStore = (): Store => {
+  let state: Record<string, unknown> = {}
   const memoryStore = {
     get<V>(key: string): V | null {
       return (state[key] as V) ?? null
@@ -121,7 +121,6 @@ export function createMockHostAdapter<TSession = { id: string }>(
   let currentAccountId: string | null = overrides.accountId === undefined ? '__default__' : overrides.accountId
   let setting: AnyListen.AppSetting = { ...(overrides.setting ?? {}) } as AnyListen.AppSetting
 
-  const storeDataMap = new Map<string, Record<string, unknown>>()
   const storeInstances = new Map<string, Store>()
 
   const getStoreKey = (name: string, accountId: string | null) => `${accountId ?? '__default__'}:${name}`
@@ -129,9 +128,7 @@ export function createMockHostAdapter<TSession = { id: string }>(
     const key = getStoreKey(name, accountId)
     let store = storeInstances.get(key)
     if (!store) {
-      const data: Record<string, unknown> = {}
-      storeDataMap.set(key, data)
-      store = createInMemoryStore(data)
+      store = createInMemoryStore()
       storeInstances.set(key, store)
     }
     return store
@@ -338,8 +335,7 @@ export function createMockHostAdapter<TSession = { id: string }>(
       for (const listener of clientConnectedListeners) listener()
     },
     getStoreData(name, accountId = currentAccountId) {
-      ensureStore(name, accountId)
-      return storeDataMap.get(getStoreKey(name, accountId))!
+      return ensureStore(name, accountId).getAll<Record<string, unknown>>()
     },
   }
 }
