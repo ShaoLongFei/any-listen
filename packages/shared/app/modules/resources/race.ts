@@ -84,7 +84,7 @@ async function openMedia(url: string, signal: AbortSignal, fetcher = fetch, minB
 }
 
 const MAX_PREFIX_PROBE_BYTES = 64 * 1024
-const TAIL_MOOV_MAX_BYTES = CONTRACT_CONSTANTS.audioValidation.maxTailMoovBytes
+const TAIL_MOOV_MAX_BYTES: number = CONTRACT_CONSTANTS.audioValidation.maxTailMoovBytes
 const TAIL_MOOV_PROBE_WAIT_MS = 1_500
 const TAIL_MOOV_FETCH_TIMEOUT_MS = 4_000
 

@@ -92,7 +92,7 @@ export const matchesDislikeRule = (
 export const decayWeight = (
   ts: number,
   now: number,
-  halfLifeDays = CONTRACT_CONSTANTS.roam.decayDefaultHalfLifeDays
+  halfLifeDays: number = CONTRACT_CONSTANTS.roam.decayDefaultHalfLifeDays
 ): number => {
   if (!Number.isFinite(ts) || ts <= 0) return CONTRACT_CONSTANTS.roam.decayFallbackWeight
   const ageDays = Math.max(0, (now - ts) / (24 * 60 * 60 * 1000))

@@ -349,8 +349,8 @@ const probeM4aBuffer = (bytes: Uint8Array): ProbedAudio => {
   return { fileType: 'm4a' }
 }
 
-const DEFAULT_FALLBACK_TAIL_BYTES = CONTRACT_CONSTANTS.audioValidation.fallbackTailMoovBytes
-const DEFAULT_MAX_TAIL_MOOV_BYTES = CONTRACT_CONSTANTS.audioValidation.maxTailMoovBytes
+const DEFAULT_FALLBACK_TAIL_BYTES: number = CONTRACT_CONSTANTS.audioValidation.fallbackTailMoovBytes
+const DEFAULT_MAX_TAIL_MOOV_BYTES: number = CONTRACT_CONSTANTS.audioValidation.maxTailMoovBytes
 
 /**
  * Inspect an M4A/MP4 prefix together with known total byte size.
@@ -360,7 +360,7 @@ const DEFAULT_MAX_TAIL_MOOV_BYTES = CONTRACT_CONSTANTS.audioValidation.maxTailMo
 export const detectTailMoovRange = (
   prefix: Uint8Array,
   totalBytes: number,
-  maxTailBytes = DEFAULT_MAX_TAIL_MOOV_BYTES
+  maxTailBytes: number = DEFAULT_MAX_TAIL_MOOV_BYTES
 ): { start: number; end: number } | null => {
   if (!Number.isSafeInteger(totalBytes) || totalBytes <= 64 || detectAudioType(prefix) !== 'm4a') {
     return null
