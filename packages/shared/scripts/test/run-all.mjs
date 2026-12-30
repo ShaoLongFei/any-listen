@@ -33,6 +33,7 @@ const tsxTests = [
   'packages/shared/host-core/src/__tests__/handlers.test.ts',
   'packages/shared/host-core/src/__tests__/modules.test.ts',
   'packages/shared/host-core/src/__tests__/preload.test.ts',
+  'packages/view-main/src/modules/player/store/queueNavigation.test.mjs',
 ]
 
 const nodeTests = [
@@ -52,6 +53,7 @@ const nodeTests = [
   'packages/view-main/src/components/layout/PlayDetail/ambientWallMotion.test.mjs',
   'packages/view-main/src/modules/player/init/chartPreparation.test.mjs',
   'packages/view-main/src/modules/player/init/errorPolicy.test.mjs',
+  'packages/view-main/src/modules/player/store/metadataLoader.test.mjs',
   'packages/view-main/src/modules/player/store/playbackFsm.test.mjs',
   'packages/view-main/src/modules/player/store/successors.test.mjs',
   'packages/view-main/src/modules/player/trace.test.mjs',
