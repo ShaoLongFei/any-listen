@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+import { Readable } from 'node:stream'
 import test, { type TestContext } from 'node:test'
 
 import { LIST_IDS } from '@any-listen/common/constants'
@@ -10,6 +11,7 @@ import { DownloadEnricher } from './downloadEnricher'
 import {
   computeRetryDelayMs,
   dedupeTracks,
+  DISK_LOW_ERROR_MESSAGE,
   GENERIC_ERROR_MESSAGE,
   isActiveTaskStatus,
   isForbiddenCollectionId,
@@ -19,12 +21,15 @@ import {
   toFriendlyErrorMessage,
   UNAVAILABLE_ERROR_MESSAGE,
   workerKey,
+  type ActiveWorker,
   type DownloadAssetMissingTracker,
 } from './downloadHelpers'
 import { DownloadReuse } from './downloadReuse'
+import { DownloadScheduler } from './downloadScheduler'
+import { writeTempFileFromStream } from './downloadWorker'
 import { GlobalDownloadFilePool } from './filePool'
 import { buildAudioFileKey, buildCoverFileKey, buildDownloadTrackKey } from './quality'
-import type { DownloadDbAdapter, FetchedCover, SharedCacheAudioMatch } from './types'
+import type { DownloadDbAdapter, DownloadDependencies, FetchedCover, SharedCacheAudioMatch } from './types'
 
 const makeTrack = (
   source: string,
@@ -660,4 +665,284 @@ test('DownloadReuse.trySatisfyWithoutNetwork falls back cleanly when shared cach
   assert.equal(reused, false)
   assert.equal(fx.getState('scope-a').tracks.get(trackKey), undefined)
   assert.equal(await filePool.hasFile('audio', buildAudioFileKey(trackKey, '320k', 'mp3')), false)
+})
+
+const waitForCondition = async (
+  predicate: () => boolean | Promise<boolean>,
+  timeoutMs = 2000,
+  label = 'condition'
+): Promise<void> => {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    if (await predicate()) return
+    await new Promise((r) => setTimeout(r, 10))
+  }
+  throw new Error(`Timed out waiting for ${label}`)
+}
+
+const createSchedulerFixture = async (
+  t: TestContext,
+  opts: {
+    maxConcurrent?: number
+    foregroundDeferMaxMs?: number
+    minFreeDiskBytes?: number
+    getFreeDiskBytes?: () => Promise<number>
+    onDispatchWorker?: (
+      worker: ActiveWorker,
+      task: AnyListen.DownloadV2.DownloadTaskRecord,
+      helpers: { scheduler: DownloadScheduler; getState: (scope?: string) => ScopeState }
+    ) => Promise<void>
+  } = {}
+) => {
+  const tempDir = await makeTempDir(t)
+  const filePool = new GlobalDownloadFilePool(tempDir)
+  await filePool.init()
+  const fx = createMultiScopeFixture()
+
+  const db = {
+    ...fx.db,
+    dlUpdateTaskStatus: (
+      taskId: string,
+      patch: {
+        status: AnyListen.DownloadV2.DownloadTaskStatus
+        errorMessage?: string | null
+        retryCount?: number
+        allowCellular?: boolean
+        progressBytes?: number
+        totalBytes?: number
+      }
+    ) => {
+      const s = fx.getState()
+      const task = s.tasks.get(taskId)
+      if (!task) return
+      s.tasks.set(taskId, {
+        ...task,
+        status: patch.status,
+        errorMessage: patch.errorMessage !== undefined ? patch.errorMessage : task.errorMessage,
+        retryCount: patch.retryCount !== undefined ? patch.retryCount : task.retryCount,
+        allowCellular: patch.allowCellular !== undefined ? patch.allowCellular : task.allowCellular,
+        progressBytes: patch.progressBytes !== undefined ? patch.progressBytes : task.progressBytes,
+        totalBytes: patch.totalBytes !== undefined ? patch.totalBytes : task.totalBytes,
+        updatedAt: Date.now(),
+      })
+    },
+    dlGetOverview: () => {
+      const s = fx.getState()
+      return {
+        singles: [...s.tracks.values()].filter((r) => r.isSingle).map((r) => structuredClone(r)),
+        collections: [],
+        tasks: [...s.tasks.values()].map((task) => structuredClone(task)),
+        totalDownloadedBytes: 0,
+      }
+    },
+  } as unknown as DownloadDbAdapter
+
+  const deps: DownloadDependencies = {
+    runInScope: fx.runInScope,
+    db,
+    filePool,
+    resolveAudioStream: async () => null,
+    getFreeDiskBytes: opts.getFreeDiskBytes ?? (async () => 10 * 1024 * 1024 * 1024),
+    maxConcurrent: opts.maxConcurrent,
+    foregroundDeferMaxMs: opts.foregroundDeferMaxMs,
+    minFreeDiskBytes: opts.minFreeDiskBytes,
+  }
+
+  const scheduler = new DownloadScheduler({
+    deps,
+    getOverview: (scope) => fx.runInScope(scope, () => db.dlGetOverview()),
+    onDispatchWorker: async (worker, task) => {
+      if (opts.onDispatchWorker) {
+        await opts.onDispatchWorker(worker, task, { scheduler, getState: fx.getState })
+      }
+    },
+  })
+  t.after(() => scheduler.dispose())
+
+  return { tempDir, filePool, fx, db, scheduler }
+}
+
+test('DownloadScheduler.withScopeMutationLock serializes same-scope mutations and recovers after a thrown callback', async (t) => {
+  const { scheduler } = await createSchedulerFixture(t)
+  const events: string[] = []
+  const firstEntered = createDeferred()
+  const releaseFirst = createDeferred()
+
+  const first = scheduler.withScopeMutationLock('scope-a', async () => {
+    events.push('first:start')
+    firstEntered.resolve()
+    await releaseFirst.promise
+    events.push('first:throw')
+    throw new Error('boom')
+  })
+
+  await firstEntered.promise
+
+  const second = scheduler.withScopeMutationLock('scope-a', async () => {
+    events.push('second:start')
+    await Promise.resolve()
+    events.push('second:end')
+    return 'ok-after-throw'
+  })
+
+  const third = scheduler.withScopeMutationLock('scope-a', async () => {
+    events.push('third')
+    return 42
+  })
+
+  // Confirm second has not started while first holds the lock.
+  await new Promise((r) => setTimeout(r, 15))
+  assert.deepEqual(events, ['first:start'])
+
+  releaseFirst.resolve()
+  await assert.rejects(first, /boom/)
+  assert.equal(await second, 'ok-after-throw')
+  assert.equal(await third, 42)
+  assert.deepEqual(events, ['first:start', 'first:throw', 'second:start', 'second:end', 'third'])
+})
+
+test('DownloadScheduler.pump dispatches fairly across scopes via Round-Robin with maxConcurrent = 1', async (t) => {
+  const dispatched: Array<{ scope: string; taskId: string }> = []
+  const { filePool, fx, scheduler } = await createSchedulerFixture(t, {
+    maxConcurrent: 1,
+    onDispatchWorker: async (worker, task, helpers) => {
+      dispatched.push({ scope: worker.scope, taskId: task.taskId })
+      helpers.getState(worker.scope).tasks.delete(task.taskId)
+      helpers.scheduler.releaseWorkerSlot(worker.key)
+      void helpers.scheduler.pump()
+    },
+  })
+
+  const a1 = makeTrack('tx', 'a1')
+  const a2 = makeTrack('tx', 'a2')
+  const b1 = makeTrack('tx', 'b1')
+  const b2 = makeTrack('tx', 'b2')
+  fx.getState('scopeA').tasks.set('a1', makeTaskRecord(a1, { taskId: 'a1' }))
+  fx.getState('scopeA').tasks.set('a2', makeTaskRecord(a2, { taskId: 'a2' }))
+  fx.getState('scopeB').tasks.set('b1', makeTaskRecord(b1, { taskId: 'b1' }))
+  fx.getState('scopeB').tasks.set('b2', makeTaskRecord(b2, { taskId: 'b2' }))
+  await filePool.setAccountHasPendingTasks('scopeA', true)
+  await filePool.setAccountHasPendingTasks('scopeB', true)
+
+  await scheduler.pump()
+  await waitForCondition(() => dispatched.length === 4, 2000, 'all 4 round-robin dispatches')
+
+  const scopesOrder = dispatched.map((d) => d.scope)
+  assert.deepEqual(scopesOrder, ['scopeA', 'scopeB', 'scopeA', 'scopeB'])
+})
+
+test('DownloadScheduler yields during foreground playback and auto-dispatches after foregroundDeferMaxMs', async (t) => {
+  const dispatched: string[] = []
+  const { filePool, fx, scheduler } = await createSchedulerFixture(t, {
+    maxConcurrent: 1,
+    foregroundDeferMaxMs: 40,
+    onDispatchWorker: async (worker, task, helpers) => {
+      dispatched.push(task.taskId)
+      helpers.getState(worker.scope).tasks.delete(task.taskId)
+      helpers.scheduler.releaseWorkerSlot(worker.key)
+    },
+  })
+
+  const track = makeTrack('tx', 'fg1')
+  fx.getState('scopeA').tasks.set('fg-task', makeTaskRecord(track, { taskId: 'fg-task' }))
+  await filePool.setAccountHasPendingTasks('scopeA', true)
+
+  scheduler.notifyForegroundPlaybackActive(true)
+  await scheduler.pump()
+  assert.deepEqual(dispatched, [])
+
+  // Never call notifyForegroundPlaybackActive(false): ceiling timer must dispatch automatically.
+  await waitForCondition(() => dispatched.length === 1, 1000, 'foreground defer ceiling dispatch')
+  assert.deepEqual(dispatched, ['fg-task'])
+})
+
+test('DownloadScheduler pauses queued and active tasks with DISK_LOW_ERROR_MESSAGE when free disk is below threshold', async (t) => {
+  let freeDiskBytes = 10 * 1024 * 1024
+  let activeWorkerRef: ActiveWorker | null = null
+  const activeDispatched = createDeferred()
+
+  const { filePool, fx, scheduler } = await createSchedulerFixture(t, {
+    maxConcurrent: 2,
+    minFreeDiskBytes: 1024 * 1024,
+    getFreeDiskBytes: async () => freeDiskBytes,
+    onDispatchWorker: async (worker) => {
+      activeWorkerRef = worker
+      activeDispatched.resolve()
+    },
+  })
+
+  const t1 = makeTrack('tx', 'disk-1')
+  const t2 = makeTrack('tx', 'disk-2')
+  fx.getState('scopeA').tasks.set('t1', makeTaskRecord(t1, { taskId: 't1' }))
+  await filePool.setAccountHasPendingTasks('scopeA', true)
+  await scheduler.pump()
+  await activeDispatched.promise
+
+  fx.getState('scopeB').tasks.set('t2', makeTaskRecord(t2, { taskId: 't2' }))
+  await filePool.setAccountHasPendingTasks('scopeB', true)
+
+  freeDiskBytes = 512
+  await scheduler.pump()
+
+  assert.equal(activeWorkerRef!.controller.signal.aborted, true)
+  assert.equal(activeWorkerRef!.abortReason, 'disk_low')
+
+  const taskA = fx.getState('scopeA').tasks.get('t1')!
+  const taskB = fx.getState('scopeB').tasks.get('t2')!
+  assert.equal(taskA.status, 'paused')
+  assert.equal(taskA.errorMessage, DISK_LOW_ERROR_MESSAGE)
+  assert.equal(taskB.status, 'paused')
+  assert.equal(taskB.errorMessage, DISK_LOW_ERROR_MESSAGE)
+})
+
+test('DownloadScheduler.dispose aborts getDisposeSignal and markInitialized resets it', async (t) => {
+  const { scheduler } = await createSchedulerFixture(t)
+  const initialSignal = scheduler.getDisposeSignal()
+  assert.equal(initialSignal.aborted, false)
+  assert.equal(scheduler.isDisposed(), false)
+
+  scheduler.dispose()
+  assert.equal(initialSignal.aborted, true)
+  assert.equal(scheduler.isDisposed(), true)
+
+  scheduler.markInitialized()
+  const resetSignal = scheduler.getDisposeSignal()
+  assert.equal(resetSignal.aborted, false)
+  assert.equal(scheduler.isDisposed(), false)
+})
+
+test('writeTempFileFromStream writes chunks, reports byte progress, and aborts/destroys stream on AbortSignal', async (t) => {
+  const tempDir = await makeTempDir(t)
+
+  // Case 1: normal streaming writes all bytes and reports incremental progress
+  const partOk = path.join(tempDir, 'ok.part')
+  const progressEvents: number[] = []
+  const chunks = [Buffer.from('hello '), Buffer.from('world!')]
+  const readableOk = Readable.from(chunks)
+  const written = await writeTempFileFromStream(readableOk, partOk, new AbortController().signal, (bytes) => {
+    progressEvents.push(bytes)
+  })
+  assert.equal(written, 12)
+  assert.deepEqual(progressEvents, [6, 12])
+  assert.deepEqual(await fs.readFile(partOk), Buffer.from('hello world!'))
+
+  // Case 2: abort mid-stream throws and destroys stream
+  const partAbort = path.join(tempDir, 'abort.part')
+  const ac = new AbortController()
+  const abortStream = new Readable({
+    read() {
+      // Push first chunk once, then stay open until destroyed by abort
+    },
+  })
+  abortStream.push(Buffer.from('partial'))
+
+  const abortProgress: number[] = []
+  const writePromise = writeTempFileFromStream(abortStream, partAbort, ac.signal, (bytes) => {
+    abortProgress.push(bytes)
+    ac.abort()
+  })
+
+  await assert.rejects(writePromise, /Aborted/)
+  assert.deepEqual(abortProgress, [7])
+  assert.equal(abortStream.destroyed, true)
 })
