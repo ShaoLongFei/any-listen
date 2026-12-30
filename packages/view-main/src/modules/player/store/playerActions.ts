@@ -1,286 +1,58 @@
 /* eslint-disable @typescript-eslint/no-unnecessary-condition */
-// import { checkMusicFileAvailable } from '@renderer/utils/music'
-
 import { LIST_IDS } from '@any-listen/common/constants'
-import { createPlayMusicInfo, createPlayMusicInfoList } from '@any-listen/common/tools'
-import { getRandom } from '@any-listen/common/utils'
-import { checkPicUrl } from '@any-listen/web'
 
-import { appState } from '@/modules/app/store/state'
 import { executeLocalCommand } from '@/modules/command/actions'
 import { addInfo } from '@/modules/dislikeList/actions'
-import {
-  addListMusics,
-  getListMusics,
-  removeListMusics,
-  updateListMusic,
-} from '@/modules/musicLibrary/store/actions'
-import { songlistDetailAll } from '@/modules/resource/songlist/detail/actions'
-import { topSongsDetailAll } from '@/modules/resource/topSongs/detail/actions'
+import { addListMusics, removeListMusics } from '@/modules/musicLibrary/store/actions'
 import { settingState } from '@/modules/setting/store/state'
-import { i18n } from '@/plugins/i18n'
-import { clearPrewarm, getSrc, isEmpty, releasePlayer, setPause, setPlay, setResource, setStop } from '@/plugins/player'
+import { releasePlayer } from '@/plugins/player'
 import { parseInterval } from '@/shared'
 
-import { peekPrewarmedUrl } from '../init/preloadNextMusic'
 import { consumeRandomSuccessor } from '../preparation'
-import { beginTrace, isCurrentTrace, markTrace, resetTrace } from '../trace'
 import * as commit from './commit'
 import { playerEvent } from './event'
-import { setPlayListMusic, setPlayListMusicPlayed, setPlayListMusicUnplayedAll } from './listRemoteAction'
-import { addPlayHistoryList, getMusicLyric, getMusicPic, getMusicUrl, setPlayHistoryList } from './playerRemoteAction'
+import { setPlayListMusicPlayed, setPlayListMusicUnplayedAll } from './listRemoteAction'
+import {
+  buildPlayerMusicInfo,
+  checkCollectMusic,
+  hydrateTrackMetadata,
+  loadImageUrl,
+  loadMusicLyric,
+  resetMetadataGeneration,
+} from './metadataLoader'
+import { playbackDriver } from './playbackDriver'
+import { addPlayHistoryList } from './playerRemoteAction'
+import { createPlaylistLoader, type OnlineListMetaInfo } from './playlistLoader'
+import {
+  clearRandomNextCache,
+  createRandomNextCache,
+  peekNextTrack,
+  resolveNextTrack,
+  resolvePrevTrack,
+  type QueueNavDecision,
+} from './queueNavigation'
 import { playerState } from './state'
 
-let gettingUrlId = ''
-const createDelayNextTimeout = (delay: number) => {
-  let timeout: number | null
-  const clearDelayNextTimeout = () => {
-    // console.log(this.timeout)
-    if (timeout) {
-      clearTimeout(timeout)
-      timeout = null
-    }
-  }
+export type { OnlineListMetaInfo }
+export { checkCollectMusic, loadImageUrl, loadMusicLyric }
 
-  const addDelayNextTimeout = () => {
-    clearDelayNextTimeout()
-    timeout = setTimeout(() => {
-      timeout = null
-      if (!playerState.playing) return
-      console.warn('delay next timeout timeout', delay)
-      void skipNext(true)
-    }, delay)
-  }
-
-  return {
-    clearDelayNextTimeout,
-    addDelayNextTimeout,
-  }
-}
-const { addDelayNextTimeout, clearDelayNextTimeout } = createDelayNextTimeout(5000)
-const { addDelayNextTimeout: addTimeoutSkipNext, clearDelayNextTimeout: clearTimeoutSkipNext } = createDelayNextTimeout(1000)
-const { addDelayNextTimeout: addLoadTimeout, clearDelayNextTimeout: clearLoadTimeout } = createDelayNextTimeout(12000)
-
-/**
- * 检查音乐信息是否已更改
- */
-const diffCurrentMusicInfo = (curMusicInfo: AnyListen.Music.MusicInfo): boolean => {
-  // return curMusicInfo !== playMusicInfo.musicInfo || isPlay.value
-  return (
-    gettingUrlId != curMusicInfo.id ||
-    curMusicInfo.id != playerState.playMusicInfo?.musicInfo.id ||
-    (!!getSrc() && playerState.playerPlaying)
-  )
-}
-
-// let cancelDelayRetry: (() => void) | null = null
-// const delayRetry = async (musicInfo: AnyListen.Music.MusicInfo, isRefresh = false): Promise<string | null> => {
-//   // if (cancelDelayRetry) cancelDelayRetry()
-//   return new Promise<string | null>((resolve, reject) => {
-//     const time = getRandom(2, 6)
-//     commit.setStatusText(i18n.t('player__geting_url_delay_retry', { time }))
-//     const timeout = setTimeout(() => {
-//       getMusicPlayUrl(musicInfo, traceId, isRefresh, true)
-//         .then((result) => {
-//           cancelDelayRetry = null
-//           resolve(result)
-//         })
-//         .catch(async (err: Error) => {
-//           cancelDelayRetry = null
-//           reject(err)
-//         })
-//     }, time * 1000)
-//     cancelDelayRetry = () => {
-//       clearTimeout(timeout)
-//       cancelDelayRetry = null
-//       resolve(null)
-//     }
-//   })
-// }
-const getMusicPlayUrl = async (
-  musicInfo: AnyListen.Music.MusicInfo,
-  traceId: string,
-  isRefresh = false,
-  isRetryed = false
-): Promise<{ url: string; isFromCache?: boolean } | null> => {
-  // this.musicInfo.url = await getMusicPlayUrl(targetSong, type)
-  commit.setStatusText(i18n.t('player__resolving_primary'))
-  if (settingState.setting['player.autoSkipOnError']) addLoadTimeout()
-
-  // const type = getPlayType(settingState.setting['player.playQuality'], musicInfo)
-
-  return getMusicUrl({ musicInfo, isRefresh, traceId })
-    .then((result) => {
-      if (!isCurrentTrace(traceId) || diffCurrentMusicInfo(musicInfo)) return null
-      // console.log(url)
-      return result
-    })
-    .catch(async (err: Error) => {
-      // console.log('err', err.message)
-      if (!isCurrentTrace(traceId) || !playerState.playing || diffCurrentMusicInfo(musicInfo)) {
-        return null
-      }
-
-      // if (err.message == requestMsg.tooManyRequests) return delayRetry(musicInfo, isRefresh)
-
-      if (!isRetryed && !/source not found|No eligible|Get url failed|timeout|deadline/i.test(err.message)) {
-        return getMusicPlayUrl(musicInfo, traceId, true, true)
-      }
-
-      throw err
-    })
-}
+const randomNextCache = createRandomNextCache()
 
 export const setMusicUrl = (musicInfo: AnyListen.Music.MusicInfo, isRefresh?: boolean) => {
-  // if (settingState.setting['player.autoSkipOnError']) addLoadTimeout()
-  if (!playerState.playing || !diffCurrentMusicInfo(musicInfo)) return
-  // if (cancelDelayRetry) cancelDelayRetry()
-  if (!isRefresh) {
-    const prewarmed = peekPrewarmedUrl(musicInfo.id)
-    if (prewarmed) {
-      const traceId = beginTrace()
-      markTrace('url', traceId)
-      commit.setStatusText(i18n.t('player__playing_from_cache'))
-      setResource(prewarmed)
-      void getMusicUrl({ musicInfo, isRefresh: false, traceId }).catch(() => {})
-      return
-    }
-  }
-  gettingUrlId = musicInfo.id
-  const traceId = beginTrace()
-  void getMusicPlayUrl(musicInfo, traceId, isRefresh)
-    .then((result) => {
-      if (!result || !isCurrentTrace(traceId)) return
-      markTrace('url', traceId)
-      commit.setStatusText(i18n.t(result.isFromCache ? 'player__playing_from_cache' : 'player__buffering_play'))
-      setResource(result.url)
-    })
-    .catch((err: Error) => {
-      if (!isCurrentTrace(traceId)) return
-      markTrace('resolve-error', traceId)
-      const isTimeout = /timeout|deadline/i.test(err.message)
-      if (isTimeout) {
-        if (settingState.setting['player.autoSkipOnError']) {
-          commit.setStatusText(i18n.t('player__resolve_timeout_skip'))
-          playerEvent.error()
-          addTimeoutSkipNext()
-        } else {
-          commit.setStatusText(i18n.t('player__resolve_timeout'))
-          playerEvent.error()
-        }
-        return
-      }
-      commit.setStatusText(err.message)
-      playerEvent.error()
-      if (settingState.setting['player.autoSkipOnError']) addDelayNextTimeout()
-    })
-    .finally(() => {
-      if (isCurrentTrace(traceId) && musicInfo.id === playerState.playMusicInfo?.musicInfo.id) {
-        gettingUrlId = ''
-        clearLoadTimeout()
-      }
-    })
+  playbackDriver.requestMusicUrl(musicInfo, isRefresh)
 }
 
-const parsePlayList = () => {
-  const playLaterList: AnyListen.Player.PlayMusicInfo[] = []
-  const playList: AnyListen.Player.PlayMusicInfo[] = []
-  const curId = playerState.playMusicInfo?.itemId
-  for (const m of playerState.playList) {
-    if (m.playLater) playLaterList.push(m)
-    else if (!playerState.dislikeIds.has(m.itemId) || curId == m.itemId) {
-      playList.push(m)
-    }
-  }
-  return [playLaterList, playList] as const
-}
-const buildPlayerMusicInfo = (musicInfo: AnyListen.Music.MusicInfo | null): Partial<AnyListen.Player.MusicInfo> => {
-  if (musicInfo) {
-    return {
-      id: musicInfo.id,
-      pic: musicInfo.meta.picUrl,
-      name: musicInfo.name,
-      singer: musicInfo.singer,
-      album: musicInfo.meta.albumName ?? '',
-      lrc: null,
-      tlrc: null,
-      rlrc: null,
-      awlrc: null,
-      rawlrc: null,
-      // 收藏状态异步校正前先复位，避免切歌瞬间显示上一曲的收藏状态
-      collect: false,
-    }
-  }
-  return {
-    id: null,
-    pic: null,
-    lrc: null,
-    tlrc: null,
-    rlrc: null,
-    awlrc: null,
-    rawlrc: null,
-    name: '',
-    singer: '',
-    album: '',
-    collect: false,
-  }
-}
-export const loadImageUrl = async (info: AnyListen.Player.PlayMusicInfo, refresh?: boolean, retryCount = 0) => {
-  await getMusicPic({ musicInfo: info.musicInfo, listId: info.listId, source: info.source, isRefresh: refresh })
-    .then(({ url }) => {
-      if (info.musicInfo.id != playerState.playMusicInfo?.musicInfo.id) return
-      if (playerState.musicInfo.pic == url) return
-      commit.setMusicInfo({ pic: url })
-      playerEvent.picUpdated(url)
-
-      if (!url) return
-      void checkPicUrl(url, settingState.setting['network.proxyAllResources'], appState.machineId).catch(() => {
-        if (info.musicInfo.id != playerState.playMusicInfo?.musicInfo.id) return
-        if (retryCount >= 2) return
-        void loadImageUrl(info, true, retryCount + 1)
-      })
-    })
-    .catch(() => {
-      if (info.musicInfo.id != playerState.playMusicInfo?.musicInfo.id) return
-      if (playerState.musicInfo.pic == null) return
-      commit.setMusicInfo({ pic: null })
-      playerEvent.picUpdated(null)
-    })
-}
-export const loadMusicLyric = async (info: AnyListen.Player.PlayMusicInfo) => {
-  await getMusicLyric({ musicInfo: info.musicInfo })
-    .then((lyricInfo) => {
-      if (info.musicInfo.id != playerState.playMusicInfo?.musicInfo.id) return
-      commit.setMusicInfo({
-        lrc: lyricInfo.info.lyric,
-        tlrc: lyricInfo.info.tlyric,
-        awlrc: lyricInfo.info.awlyric,
-        rlrc: lyricInfo.info.rlyric,
-        rawlrc: lyricInfo.info.rawlrcInfo?.lyric ?? lyricInfo.info.lyric,
-      })
-      playerEvent.lyricUpdated(lyricInfo.info)
-    })
-    .catch((err) => {
-      console.log(err)
-      if (info.musicInfo.id != playerState.playMusicInfo?.musicInfo.id) return
-      commit.setStatusText(i18n.t('lyric__load_error'))
-    })
-}
-const setMetadata = async (info: AnyListen.Player.PlayMusicInfo) => {
-  void loadImageUrl(info)
-  void loadMusicLyric(info)
-}
-export const setPlayMusicInfo = (info: AnyListen.Player.PlayMusicInfo | null, index?: number | null, historyListIndex = -1) => {
+export const setPlayMusicInfo = (
+  info: AnyListen.Player.PlayMusicInfo | null,
+  index?: number | null,
+  historyListIndex = -1
+) => {
   const oldInfo = playerState.playMusicInfo
   const oldHistoryIdx = playerState.playInfo.historyIndex
   if (info) {
     commit.setPlayMusicInfo(info)
     commit.setMusicInfo(buildPlayerMusicInfo(info.musicInfo))
-    void checkCollectMusic(info.musicInfo.id).then((isCollect) => {
-      if (info.musicInfo.id != playerState.playMusicInfo?.musicInfo.id) return
-      commit.setMusicInfo({ collect: isCollect })
-    })
-    void setMetadata(info)
+    hydrateTrackMetadata(info)
     playerEvent.setProgress(0, parseInterval(info.musicInfo.interval))
     const idx = index == null ? playerState.playList.findIndex((m) => m.itemId == info.itemId) : index
     historyListIndex =
@@ -293,168 +65,38 @@ export const setPlayMusicInfo = (info: AnyListen.Player.PlayMusicInfo | null, in
       playerEvent.musicChanged(idx, historyListIndex, info.musicInfo.id)
     }
   } else {
+    resetMetadataGeneration()
+    playbackDriver.handleTrackChanged(null)
     commit.setPlayMusicInfo(null)
     commit.setMusicInfo(null)
     commit.updatePlayIndex(-1, -1, null)
   }
-  if (oldInfo) {
-    if (!oldInfo.playLater && settingState.setting['player.togglePlayMethod'] == 'random') {
-      if (!oldInfo.played) void setPlayListMusicPlayed([oldInfo.itemId])
-      if (
-        oldInfo.listId == playerState.playInfo?.listId &&
-        oldHistoryIdx < 0 &&
-        playerState.playHistoryList.at(-1)?.id != oldInfo.itemId
-      ) {
-        void addPlayHistoryList([{ id: oldInfo.itemId, time: Date.now() }])
-      }
+  if (oldInfo && !oldInfo.playLater && settingState.setting['player.togglePlayMethod'] == 'random') {
+    if (!oldInfo.played) void setPlayListMusicPlayed([oldInfo.itemId])
+    if (
+      oldInfo.listId == playerState.playInfo?.listId &&
+      oldHistoryIdx < 0 &&
+      playerState.playHistoryList.at(-1)?.id != oldInfo.itemId
+    ) {
+      void addPlayHistoryList([{ id: oldInfo.itemId, time: Date.now() }])
     }
   }
 }
 
-// 处理音乐播放
+export const resetRandomNextMusicInfo = () => {
+  clearRandomNextCache(randomNextCache)
+}
+
 const handlePlay = () => {
   resetRandomNextMusicInfo()
   const playMusicInfo = playerState.playMusicInfo
-
   if (!playMusicInfo) return
-
-  setStop()
-  // playerEvent.pause()
-
-  clearDelayNextTimeout()
-  clearTimeoutSkipNext()
-  clearLoadTimeout()
-
-  setMusicUrl(playMusicInfo.musicInfo)
+  playbackDriver.startTrackPlayback(playMusicInfo.musicInfo)
 }
 
-const handlePlayList = async (
-  listId: string,
-  source: AnyListen.Player.SourceType,
-  targetList: AnyListen.Music.MusicInfo[],
-  index: number,
-  isClianHistory = false
-) => {
-  const prevListId = playerState.playInfo.listId
-  setPause()
-  const targetMusicInfo = targetList[index]
-  let targetPlayMusicInfo: AnyListen.Player.PlayMusicInfo | undefined
-  if (prevListId == listId) {
-    if (playerState.playInfo.isLinkedList) {
-      targetPlayMusicInfo = playerState.playList.find((m) => !m.playLater && m.musicInfo.id == targetMusicInfo.id)
-      setPlayMusicInfo(targetPlayMusicInfo!, index)
-    }
-  } else {
-    commit.setPlayListId(listId, source)
-  }
-  let persistPromise: Promise<void> | null = null
-  if (targetPlayMusicInfo == null) {
-    const newList = createPlayMusicInfoList({
-      musicInfos: targetList,
-      listId,
-      source,
-      playLater: false,
-    })
-    commit.setPlayListMusic(newList)
-    commit.setPlayListId(listId, source)
-    commit.setIsLinkedList(true)
-    persistPromise = setPlayListMusic({ list: newList, listId, source })
-    targetPlayMusicInfo = newList.find((m) => m.musicInfo.id == targetMusicInfo.id)
-    setPlayMusicInfo(targetPlayMusicInfo!, index)
-  } else if (isClianHistory) {
-    // 清理已播放的音乐列表
-    if (playerState.playList[0]?.playLater) {
-      const idx = playerState.playList.findIndex((m) => !m.playLater)
-      const trimmedList = playerState.playList.slice(idx)
-      commit.setPlayListMusic(trimmedList)
-      persistPromise = setPlayListMusic({
-        list: trimmedList,
-        listId: playerState.playInfo.listId,
-        source: playerState.playInfo.source,
-      })
-    }
-  }
-  commit.setPlaying(true)
+const handlePlayMusicInfo = (info: AnyListen.Player.PlayMusicInfo, historyListIndex = -1) => {
+  setPlayMusicInfo(info, null, historyListIndex)
   handlePlay()
-  if (persistPromise) await persistPromise
-  if (settingState.setting['player.isAutoCleanPlayedList'] || prevListId != listId || isClianHistory) {
-    await Promise.all([setPlayListMusicUnplayedAll(), setPlayHistoryList([])])
-  }
-}
-/**
- * 播放列表内歌曲
- * @param listId 列表id
- * @param index 播放的歌曲位置
- */
-export const playList = async (
-  listId: string,
-  targetList: AnyListen.Music.MusicInfo[],
-  index: number,
-  isClianHistory = false
-) => {
-  return handlePlayList(listId, 'local', targetList, index, isClianHistory)
-}
-
-export interface OnlineListMetaInfo {
-  extensionId: string
-  source: string
-  [key: string]: unknown
-}
-const getOnlineListAll = async (listId: string, source: AnyListen.Player.SourceType, metaInfo: OnlineListMetaInfo) => {
-  switch (source) {
-    case 'songlist':
-      return songlistDetailAll(metaInfo.extensionId, metaInfo.source, listId)
-    case 'topSongs':
-      return topSongsDetailAll(metaInfo.extensionId, metaInfo.source, listId, (metaInfo.date as string | undefined) ?? '')
-    default:
-      throw new Error('unsupported source')
-  }
-}
-const fetchOnlineListDetailAll = async (
-  listId: string,
-  source: AnyListen.Player.SourceType,
-  metaInfo: OnlineListMetaInfo,
-  targetList: AnyListen.Music.MusicInfo[]
-) => {
-  const list = await getOnlineListAll(listId, source, metaInfo)
-  if (playerState.playInfo.listId != listId || playerState.playInfo.source != source) return
-  if (list.length == targetList.length && list.every((m, idx) => m.id == targetList[idx].id)) return
-  const musicMap = new Map<string, AnyListen.Player.PlayMusicInfo>()
-  const newList = playerState.playList.filter((m) => {
-    musicMap.set(m.itemId, m)
-    return m.playLater
-  })
-  const newTargetList = list.map((m) => {
-    const newInfo = createPlayMusicInfo({
-      musicInfo: m,
-      listId,
-      source: playerState.playInfo.source,
-      playLater: false,
-      linked: true,
-    })
-    const info = musicMap.get(newInfo.itemId)
-    if (info) newInfo.played = info.played
-    return newInfo
-  })
-  await setPlayListMusic({ list: [...newList, ...newTargetList], listId, source: playerState.playInfo.source, isSync: true })
-}
-/**
- * 播放在线列表内歌曲
- * @param listId 列表id
- * @param index 播放的歌曲位置
- * @param source 在线来源
- * @param isClianHistory 是否清理历史记录
- */
-export const playOnlineList = async (
-  listId: string,
-  targetList: AnyListen.Music.MusicInfo[],
-  index: number,
-  source: AnyListen.Player.SourceType,
-  metaInfo: OnlineListMetaInfo,
-  isClianHistory = false
-) => {
-  await handlePlayList(listId, source, targetList, index, isClianHistory)
-  void fetchOnlineListDetailAll(listId, source, metaInfo, targetList)
 }
 
 const handleToggleStop = () => {
@@ -462,10 +104,14 @@ const handleToggleStop = () => {
   setPlayMusicInfo(null)
 }
 
+const { playList, playOnlineList } = createPlaylistLoader({ setPlayMusicInfo, handlePlay })
+export { playList, playOnlineList }
+
 export const playIndex = (index: number, historyListIndex = -1) => {
   commit.setPlaying(true)
   handlePlayMusicInfo(playerState.playList[index], historyListIndex)
 }
+
 export const playId = (id: string, historyListIndex = -1) => {
   const target = playerState.playList.find((m) => m.itemId == id)
   if (!target) return
@@ -473,395 +119,82 @@ export const playId = (id: string, historyListIndex = -1) => {
   handlePlayMusicInfo(target, historyListIndex)
 }
 
-const randomNextMusicInfo = {
-  info: null as AnyListen.Player.PlayMusicInfo | null,
-  historyListIndex: -1,
-  isEnd: false,
-}
-export const resetRandomNextMusicInfo = () => {
-  if (!randomNextMusicInfo.info) return
-  randomNextMusicInfo.info = null
-  randomNextMusicInfo.historyListIndex = -1
-  randomNextMusicInfo.isEnd = false
-}
-
 export const getNextPlayMusicInfo = async (): Promise<AnyListen.Player.PlayMusicInfo | null> => {
-  if (playerState.isPlayedStop) return null
-  const [playLaterList, playList] = parsePlayList()
-  // 如果稍后播放列表存在歌曲则直接播放该列表的歌曲
-  if (playerState.playMusicInfo?.playLater) {
-    if (playLaterList.length > 1) {
-      let index = playLaterList.findIndex((m) => m.itemId == playerState.playMusicInfo!.itemId)
-      if (index < 0) {
-        console.warn("Can't find a target musicInfo")
-        index = 0
-      } else if (++index >= playLaterList.length) index = 0
-      return playLaterList[index]
-    }
-  } else if (playLaterList.length) {
-    return playLaterList[0]
-  }
-
-  if (
-    !playList.length ||
-    (playList.length == 1 &&
-      playerState.playMusicInfo &&
-      !playerState.playMusicInfo.playLater &&
-      playerState.dislikeIds.has(playerState.playMusicInfo.itemId))
-  ) {
-    return null
-  }
-
-  let togglePlayMethod = settingState.setting['player.togglePlayMethod']
-  if (togglePlayMethod == 'random') {
-    if (playerState.playInfo.historyIndex >= 0) {
-      let idx = playerState.playInfo.historyIndex + 1
-      while (idx < playerState.playHistoryList.length) {
-        const targetId = playerState.playHistoryList[idx].id
-        const targetMusicInfo = playerState.playList.find((m) => m.itemId === targetId)
-        if (targetMusicInfo) {
-          randomNextMusicInfo.info = targetMusicInfo
-          randomNextMusicInfo.historyListIndex = idx
-          return targetMusicInfo
-        }
-        idx++
-      }
-      // console.warn('play history id is not valid', idx, playerState.playHistoryList.length)
-    }
-    const curItemId = playerState.playMusicInfo?.itemId
-    const unPlayedList = playList.filter((m) => !m.played && m.itemId != curItemId)
-    let nextPlayMusicInfo: AnyListen.Player.PlayMusicInfo
-    let isEnd: boolean
-    if (unPlayedList.length) {
-      nextPlayMusicInfo = unPlayedList[getRandom(0, unPlayedList.length)]
-      isEnd = false
-    } else {
-      nextPlayMusicInfo = playList[getRandom(0, playList.length)]
-      isEnd = true
-    }
-    randomNextMusicInfo.info = nextPlayMusicInfo
-    randomNextMusicInfo.isEnd = isEnd
-    randomNextMusicInfo.historyListIndex = -1
-    return nextPlayMusicInfo
-  }
-
-  let nextIndex: number
-  if (playerState.playInfo.lastTrackId) {
-    nextIndex = playList.findIndex((m) => m.musicInfo.id == playerState.playInfo.lastTrackId)
-    if (nextIndex < 0) {
-      // playInfo.index points at the full list (with play later & disliked entries), the list here is filtered
-      nextIndex = playList.findIndex((m) => m.itemId == playerState.playMusicInfo?.itemId)
-      if (togglePlayMethod == 'listLoop' || togglePlayMethod == 'list') nextIndex -= 1
-    }
-  } else nextIndex = -1
-  switch (togglePlayMethod) {
-    case 'listLoop':
-      nextIndex = nextIndex == playList.length - 1 ? 0 : nextIndex + 1
-      break
-    case 'list':
-      nextIndex = nextIndex == playList.length - 1 ? -1 : nextIndex + 1
-      break
-    case 'singleLoop':
-      break
-    default:
-      nextIndex = -1
-      break
-  }
-  if (nextIndex < 0) return null
-  return playList[nextIndex]
+  return peekNextTrack(playerState, settingState.setting['player.togglePlayMethod'], randomNextCache)
 }
 
-const handlePlayMusicInfo = (info: AnyListen.Player.PlayMusicInfo, historyListIndex = -1) => {
-  // setPause()
-  setPlayMusicInfo(info, null, historyListIndex)
-  handlePlay()
-}
-
-/**
- * 下一曲
- * @param isAutoSktp 是否自动切换
- * @returns
- */
-export const skipNext = async (isAutoSktp = false): Promise<void> => {
-  console.log('skipNext')
-  if (isAutoSktp) {
-    if (playerState.isPlayedStop) {
+const applyNavDecision = (decision: QueueNavDecision) => {
+  if (decision.kind !== 'stop_after_current' && decision.clearPlayedStop) {
+    commit.setPlayedStop(false)
+  }
+  switch (decision.kind) {
+    case 'play':
+      handlePlayMusicInfo(decision.info, decision.historyIndex)
+      if (decision.resetPlayed) void setPlayListMusicUnplayedAll()
+      break
+    case 'stop_after_current':
       playerEvent.pause()
-      commit.setPlaying(false)
-      return
-    }
-  } else if (playerState.isPlayedStop) {
-    commit.setPlayedStop(false)
-  }
-  if (settingState.setting['player.audioPrefetch'] && settingState.setting['player.togglePlayMethod'] === 'random') {
-    const next = consumeRandomSuccessor()
-    if (next) {
-      handlePlayMusicInfo(next.info, next.historyIndex)
-      if (next.resetPlayed) void setPlayListMusicUnplayedAll()
-    } else handleToggleStop()
-    return
-  }
-  const [playLaterList, playList] = parsePlayList()
-  // 如果稍后播放列表存在歌曲则直接播放该列表的歌曲
-  if (playerState.playMusicInfo?.playLater) {
-    if (playLaterList.length > 1) {
-      let index = playLaterList.findIndex((m) => m.itemId == playerState.playMusicInfo!.itemId)
-      if (index < 0) {
-        console.warn("Can't find a target musicInfo")
-        index = 0
-      } else if (++index >= playLaterList.length) index = 0
-      handlePlayMusicInfo(playLaterList[index])
-      return
-    }
-  } else if (playLaterList.length) {
-    handlePlayMusicInfo(playLaterList[0])
-    return
-  }
-
-  if (
-    !playList.length ||
-    (playList.length == 1 &&
-      playerState.playMusicInfo &&
-      !playerState.playMusicInfo.playLater &&
-      playerState.dislikeIds.has(playerState.playMusicInfo.itemId))
-  ) {
-    handleToggleStop()
-    return
-  }
-
-  let togglePlayMethod = settingState.setting['player.togglePlayMethod']
-  if (togglePlayMethod == 'random') {
-    if (randomNextMusicInfo.info) {
-      const isEnd = randomNextMusicInfo.isEnd
-      const nextInfo = randomNextMusicInfo.info
-      // 预选结果是在上一首歌临近结束时缓存的，期间队列可能被删除或标记不喜欢，播放前需再校验
-      if (playerState.playList.some((m) => m.itemId === nextInfo.itemId) && !playerState.dislikeIds.has(nextInfo.itemId)) {
-        handlePlayMusicInfo(nextInfo, randomNextMusicInfo.historyListIndex)
-        if (isEnd) void setPlayListMusicUnplayedAll()
-        return
-      }
-      resetRandomNextMusicInfo()
-    }
-    if (playerState.playInfo.historyIndex >= 0) {
-      let idx = playerState.playInfo.historyIndex + 1
-      while (idx < playerState.playHistoryList.length) {
-        const targetId = playerState.playHistoryList[idx].id
-        const targetMusicInfo = playerState.playList.find((m) => m.itemId === targetId)
-        if (targetMusicInfo) {
-          handlePlayMusicInfo(targetMusicInfo, idx)
-          return
-        }
-        idx++
-      }
-      // console.warn('play history id is not valid', idx, playerState.playHistoryList.length)
-    }
-    const curItemId = playerState.playMusicInfo?.itemId
-    const unPlayedList = playList.filter((m) => !m.played && m.itemId != curItemId)
-    if (unPlayedList.length) {
-      handlePlayMusicInfo(unPlayedList[getRandom(0, unPlayedList.length)])
-    } else {
-      handlePlayMusicInfo(playList[getRandom(0, playList.length)])
-      void setPlayListMusicUnplayedAll()
-    }
-    return
-  }
-  if (!isAutoSktp) {
-    // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check
-    switch (togglePlayMethod) {
-      case 'list':
-      case 'singleLoop':
-      case 'none':
-        togglePlayMethod = 'listLoop'
-    }
-  }
-  let nextIndex: number
-  if (playerState.playInfo.lastTrackId) {
-    nextIndex = playList.findIndex((m) => m.musicInfo.id == playerState.playInfo.lastTrackId)
-    if (nextIndex < 0) {
-      // playInfo.index points at the full list (with play later & disliked entries), the list here is filtered
-      nextIndex = playList.findIndex((m) => m.itemId == playerState.playMusicInfo?.itemId)
-      if (togglePlayMethod == 'listLoop' || togglePlayMethod == 'list') nextIndex -= 1
-    }
-  } else nextIndex = -1
-  switch (togglePlayMethod) {
-    case 'listLoop':
-      nextIndex = nextIndex == playList.length - 1 ? 0 : nextIndex + 1
+      playbackDriver.handlePauseCommand()
       break
-    case 'list':
-      nextIndex = nextIndex == playList.length - 1 ? -1 : nextIndex + 1
+    case 'toggle_stop':
+      handleToggleStop()
       break
-    case 'singleLoop':
+    case 'idle_end':
+      if (!playerState.playerPlaying) commit.setPlaying(false)
       break
-    default:
-      nextIndex = -1
+    case 'noop':
       break
   }
-  if (nextIndex < 0) {
-    if (!playerState.playerPlaying) commit.setPlaying(false)
-    return
-  }
-
-  handlePlayMusicInfo(playList[nextIndex])
 }
 
-/**
- * 上一曲
- */
-export const skipPrev = async (isAutoSktp = false): Promise<void> => {
-  if (!isAutoSktp && playerState.isPlayedStop) {
-    commit.setPlayedStop(false)
-  }
-
-  const [playLaterList, playList] = parsePlayList()
-
-  // 如果稍后播放列表存在歌曲则直接播放该列表的歌曲
-  if (playerState.playMusicInfo?.playLater) {
-    if (playLaterList.length > 1) {
-      let index = playLaterList.findIndex((m) => m.itemId == playerState.playMusicInfo!.itemId)
-      if (index < 0) {
-        console.warn("Can't find a target musicInfo")
-        index = 0
-      } else if (--index < 0) index = playLaterList.length - 1
-      handlePlayMusicInfo(playLaterList[index])
-      return
-    }
-  } else if (playLaterList.length) {
-    handlePlayMusicInfo(playLaterList[0])
-    return
-  }
-
-  if (
-    !playList.length ||
-    (playList.length == 1 &&
-      playerState.playMusicInfo &&
-      !playerState.playMusicInfo.playLater &&
-      playerState.dislikeIds.has(playerState.playMusicInfo.itemId))
-  ) {
-    handleToggleStop()
-    return
-  }
-
-  let togglePlayMethod = settingState.setting['player.togglePlayMethod']
-  if (togglePlayMethod == 'random') {
-    if (playerState.playHistoryList.length) {
-      let idx = playerState.playInfo.historyIndex
-      idx = idx >= 0 ? idx - 1 : playerState.playHistoryList.length - 1
-      while (idx >= 0) {
-        const targetId = playerState.playHistoryList[idx].id
-        const targetMusicInfo = playerState.playList.find((m) => m.itemId === targetId)
-        if (targetMusicInfo) {
-          handlePlayMusicInfo(targetMusicInfo, idx)
-          return
-        }
-        idx--
-      }
-    }
-    return
-  }
-  if (!isAutoSktp) {
-    // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check
-    switch (togglePlayMethod) {
-      case 'list':
-      case 'singleLoop':
-      case 'none':
-        togglePlayMethod = 'listLoop'
-    }
-  }
-  let nextIndex: number
-  if (playerState.playInfo.lastTrackId) {
-    nextIndex = playList.findIndex((m) => m.musicInfo.id == playerState.playInfo.lastTrackId)
-    if (playerState.playMusicInfo?.playLater) {
-      if (nextIndex === playList.length - 1) nextIndex = 0
-      else nextIndex += 1
-    }
-  } else nextIndex = -1
-
-  switch (togglePlayMethod) {
-    case 'listLoop':
-    case 'list':
-      nextIndex = nextIndex == 0 ? playList.length - 1 : nextIndex - 1
-      break
-    case 'singleLoop':
-      break
-    default:
-      nextIndex = -1
-      break
-  }
-  if (nextIndex < 0) return
-
-  handlePlayMusicInfo(playList[nextIndex])
+export const skipNext = async (isAutoSkip = false): Promise<void> => {
+  const decision = resolveNextTrack(playerState, {
+    mode: settingState.setting['player.togglePlayMethod'],
+    isAutoSkip,
+    audioPrefetch: Boolean(settingState.setting['player.audioPrefetch']),
+    consumePrefetchedRandom: () => consumeRandomSuccessor() ?? null,
+    cache: randomNextCache,
+  })
+  applyNavDecision(decision)
 }
 
-/**
- * 恢复播放
- */
+export const skipPrev = async (isAutoSkip = false): Promise<void> => {
+  const decision = resolvePrevTrack(playerState, {
+    mode: settingState.setting['player.togglePlayMethod'],
+    isAutoSkip,
+  })
+  applyNavDecision(decision)
+}
+
+playbackDriver.setSkipNextHandler((isAuto) => skipNext(isAuto))
+
 export const play = () => {
-  if (playerState.playMusicInfo == null) return
-  commit.setPlaying(true)
-  if (isEmpty()) {
-    if (playerState.playMusicInfo.musicInfo.id != gettingUrlId) setMusicUrl(playerState.playMusicInfo.musicInfo)
-    return
-  }
-  setPlay()
+  playbackDriver.handlePlayCommand()
 }
 
-/**
- * 暂停播放
- */
 export const pause = () => {
-  commit.setPlaying(false)
-  setPause()
+  playbackDriver.handlePauseCommand()
 }
 
-/**
- * 停止播放
- */
 export const stop = () => {
-  gettingUrlId = ''
-  resetTrace()
-  commit.setPlaying(false)
-  clearPrewarm()
-  setStop()
-  commit.setPlayerPlaying(false)
-  playerEvent.stop()
+  playbackDriver.handleStopCommand()
 }
 
-/**
- * 播放、暂停播放切换
- */
 export const togglePlay = () => {
-  if (playerState.playing) {
-    pause()
-  } else {
-    play()
-  }
+  if (playerState.playing) pause()
+  else play()
 }
 
-export const checkCollectMusic = async (musicId?: string) => {
-  if (!musicId) return false
-  const list = await getListMusics(LIST_IDS.LOVE)
-  return list.some((m) => m.id === musicId)
-}
-
-/**
- * 收藏当前播放的歌曲
- */
 export const collectMusic = async () => {
   if (!playerState.playMusicInfo) return
   return addListMusics(LIST_IDS.LOVE, [playerState.playMusicInfo.musicInfo])
 }
 
-/**
- * 取消收藏当前播放的歌曲
- */
 export const uncollectMusic = () => {
   if (!playerState.playMusicInfo) return
   void removeListMusics(LIST_IDS.LOVE, [playerState.playMusicInfo.musicInfo.id])
 }
 
-/**
- * 不喜欢当前播放的歌曲
- */
 export const dislikeMusic = async () => {
   if (!playerState.playMusicInfo) return
   const minfo = playerState.playMusicInfo.musicInfo
@@ -872,9 +205,11 @@ export const dislikeMusic = async () => {
 export const seekTo = (time: number) => {
   playerEvent.setProgress(time)
 }
+
 export const setLyricOffset = (offset: number) => {
   playerEvent.setLyricOffset(offset)
 }
+
 export const setPlaybackRate = (rate: number) => {
   playerEvent.setPlaybackRate(rate)
 }
@@ -893,8 +228,6 @@ export const setCollectStatus = (status: boolean) => {
 
 export const release = async () => {
   stop()
-  commit.setPlayMusicInfo(null)
-  commit.setMusicInfo(null)
-  commit.updatePlayIndex(-1, -1, null)
+  setPlayMusicInfo(null)
   await releasePlayer()
 }

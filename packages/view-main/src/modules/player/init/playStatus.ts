@@ -2,14 +2,13 @@ import { buildMusicName } from '@any-listen/common/tools'
 
 import { onRelease } from '@/modules/app/shared'
 import { settingState } from '@/modules/setting/store/state'
-import { i18n } from '@/plugins/i18n'
-import { setPause } from '@/plugins/player'
 import { createUnsubscriptionSet } from '@/shared'
 
 import { onPlayerCreated } from '../shared'
-import { setPlayerPlaying, setStatusText, skipNext } from '../store/actions'
+import { setPlayerPlaying } from '../store/actions'
 import { setPlayerTitle } from '../store/commit'
 import { playerEvent } from '../store/event'
+import { playbackDriver } from '../store/playbackDriver'
 import { playerState } from '../store/state'
 
 let unregistered = createUnsubscriptionSet()
@@ -19,28 +18,27 @@ export const initPlayStatus = () => {
     unregistered.register((unregistered) => {
       unregistered.add(
         playerEvent.on('play', () => {
-          setPlayerPlaying(true)
+          playbackDriver.dispatch({ type: 'AUDIO_PLAYING' })
         })
       )
       unregistered.add(
         playerEvent.on('pause', () => {
-          setPlayerPlaying(false)
-          if (playerState.playing) return
-          setStatusText(i18n.t('player__paused'))
+          playbackDriver.dispatch({ type: 'AUDIO_PAUSED' })
         })
       )
       unregistered.add(
         playerEvent.on('error', () => {
+          // Do not dispatch AUDIO_ERROR here: EMIT_PLAYER_ERROR fires this event and
+          // playerError handles error refresh / skip-delay counting without double-incrementing.
           setPlayerPlaying(false)
         })
       )
       unregistered.add(
         playerEvent.on('stop', () => {
-          setPlayerPlaying(false)
+          if (playbackDriver.getState().phase !== 'stopped') {
+            playbackDriver.dispatch({ type: 'USER_STOP' })
+          }
           setPlayerTitle(null)
-          setStatusText(i18n.t('player__stopped'))
-          // TODO
-          // setPowerSaveBlocker(false)
         })
       )
       unregistered.add(
@@ -58,23 +56,17 @@ export const initPlayStatus = () => {
       )
       unregistered.add(
         playerEvent.on('playerPlaying', () => {
-          if (!playerState.playing) setPause()
-          // TODO
-          // setPowerSaveBlocker(true)
+          playbackDriver.dispatch({ type: 'AUDIO_PLAYING' })
         })
       )
       unregistered.add(
         playerEvent.on('playerEmptied', () => {
-          setPlayerPlaying(false)
-          // TODO
-          // setPowerSaveBlocker(false)
+          playbackDriver.dispatch({ type: 'AUDIO_EMPTIED' })
         })
       )
       unregistered.add(
         playerEvent.on('playerEnded', () => {
-          setPlayerPlaying(false)
-          setStatusText(i18n.t('player__end'))
-          void skipNext(true)
+          playbackDriver.dispatch({ type: 'AUDIO_ENDED' })
         })
       )
     })

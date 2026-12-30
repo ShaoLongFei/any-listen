@@ -1,146 +1,60 @@
 import { onRelease } from '@/modules/app/shared'
 import { settingState } from '@/modules/setting/store/state'
-import { i18n } from '@/plugins/i18n'
 import { createUnsubscriptionSet } from '@/shared'
 
 import { onPlayerCreated } from '../shared'
-import { setMusicUrl, setStatusText, skipNext } from '../store/actions'
-import { createPlayerErrorPolicy } from './errorPolicy'
 import { playerEvent } from '../store/event'
+import { playbackDriver } from '../store/playbackDriver'
 import { playerState } from '../store/state'
-
-const errorPolicy = createPlayerErrorPolicy(2)
-let retryNum = 0
-let prevTimeoutId: string | null = null
-
-let loadingTimeout: number | null = null
-let delayNextTimeout: number | null = null
-
-const startLoadingTimeout = () => {
-  // console.log('start load timeout')
-  clearLoadingTimeout()
-  loadingTimeout = setTimeout(() => {
-    if (!playerState.playing) {
-      prevTimeoutId = null
-      // setStatusText('')
-      return
-    }
-
-    // 如果加载超时，则尝试刷新URL
-    if (prevTimeoutId == playerState.musicInfo.id) {
-      prevTimeoutId = null
-      void skipNext(true)
-    } else {
-      prevTimeoutId = playerState.musicInfo.id
-      // TODO
-      if (playerState.playMusicInfo) setMusicUrl(playerState.playMusicInfo.musicInfo, true)
-    }
-  }, 25000)
-}
-const clearLoadingTimeout = () => {
-  if (!loadingTimeout) return
-  // console.log('clear load timeout')
-  clearTimeout(loadingTimeout)
-  loadingTimeout = null
-}
-
-const clearDelayNextTimeout = () => {
-  // console.log(this.delayNextTimeout)
-  if (!delayNextTimeout) return
-  clearTimeout(delayNextTimeout)
-  delayNextTimeout = null
-}
-const addDelayNextTimeout = () => {
-  clearDelayNextTimeout()
-  const trackId = playerState.musicInfo.id
-  if (!trackId) return
-  delayNextTimeout = setTimeout(() => {
-    if (!playerState.playing || !errorPolicy.acceptDelayedSkip(trackId)) {
-      // setStatusText('')
-      return
-    }
-    void skipNext(true)
-  }, 1000)
-}
-
-const handleLoadeddata = () => {
-  if (!playerState.playing) return
-  if (playerState.statusText !== i18n.t('player__playing_from_cache')) {
-    setStatusText(i18n.t('player__buffering_play'))
-  }
-}
-
-const handlePlaying = () => {
-  setStatusText(i18n.t('player__playing'))
-  clearLoadingTimeout()
-}
-
-const handleEmpied = () => {
-  clearDelayNextTimeout()
-  clearLoadingTimeout()
-}
-
-const handleWating = () => {
-  if (!playerState.playing) return
-  setStatusText(i18n.t('player__buffering'))
-}
-
-const handleError = (errCode?: number) => {
-  if (!playerState.musicInfo.id) return
-  clearLoadingTimeout()
-  if (!playerState.playing) return
-  // if (!isEmpty()) stop()
-  const decision = errorPolicy.onError({ trackId: playerState.musicInfo.id, code: errCode, playing: playerState.playing, autoSkip: settingState.setting['player.autoSkipOnError'] })
-  if (decision === 'refresh' && playerState.playMusicInfo) {
-    retryNum++
-    setMusicUrl(playerState.playMusicInfo.musicInfo, true)
-    setStatusText(i18n.t('player__refresh_url'))
-    return
-  }
-
-  if (decision === 'skip-delay') {
-    if (document.hidden) {
-      console.warn('error skip to next')
-      void skipNext(true)
-    } else {
-      setStatusText(i18n.t('player__error'))
-      setTimeout(addDelayNextTimeout)
-    }
-  }
-}
-
-const handleSetPlayInfo = () => {
-  retryNum = 0
-  errorPolicy.trackChanged(playerState.musicInfo.id ?? '')
-  prevTimeoutId = null
-  clearDelayNextTimeout()
-  clearLoadingTimeout()
-}
 
 let unregistered = createUnsubscriptionSet()
 export const initPlayErrorHandler = () => {
   onRelease(unregistered.clear.bind(unregistered))
   onPlayerCreated(() => {
     unregistered.register((unregistered) => {
-      // const handlePlayedStop = () => {
-      //   clearDelayNextTimeout()
-      //   clearLoadingTimeout()
-      // }
       unregistered.add(
         playerEvent.on('playerLoadstart', () => {
-          if (!playerState.playing) return
-          if (settingState.setting['player.autoSkipOnError']) startLoadingTimeout()
-          if (playerState.statusText !== i18n.t('player__playing_from_cache')) {
-            setStatusText(i18n.t('player__buffering_play'))
-          }
+          playbackDriver.dispatch({
+            type: 'AUDIO_LOADSTART',
+            autoSkipOnError: Boolean(settingState.setting['player.autoSkipOnError']),
+          })
         })
       )
-      unregistered.add(playerEvent.on('playerLoadeddata', handleLoadeddata))
-      unregistered.add(playerEvent.on('playerPlaying', handlePlaying))
-      unregistered.add(playerEvent.on('playerWaiting', handleWating))
-      unregistered.add(playerEvent.on('playerEmptied', handleEmpied))
-      unregistered.add(playerEvent.on('playerError', handleError))
-      unregistered.add(playerEvent.on('musicChanged', handleSetPlayInfo))
+      unregistered.add(
+        playerEvent.on('playerLoadeddata', () => {
+          playbackDriver.dispatch({ type: 'AUDIO_LOADEDDATA' })
+        })
+      )
+      unregistered.add(
+        playerEvent.on('playerPlaying', () => {
+          playbackDriver.dispatch({ type: 'AUDIO_PLAYING' })
+        })
+      )
+      unregistered.add(
+        playerEvent.on('playerWaiting', () => {
+          playbackDriver.dispatch({ type: 'AUDIO_WAITING' })
+        })
+      )
+      unregistered.add(
+        playerEvent.on('playerEmptied', () => {
+          playbackDriver.dispatch({ type: 'AUDIO_EMPTIED' })
+        })
+      )
+      unregistered.add(
+        playerEvent.on('playerError', (errCode?: number) => {
+          playbackDriver.dispatch({
+            type: 'AUDIO_ERROR',
+            code: errCode,
+            autoSkipOnError: Boolean(settingState.setting['player.autoSkipOnError']),
+            documentHidden: typeof document !== 'undefined' && document.hidden,
+          })
+        })
+      )
+      unregistered.add(
+        playerEvent.on('musicChanged', () => {
+          playbackDriver.handleTrackChanged(playerState.musicInfo.id ?? null)
+        })
+      )
     })
   })
 }
