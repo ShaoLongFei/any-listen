@@ -138,7 +138,8 @@ export const openSingleDownloadModal = (tracks: AnyListen.Music.MusicInfo[]): vo
 export const openCollectionDownloadModal = (
   collectionInfo: AnyListen.DownloadV2.EnqueueCollectionMeta,
   tracks: AnyListen.Music.MusicInfo[],
-  autoSync?: boolean
+  autoSync?: boolean,
+  merge?: boolean
 ): void => {
   const existingCol = getCollectionDownloadState(collectionInfo.collectionId)
   if (!tracks.length && !(collectionInfo.kind === 'user' && existingCol?.autoSync)) return
@@ -147,6 +148,7 @@ export const openCollectionDownloadModal = (
     collection: collectionInfo,
     tracks,
     autoSync,
+    merge,
   })
 }
 

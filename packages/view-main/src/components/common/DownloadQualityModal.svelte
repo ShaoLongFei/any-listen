@@ -184,6 +184,7 @@
           tracks: activeRequest.tracks,
           quality: selectedQuality,
           autoSync: activeRequest.autoSync ?? activeRequest.collection.kind === 'user',
+          merge: activeRequest.merge,
         })
         showNotify($t('download.queued_collection', { name: activeRequest.collection.name }))
       }

@@ -9,6 +9,9 @@
   import { showNotify } from '@/components/apis/notify'
   import { playList } from '@/modules/player/store/actions'
   import { playMusicInfo } from '@/modules/player/reactive.svelte'
+  import { extensionState } from '@/modules/extension/store/state'
+  import { songlistDetailAll } from '@/modules/resource/songlist/detail/actions'
+  import { topSongsDetailAll } from '@/modules/resource/topSongs/detail/actions'
   import {
     detachTrackFromCollection,
     formatDownloadQualityBadge,
@@ -18,7 +21,7 @@
     removeCollection,
     retryCollectionFailed,
   } from '@/modules/download/actions'
-  import { downloadStore, resolveDownloadCoverUrl } from '@/modules/download/store.svelte'
+  import { buildTrackKey, downloadStore, resolveDownloadCoverUrl } from '@/modules/download/store.svelte'
   import { formatTrackIndex, getCollectionBadgeKey, isTrackPlaying, parseTrackJson } from './shared'
 
   let {
@@ -32,9 +35,35 @@
   let rows = $state.raw<AnyListen.DownloadV2.DownloadCollectionTrackRecord[]>([])
   let loading = $state(true)
   let retrying = $state(false)
+  let syncing = $state(false)
   let deleting = $state(false)
   let detachingKey = $state<string | null>(null)
   let fetchSeq = 0
+  let syncSeq = 0
+  let loadedCollectionId = ''
+
+  const collectionSyncSig = $derived.by(() => {
+    const colId = collection.collectionId
+    const taskSig = downloadStore.overview.tasks
+      .filter((task) => task.targetCollections.includes(colId))
+      .map((task) => `${task.trackKey}:${task.status}`)
+      .sort()
+      .join(',')
+    const missingSig = downloadStore.overview.singles
+      .filter((track) => track.fileMissing)
+      .map((track) => track.trackKey)
+      .sort()
+      .join(',')
+    return [
+      colId,
+      collection.updatedAt,
+      collection.completedCount ?? 0,
+      collection.failedCount ?? 0,
+      collection.totalCount,
+      taskSig,
+      missingSig,
+    ].join('|')
+  })
 
   const fetchTracks = async (collectionId: string) => {
     const seq = ++fetchSeq
@@ -53,12 +82,26 @@
 
   $effect(() => {
     const colId = collection.collectionId
-    // Re-fetch whenever download overview changes so row statuses update live.
-    void downloadStore.overview
+    // Re-fetch only when collection metadata, targeted task statuses, or missing-file flags change.
+    void collectionSyncSig
     untrack(() => {
+      if (colId !== loadedCollectionId) {
+        loadedCollectionId = colId
+        rows = []
+        loading = true
+        syncSeq++
+        syncing = false
+      }
       void fetchTracks(colId)
     })
   })
+
+  const parsedRows = $derived(
+    rows.map((row) => ({
+      row,
+      parsed: parseTrackJson(row.trackJson),
+    }))
+  )
 
   const completedCount = $derived(
     rows.length > 0 ? rows.filter((row) => row.status === 'completed').length : (collection.completedCount ?? 0)
@@ -70,17 +113,15 @@
 
   const playableEntries = $derived.by(() => {
     const out: Array<{ row: AnyListen.DownloadV2.DownloadCollectionTrackRecord; track: AnyListen.Music.MusicInfo }> = []
-    for (const row of rows) {
-      if (row.status !== 'completed' || row.track?.fileMissing) continue
-      const parsed = parseTrackJson(row.trackJson)
-      if (!parsed) continue
+    for (const { row, parsed } of parsedRows) {
+      if (row.status !== 'completed' || row.track?.fileMissing || !parsed) continue
       out.push({ row, track: parsed })
     }
     return out
   })
 
   const collectionTracks = $derived(
-    rows.map((row) => parseTrackJson(row.trackJson)).filter((track): track is AnyListen.Music.MusicInfo => track != null)
+    parsedRows.map(({ parsed }) => parsed).filter((track): track is AnyListen.Music.MusicInfo => track != null)
   )
 
   const coverSrc = $derived(resolveDownloadCoverUrl(collection.coverFileKey, collection.coverUrl))
@@ -102,8 +143,10 @@
     )
   }
 
-  const handlePlayRow = async (row: AnyListen.DownloadV2.DownloadCollectionTrackRecord) => {
-    const parsed = parseTrackJson(row.trackJson)
+  const handlePlayRow = async (
+    row: AnyListen.DownloadV2.DownloadCollectionTrackRecord,
+    parsed: AnyListen.Music.MusicInfo | null
+  ) => {
     if (!parsed) return
     if (row.track?.fileMissing) {
       openSingleDownloadModal([parsed])
@@ -118,6 +161,68 @@
       idx,
       true
     )
+  }
+
+  const handleSyncUpdates = async () => {
+    if (syncing || loading || deleting || (collection.kind !== 'online' && collection.kind !== 'chart')) return
+    const platform = collection.sourcePlatform
+    const providers =
+      collection.kind === 'online'
+        ? extensionState.resourceList.resources.songlist
+        : extensionState.resourceList.resources.topSongs
+    const provider = platform ? providers?.find((item) => item.id === platform) : undefined
+    if (!provider) {
+      showNotify($t('download.collection.sync_provider_unavailable'))
+      return
+    }
+
+    const reqSeq = ++syncSeq
+    const reqColId = collection.collectionId
+    const reqKind = collection.kind
+    const reqSourceListId = collection.sourceListId
+    const reqMeta: AnyListen.DownloadV2.EnqueueCollectionMeta = {
+      collectionId: collection.collectionId,
+      kind: collection.kind,
+      sourceListId: collection.sourceListId,
+      sourcePlatform: collection.sourcePlatform,
+      name: collection.name,
+      author: collection.author,
+      description: collection.description,
+      coverUrl: collection.coverUrl,
+    }
+    const existingKeys = new Set(rows.map((row) => row.trackKey))
+    const currentFailedCount = failedCount
+
+    syncing = true
+    try {
+      const freshTracks =
+        reqKind === 'online'
+          ? await songlistDetailAll(provider.extensionId, provider.id, reqSourceListId)
+          : await topSongsDetailAll(provider.extensionId, provider.id, reqSourceListId, '')
+      if (reqSeq !== syncSeq || collection.collectionId !== reqColId) return
+      if (!freshTracks.length) {
+        showNotify($t('download.empty_playlist'))
+        return
+      }
+      const newTracks = freshTracks.filter((track) => !existingKeys.has(buildTrackKey(track)))
+      if (newTracks.length === 0) {
+        if (currentFailedCount > 0) {
+          await retryCollectionFailed(reqColId)
+          showNotify($t('download.collection.retried_failed', { count: currentFailedCount }))
+        } else {
+          showNotify($t('download.collection.sync_up_to_date'))
+        }
+        return
+      }
+      showNotify($t('download.collection.sync_found_new', { count: newTracks.length }))
+      openCollectionDownloadModal(reqMeta, newTracks, false, true)
+    } catch (err) {
+      if (reqSeq !== syncSeq || collection.collectionId !== reqColId) return
+      const msg = err instanceof Error ? err.message : String(err)
+      showNotify($t('download.collection.sync_failed', { err: msg }))
+    } finally {
+      if (reqSeq === syncSeq) syncing = false
+    }
   }
 
   const handleRetryFailed = async () => {
@@ -252,6 +357,11 @@
             <SvgIcon name="setting-control" />
             {$t('download.collection.manage_quality')}
           </Btn>
+        {:else}
+          <Btn middle icontext loading={syncing} disabled={loading || deleting} onclick={handleSyncUpdates}>
+            <SvgIcon name="synchronize" />
+            {$t('download.actions.sync_updates')}
+          </Btn>
         {/if}
         <Btn variant="danger" middle icontext loading={deleting} onclick={handleDeleteCollection}>
           <SvgIcon name="erase" />
@@ -267,8 +377,7 @@
     {:else if rows.length === 0}
       <div class="state-msg">{$t('download.collection.empty_tracks')}</div>
     {:else}
-      {#each rows as row, idx (row.trackKey)}
-        {@const parsed = parseTrackJson(row.trackJson)}
+      {#each parsedRows as { row, parsed }, idx (row.trackKey)}
         {@const trackName = row.track?.name || parsed?.name || row.trackKey}
         {@const trackSinger = row.track?.singer || parsed?.singer || ''}
         {@const trackInterval = row.track?.interval || parsed?.interval || '--:--'}
@@ -288,7 +397,7 @@
             type="button"
             class="row-main"
             disabled={!playable && !row.track?.fileMissing}
-            onclick={() => void handlePlayRow(row)}
+            onclick={() => void handlePlayRow(row, parsed)}
           >
             <span class="index">{formatTrackIndex(idx)}</span>
             <span class="thumb">

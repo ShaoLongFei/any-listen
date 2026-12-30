@@ -16,6 +16,7 @@ export type DownloadModalRequest =
       collection: AnyListen.DownloadV2.EnqueueCollectionMeta
       tracks: AnyListen.Music.MusicInfo[]
       autoSync?: boolean
+      merge?: boolean
     }
 
 const ACTIVE_TASK_STATUSES = new Set<AnyListen.DownloadV2.DownloadTaskStatus>([
