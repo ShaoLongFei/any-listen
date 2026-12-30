@@ -298,13 +298,15 @@ class RoamGraphCache {
     for (final item in decoded) {
       if (item is! Map) return null;
       final id = item['id']?.toString() ?? '';
-      if (id.isEmpty) continue;
+      if (id.isEmpty) return null;
+      final rawTrackCount = item['trackCount'];
       out.add((
         id: id,
         name: item['name']?.toString() ?? '',
-        trackCount: (item['trackCount'] as num?)?.toInt() ?? 0,
+        trackCount: rawTrackCount is num ? rawTrackCount.toInt() : 0,
       ));
     }
+    if (decoded.isNotEmpty && out.isEmpty) return null;
     return out;
   }
 
@@ -328,8 +330,11 @@ class RoamGraphCache {
     final out = <MusicTrack>[];
     for (final item in decoded) {
       if (item is! Map) return null;
-      out.add(MusicTrack.fromCatalogJson(Map<String, dynamic>.from(item), 'wy'));
+      final track = MusicTrack.fromCatalogJson(Map<String, dynamic>.from(item), 'wy');
+      if (track.id.isEmpty || track.musicId.isEmpty || track.name.isEmpty) return null;
+      out.add(track);
     }
+    if (decoded.isNotEmpty && out.isEmpty) return null;
     return out;
   }
 }

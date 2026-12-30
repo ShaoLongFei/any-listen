@@ -36,10 +36,10 @@ class RoamWeightedEntry {
 
   static RoamWeightedEntry? fromJson(dynamic raw) {
     if (raw is! Map) return null;
-    final score = (raw['score'] as num?)?.toDouble();
-    final updatedAt = (raw['updatedAt'] as num?)?.toInt();
-    if (score == null || updatedAt == null) return null;
-    return RoamWeightedEntry(score: score, updatedAt: updatedAt);
+    final rawScore = raw['score'];
+    final rawUpdatedAt = raw['updatedAt'];
+    if (rawScore is! num || rawUpdatedAt is! num) return null;
+    return RoamWeightedEntry(score: rawScore.toDouble(), updatedAt: rawUpdatedAt.toInt());
   }
 }
 
@@ -71,8 +71,10 @@ class RoamEventRecord {
     final eventName = raw['event']?.toString();
     final matched = RoamFeedbackType.values.where((e) => e.name == eventName).firstOrNull;
     if (matched == null) return null;
+    final rawTs = raw['ts'];
+    final ts = rawTs is num ? rawTs.toInt() : 0;
     return RoamEventRecord(
-      ts: (raw['ts'] as num?)?.toInt() ?? 0,
+      ts: ts,
       fingerprint: raw['fp']?.toString() ?? '',
       artist: raw['artist']?.toString() ?? '',
       event: matched,

@@ -317,32 +317,86 @@ void main() {
 
       test('enforces 5-track artist sliding window and 3-track playlist sliding window', () {
         final candidates = <ScoredCandidate>[
-          // 3 very high-scoring tracks by the SAME artist and SAME playlist
+          // 3 very high-scoring tracks by the SAME artist with distinct playlists
+          // (stresses 5-track artist sliding window independently)
           for (var i = 0; i < 3; i++)
             candidate(
-              id: 'dup_$i',
+              id: 'dup_artist_$i',
               name: '同歌手曲$i',
               singer: '热门歌手',
               baseScore: 10.0 - i * 0.05,
               route: RoamRouteKind.cooccur,
-              playlistId: 'pl_hot',
+              playlistId: 'pl_art_$i',
             ),
-          // 6 tracks with distinct artists and distinct playlists
-          for (var i = 0; i < 6; i++)
+          // High-scoring tracks by DISTINCT artists sharing ONE sourcePlaylistId across routes
+          // (stresses 3-track playlist sliding window independently of the 5-track artist window)
+          for (var i = 0; i < 3; i++)
             candidate(
-              id: 'uniq_$i',
-              name: '独立曲$i',
-              singer: '独立歌手$i',
+              id: 'dup_pl_$i',
+              name: '同歌单曲$i',
+              singer: '歌单歌手$i',
+              baseScore: 9.5 - i * 0.05,
+              route: RoamRouteKind.cooccur,
+              playlistId: 'pl_shared',
+            ),
+          candidate(
+            id: 'dup_pl_fam',
+            name: '同歌单熟悉曲',
+            singer: '歌单熟悉歌手',
+            baseScore: 9.4,
+            route: RoamRouteKind.familiar,
+            playlistId: 'pl_shared',
+          ),
+          // Distinct-artist, distinct-playlist tracks across defaultMode routes
+          for (var i = 0; i < 4; i++)
+            candidate(
+              id: 'uniq_co_$i',
+              name: '独立共现曲$i',
+              singer: '独立共现歌手$i',
               baseScore: 7.0 - i * 0.05,
               route: RoamRouteKind.cooccur,
-              playlistId: 'pl_$i',
+              playlistId: 'pl_co_$i',
             ),
+          for (var i = 0; i < 3; i++)
+            candidate(
+              id: 'uniq_fam_$i',
+              name: '独立熟悉曲$i',
+              singer: '独立熟悉歌手$i',
+              baseScore: 6.5 - i * 0.05,
+              route: RoamRouteKind.familiar,
+              playlistId: 'pl_fam_$i',
+            ),
+          for (var i = 0; i < 3; i++)
+            candidate(
+              id: 'uniq_simi_$i',
+              name: '独立相似曲$i',
+              singer: '独立相似歌手$i',
+              baseScore: 6.0 - i * 0.05,
+              route: RoamRouteKind.simiSong,
+              playlistId: 'pl_simi_$i',
+            ),
+          candidate(
+            id: 'uniq_deep_0',
+            name: '独立延伸曲0',
+            singer: '独立延伸歌手0',
+            baseScore: 5.8,
+            route: RoamRouteKind.artistDeep,
+            playlistId: 'pl_deep_0',
+          ),
+          candidate(
+            id: 'uniq_tag_0',
+            name: '独立标签曲0',
+            singer: '独立标签歌手0',
+            baseScore: 5.5,
+            route: RoamRouteKind.tagExplore,
+            playlistId: 'pl_tag_0',
+          ),
         ];
 
         final picked = RoamScorer.selectRoamBatch(
           mode: RoamMode.defaultMode,
           candidates: candidates,
-          batchSize: 6,
+          batchSize: 10,
           dislikeRules: const [],
           libraryFingerprints: const {},
           recentPlayedMap: const {},
@@ -353,10 +407,11 @@ void main() {
           rng: Random(11),
         );
 
-        expect(picked.length, 6);
+        expect(picked.length, 10);
 
         // Verify 5-track artist window: no artist repeats within 4 preceding tracks
         final artists = picked.map((e) => RoamNormalize.primaryArtist(e.track.singer)).toList();
+        expect(artists.where((a) => a == '热门歌手').length, greaterThanOrEqualTo(2));
         for (var i = 0; i < artists.length; i++) {
           final start = max(0, i - 4);
           final prevWindow = artists.sublist(start, i);
@@ -367,8 +422,10 @@ void main() {
           );
         }
 
-        // Verify 3-track playlist window: no playlist repeats within 2 preceding tracks
+        // Verify 3-track playlist window independently: distinct artists sharing pl_shared
+        // must never repeat within 2 preceding tracks
         final playlists = picked.map((e) => e.reason.sourcePlaylistId).toList();
+        expect(playlists.where((p) => p == 'pl_shared').length, greaterThanOrEqualTo(2));
         for (var i = 0; i < playlists.length; i++) {
           final pl = playlists[i];
           if (pl == null) continue;
@@ -548,6 +605,23 @@ void main() {
         final updated = roundTrip.copyWith(preferredColdTags: const ['摇滚', '后摇']);
         expect(updated.preferredColdTags, ['摇滚', '后摇']);
         expect(updated.events.length, 1);
+
+        // Corrupt string score/updatedAt entries in tagWeights are skipped while valid siblings survive
+        final partialCorrupt = RoamProfileData.fromJson({
+          'events': [
+            {'ts': 'not_a_number', 'fp': '歌|手', 'artist': '手', 'event': 'like'},
+          ],
+          'tagWeights': {
+            'badScore': {'score': 'NaN', 'updatedAt': nowMs},
+            'badUpdatedAt': {'score': 1.5, 'updatedAt': 'yesterday'},
+            '民谣': {'score': 2.5, 'updatedAt': nowMs},
+          },
+        });
+        expect(partialCorrupt.tagWeights.containsKey('badScore'), isFalse);
+        expect(partialCorrupt.tagWeights.containsKey('badUpdatedAt'), isFalse);
+        expect(partialCorrupt.tagWeights['民谣']?.score, 2.5);
+        expect(partialCorrupt.events.length, 1);
+        expect(partialCorrupt.events.first.ts, 0);
       });
     });
 
@@ -1344,6 +1418,34 @@ void main() {
       final cache = RoamGraphCache(db: db, nowMs: () => baseNowMs + 1000);
       expect(cache.getSimiSongs('bad_song_id'), isNull);
       expect(db.getRoamGraphCacheEntry('simi_songs', 'bad_song_id'), isNull);
+    });
+
+    test('self-heals malformed JSON shapes in simi_songs and simi_playlists by returning null and deleting rows', () {
+      final db = MobileDatabase.open(':memory:');
+      addTearDown(db.close);
+
+      db.putRoamGraphCacheEntry(
+        'simi_songs',
+        'malformed_song',
+        '[{"foo":"bar"}]',
+        baseNowMs,
+        maxEntries: 300,
+      );
+      db.putRoamGraphCacheEntry(
+        'simi_playlists',
+        'malformed_pl',
+        '[{"foo":"bar"}]',
+        baseNowMs,
+        maxEntries: 300,
+      );
+      expect(db.getRoamGraphCacheEntry('simi_songs', 'malformed_song'), isNotNull);
+      expect(db.getRoamGraphCacheEntry('simi_playlists', 'malformed_pl'), isNotNull);
+
+      final cache = RoamGraphCache(db: db, nowMs: () => baseNowMs + 1000);
+      expect(cache.getSimiSongs('malformed_song'), isNull);
+      expect(cache.getSimiPlaylists('malformed_pl'), isNull);
+      expect(db.getRoamGraphCacheEntry('simi_songs', 'malformed_song'), isNull);
+      expect(db.getRoamGraphCacheEntry('simi_playlists', 'malformed_pl'), isNull);
     });
 
     test('works as pure in-memory fallback with TTL and cap enforcement and zero pending timers', () {
@@ -2312,6 +2414,8 @@ void main() {
       var startCalls = 0;
       RoamMode? lastMode;
       var failNext = true;
+      final debouncedStart = Completer<void>();
+      final debouncedStored = Completer<void>();
       final coordinator = RoamPrewarmCoordinator(
         startBatch: (mode, tags) async {
           startCalls++;
@@ -2320,9 +2424,12 @@ void main() {
             failNext = false;
             throw StateError('transient failure');
           }
+          if (!debouncedStart.isCompleted) debouncedStart.complete();
           return makeBatch('sched_$startCalls', mode, [_track('sc_$startCalls', '定时命中', '歌手')]);
         },
-        prefetchTracks: (_) {},
+        prefetchTracks: (_) {
+          if (!debouncedStored.isCompleted) debouncedStored.complete();
+        },
         canPrewarm: () => true,
       );
       addTearDown(coordinator.dispose);
@@ -2347,7 +2454,8 @@ void main() {
         getMode: () => RoamMode.familiar,
         getColdTags: () => const ['民谣'],
       );
-      await Future<void>.delayed(const Duration(milliseconds: 70));
+      await debouncedStart.future.timeout(const Duration(seconds: 2));
+      await debouncedStored.future.timeout(const Duration(seconds: 2));
       expect(startCalls, 2);
       expect(lastMode, RoamMode.familiar);
       expect(
@@ -2489,6 +2597,7 @@ void main() {
         },
       );
       addTearDown(() async {
+        h1.container.dispose();
         await h1.audioHandler.disposeFake();
         h1.db.close();
         if (h1.tmpDir.existsSync()) h1.tmpDir.deleteSync(recursive: true);
@@ -2520,6 +2629,7 @@ void main() {
         },
       );
       addTearDown(() async {
+        h2.container.dispose();
         await h2.audioHandler.disposeFake();
         h2.db.close();
         if (h2.tmpDir.existsSync()) h2.tmpDir.deleteSync(recursive: true);
@@ -2556,6 +2666,7 @@ void main() {
               return replenishGate.future;
             },
           );
+          addTearDown(h.container.dispose);
           try {
             final controller = h.container.read(roamControllerProvider.notifier);
             final started = await controller.startRoam();
@@ -2575,6 +2686,7 @@ void main() {
             // Allow async finally block and microtasks to settle
             await Future<void>.delayed(const Duration(milliseconds: 50));
           } finally {
+            h.container.dispose();
             await h.audioHandler.disposeFake();
             h.db.close();
             if (h.tmpDir.existsSync()) h.tmpDir.deleteSync(recursive: true);
@@ -2628,6 +2740,7 @@ void main() {
         ),
       );
       addTearDown(() async {
+        h.container.dispose();
         await h.audioHandler.disposeFake();
         h.db.close();
         if (h.tmpDir.existsSync()) h.tmpDir.deleteSync(recursive: true);

@@ -326,14 +326,15 @@ class RoamController extends Notifier<RoamUiState> {
   }
 
   void _flushCurrentTrackTelemetry() {
-    if (state.sessionId == null) return;
+    if (_disposed || state.sessionId == null) return;
     final evt = _telemetry.flushCurrent();
     if (evt != null) _reportFeedback(evt.track, evt.event);
   }
 
   void _reportFeedback(MusicTrack track, RoamFeedbackType event) {
+    if (_disposed) return;
     final sid = state.sessionId;
-    if (_disposed || sid == null) return;
+    if (sid == null) return;
     final res = ref.read(mobileServicesProvider).roamEngine.feedback(
           sessionId: sid,
           track: track,
@@ -355,8 +356,9 @@ class RoamController extends Notifier<RoamUiState> {
   }
 
   Future<void> _runQueueUpdate({required bool isPivot, required PlayerSnapshot snap}) async {
+    if (_disposed || _replenishInFlight) return;
     final sid = state.sessionId;
-    if (_disposed || sid == null || _replenishInFlight) return;
+    if (sid == null) return;
     _replenishInFlight = true;
     state = state.copyWith(replenishing: true);
 
@@ -399,11 +401,15 @@ class RoamController extends Notifier<RoamUiState> {
     } catch (_) {
     } finally {
       _replenishInFlight = false;
-      if (!_disposed) state = state.copyWith(replenishing: false);
-      if (!_disposed && _pendingPivot && state.sessionId != null &&
-          services.audioHandler.snapshot.isRoamActive) {
-        _pendingPivot = false;
-        unawaited(_refreshUpcomingAfterPivot());
+      final runPendingPivot = _pendingPivot;
+      _pendingPivot = false;
+      if (!_disposed) {
+        state = state.copyWith(replenishing: false);
+        if (runPendingPivot &&
+            state.sessionId != null &&
+            services.audioHandler.snapshot.isRoamActive) {
+          unawaited(_refreshUpcomingAfterPivot());
+        }
       }
     }
   }
