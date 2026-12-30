@@ -2,7 +2,7 @@ import { QUALITYS } from '@any-listen/common/constants'
 import { getFileType } from '@any-listen/common/tools'
 
 import { getSettings } from '../../common'
-import { minExpectedAudioBytes, raceMusicUrls } from './race'
+import { minExpectedAudioBytes, parseIntervalSeconds, raceMusicUrls } from './race'
 import { services } from './shared'
 import { createTraceId, sourceDiagnostics } from './sourceDiagnostics'
 import { getSourceScores } from './sourceScoreStore'
@@ -101,6 +101,7 @@ const raceTrackPlatform = async ({
   store,
   urgent = true,
   hedgeDelayMs = URGENT_HEDGE_DELAY_MS,
+  expectedInterval,
   onBuffering,
   throttle,
 }: {
@@ -114,6 +115,7 @@ const raceTrackPlatform = async ({
   store: Awaited<ReturnType<typeof getSourceScores>>
   urgent?: boolean
   hedgeDelayMs?: number
+  expectedInterval?: string | null
   onBuffering?: (bytes: number) => void
   throttle?: (bytes: number) => Promise<void>
 }) => {
@@ -137,7 +139,9 @@ const raceTrackPlatform = async ({
     }
   }
 
-  const minBytes = minExpectedAudioBytes(musicInfo.interval)
+  const effectiveInterval = expectedInterval || musicInfo.interval
+  const expectedSeconds = parseIntervalSeconds(effectiveInterval)
+  const minBytes = minExpectedAudioBytes(effectiveInterval, { platform: musicInfo.meta.source })
   const trace = traceId && /^[a-zA-Z0-9_-]{1,64}$/.test(traceId) ? traceId : createTraceId()
   const selectionMode = urgent ? 'urgent' : 'background'
   const primaryLimit = urgent ? URGENT_PRIMARY_LIMIT : BACKGROUND_PRIMARY_LIMIT
@@ -174,7 +178,7 @@ const raceTrackPlatform = async ({
       return { ...result, ...await writeWinnerToCache(result.url, stream, {
         ...metadata, requestKey, id: musicInfo.id, trackKey: `${musicInfo.meta.source}:${musicInfo.meta.musicId || musicInfo.id}`,
         source: musicInfo.meta.source, musicId: musicInfo.meta.musicId || musicInfo.id,
-        name: musicInfo.name, singer: musicInfo.singer, minBytes,
+        name: musicInfo.name, singer: musicInfo.singer, minBytes, expectedSeconds,
         version: versioned.contentVersion ?? versioned.version ?? versioned.versionId,
         quality: result.quality ?? wonTier, signal, throttle, onBuffering,
       }) }
@@ -197,6 +201,9 @@ const raceTrackPlatform = async ({
         signal,
         limit: entries.length,
         minBytes,
+        expectedSeconds,
+        trackName: musicInfo.name,
+        platform: musicInfo.meta.source,
         onAttempt: ({ candidateId, stage, firstByteMs }) => {
           const entry = entryByKey.get(candidateId)
           if (!entry) return
@@ -296,15 +303,18 @@ export const prepareMusicUrl = async ({
   const eligible = tier ? sourceList.filter(s => supports(s, tier)) : []
   const versions = eligible.map(s => JSON.stringify([s.scriptId, s.extensionVersion, tier])).sort()
   const requestKey = preparationKey(musicInfo, quality, versions)
-  const cached = recoveredWinner(requestKey) ?? recoveredHigherTrackWinner(trackKey, requested)
+  const expectedSeconds = parseIntervalSeconds(musicInfo.interval)
+  const minBytes = minExpectedAudioBytes(musicInfo.interval, { platform: musicInfo.meta.source })
+  // Use the conservative base floor when validating existing cache entries (may come from cross-platform fallback).
+  const cacheMinBytes = minExpectedAudioBytes(musicInfo.interval)
+  const cached = recoveredWinner(requestKey, cacheMinBytes) ?? recoveredHigherTrackWinner(trackKey, requested, cacheMinBytes)
   if (cached) return cached
-  const minBytes = minExpectedAudioBytes(musicInfo.interval)
   const prepare = async (result: AnyListen.IPCExtension.MusicUrlInfo, stream: ReadableStream<Uint8Array>, metadata: Record<string, unknown>) => {
     const versioned = result as typeof result & { contentVersion?: string; version?: string; versionId?: string }
     return { ...result, ...await writeWinnerToCache(result.url, stream, {
       ...metadata, requestKey, id: musicInfo.id, trackKey,
       source: musicInfo.meta.source, musicId: musicInfo.meta.musicId || musicInfo.id,
-      name: musicInfo.name, singer: musicInfo.singer, minBytes,
+      name: musicInfo.name, singer: musicInfo.singer, minBytes, expectedSeconds,
       version: versioned.contentVersion ?? versioned.version ?? versioned.versionId,
       quality: result.quality ?? quality, signal, throttle, onBuffering,
     }) }
@@ -312,12 +322,12 @@ export const prepareMusicUrl = async ({
   // Single-source prefetch uses the same media check and transfers the opened body to the writer.
   if (!racing) {
     return raceMusicUrls([{ id: 'legacy', run: () => handleGetMusicUrlLegacy({ musicInfo, quality, type }) }],
-      { signal, minBytes, prepare }) as Promise<PreparedAudio>
+      { signal, minBytes, expectedSeconds, trackName: musicInfo.name, platform: musicInfo.meta.source, prepare }) as Promise<PreparedAudio>
   }
   const store = await getSourceScores()
   try {
     return await raceTrackPlatform({
-      musicInfo, quality, type, signal, traceId, requestKey, allCandidates, store, urgent, hedgeDelayMs, onBuffering, throttle,
+      musicInfo, quality, type, signal, traceId, requestKey, allCandidates, store, urgent, hedgeDelayMs, expectedInterval: musicInfo.interval, onBuffering, throttle,
     })
   } catch (err) {
     signal?.throwIfAborted()
@@ -325,7 +335,7 @@ export const prepareMusicUrl = async ({
       return await findMusicAlternatives(musicInfo, (altTrack) => {
         signal?.throwIfAborted()
         return raceTrackPlatform({
-          musicInfo: altTrack, quality, type, signal, traceId, requestKey, allCandidates, store, urgent, hedgeDelayMs, onBuffering, throttle,
+          musicInfo: altTrack, quality, type, signal, traceId, requestKey, allCandidates, store, urgent, hedgeDelayMs, expectedInterval: musicInfo.interval, onBuffering, throttle,
         })
       })
     } catch {

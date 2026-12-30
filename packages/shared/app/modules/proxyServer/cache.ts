@@ -46,11 +46,13 @@ export interface SharedCacheEntrySummary {
   active: boolean
 }
 
-const SMALL_STUB_MAX_BYTES = 150 * 1024
+export const SMALL_STUB_MAX_BYTES = 256 * 1024
 const DUPLICATE_STUB_THRESHOLD = 3
 export const KNOWN_ERROR_AUDIO_HASHES = new Set<string>([
   // Observed 84,972-byte 128kbps Lavc60.3 error/placeholder MP3 returned across 31 distinct tracks.
   '02abc227f1cce24fc02e38b26404442b124f9c8d96dd9c9a85f204c670d40b52',
+  // Observed 185,336-byte 11.5s "防盗链打击音频" anti-hotlink placeholder MP3.
+  'f1e084c8fb00d0d543ae5264f8265b3821f836672d6561b6eb97a98de9584bb5',
 ])
 
 export const isKnownPlaceholderAudioHash = (sha256: string) => KNOWN_ERROR_AUDIO_HASHES.has(sha256)

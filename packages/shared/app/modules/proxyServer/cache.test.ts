@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { buffer } from 'node:stream/consumers'
 import test, { type TestContext } from 'node:test'
-import { SharedDownloadCache } from './cache'
+import { isKnownPlaceholderAudioHash, SharedDownloadCache } from './cache'
 
 async function fixture(t: TestContext, quotaBytes = 8) {
   const dir = await fs.mkdtemp(join(tmpdir(), 'cache-'))
@@ -118,4 +118,8 @@ test('persists metadata index, reports total size/entries, deletes inactive item
   const item = recovered.listEntries().find((e) => e.key === 'req2.320k.hash2.mp3')
   assert.equal(item?.name, '稻香')
   assert.equal(item?.singer, '周杰伦')
+})
+
+test('recognizes known 185KB anti-hotlink placeholder hash', () => {
+  assert.equal(isKnownPlaceholderAudioHash('f1e084c8fb00d0d543ae5264f8265b3821f836672d6561b6eb97a98de9584bb5'), true)
 })

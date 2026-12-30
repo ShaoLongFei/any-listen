@@ -346,6 +346,7 @@ class TrackResolver {
           sourceId: '${cachedUrl.sourceId}@$q',
           url: cachedUrl.url,
           trackInterval: track.interval,
+          platform: track.source,
           cancelToken: cancelToken,
         );
         if (cancelToken?.isCancelled == true) {
@@ -438,6 +439,7 @@ class TrackResolver {
           final winner = await racer.race(
             candidates: waveSpecs,
             trackInterval: track.interval,
+            platform: track.source,
             maxConcurrency: waveSpecs.length,
             outerCancel: cancelToken,
             onAttempt: (compositeId, outcome, latencyMs, err) {
@@ -568,6 +570,7 @@ class TrackResolver {
             RaceCandidateSpec(
               sourceId: cid,
               delay: Duration.zero,
+              platform: alt.source,
               resolveUrl: (_) => sourcePool.getMusicUrl(
                 sourceId: s.sourceId,
                 track: alt,
@@ -1039,6 +1042,7 @@ class TrackResolver {
           winner = await racer.race(
             candidates: specs,
             trackInterval: track.interval,
+            platform: track.source,
             maxConcurrency: specs.length,
             onAttempt: (compositeId, outcome, latencyMs, _) {
               final parts = compositeId.split('@');

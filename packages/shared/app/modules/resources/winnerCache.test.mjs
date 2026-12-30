@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { SharedDownloadCache } from '../proxyServer/cache.ts'
 import { proxyServerState } from '../proxyServer/state.ts'
-import { recoveredHigherTrackWinner, winnerCacheKey, writeWinnerToCache } from './winnerCache.ts'
+import { recoveredHigherTrackWinner, recoveredWinner, winnerCacheKey, writeWinnerToCache } from './winnerCache.ts'
 
 const wav = new TextEncoder().encode('RIFFxxxxWAVEpayload')
 
@@ -79,4 +79,52 @@ test('same-track quality deduplication: reuses existing higher quality, never ca
   assert.equal(blockedLow.url, high.url)
   assert.equal(blockedLow.quality, 'flac')
   assert.equal(proxyServerState.sharedCache.entries.size, 1)
+})
+
+test('recoveredWinner and recoveredHigherTrackWinner reject stale cached clips shorter than minBytes', async (t) => {
+  await fixture(t)
+  const smallClip = await writeWinnerToCache('https://cdn.test/clip.m4a', new Response(wav).body, {
+    requestKey: 'reqshort1234', contentId: 'clip1', trackKey: 'mg:clip1', source: 'mg', quality: '128k', ext: 'm4a',
+  })
+  await smallClip.completed
+  assert.equal(proxyServerState.sharedCache.entries.size, 1)
+
+  // Stale 19-byte entry must be ignored when minBytes is 500_000 (simulating 496KB clip vs 1.9MB floor)
+  assert.equal(recoveredWinner('reqshort1234', 500_000), undefined)
+  assert.equal(recoveredHigherTrackWinner('mg:clip1', '64k', 500_000), undefined)
+})
+
+test('writeWinnerToCache rejects tail-moov M4A trial clip post-download and removes temp file', async (t) => {
+  const dir = await fs.mkdtemp(join(tmpdir(), 'winner-m4a-'))
+  t.after(() => fs.rm(dir, { recursive: true, force: true }))
+  proxyServerState.sharedCache = new SharedDownloadCache({ dir, quotaBytes: 10 * 1024 * 1024 })
+  proxyServerState.proxyBaseUrl = 'http://proxy.test'
+
+  const box = (type, payload) => {
+    const header = Buffer.alloc(8)
+    header.writeUInt32BE(8 + payload.length, 0)
+    if (typeof type === 'string') header.write(type, 4, 'latin1')
+    else type.copy(header, 4)
+    return Buffer.concat([header, payload])
+  }
+  const ftyp = box('ftyp', Buffer.from('M4A \x00\x00\x00\x00M4A mp42isom', 'latin1'))
+  const mvhdPayload = Buffer.alloc(100)
+  mvhdPayload.writeUInt32BE(44100, 12)
+  mvhdPayload.writeUInt32BE(Math.round(41.5 * 44100), 16)
+  const moov = box('moov', box('mvhd', mvhdPayload))
+  const mdat = box('mdat', Buffer.alloc(64 * 1024, 0xaa))
+  const tailM4a = Buffer.concat([ftyp, mdat, moov])
+
+  const res = await writeWinnerToCache('https://cdn.test/trial.m4a', new Response(tailM4a).body, {
+    requestKey: 'reqm4a123456',
+    contentId: 'trial1',
+    trackKey: 'mg:trial1',
+    source: 'mg',
+    quality: '128k',
+    ext: 'm4a',
+    name: 'The Way I Still Love You',
+    expectedSeconds: 228,
+  })
+  await assert.rejects(res.completed, /trial|short|duration/i)
+  assert.equal(proxyServerState.sharedCache.entries.size, 0)
 })

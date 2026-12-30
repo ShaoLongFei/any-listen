@@ -5,8 +5,9 @@ import { buildVirtualPublicPath } from '@any-listen/common/tools'
 import { toSha256 } from '@any-listen/nodejs'
 
 import { trackCacheStore } from '../cache/trackCacheStore'
-import { isKnownPlaceholderAudioHash, type SharedCacheMeta } from '../proxyServer/cache'
+import { isKnownPlaceholderAudioHash, SMALL_STUB_MAX_BYTES, type SharedCacheMeta } from '../proxyServer/cache'
 import { proxyServerState } from '../proxyServer/state'
+import { probeAudioFile, validateProbedAudio } from './audioProbe'
 import type { RaceStream } from './race'
 
 type WinnerMetadata = Record<string, unknown> & {
@@ -25,6 +26,7 @@ type WinnerMetadata = Record<string, unknown> & {
   fileType?: unknown
   requestKey?: string
   minBytes?: number
+  expectedSeconds?: number
   signal?: AbortSignal
   throttle?: (bytes: number) => Promise<void>
   onBuffering?: (bytes: number) => void
@@ -57,10 +59,14 @@ export const winnerCacheKey = (url: string, metadata: WinnerMetadata = {}) => {
 export const preparationKey = (track: AnyListen.Music.MusicInfoOnline, quality?: string, sourceVersions?: string[]) =>
   toSha256(JSON.stringify([track.meta.source, track.meta.musicId || track.id, quality, track.meta.contentVersion ?? track.meta.version, track.meta.contentId, sourceVersions])).slice(0, 32)
 
-export const recoveredWinner = (requestKey: string) => {
+export const recoveredWinner = (requestKey: string, minBytes = 0) => {
   const cache = proxyServerState.sharedCache
   for (const entry of cache.entries.values()) {
     if (entry.status !== 'complete' || !entry.key.startsWith(`${requestKey}.`)) continue
+    if (minBytes > 0 && entry.bytesWritten < minBytes) {
+      void cache.deleteEntry(entry.key).catch(() => {})
+      continue
+    }
     const [, quality] = entry.key.split('.')
     return {
       url: buildVirtualPublicPath(proxyServerState.proxyBaseUrl, entry.key),
@@ -76,7 +82,7 @@ export const recoveredWinner = (requestKey: string) => {
  * Look up an already-completed higher-quality audio file for the same track.
  * Prevents downloading/caching a lower-quality copy when a higher-quality copy is already on disk.
  */
-export const recoveredHigherTrackWinner = (trackKey: string, requestedQuality?: string) => {
+export const recoveredHigherTrackWinner = (trackKey: string, requestedQuality?: string, minBytes = 0) => {
   if (!trackKey) return undefined
   const minRank = qualityRank(requestedQuality)
   const cache = proxyServerState.sharedCache
@@ -84,6 +90,10 @@ export const recoveredHigherTrackWinner = (trackKey: string, requestedQuality?: 
   for (const entry of cache.entries.values()) {
     if (entry.status !== 'complete') continue
     if (entry.meta?.trackKey !== trackKey) continue
+    if (minBytes > 0 && entry.bytesWritten < minBytes) {
+      void cache.deleteEntry(entry.key).catch(() => {})
+      continue
+    }
     const entryQuality = entry.meta?.quality || entry.key.split('.')[1] || ''
     const rank = qualityRank(entryQuality)
     if (rank <= minRank) continue
@@ -214,7 +224,7 @@ export const writeWinnerToCache = async (url: string, stream: RaceStream, metada
         metadata.signal?.throwIfAborted()
         metadata.onBuffering?.(chunk.byteLength)
         if (trackSmallHash) {
-          if (acquired.entry.bytesWritten + chunk.byteLength <= 150 * 1024) {
+          if (acquired.entry.bytesWritten + chunk.byteLength <= SMALL_STUB_MAX_BYTES) {
             smallHasher.update(chunk)
           } else {
             trackSmallHash = false
@@ -228,6 +238,15 @@ export const writeWinnerToCache = async (url: string, stream: RaceStream, metada
       }
       if (trackSmallHash && acquired.entry.bytesWritten > 0 && isKnownPlaceholderAudioHash(smallHasher.digest('hex'))) {
         throw new Error('Rejected placeholder error audio')
+      }
+      if ((metadata.expectedSeconds ?? 0) > 0 || metadata.name) {
+        const probed = await probeAudioFile(acquired.entry.tempPath).catch(() => ({}))
+        const rejection = validateProbedAudio(probed, {
+          expectedSeconds: metadata.expectedSeconds,
+          trackName: text(metadata.name),
+          platform: text(metadata.source),
+        })
+        if (rejection) throw new Error(rejection)
       }
       await cache.complete(acquired.entry)
       // Clean up any older lower-quality copies of the same track now that this higher quality is safely stored.

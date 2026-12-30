@@ -143,14 +143,19 @@ void main() {
         isNull,
       );
       expect(AudioStreamValidator.minExpectedAudioBytes('00:30'), 0);
-      expect(AudioStreamValidator.minExpectedAudioBytes('04:00'), 256 * 1024);
+      expect(AudioStreamValidator.minExpectedAudioBytes('03:48'), 228 * 6500);
+      expect(AudioStreamValidator.minExpectedAudioBytes('03:48', platform: 'wy'), 228 * 6500);
+      expect(AudioStreamValidator.minExpectedAudioBytes('03:48', platform: 'mg'), 228 * 8500);
+      expect(AudioStreamValidator.minExpectedAudioBytes('03:48', platform: 'kg'), 228 * 9500);
+      expect(AudioStreamValidator.minExpectedAudioBytes('03:48', platform: 'kw'), 228 * 9500);
+      expect(AudioStreamValidator.minExpectedAudioBytes('03:48', platform: 'tx'), 228 * 10000);
     });
 
     test('races 3 candidates, rejects HTML stub, selects valid MP3, and cancels slower loser', () async {
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       addTearDown(() => server.close(force: true));
 
-      final validMp3 = Uint8List(300 * 1024);
+      final validMp3 = Uint8List(1600 * 1024);
       validMp3.setRange(0, 3, 'ID3'.codeUnits);
 
       server.listen((req) async {

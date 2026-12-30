@@ -39,12 +39,22 @@ class AudioStreamValidator {
     return 0;
   }
 
-  /// Conservative floor (~32 kbps, capped at 256 KiB) for songs >= 45s to reject VIP/error stubs.
-  static int minExpectedAudioBytes(String? interval) {
+  static const Map<String, int> _platformMinBytesPerSec = {
+    'tx': 10000, // 80 kbps effective: rejects 60s (938KB) and 120s (1.88MB) QQ VIP previews
+    'kg': 9500, // 76 kbps effective
+    'kw': 9500, // 76 kbps effective
+    'mg': 8500, // 68 kbps effective: rejects 38–42s Migu previews while allowing 96k AAC live cuts
+    'wy': 6500, // 52 kbps effective: safely below 64 kbps podcasts
+  };
+  static const int _defaultMinBytesPerSec = 6500;
+
+  /// Proportional platform-aware minimum byte floor for songs >= 45s to reject VIP/trial clips.
+  static int minExpectedAudioBytes(String? interval, {String? platform}) {
     final seconds = parseIntervalSeconds(interval);
     if (seconds < 45) return 0;
-    final est = seconds * 4000;
-    return est < 256 * 1024 ? est : 256 * 1024;
+    final key = (platform ?? '').toLowerCase();
+    final bytesPerSec = _platformMinBytesPerSec[key] ?? _defaultMinBytesPerSec;
+    return seconds * bytesPerSec;
   }
 
   static bool isAllowedMime(String? rawContentType) {
@@ -95,11 +105,13 @@ class RaceCandidateSpec {
     required this.sourceId,
     required this.resolveUrl,
     this.delay = Duration.zero,
+    this.platform,
   });
 
   final String sourceId;
   final Future<String> Function(CancelToken cancelToken) resolveUrl;
   final Duration delay;
+  final String? platform;
 }
 
 typedef RaceAttemptCallback = void Function(
@@ -132,6 +144,7 @@ class SourceRacer {
   Future<ValidatedAudioStream> race({
     required List<RaceCandidateSpec> candidates,
     String? trackInterval,
+    String? platform,
     int maxConcurrency = 3,
     CancelToken? outerCancel,
     RaceAttemptCallback? onAttempt,
@@ -141,7 +154,6 @@ class SourceRacer {
       throw Exception('No eligible audio source candidates');
     }
 
-    final minBytes = AudioStreamValidator.minExpectedAudioBytes(trackInterval);
     final winnerCompleter = Completer<ValidatedAudioStream>();
     final wakeHedged = Completer<void>();
     final tokens = <String, CancelToken>{};
@@ -199,10 +211,14 @@ class SourceRacer {
             return;
           }
 
+          final candMinBytes = AudioStreamValidator.minExpectedAudioBytes(
+            trackInterval,
+            platform: cand.platform ?? platform,
+          );
           final validated = await _openAndValidate(
             sourceId: cand.sourceId,
             url: url,
-            minBytes: minBytes,
+            minBytes: candMinBytes,
             cancelToken: token,
             startedAt: startedAt,
           );
@@ -254,10 +270,11 @@ class SourceRacer {
     required String sourceId,
     required String url,
     String? trackInterval,
+    String? platform,
     CancelToken? cancelToken,
   }) {
     final token = cancelToken ?? CancelToken();
-    final minBytes = AudioStreamValidator.minExpectedAudioBytes(trackInterval);
+    final minBytes = AudioStreamValidator.minExpectedAudioBytes(trackInterval, platform: platform);
     return _openAndValidate(
       sourceId: sourceId,
       url: url,

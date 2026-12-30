@@ -1,3 +1,5 @@
+import { detectAudioType, getId3v2Size, probeAudioBuffer, validateProbedAudio } from './audioProbe'
+
 export type RaceStream = ReadableStream<Uint8Array>
 export interface RaceCandidate<T> {
   id: string
@@ -10,13 +12,9 @@ export interface RaceCandidate<T> {
   meta?: Record<string, unknown>
 }
 
-function mediaType(bytes: Uint8Array) {
-  const tag = (offset: number, value: string) => [...value].every((char, i) => bytes[offset + i] === char.charCodeAt(0))
-  if (tag(0, 'fLaC')) return 'flac'
-  if (tag(0, 'OggS')) return 'ogg'
-  if (tag(4, 'ftyp')) return 'm4a'
-  if (tag(0, 'RIFF') && tag(8, 'WAVE')) return 'wav'
-  if (tag(0, 'ID3') || (bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0)) return 'mp3'
+export interface AudioFloorOptions {
+  platform?: string | null
+  quality?: string | null
 }
 
 export const parseIntervalSeconds = (interval?: string | null): number => {
@@ -28,11 +26,26 @@ export const parseIntervalSeconds = (interval?: string | null): number => {
   return 0
 }
 
-/** Conservative minimum byte floor (~32 kbps, capped at 256 KiB) for songs >= 45s to reject 5s error/VIP stubs. */
-export const minExpectedAudioBytes = (interval?: string | null): number => {
+/**
+ * Per-platform minimum effective bytes/sec floor for tracks >= 45s.
+ * Derived from production cache audit to reject 30s/45s/60s/120s VIP trial clips
+ * without false-positiving legitimate 64kbps NetEase podcasts or 96kbps Migu live cuts.
+ */
+const PLATFORM_MIN_BYTES_PER_SEC: Record<string, number> = {
+  tx: 10_000, // 80 kbps effective: rejects 60s (938KB) and 120s (1.88MB) QQ VIP previews
+  kg: 9_500, // 76 kbps effective
+  kw: 9_500, // 76 kbps effective (lowest legit kw track observed: 10,445 B/s)
+  mg: 8_500, // 68 kbps effective: rejects 38–42s Migu previews while allowing 96k AAC live cuts
+  wy: 6_500, // 52 kbps effective: safely below 64 kbps podcasts (8,000 B/s)
+}
+const DEFAULT_MIN_BYTES_PER_SEC = 6_500
+
+export const minExpectedAudioBytes = (interval?: string | null, options?: AudioFloorOptions): number => {
   const seconds = parseIntervalSeconds(interval)
   if (seconds < 45) return 0
-  return Math.min(256 * 1024, Math.floor(seconds * 4000))
+  const platform = (options?.platform ?? '').toLowerCase()
+  const bytesPerSec = PLATFORM_MIN_BYTES_PER_SEC[platform] ?? DEFAULT_MIN_BYTES_PER_SEC
+  return Math.floor(seconds * bytesPerSec)
 }
 
 async function openMedia(url: string, signal: AbortSignal, fetcher = fetch, minBytes = 0) {
@@ -53,32 +66,108 @@ async function openMedia(url: string, signal: AbortSignal, fetcher = fetch, minB
         : 'Invalid audio response'
     )
   }
-  return response.body
+  return {
+    body: response.body,
+    contentLength: Number.isFinite(contentLength) && contentLength > 0 ? contentLength : undefined,
+  }
+}
+
+const MAX_PREFIX_PROBE_BYTES = 64 * 1024
+
+interface PrefixProbeOptions {
+  contentLength?: number
+  expectedSeconds?: number
+  trackName?: string
+  platform?: string
+}
+
+const concatBytes = (chunks: Uint8Array[], total: number): Uint8Array => {
+  if (chunks.length === 1) return chunks[0]
+  const out = new Uint8Array(total)
+  let offset = 0
+  for (const c of chunks) {
+    out.set(c, offset)
+    offset += c.length
+  }
+  return out
+}
+
+const desiredProbeBytes = (buf: Uint8Array, fileType: string, expectedSeconds: number): number => {
+  if (fileType === 'flac') return expectedSeconds >= 60 ? 42 : 12
+  if (fileType === 'wav') return expectedSeconds >= 60 ? 44 : 12
+  if (fileType === 'mp3') {
+    const id3End = getId3v2Size(buf)
+    return Math.min(MAX_PREFIX_PROBE_BYTES, id3End + 2048)
+  }
+  if (fileType === 'm4a') {
+    // Only buffer ahead if moov appears immediately after ftyp (faststart).
+    // Tail-moov M4As are verified post-download without adding streaming start latency.
+    if (buf.length < 16) return 16
+    const ftypSize = ((buf[0] << 24) | (buf[1] << 16) | (buf[2] << 8) | buf[3]) >>> 0
+    if (ftypSize < 8 || ftypSize + 8 > MAX_PREFIX_PROBE_BYTES) return 12
+    if (buf.length < ftypSize + 8) return ftypSize + 8
+    const isMoov =
+      buf[ftypSize + 4] === 0x6d &&
+      buf[ftypSize + 5] === 0x6f &&
+      buf[ftypSize + 6] === 0x6f &&
+      buf[ftypSize + 7] === 0x76
+    if (!isMoov) return 12
+    const moovSize =
+      ((buf[ftypSize] << 24) | (buf[ftypSize + 1] << 16) | (buf[ftypSize + 2] << 8) | buf[ftypSize + 3]) >>> 0
+    return Math.min(MAX_PREFIX_PROBE_BYTES, ftypSize + moovSize)
+  }
+  return 12
 }
 
 // Retain the prefix for the cache writer and pull subsequent chunks only on demand.
-async function validatedStream(body: RaceStream, signal: AbortSignal) {
+async function validatedStream(body: RaceStream, signal: AbortSignal, probeOpts?: PrefixProbeOptions) {
   const reader = body.getReader()
   const chunks: Uint8Array[] = []
-  const prefix = new Uint8Array(12)
+  let buffered = 0
   let fileType: string | undefined
-  let used = 0
+  let streamEnded = false
+  const expectedSeconds = probeOpts?.expectedSeconds ?? 0
+  const shouldProbe = Boolean(probeOpts && (expectedSeconds >= 60 || probeOpts.trackName))
   const abort = () => { void reader.cancel().catch(() => {}) }
   signal.addEventListener('abort', abort, { once: true })
   try {
-    while (used < prefix.length) {
+    while (buffered < 12) {
       signal.throwIfAborted()
       const { value, done } = await reader.read()
-      if (done) break
+      if (done) { streamEnded = true; break }
       if (!value.length) continue
       chunks.push(value)
-      const count = Math.min(value.length, prefix.length - used)
-      prefix.set(value.subarray(0, count), used)
-      used += count
+      buffered += value.length
     }
     signal.throwIfAborted()
-    fileType = mediaType(prefix.subarray(0, used))
+    let snapshot = concatBytes(chunks, buffered)
+    fileType = detectAudioType(snapshot)
     if (!fileType) throw new Error('Unrecognized media prefix')
+
+    if (shouldProbe && !streamEnded) {
+      while (buffered < MAX_PREFIX_PROBE_BYTES) {
+        const target = desiredProbeBytes(snapshot, fileType, expectedSeconds)
+        if (buffered >= target) break
+        signal.throwIfAborted()
+        const { value, done } = await reader.read()
+        if (done) { streamEnded = true; break }
+        if (!value.length) continue
+        chunks.push(value)
+        buffered += value.length
+        snapshot = concatBytes(chunks, buffered)
+      }
+      signal.throwIfAborted()
+    }
+
+    if (shouldProbe) {
+      const probed = probeAudioBuffer(snapshot, probeOpts?.contentLength)
+      const rejection = validateProbedAudio(probed, {
+        expectedSeconds: probeOpts?.expectedSeconds,
+        trackName: probeOpts?.trackName,
+        platform: probeOpts?.platform,
+      })
+      if (rejection) throw new Error(rejection)
+    }
   } catch (error) {
     signal.removeEventListener('abort', abort)
     abort()
@@ -88,6 +177,11 @@ async function validatedStream(body: RaceStream, signal: AbortSignal) {
     async pull(controller) {
       const head = chunks.shift()
       if (head) { controller.enqueue(head); return }
+      if (streamEnded) {
+        signal.removeEventListener('abort', abort)
+        controller.close()
+        return
+      }
       try {
         const next = await reader.read()
         if (!next.done) { controller.enqueue(next.value); return }
@@ -110,7 +204,8 @@ export async function validateMediaUrl(url: string, options: { fetch?: typeof fe
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? 4000)
   try {
-    const { stream } = await validatedStream(await openMedia(url, controller.signal, options.fetch), controller.signal)
+    const { body } = await openMedia(url, controller.signal, options.fetch)
+    const { stream } = await validatedStream(body, controller.signal)
     await stream.cancel()
     return true
   } catch { return false } finally { clearTimeout(timer); controller.abort() }
@@ -128,6 +223,9 @@ export async function raceMusicUrls<T extends { url: string }>(candidates: RaceC
   limit?: number
   timeoutMs?: number
   minBytes?: number
+  expectedSeconds?: number
+  trackName?: string
+  platform?: string
   prepare: (result: T, stream: RaceStream, metadata: Record<string, unknown>) => Promise<T>
   signal?: AbortSignal
 }): Promise<T> {
@@ -199,11 +297,22 @@ export async function raceMusicUrls<T extends { url: string }>(candidates: RaceC
       try {
         const result = await candidate.run(signal)
         signal.throwIfAborted()
-        const body = candidate.openCandidate
-          ? await candidate.openCandidate(result, signal)
-          : await openMedia(result.url, signal, fetch, options.minBytes ?? 0)
+        let body: RaceStream
+        let contentLength: number | undefined
+        if (candidate.openCandidate) {
+          body = await candidate.openCandidate(result, signal)
+        } else {
+          const opened = await openMedia(result.url, signal, fetch, options.minBytes ?? 0)
+          body = opened.body
+          contentLength = opened.contentLength
+        }
         if (signal.aborted) { void body.cancel().catch(() => {}); signal.throwIfAborted() }
-        const { stream, fileType } = await validatedStream(body, signal)
+        const { stream, fileType } = await validatedStream(body, signal, {
+          contentLength,
+          expectedSeconds: options.expectedSeconds,
+          trackName: options.trackName,
+          platform: options.platform,
+        })
         return { i, result, stream, fileType, firstByteMs: Date.now() - attemptStarted }
       } catch (error) {
         report(i, signal.aborted ? 'canceled' : 'failure')

@@ -63,12 +63,55 @@ test('caller cancellation aborts all pending sources without waiting for deadlin
   await assert.rejects(result, { name: 'AbortError' })
   assert.equal(sourceSignal.aborted, true)
 })
-test('minExpectedAudioBytes enforces floor for normal songs and skips short or unknown durations', () => {
+test('minExpectedAudioBytes enforces proportional platform-aware floors and skips short or unknown durations', () => {
   assert.equal(parseIntervalSeconds('03:45'), 225)
-  assert.equal(minExpectedAudioBytes('03:45'), 256 * 1024)
-  assert.equal(minExpectedAudioBytes('00:50'), 200_000)
+  // Default / wy floor: 6500 B/s (~52 kbps) — no 256 KiB cap, safely below 64 kbps podcasts
+  assert.equal(minExpectedAudioBytes('03:48'), 228 * 6500)
+  assert.equal(minExpectedAudioBytes('03:48', { platform: 'wy' }), 228 * 6500)
+  assert.equal(minExpectedAudioBytes('01:01', { platform: 'wy' }), 61 * 6500)
+  // Migu (mg): 8500 B/s (~68 kbps) — rejects 41.5s 496KB preview while allowing 96k AAC live cuts
+  assert.equal(minExpectedAudioBytes('03:48', { platform: 'mg' }), 228 * 8500)
+  // Kugou / Kuwo (kg / kw): 9500 B/s (~76 kbps)
+  assert.equal(minExpectedAudioBytes('03:48', { platform: 'kg' }), 228 * 9500)
+  assert.equal(minExpectedAudioBytes('03:48', { platform: 'kw' }), 228 * 9500)
+  // QQ Music (tx): 10000 B/s (~80 kbps) — rejects 60s (938KB) and 120s (1.88MB) previews
+  assert.equal(minExpectedAudioBytes('03:48', { platform: 'tx' }), 228 * 10000)
   assert.equal(minExpectedAudioBytes('00:30'), 0)
   assert.equal(minExpectedAudioBytes(undefined), 0)
+})
+test('raceMusicUrls rejects a fast 60s 320k/FLAC VIP preview during prefix probe so full-length candidate wins', async () => {
+  // Build a valid 60s FLAC header (60s vs expected 228s = 26%) and a valid 228s FLAC header
+  const makeFlac = (sec) => {
+    const sampleRate = 44100
+    const totalSamples = BigInt(sampleRate * sec)
+    const buf = new Uint8Array(42)
+    buf.set(bytes.encode('fLaC'), 0)
+    buf[4] = 0x80
+    buf[7] = 34
+    buf[18] = (sampleRate >> 12) & 0xff
+    buf[19] = (sampleRate >> 4) & 0xff
+    buf[20] = ((sampleRate & 0x0f) << 4) | 2
+    buf[21] = (15 << 4) | Number((totalSamples >> 32n) & 0x0fn)
+    new DataView(buf.buffer).setUint32(22, Number(totalSamples & 0xffffffffn), false)
+    return buf
+  }
+  const makeBinSource = (id, buf, delayMs = 0) => ({
+    id,
+    delayMs,
+    run: async () => ({ url: id }),
+    openCandidate: async () => new ReadableStream({
+      start(c) { c.enqueue(buf); c.close() },
+    }),
+  })
+  const previewCandidate = makeBinSource('vip-preview', makeFlac(60))
+  const fullCandidate = makeBinSource('full-track', makeFlac(228), 10)
+  const winner = await raceMusicUrls([previewCandidate, fullCandidate], {
+    expectedSeconds: 228,
+    trackName: 'The Way I Still Love You',
+    platform: 'tx',
+    prepare: async (result, stream) => { await stream.cancel(); return result },
+  })
+  assert.equal(winner.url, 'full-track')
 })
 test('hedged delayed candidate stays idle when primary wins fast, wakes on stall or early primary failure', async () => {
   let hedgeLaunched = false
