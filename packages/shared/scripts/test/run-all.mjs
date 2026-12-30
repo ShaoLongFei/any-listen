@@ -13,6 +13,7 @@ const tsxTests = [
   'packages/shared/app/modules/sources/sources.test.ts',
   'packages/shared/app/modules/cache/trackCache.test.ts',
   'packages/shared/app/modules/download/downloadDb.test.ts',
+  'packages/shared/app/modules/download/downloadModules.test.ts',
   'packages/shared/app/modules/download/filePool.test.ts',
   'packages/shared/app/modules/download/manager.test.ts',
   'packages/shared/app/modules/download/playbackAsset.test.ts',
