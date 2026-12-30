@@ -1390,4 +1390,120 @@ void main() {
       );
     },
   );
+
+  test(
+    'backfillMissingCovers falls back to resolveCoverUrl when existing cover URL fails and backfills pending collection rows',
+    () async {
+      final brokenUrlTrack = _track(
+        '97',
+        source: 'kg',
+        picUrl: 'https://broken.example.com/404.jpg',
+      );
+      final pendingNoPic = _track('98', source: 'kw', picUrl: null);
+      final pngBytes = Uint8List.fromList([
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+        0x00, 0x00, 0x00, 0x0D,
+      ]);
+      final now = DateTime.now().millisecondsSinceEpoch;
+      store.audioDir.createSync(recursive: true);
+      store.audioFileFor('kg_97.mp3').writeAsBytesSync(_mp3Bytes(97), flush: true);
+
+      store.upsertDownloadedTrack(
+        DownloadedTrackRecord(
+          trackKey: 'kg:97',
+          musicId: '97',
+          source: 'kg',
+          name: brokenUrlTrack.name,
+          singer: brokenUrlTrack.singer,
+          trackJson: jsonEncode(brokenUrlTrack.toJson()),
+          isSingle: false,
+          requestedQuality: '320k',
+          actualQuality: '320k',
+          audioFileKey: 'kg_97.mp3',
+          audioExt: 'mp3',
+          audioSizeBytes: 1024,
+          coverFileKey: null,
+          coverUrl: 'https://broken.example.com/404.jpg',
+          downloadedAt: now,
+          updatedAt: now,
+        ),
+      );
+      store.upsertCollection(
+        DownloadCollectionRecord(
+          collectionId: 'online:kg:777',
+          kind: 'online',
+          sourceListId: '777',
+          sourcePlatform: 'kg',
+          name: '酷狗离线歌单',
+          preferredQuality: '320k',
+          autoSync: false,
+          totalCount: 2,
+          createdAt: now,
+          updatedAt: now,
+        ),
+        [
+          DownloadCollectionTrackRecord(
+            collectionId: 'online:kg:777',
+            trackKey: 'kg:97',
+            position: 0,
+            trackJson: jsonEncode(brokenUrlTrack.toJson()),
+            status: DownloadTaskStatus.completed,
+            addedAt: now,
+          ),
+          DownloadCollectionTrackRecord(
+            collectionId: 'online:kg:777',
+            trackKey: 'kw:98',
+            position: 1,
+            trackJson: jsonEncode(pendingNoPic.toJson()),
+            status: DownloadTaskStatus.failed,
+            addedAt: now,
+          ),
+        ],
+      );
+
+      final service = DownloadService(
+        store: store,
+        db: db,
+        networkProbe: networkProbe,
+        retryDelay: Duration.zero,
+        getFreeDiskBytes: () async => 5 * 1024 * 1024 * 1024,
+        resolveCoverUrl: (track) async {
+          if (track.musicId == '97') {
+            return 'http://imge.kugou.com/stdmusic/{size}/fixed_97.jpg';
+          }
+          if (track.musicId == '98') {
+            return 'https://cdn.example.com/kw_98.jpg';
+          }
+          return null;
+        },
+        fetchCoverBytes: (url) async {
+          if (url.contains('broken.example.com')) return null;
+          return pngBytes;
+        },
+        resolveAudioStream: (_, _, _) async => null,
+      );
+      await service.init();
+      addTearDown(service.dispose);
+
+      await _waitUntil(() {
+        final rec = store.getDownloadedTrack('kg:97');
+        final colTracks = store.getCollectionTracks('online:kg:777');
+        final pendingRow =
+            colTracks.firstWhere((r) => r.trackKey == 'kw:98');
+        return rec?.coverFileKey != null &&
+            pendingRow.toMusicTrack().picUrl == 'https://cdn.example.com/kw_98.jpg';
+      });
+
+      final fixedRec = store.getDownloadedTrack('kg:97')!;
+      expect(fixedRec.coverUrl, 'http://imge.kugou.com/stdmusic/400/fixed_97.jpg');
+      expect(store.coverFileFor(fixedRec.coverFileKey!).existsSync(), isTrue);
+
+      final colTracks = store.getCollectionTracks('online:kg:777');
+      final pendingRow = colTracks.firstWhere((r) => r.trackKey == 'kw:98');
+      expect(
+        pendingRow.toMusicTrack().picUrl,
+        'https://cdn.example.com/kw_98.jpg',
+      );
+    },
+  );
 }

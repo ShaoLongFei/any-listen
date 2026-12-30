@@ -677,6 +677,28 @@ class DownloadStore {
     }
   }
 
+  void updateCollectionTrackJson(
+    String collectionId,
+    String trackKey,
+    String trackJson,
+  ) {
+    if (trackJson.isEmpty) return;
+    _sql.execute(
+      '''
+      UPDATE download_collection_tracks
+      SET track_json = ?
+      WHERE collection_id = ? AND track_key = ?
+      ''',
+      [trackJson, collectionId, trackKey],
+    );
+    if (_sql.updatedRows > 0) {
+      _sql.execute(
+        'UPDATE download_collections SET updated_at = ? WHERE collection_id = ?',
+        [DateTime.now().millisecondsSinceEpoch, collectionId],
+      );
+    }
+  }
+
   List<String> findAutoSyncCollectionIdsByUserListId(String userListId) {
     final rows = _sql.select(
       '''

@@ -38,6 +38,16 @@ class CoverArtImage extends StatelessWidget {
     if (raw == null) return null;
     var trimmed = raw.trim();
     if (trimmed.isEmpty) return null;
+    final lowerRaw = trimmed.toLowerCase();
+    if (lowerRaw == 'no_pic' ||
+        lowerRaw.contains('/undefined/') ||
+        lowerRaw.endsWith('/undefined') ||
+        lowerRaw.contains('/null/')) {
+      return null;
+    }
+    if (trimmed.contains('{size}')) {
+      trimmed = trimmed.replaceAll('{size}', '$thumbnailSize');
+    }
     if (trimmed.startsWith('//')) {
       trimmed = 'https:$trimmed';
     } else if (trimmed.startsWith('http://')) {

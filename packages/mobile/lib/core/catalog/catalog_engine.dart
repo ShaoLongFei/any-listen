@@ -947,18 +947,92 @@ class CatalogEngine {
     }
   }
 
-  Future<String?> getMusicPic(MusicTrack track) async {
-    if (track.picUrl != null && track.picUrl!.startsWith('http')) {
-      return track.picUrl;
+  static String? _sanitizeCoverUrl(String? raw) {
+    if (raw == null) return null;
+    var trimmed = raw.trim();
+    if (trimmed.isEmpty) return null;
+    final lower = trimmed.toLowerCase();
+    if (lower == 'no_pic' ||
+        lower.contains('/undefined/') ||
+        lower.endsWith('/undefined') ||
+        lower.contains('/null/')) {
+      return null;
     }
+    if (trimmed.contains('{size}')) {
+      trimmed = trimmed.replaceAll('{size}', '400');
+    }
+    if (trimmed.startsWith('//')) {
+      trimmed = 'https:$trimmed';
+    }
+    if (!trimmed.startsWith('http://') && !trimmed.startsWith('https://')) {
+      return null;
+    }
+    return trimmed;
+  }
+
+  Map<String, dynamic> _buildMusicPicPayload(MusicTrack track) {
+    final rawId = track.musicId.trim().isNotEmpty
+        ? track.musicId.trim()
+        : track.id.trim().replaceFirst(RegExp(r'^(wy|tx|kg|kw|mg)_'), '');
+    final meta = Map<String, dynamic>.from(track.toMetaMap());
+
+    // providerBundle's kg/pic.ts reads albumId as numeric & hash from meta.hash
+    if (track.source == 'kg') {
+      final albumInt = int.tryParse(track.albumId.trim());
+      if (albumInt != null) {
+        meta['albumId'] = albumInt;
+      }
+      final existingHash = meta['hash']?.toString().trim() ?? '';
+      if (existingHash.isEmpty) {
+        for (final q in const ['128k', '320k', 'flac', 'flac24bit']) {
+          final h = track.qualitys[q]?['hash']?.toString().trim();
+          if (h != null && h.isNotEmpty) {
+            meta['hash'] = h;
+            break;
+          }
+        }
+      }
+    }
+
+    return {
+      'id': rawId,
+      'name': track.name,
+      'singer': track.singer,
+      'interval': track.interval,
+      'meta': meta,
+    };
+  }
+
+  Future<String?> getMusicPic(
+    MusicTrack track, {
+    bool ignoreExistingPicUrl = false,
+  }) async {
+    if (!ignoreExistingPicUrl) {
+      final existing = _sanitizeCoverUrl(track.picUrl);
+      if (existing != null) return existing;
+    }
+
+    // QQ Music's built-in provider only echoes meta.picUrl; derive from albumMid when present.
+    if (track.source == 'tx') {
+      final albumMid = (track.extraMeta['albumMid']?.toString().trim() ?? '')
+              .isNotEmpty
+          ? track.extraMeta['albumMid'].toString().trim()
+          : track.albumId.trim();
+      if (albumMid.isNotEmpty && albumMid != '0' && albumMid != '空') {
+        return 'https://y.gtimg.cn/music/photo_new/T002R500x500M000$albumMid.jpg';
+      }
+    }
+
     try {
       final raw = await invokeRaw('musicPic', {
         'source': track.source,
-        'musicInfo': track.toJson(),
+        'musicInfo': _buildMusicPicPayload(track),
       });
-      if (raw is String && raw.startsWith('http')) return raw;
+      if (raw is String) {
+        return _sanitizeCoverUrl(raw);
+      }
       if (raw is List && raw.isNotEmpty && raw.first is String) {
-        return raw.first as String;
+        return _sanitizeCoverUrl(raw.first as String);
       }
       return null;
     } catch (_) {

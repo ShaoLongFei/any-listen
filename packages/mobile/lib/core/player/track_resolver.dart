@@ -1366,7 +1366,46 @@ class TrackResolver {
     return fetched;
   }
 
-  Future<String?> resolveCoverUrl(MusicTrack track) async {
-    return catalog.getMusicPic(track);
+  Future<String?> resolveCoverUrl(
+    MusicTrack track, {
+    bool ignoreExistingPicUrl = false,
+  }) async {
+    final primary = await catalog.getMusicPic(
+      track,
+      ignoreExistingPicUrl: ignoreExistingPicUrl,
+    );
+    if (primary != null && primary.isNotEmpty) {
+      return primary;
+    }
+    return _searchFallbackCoverUrl(track);
+  }
+
+  Future<String?> _searchFallbackCoverUrl(MusicTrack track) async {
+    if (networkProbe?.snapshot.tier == NetworkQualityTier.offline) {
+      return null;
+    }
+    final primarySinger =
+        track.singer.split(RegExp(r'[、,/&]')).first.trim();
+    final cleanQuery = '${_stripBracketTags(track.name)} $primarySinger'.trim();
+    if (cleanQuery.isEmpty) return null;
+
+    // NetEase (wy) and QQ (tx) reliably include high-res album artwork in search results.
+    for (final platform in const ['wy', 'tx']) {
+      try {
+        final candidates = await catalog
+            .searchMusic(source: platform, query: cleanQuery, limit: 6)
+            .timeout(const Duration(milliseconds: 2800));
+        for (final cand in candidates) {
+          final pic = cand.picUrl?.trim();
+          if (pic == null || !pic.startsWith('http')) continue;
+          if (isSameSongCandidate(track, cand)) {
+            return pic;
+          }
+        }
+      } catch (_) {
+        // Best-effort fallback; try next platform.
+      }
+    }
+    return null;
   }
 }

@@ -249,7 +249,8 @@ class MobileAppServices {
         if (data == null || data.lyric.trim().isEmpty) return null;
         return (lyric: data.lyric, tlyric: data.tlyric, rlyric: data.rlyric);
       },
-      resolveCoverUrl: (track) => resolver.resolveCoverUrl(track),
+      resolveCoverUrl: (track) =>
+          resolver.resolveCoverUrl(track, ignoreExistingPicUrl: true),
       fetchCoverBytes: (url) async {
         const maxCoverBytes = 10 * 1024 * 1024;
         final normalized = CoverArtImage.normalizeUrl(url);

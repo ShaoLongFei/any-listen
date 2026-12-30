@@ -222,6 +222,9 @@ class DownloadService {
   bool _pumpRequested = false;
   bool _foregroundRunning = false;
   bool _backfillingCovers = false;
+  String? _queuedBackfillCollectionId;
+  bool _queuedBackfillForce = false;
+  final Set<String> _coverBackfillAttemptedKeys = {};
   int _batchCompletedCount = 0;
   int _seq = 0;
 
@@ -259,30 +262,77 @@ class DownloadService {
     unawaited(backfillMissingCovers());
   }
 
-  /// Best-effort background backfill for already-downloaded tracks and
-  /// collections whose cover URL or local cover file was missing (e.g. tracks
-  /// from sources that omit `picUrl` in playlist/search responses).
-  Future<int> backfillMissingCovers({int maxPerRun = 80}) async {
-    if (_disposed || _backfillingCovers) return 0;
+  /// Best-effort background backfill for already-downloaded tracks, pending
+  /// collection tracks, and collections whose cover URL or local cover file
+  /// was missing or broken (e.g. Kugou/Kuwo tracks that omit `picUrl` in
+  /// playlist/chart responses or carry expired URLs).
+  Future<int> backfillMissingCovers({
+    String? prioritizeCollectionId,
+    int maxPerRun = 300,
+    bool force = false,
+  }) async {
+    if (_disposed) return 0;
     if (_fetchCoverBytes == null && _resolveCoverUrl == null) return 0;
     final probe = networkProbe;
     if (probe != null && probe.snapshot.transport == NetworkTransport.offline) {
+      return 0;
+    }
+    if (_backfillingCovers) {
+      if (prioritizeCollectionId != null) {
+        _queuedBackfillCollectionId = prioritizeCollectionId;
+      }
+      if (force) {
+        _queuedBackfillForce = true;
+      }
       return 0;
     }
 
     _backfillingCovers = true;
     var updated = 0;
     try {
-      final candidates = store
+      if (force) {
+        if (prioritizeCollectionId != null) {
+          final colTracks = store.getCollectionTracks(prioritizeCollectionId);
+          for (final ct in colTracks) {
+            _coverBackfillAttemptedKeys.remove(ct.trackKey);
+          }
+        } else {
+          _coverBackfillAttemptedKeys.clear();
+        }
+      }
+
+      // 1. Prioritize downloaded tracks belonging to the requested collection
+      final prioritizedKeys = <String>{};
+      final prioritizedDownloaded = <DownloadedTrackRecord>[];
+      if (prioritizeCollectionId != null) {
+        for (final ct in store.getCollectionTracks(prioritizeCollectionId)) {
+          final dt = ct.downloadedTrack;
+          if (dt != null && prioritizedKeys.add(dt.trackKey)) {
+            final hasLocal = dt.coverFileKey != null &&
+                dt.coverFileKey!.isNotEmpty &&
+                _coverFileExists(dt.coverFileKey!);
+            if (!hasLocal && !_coverBackfillAttemptedKeys.contains(dt.trackKey)) {
+              prioritizedDownloaded.add(dt);
+            }
+          }
+        }
+      }
+
+      final remainingDownloaded = store
           .listAllDownloadedTracks()
           .where((rec) {
+            if (prioritizedKeys.contains(rec.trackKey)) return false;
+            if (_coverBackfillAttemptedKeys.contains(rec.trackKey)) return false;
             final hasLocal = rec.coverFileKey != null &&
                 rec.coverFileKey!.isNotEmpty &&
                 _coverFileExists(rec.coverFileKey!);
             return !hasLocal;
-          })
-          .take(maxPerRun)
-          .toList();
+          });
+
+      final candidates = <DownloadedTrackRecord>[
+        ...prioritizedDownloaded,
+        ...remainingDownloaded,
+      ].take(maxPerRun).toList();
 
       const batchSize = 3;
       for (var i = 0; i < candidates.length && !_disposed; i += batchSize) {
@@ -295,28 +345,28 @@ class DownloadService {
           batch.map((rec) async {
             if (_disposed) return false;
             final track = rec.toMusicTrack();
-            final resolvedUrl = await _resolveEffectiveCoverUrl(
+            final resolved = await _resolveAndPersistCover(
               track,
               existingCoverUrl: rec.coverUrl,
             );
-            if (_disposed || resolvedUrl == null) return false;
+            final resolvedUrl = resolved.coverUrl;
+            final persistedKey = resolved.fileKey;
 
-            String? persistedKey;
-            final fetched = await _fetchAndPersistCoverWithStatus(resolvedUrl);
-            if (fetched != null) {
-              persistedKey = fetched.fileKey;
-            }
             if (_disposed) {
-              if (fetched?.newlyCreated == true) {
-                _deleteUnreferencedCoverBestEffort(fetched!.fileKey);
+              if (resolved.newlyCreated) {
+                _deleteUnreferencedCoverBestEffort(persistedKey);
               }
               return false;
             }
+            if (persistedKey == null) {
+              _coverBackfillAttemptedKeys.add(rec.trackKey);
+            }
+            if (resolvedUrl == null && persistedKey == null) return false;
 
             final current = store.getDownloadedTrack(rec.trackKey);
             if (current == null) {
-              if (fetched?.newlyCreated == true) {
-                _deleteUnreferencedCoverBestEffort(fetched!.fileKey);
+              if (resolved.newlyCreated) {
+                _deleteUnreferencedCoverBestEffort(persistedKey);
               }
               return false;
             }
@@ -327,15 +377,16 @@ class DownloadService {
             if (currentHasLocal &&
                 current.coverUrl != null &&
                 current.coverUrl!.isNotEmpty) {
-              if (fetched?.newlyCreated == true &&
-                  fetched!.fileKey != current.coverFileKey) {
-                _deleteUnreferencedCoverBestEffort(fetched.fileKey);
+              if (resolved.newlyCreated &&
+                  persistedKey != current.coverFileKey) {
+                _deleteUnreferencedCoverBestEffort(persistedKey);
               }
               return false;
             }
 
+            final currentPicValid = _normalizeCoverUrl(track.picUrl) != null;
             final nextTrackJson =
-                (track.picUrl == null || track.picUrl!.trim().isEmpty)
+                resolvedUrl != null && (!currentPicValid || track.picUrl != resolvedUrl)
                     ? jsonEncode(track.copyWith(picUrl: resolvedUrl).toJson())
                     : null;
             if (persistedKey == null &&
@@ -360,7 +411,64 @@ class DownloadService {
         }
       }
 
-      // Backfill collection covers (e.g. user playlists created without coverUrl)
+      // 2. Backfill pending/failed/paused collection tracks (not yet in downloaded_tracks)
+      if (!_disposed && _resolveCoverUrl != null) {
+        final collections = store.getOverview().collections;
+        final orderedCols = <DownloadCollectionRecord>[
+          if (prioritizeCollectionId != null)
+            ...collections.where((c) => c.collectionId == prioritizeCollectionId),
+          ...collections.where((c) => c.collectionId != prioritizeCollectionId),
+        ];
+        final pendingTargets =
+            <({String collectionId, DownloadCollectionTrackRecord row})>[];
+        for (final col in orderedCols) {
+          for (final ct in store.getCollectionTracks(col.collectionId)) {
+            if (ct.downloadedTrack != null) continue;
+            if (_coverBackfillAttemptedKeys.contains('col:${ct.trackKey}')) {
+              continue;
+            }
+            if (_normalizeCoverUrl(ct.toMusicTrack().picUrl) != null) continue;
+            pendingTargets.add((collectionId: col.collectionId, row: ct));
+          }
+        }
+
+        final cappedPending = pendingTargets.take(maxPerRun).toList();
+        for (var i = 0; i < cappedPending.length && !_disposed; i += batchSize) {
+          if (probe != null &&
+              probe.snapshot.transport == NetworkTransport.offline) {
+            break;
+          }
+          final batch = cappedPending.skip(i).take(batchSize).toList();
+          final results = await Future.wait<bool>(
+            batch.map((item) async {
+              if (_disposed) return false;
+              final track = item.row.toMusicTrack();
+              final resolvedUrl = await _resolveEffectiveCoverUrl(track);
+              if (_disposed) return false;
+              if (resolvedUrl == null) {
+                _coverBackfillAttemptedKeys.add('col:${item.row.trackKey}');
+                return false;
+              }
+              final nextJson = jsonEncode(
+                track.copyWith(picUrl: resolvedUrl).toJson(),
+              );
+              store.updateCollectionTrackJson(
+                item.collectionId,
+                item.row.trackKey,
+                nextJson,
+              );
+              return true;
+            }),
+          );
+          final batchUpdated = results.where((ok) => ok).length;
+          if (batchUpdated > 0) {
+            updated += batchUpdated;
+            _emitNow();
+          }
+        }
+      }
+
+      // 3. Backfill collection covers (e.g. user playlists created without coverUrl)
       if (!_disposed) {
         var colUpdated = false;
         for (final col in store.getOverview().collections) {
@@ -370,7 +478,7 @@ class DownloadService {
               _coverFileExists(col.coverFileKey!);
           if (hasLocalCol) continue;
 
-          String? colCoverUrl = _normalizeOptional(col.coverUrl);
+          String? colCoverUrl = _normalizeCoverUrl(col.coverUrl);
           String? colCoverKey;
           if (colCoverUrl != null) {
             colCoverKey = await _fetchAndPersistCover(colCoverUrl);
@@ -379,16 +487,16 @@ class DownloadService {
             final colTracks = store.getCollectionTracks(col.collectionId);
             for (final ct in colTracks) {
               final dt = ct.downloadedTrack;
-              if (dt == null) continue;
-              if (dt.coverFileKey != null &&
+              if (dt != null &&
+                  dt.coverFileKey != null &&
                   dt.coverFileKey!.isNotEmpty &&
                   _coverFileExists(dt.coverFileKey!)) {
                 colCoverKey = dt.coverFileKey;
-                colCoverUrl ??= _normalizeOptional(dt.coverUrl);
+                colCoverUrl ??= _normalizeCoverUrl(dt.coverUrl);
                 break;
               }
-              colCoverUrl ??= _normalizeOptional(dt.coverUrl) ??
-                  _normalizeOptional(ct.toMusicTrack().picUrl);
+              colCoverUrl ??= _normalizeCoverUrl(dt?.coverUrl) ??
+                  _normalizeCoverUrl(ct.toMusicTrack().picUrl);
             }
           }
           if (_disposed) break;
@@ -411,6 +519,19 @@ class DownloadService {
       }
     } finally {
       _backfillingCovers = false;
+    }
+
+    if (!_disposed &&
+        (_queuedBackfillCollectionId != null || _queuedBackfillForce)) {
+      final nextColId = _queuedBackfillCollectionId;
+      final nextForce = _queuedBackfillForce;
+      _queuedBackfillCollectionId = null;
+      _queuedBackfillForce = false;
+      updated += await backfillMissingCovers(
+        prioritizeCollectionId: nextColId,
+        maxPerRun: maxPerRun,
+        force: nextForce,
+      );
     }
     return updated;
   }
@@ -1591,17 +1712,18 @@ class DownloadService {
 
     String? coverFileKey = existing?.coverFileKey;
     String? newlyCreatedCoverFileKey;
-    final coverUrl = await _resolveEffectiveCoverUrl(
-      track,
-      existingCoverUrl: existing?.coverUrl,
-    );
-    if (coverUrl != null &&
-        (coverFileKey == null || !_coverFileExists(coverFileKey))) {
-      final fetched = await _fetchAndPersistCoverWithStatus(coverUrl);
-      if (fetched != null) {
-        coverFileKey = fetched.fileKey;
-        if (fetched.newlyCreated) {
-          newlyCreatedCoverFileKey = fetched.fileKey;
+    String? coverUrl = _normalizeCoverUrl(track.picUrl) ??
+        _normalizeCoverUrl(existing?.coverUrl);
+    if (coverFileKey == null || !_coverFileExists(coverFileKey)) {
+      final resolved = await _resolveAndPersistCover(
+        track,
+        existingCoverUrl: existing?.coverUrl,
+      );
+      coverUrl = resolved.coverUrl ?? coverUrl;
+      if (resolved.fileKey != null) {
+        coverFileKey = resolved.fileKey;
+        if (resolved.newlyCreated) {
+          newlyCreatedCoverFileKey = resolved.fileKey;
         }
       }
     }
@@ -1902,21 +2024,98 @@ class DownloadService {
     _syncCollectionStatusesForTask(task, DownloadTaskStatus.failed);
   }
 
+  static String? _normalizeCoverUrl(String? raw) {
+    final trimmed = _normalizeOptional(raw);
+    if (trimmed == null) return null;
+    final lower = trimmed.toLowerCase();
+    if (lower == 'no_pic' ||
+        lower.contains('/undefined/') ||
+        lower.endsWith('/undefined') ||
+        lower.contains('/null/')) {
+      return null;
+    }
+    var out = trimmed;
+    if (out.contains('{size}')) {
+      out = out.replaceAll('{size}', '400');
+    }
+    if (out.startsWith('//')) {
+      out = 'https:$out';
+    }
+    if (!out.startsWith('http://') && !out.startsWith('https://')) {
+      return null;
+    }
+    return out;
+  }
+
   Future<String?> _resolveEffectiveCoverUrl(
     MusicTrack track, {
     String? existingCoverUrl,
+    bool ignoreDirect = false,
   }) async {
-    final direct =
-        _normalizeOptional(track.picUrl) ?? _normalizeOptional(existingCoverUrl);
-    if (direct != null) return direct;
+    if (!ignoreDirect) {
+      final direct = _normalizeCoverUrl(track.picUrl) ??
+          _normalizeCoverUrl(existingCoverUrl);
+      if (direct != null) return direct;
+    }
     final resolver = _resolveCoverUrl;
     if (resolver == null || _disposed) return null;
     try {
-      final resolved = await resolver(track);
-      return _normalizeOptional(resolved);
+      final queryTrack = ignoreDirect ? track.copyWith(picUrl: '') : track;
+      final resolved = await resolver(queryTrack);
+      return _normalizeCoverUrl(resolved);
     } catch (_) {
       return null;
     }
+  }
+
+  Future<({String? coverUrl, String? fileKey, bool newlyCreated})>
+      _resolveAndPersistCover(
+    MusicTrack track, {
+    String? existingCoverUrl,
+  }) async {
+    final directUrl = _normalizeCoverUrl(track.picUrl) ??
+        _normalizeCoverUrl(existingCoverUrl);
+    if (directUrl != null) {
+      final fetched = await _fetchAndPersistCoverWithStatus(directUrl);
+      if (fetched != null) {
+        return (
+          coverUrl: directUrl,
+          fileKey: fetched.fileKey,
+          newlyCreated: fetched.newlyCreated,
+        );
+      }
+      if (_disposed) {
+        return (coverUrl: null, fileKey: null, newlyCreated: false);
+      }
+      // Direct URL failed to download (e.g. expired/404/HTML): try fresh resolution.
+      final freshUrl = await _resolveEffectiveCoverUrl(
+        track,
+        ignoreDirect: true,
+      );
+      if (freshUrl != null && freshUrl != directUrl && !_disposed) {
+        final freshFetched = await _fetchAndPersistCoverWithStatus(freshUrl);
+        return (
+          coverUrl: freshUrl,
+          fileKey: freshFetched?.fileKey,
+          newlyCreated: freshFetched?.newlyCreated ?? false,
+        );
+      }
+      return (coverUrl: directUrl, fileKey: null, newlyCreated: false);
+    }
+
+    final resolvedUrl = await _resolveEffectiveCoverUrl(
+      track,
+      ignoreDirect: true,
+    );
+    if (resolvedUrl == null || _disposed) {
+      return (coverUrl: null, fileKey: null, newlyCreated: false);
+    }
+    final fetched = await _fetchAndPersistCoverWithStatus(resolvedUrl);
+    return (
+      coverUrl: resolvedUrl,
+      fileKey: fetched?.fileKey,
+      newlyCreated: fetched?.newlyCreated ?? false,
+    );
   }
 
   Future<String?> _fetchAndPersistCover(String url) async {
