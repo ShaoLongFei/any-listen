@@ -1,0 +1,23 @@
+{
+  "name": "@shared/host-core",
+  "type": "module",
+  "exports": {
+    "./adapter": "./src/adapter/index.ts",
+    "./preload": "./src/preload/index.ts",
+    "./handlers": "./src/handlers/index.ts",
+    "./modules": "./src/modules/index.ts",
+    "./modules/*": "./src/modules/*.ts"
+  },
+  "dependencies": {
+    "@any-listen/app": "workspace:@shared/app@*",
+    "@any-listen/common": "workspace:@shared/common@*",
+    "@any-listen/i18n": "workspace:@shared/i18n@*",
+    "@any-listen/nodejs": "workspace:@shared/nodejs@*",
+    "@any-listen/theme": "workspace:@shared/theme@*",
+    "message2call": "^2.0.3"
+  },
+  "devDependencies": {
+    "@any-listen/eslint": "workspace:@shared/eslint@*",
+    "@any-listen/types": "workspace:@shared/types@*"
+  }
+}

@@ -28,6 +28,7 @@ const tsxTests = [
   'packages/shared/app/modules/resources/winnerCache.test.mjs',
   'packages/shared/app/modules/roam/roam.test.ts',
   'packages/shared/app/modules/worker/extensionService/loaderPool.test.cjs',
+  'packages/shared/host-core/src/__tests__/boundary.test.ts',
 ]
 
 const nodeTests = [
