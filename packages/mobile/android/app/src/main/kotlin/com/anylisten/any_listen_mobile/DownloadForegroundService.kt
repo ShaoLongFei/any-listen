@@ -48,6 +48,9 @@ class DownloadForegroundService : Service() {
         @Volatile
         private var isServiceForeground = false
 
+        @Volatile
+        private var fgsStartDeniedForBatch = false
+
         fun setPauseAllListener(listener: (() -> Unit)?) {
             pauseAllListener = listener
         }
@@ -72,20 +75,52 @@ class DownloadForegroundService : Service() {
                 return
             }
 
+            val safeCompleted = completedCount.coerceAtLeast(0)
+            val safeTotal = totalCount.coerceAtLeast(1)
+            val safePercent = percent.coerceIn(0, 100)
+
+            // Once foregrounded, update notification directly instead of calling
+            // startForegroundService on every 250ms progress tick.
+            if (isServiceForeground) {
+                ensureNotificationChannel(appContext)
+                val notification = buildNotification(
+                    context = appContext,
+                    completedCount = safeCompleted,
+                    totalCount = safeTotal,
+                    percent = safePercent,
+                    currentTitle = currentTitle,
+                )
+                try {
+                    NotificationManagerCompat.from(appContext).notify(NOTIFICATION_ID, notification)
+                } catch (_: SecurityException) {
+                    // Notification permission revoked mid-download; continue without crashing.
+                } catch (_: Throwable) {
+                    // Ignore transient notification manager failures.
+                }
+                return
+            }
+
+            // Avoid spamming startForegroundService on every tick once denied for this batch.
+            if (fgsStartDeniedForBatch) {
+                return
+            }
+
             val intent = Intent(appContext, DownloadForegroundService::class.java).apply {
                 action = ACTION_START_OR_UPDATE
                 putExtra(EXTRA_ACTIVE_COUNT, activeCount)
-                putExtra(EXTRA_COMPLETED_COUNT, completedCount.coerceAtLeast(0))
-                putExtra(EXTRA_TOTAL_COUNT, totalCount.coerceAtLeast(1))
-                putExtra(EXTRA_PERCENT, percent.coerceIn(0, 100))
+                putExtra(EXTRA_COMPLETED_COUNT, safeCompleted)
+                putExtra(EXTRA_TOTAL_COUNT, safeTotal)
+                putExtra(EXTRA_PERCENT, safePercent)
                 putExtra(EXTRA_CURRENT_TITLE, currentTitle)
             }
 
             try {
                 ContextCompat.startForegroundService(appContext, intent)
             } catch (_: SecurityException) {
+                fgsStartDeniedForBatch = true
                 // Gracefully degrade when notification/FGS permission is denied.
             } catch (_: IllegalStateException) {
+                fgsStartDeniedForBatch = true
                 // Gracefully degrade on Android 12+ ForegroundServiceStartNotAllowedException.
             } catch (_: Throwable) {
                 // Never crash the app due to OEM background restrictions.
@@ -100,11 +135,83 @@ class DownloadForegroundService : Service() {
                 // Ignore if service was never started or already torn down.
             }
             isServiceForeground = false
+            fgsStartDeniedForBatch = false
             try {
                 NotificationManagerCompat.from(appContext).cancel(NOTIFICATION_ID)
             } catch (_: Throwable) {
                 // Ignore notification cleanup errors.
             }
+        }
+
+        private fun ensureNotificationChannel(context: Context) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+            try {
+                val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                    ?: return
+                val existing = manager.getNotificationChannel(CHANNEL_ID)
+                if (existing != null) return
+                val channel = NotificationChannel(
+                    CHANNEL_ID,
+                    CHANNEL_NAME,
+                    NotificationManager.IMPORTANCE_LOW,
+                ).apply {
+                    setShowBadge(false)
+                    setSound(null, null)
+                    enableVibration(false)
+                    enableLights(false)
+                    description = "显示离线歌曲与歌单下载进度"
+                }
+                manager.createNotificationChannel(channel)
+            } catch (_: Throwable) {
+                // Never crash on restricted OEM notification services.
+            }
+        }
+
+        private fun buildNotification(
+            context: Context,
+            completedCount: Int,
+            totalCount: Int,
+            percent: Int,
+            currentTitle: String,
+        ): Notification {
+            val pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+
+            val openAppIntent = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            val openAppPendingIntent = PendingIntent.getActivity(
+                context,
+                REQ_OPEN_APP,
+                openAppIntent,
+                pendingFlags,
+            )
+
+            val pauseAllIntent = Intent(context, DownloadForegroundService::class.java).apply {
+                action = ACTION_PAUSE_ALL
+            }
+            val pauseAllPendingIntent = PendingIntent.getService(
+                context,
+                REQ_PAUSE_ALL,
+                pauseAllIntent,
+                pendingFlags,
+            )
+
+            val title = "正在下载 $completedCount/$totalCount 首 · $percent%"
+            val text = currentTitle.trim().ifEmpty { "离线下载中..." }
+
+            return NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.stat_sys_download)
+                .setContentTitle(title)
+                .setContentText(text)
+                .setProgress(100, percent, false)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setSilent(true)
+                .setPriority(NotificationCompat.PRIORITY_LOW)
+                .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+                .setContentIntent(openAppPendingIntent)
+                .addAction(android.R.drawable.ic_media_pause, "暂停全部", pauseAllPendingIntent)
+                .build()
         }
 
         fun getFreeDiskBytes(rawPath: String?): Long? {
@@ -132,10 +239,12 @@ class DownloadForegroundService : Service() {
 
         when (intent.action) {
             ACTION_STOP -> {
+                fgsStartDeniedForBatch = false
                 stopForegroundAndSelf()
             }
             ACTION_PAUSE_ALL -> {
                 val listener = pauseAllListener
+                fgsStartDeniedForBatch = false
                 stopForegroundAndSelf()
                 try {
                     listener?.invoke()
@@ -146,6 +255,7 @@ class DownloadForegroundService : Service() {
             ACTION_START_OR_UPDATE -> {
                 val activeCount = intent.getIntExtra(EXTRA_ACTIVE_COUNT, 0)
                 if (activeCount <= 0) {
+                    fgsStartDeniedForBatch = false
                     stopForegroundAndSelf()
                     return START_NOT_STICKY
                 }
@@ -154,8 +264,9 @@ class DownloadForegroundService : Service() {
                 val percent = intent.getIntExtra(EXTRA_PERCENT, 0).coerceIn(0, 100)
                 val currentTitle = intent.getStringExtra(EXTRA_CURRENT_TITLE).orEmpty()
 
-                ensureNotificationChannel()
+                ensureNotificationChannel(this)
                 val notification = buildNotification(
+                    context = this,
                     completedCount = completedCount,
                     totalCount = totalCount,
                     percent = percent,
@@ -189,76 +300,6 @@ class DownloadForegroundService : Service() {
         super.onDestroy()
     }
 
-    private fun ensureNotificationChannel() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        try {
-            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-                ?: return
-            val existing = manager.getNotificationChannel(CHANNEL_ID)
-            if (existing != null) return
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                CHANNEL_NAME,
-                NotificationManager.IMPORTANCE_LOW,
-            ).apply {
-                setShowBadge(false)
-                setSound(null, null)
-                enableVibration(false)
-                enableLights(false)
-                description = "显示离线歌曲与歌单下载进度"
-            }
-            manager.createNotificationChannel(channel)
-        } catch (_: Throwable) {
-            // Never crash on restricted OEM notification services.
-        }
-    }
-
-    private fun buildNotification(
-        completedCount: Int,
-        totalCount: Int,
-        percent: Int,
-        currentTitle: String,
-    ): Notification {
-        val pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-
-        val openAppIntent = Intent(this, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        val openAppPendingIntent = PendingIntent.getActivity(
-            this,
-            REQ_OPEN_APP,
-            openAppIntent,
-            pendingFlags,
-        )
-
-        val pauseAllIntent = Intent(this, DownloadForegroundService::class.java).apply {
-            action = ACTION_PAUSE_ALL
-        }
-        val pauseAllPendingIntent = PendingIntent.getService(
-            this,
-            REQ_PAUSE_ALL,
-            pauseAllIntent,
-            pendingFlags,
-        )
-
-        val title = "正在下载 $completedCount/$totalCount 首 · $percent%"
-        val text = currentTitle.trim().ifEmpty { "离线下载中..." }
-
-        return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setContentTitle(title)
-            .setContentText(text)
-            .setProgress(100, percent, false)
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .setSilent(true)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
-            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
-            .setContentIntent(openAppPendingIntent)
-            .addAction(android.R.drawable.ic_media_pause, "暂停全部", pauseAllPendingIntent)
-            .build()
-    }
-
     private fun startForegroundSafely(notification: Notification): Boolean {
         val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
@@ -268,12 +309,15 @@ class DownloadForegroundService : Service() {
         return try {
             ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, fgsType)
             isServiceForeground = true
+            fgsStartDeniedForBatch = false
             true
         } catch (_: SecurityException) {
             isServiceForeground = false
+            fgsStartDeniedForBatch = true
             false
         } catch (_: IllegalStateException) {
             isServiceForeground = false
+            fgsStartDeniedForBatch = true
             false
         } catch (_: Throwable) {
             isServiceForeground = false

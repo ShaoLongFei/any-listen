@@ -72,6 +72,9 @@ class DownloadStore {
     ).isNotEmpty;
   }
 
+  bool isCoverKeyReferenced(String coverFileKey) =>
+      _isCoverKeyReferenced(coverFileKey);
+
   bool _isCoverKeyReferenced(String coverFileKey) {
     final inTracks = _sql.select(
       'SELECT 1 FROM downloaded_tracks WHERE cover_file_key = ? LIMIT 1',

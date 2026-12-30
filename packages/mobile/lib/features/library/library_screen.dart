@@ -23,11 +23,18 @@ import '../widgets/track_tile.dart';
 /// - Quick tiles for "最近播放" and "默认试听"
 /// - Custom user playlists section ("自建歌单")
 /// - Bookmarked platform songlists section ("收藏的歌单")
-class LibraryScreen extends ConsumerWidget {
+class LibraryScreen extends ConsumerStatefulWidget {
   const LibraryScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<LibraryScreen> createState() => _LibraryScreenState();
+}
+
+class _LibraryScreenState extends ConsumerState<LibraryScreen> {
+  final Set<String> _downloadingSonglistKeys = <String>{};
+
+  @override
+  Widget build(BuildContext context) {
     ref.watch(libraryRevisionProvider);
     final services = ref.read(mobileServicesProvider);
     final overview = ref.watch(downloadOverviewProvider).asData?.value ??
@@ -447,54 +454,60 @@ class LibraryScreen extends ConsumerWidget {
     WidgetRef ref,
     SonglistSummary item,
   ) async {
+    final key = '${item.source}:${item.id}';
+    if (!_downloadingSonglistKeys.add(key)) return;
     final services = ref.read(mobileServicesProvider);
     final messenger = ScaffoldMessenger.of(context);
-    final cached = services.catalog.peekSonglistDetail(item.source, item.id);
-    List<MusicTrack> tracks;
-    if (cached != null && cached.isNotEmpty) {
-      tracks = cached;
-    } else {
-      messenger.showSnackBar(
-        const SnackBar(
-          content: Text('正在获取歌单曲目…'),
-          duration: Duration(seconds: 1),
-        ),
-      );
-      try {
-        final (_, loaded) = await services.catalog.getSonglistDetail(
-          source: item.source,
-          id: item.id,
+    try {
+      final cached = services.catalog.peekSonglistDetail(item.source, item.id);
+      List<MusicTrack> tracks;
+      if (cached != null && cached.isNotEmpty) {
+        tracks = cached;
+      } else {
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text('正在获取歌单曲目…'),
+            duration: Duration(seconds: 1),
+          ),
         );
-        tracks = loaded;
-      } catch (e) {
-        if (!context.mounted) return;
-        final msg = FriendlyError.report(
-          e,
-          scope: 'library',
-          db: services.db,
-          fallback: '歌单加载失败，请稍后重试',
-        );
-        messenger.showSnackBar(SnackBar(content: Text(msg)));
-        return;
+        try {
+          final (_, loaded) = await services.catalog.getSonglistDetail(
+            source: item.source,
+            id: item.id,
+          );
+          tracks = loaded;
+        } catch (e) {
+          if (!context.mounted) return;
+          final msg = FriendlyError.report(
+            e,
+            scope: 'library',
+            db: services.db,
+            fallback: '歌单加载失败，请稍后重试',
+          );
+          messenger.showSnackBar(SnackBar(content: Text(msg)));
+          return;
+        }
       }
+      if (!context.mounted) return;
+      await DownloadQualitySheet.showForCollection(
+        context,
+        ref,
+        collectionMeta: DownloadCollectionMeta(
+          collectionId: 'online:${item.source}:${item.id}',
+          kind: 'online',
+          sourceListId: item.id,
+          sourcePlatform: item.source,
+          name: item.name,
+          author: item.author,
+          description: item.desc,
+          coverUrl: item.img,
+        ),
+        tracks: tracks,
+        isUserPlaylist: false,
+      );
+    } finally {
+      _downloadingSonglistKeys.remove(key);
     }
-    if (!context.mounted) return;
-    await DownloadQualitySheet.showForCollection(
-      context,
-      ref,
-      collectionMeta: DownloadCollectionMeta(
-        collectionId: 'online:${item.source}:${item.id}',
-        kind: 'online',
-        sourceListId: item.id,
-        sourcePlatform: item.source,
-        name: item.name,
-        author: item.author,
-        description: item.desc,
-        coverUrl: item.img,
-      ),
-      tracks: tracks,
-      isUserPlaylist: false,
-    );
   }
 
   void _showRenameDialog(BuildContext context, WidgetRef ref, UserPlaylist pl) {

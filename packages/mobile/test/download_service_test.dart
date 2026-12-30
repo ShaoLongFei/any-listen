@@ -1049,4 +1049,139 @@ void main() {
       DownloadTaskStatus.completed,
     );
   });
+
+  test('canceling mid-flight cancels resolved audio CancelToken and does not leak orphan cover or lyric', () async {
+    // Part A: task canceled while _resolveAudioStream is awaiting -> resolved.cancelToken is canceled
+    final tA = _track('81', picUrl: 'https://example.com/81.jpg');
+    final resolveEntered = Completer<void>();
+    final resolveRelease = Completer<void>();
+    final upstreamAudioToken = CancelToken();
+
+    final serviceA = DownloadService(
+      store: store,
+      db: db,
+      networkProbe: networkProbe,
+      retryDelay: Duration.zero,
+      getFreeDiskBytes: () async => 5 * 1024 * 1024 * 1024,
+      resolveAudioStream: (track, requestedQuality, cancelToken) async {
+        if (!resolveEntered.isCompleted) resolveEntered.complete();
+        await resolveRelease.future;
+        return ResolvedDownloadAudio(
+          stream: Stream.value(_mp3Bytes(81, length: 64)),
+          fileType: 'mp3',
+          actualQuality: requestedQuality,
+          contentLength: 64,
+          cancelToken: upstreamAudioToken,
+        );
+      },
+    );
+    await serviceA.init();
+    addTearDown(serviceA.dispose);
+
+    await serviceA.enqueueTracks([tA], '128k');
+    await resolveEntered.future.timeout(const Duration(seconds: 3));
+    final taskIdA = serviceA.snapshot.tasks.single.taskId;
+    await serviceA.cancelTask(taskIdA);
+    resolveRelease.complete();
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+
+    expect(upstreamAudioToken.isCancelled, isTrue);
+    expect(store.getDownloadedTrack('wy:81'), isNull);
+    serviceA.dispose();
+
+    // Part B: task canceled during cover fetch -> no orphan cover file and lyric resolver is not persisted
+    final tB = _track('82', picUrl: 'https://example.com/82.jpg');
+    final coverEntered = Completer<void>();
+    final coverRelease = Completer<void>();
+    var lyricCalls = 0;
+
+    final serviceB = DownloadService(
+      store: store,
+      db: db,
+      networkProbe: networkProbe,
+      retryDelay: Duration.zero,
+      getFreeDiskBytes: () async => 5 * 1024 * 1024 * 1024,
+      resolveAudioStream: (track, requestedQuality, cancelToken) async {
+        final bytes = _mp3Bytes(82, length: 64);
+        return ResolvedDownloadAudio(
+          stream: Stream.value(bytes),
+          fileType: 'mp3',
+          actualQuality: requestedQuality,
+          contentLength: bytes.length,
+          cancelToken: cancelToken,
+        );
+      },
+      fetchCoverBytes: (url) async {
+        if (!coverEntered.isCompleted) coverEntered.complete();
+        await coverRelease.future;
+        return Uint8List.fromList([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+      },
+      resolveLyric: (track) async {
+        lyricCalls++;
+        return (lyric: '[00:00.00]should-not-leak', tlyric: null, rlyric: null);
+      },
+    );
+    await serviceB.init();
+    addTearDown(serviceB.dispose);
+
+    await serviceB.enqueueTracks([tB], '128k');
+    await coverEntered.future.timeout(const Duration(seconds: 3));
+    final taskIdB = serviceB.snapshot.tasks.single.taskId;
+    await serviceB.cancelTask(taskIdB);
+    coverRelease.complete();
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+
+    expect(store.getDownloadedTrack('wy:82'), isNull);
+    expect(lyricCalls, 0);
+    expect(db.getDownloadedLyric('wy_82'), isNull);
+    final coversDir = store.coverFileFor('probe.jpg').parent;
+    final coverFiles = coversDir.existsSync() ? coversDir.listSync() : const <FileSystemEntity>[];
+    expect(coverFiles, isEmpty);
+    serviceB.dispose();
+
+    // Part C: task canceled during lyric fetch -> newly written cover & lyric are rolled back
+    final tC = _track('83', picUrl: 'https://example.com/83.jpg');
+    final lyricEntered = Completer<void>();
+    final lyricRelease = Completer<void>();
+
+    final serviceC = DownloadService(
+      store: store,
+      db: db,
+      networkProbe: networkProbe,
+      retryDelay: Duration.zero,
+      getFreeDiskBytes: () async => 5 * 1024 * 1024 * 1024,
+      resolveAudioStream: (track, requestedQuality, cancelToken) async {
+        final bytes = _mp3Bytes(83, length: 64);
+        return ResolvedDownloadAudio(
+          stream: Stream.value(bytes),
+          fileType: 'mp3',
+          actualQuality: requestedQuality,
+          contentLength: bytes.length,
+          cancelToken: cancelToken,
+        );
+      },
+      fetchCoverBytes: (url) async {
+        return Uint8List.fromList([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x11]);
+      },
+      resolveLyric: (track) async {
+        if (!lyricEntered.isCompleted) lyricEntered.complete();
+        await lyricRelease.future;
+        return (lyric: '[00:00.00]should-be-deleted', tlyric: null, rlyric: null);
+      },
+    );
+    await serviceC.init();
+    addTearDown(serviceC.dispose);
+
+    await serviceC.enqueueTracks([tC], '128k');
+    await lyricEntered.future.timeout(const Duration(seconds: 3));
+    final taskIdC = serviceC.snapshot.tasks.single.taskId;
+    await serviceC.cancelTask(taskIdC);
+    lyricRelease.complete();
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+
+    expect(store.getDownloadedTrack('wy:83'), isNull);
+    expect(db.getDownloadedLyric('wy_83'), isNull);
+    final coverFilesAfterC = coversDir.existsSync() ? coversDir.listSync() : const <FileSystemEntity>[];
+    expect(coverFilesAfterC, isEmpty);
+  });
 }

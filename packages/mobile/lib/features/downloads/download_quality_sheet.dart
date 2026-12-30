@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/app_providers.dart';
 import '../../core/download/download_models.dart';
 import '../../core/download/download_service.dart';
+import '../../core/errors/friendly_error.dart';
 import '../../core/models/music_models.dart';
 import '../../core/net/network_probe.dart';
 import '../../theme/journal_theme.dart';
@@ -317,6 +318,17 @@ class _DownloadQualitySheetState extends ConsumerState<DownloadQualitySheet> {
       messenger
         ..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(content: Text(notice)));
+    } catch (e) {
+      if (!mounted) return;
+      final msg = FriendlyError.report(
+        e,
+        scope: 'downloads',
+        db: services.db,
+        fallback: '加入下载队列失败，请稍后重试',
+      );
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(msg)));
     } finally {
       if (mounted) {
         setState(() => _submitting = false);
@@ -366,6 +378,17 @@ class _DownloadQualitySheetState extends ConsumerState<DownloadQualitySheet> {
           ),
         ),
       );
+    } catch (e) {
+      if (!mounted) return;
+      final msg = FriendlyError.report(
+        e,
+        scope: 'downloads',
+        db: services.db,
+        fallback: '关闭离线同步失败，请稍后重试',
+      );
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(msg)));
     } finally {
       if (mounted) {
         setState(() => _submitting = false);

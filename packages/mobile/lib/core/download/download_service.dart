@@ -1096,6 +1096,7 @@ class DownloadService {
           audioExt: adopted.audioExt,
           audioSizeBytes: adopted.audioSizeBytes,
           actualQuality: adopted.actualQuality,
+          token: token,
         );
         partFile = null;
         return;
@@ -1109,10 +1110,13 @@ class DownloadService {
         task.requestedQuality,
         token,
       );
-      _throwIfCanceled(task.taskId, token);
-
       if (resolved == null) {
+        _throwIfCanceled(task.taskId, token);
         throw Exception('暂无可用音源下载 ${track.name}');
+      }
+      if (_isTaskCanceled(task.taskId, token)) {
+        resolved.cancelToken?.cancel('task canceled');
+        _throwIfCanceled(task.taskId, token);
       }
       if (resolved.cancelToken != null &&
           !identical(resolved.cancelToken, token)) {
@@ -1170,6 +1174,7 @@ class DownloadService {
         audioExt: ext,
         audioSizeBytes: sizeBytes,
         actualQuality: resolvedQuality,
+        token: token,
       );
       partFile = null;
     } on _TaskCanceledException {
@@ -1408,22 +1413,58 @@ class DownloadService {
     required String audioExt,
     required int audioSizeBytes,
     required String actualQuality,
+    required CancelToken token,
   }) async {
+    final initialLatestTask = _findTaskByTrackKey(task.trackKey);
+    if (initialLatestTask == null ||
+        initialLatestTask.taskId != task.taskId ||
+        _isTaskCanceled(task.taskId, token)) {
+      _deleteFileBestEffort(partFile);
+      return;
+    }
+
     String? coverFileKey = existing?.coverFileKey;
+    String? newlyCreatedCoverFileKey;
     final coverUrl = _normalizeOptional(track.picUrl) ?? existing?.coverUrl;
     if (coverUrl != null &&
         (coverFileKey == null || !_coverFileExists(coverFileKey))) {
-      coverFileKey = await _fetchAndPersistCover(coverUrl);
+      final fetched = await _fetchAndPersistCoverWithStatus(coverUrl);
+      if (fetched != null) {
+        coverFileKey = fetched.fileKey;
+        if (fetched.newlyCreated) {
+          newlyCreatedCoverFileKey = fetched.fileKey;
+        }
+      }
+    }
+
+    final midLatestTask = _findTaskByTrackKey(task.trackKey);
+    if (midLatestTask == null ||
+        midLatestTask.taskId != task.taskId ||
+        _isTaskCanceled(task.taskId, token)) {
+      _deleteFileBestEffort(partFile);
+      _deleteUnreferencedCoverBestEffort(newlyCreatedCoverFileKey);
+      return;
     }
 
     var hasLyric = existing?.hasLyric ?? false;
+    var newlyCreatedLyric = false;
     if (!hasLyric) {
-      hasLyric = await _fetchAndPersistLyric(track);
+      final lyricResult = await _fetchAndPersistLyricWithStatus(track);
+      hasLyric = lyricResult.hasLyric;
+      newlyCreatedLyric = lyricResult.newlyCreated;
     }
 
     final latestTask = _findTaskByTrackKey(task.trackKey);
-    if (_disposed || latestTask == null || latestTask.taskId != task.taskId) {
+    if (latestTask == null ||
+        latestTask.taskId != task.taskId ||
+        _isTaskCanceled(task.taskId, token)) {
       _deleteFileBestEffort(partFile);
+      _deleteUnreferencedCoverBestEffort(newlyCreatedCoverFileKey);
+      if (newlyCreatedLyric) {
+        try {
+          db.deleteDownloadedLyric(track.id);
+        } catch (_) {}
+      }
       return;
     }
 
@@ -1654,6 +1695,13 @@ class DownloadService {
   }
 
   Future<String?> _fetchAndPersistCover(String url) async {
+    final result = await _fetchAndPersistCoverWithStatus(url);
+    return result?.fileKey;
+  }
+
+  Future<({String fileKey, bool newlyCreated})?> _fetchAndPersistCoverWithStatus(
+    String url,
+  ) async {
     final fetcher = _fetchCoverBytes;
     if (fetcher == null || _disposed) return null;
     try {
@@ -1664,14 +1712,14 @@ class DownloadService {
       final fileKey = '${HostCrypto.sha256(url).substring(0, 24)}.$ext';
       final finalFile = store.coverFileFor(fileKey);
       if (finalFile.existsSync() && finalFile.lengthSync() > 0) {
-        return fileKey;
+        return (fileKey: fileKey, newlyCreated: false);
       }
       final partFile = File('${finalFile.path}.part');
       try {
         partFile.writeAsBytesSync(bytes, flush: true);
         if (finalFile.existsSync()) finalFile.deleteSync();
         partFile.renameSync(finalFile.path);
-        return fileKey;
+        return (fileKey: fileKey, newlyCreated: true);
       } catch (_) {
         _deleteFileBestEffort(partFile);
         return null;
@@ -1679,6 +1727,15 @@ class DownloadService {
     } catch (_) {
       return null;
     }
+  }
+
+  void _deleteUnreferencedCoverBestEffort(String? coverFileKey) {
+    if (coverFileKey == null || coverFileKey.isEmpty) return;
+    try {
+      if (!store.isCoverKeyReferenced(coverFileKey)) {
+        _deleteFileBestEffort(store.coverFileFor(coverFileKey));
+      }
+    } catch (_) {}
   }
 
   Future<void> _fetchAndPersistCollectionCover(
@@ -1692,14 +1749,20 @@ class DownloadService {
     _emitNow();
   }
 
-  Future<bool> _fetchAndPersistLyric(MusicTrack track) async {
-    if (db.getDownloadedLyric(track.id) != null) return true;
+  Future<({bool hasLyric, bool newlyCreated})> _fetchAndPersistLyricWithStatus(
+    MusicTrack track,
+  ) async {
+    if (db.getDownloadedLyric(track.id) != null) {
+      return (hasLyric: true, newlyCreated: false);
+    }
     final resolver = _resolveLyric;
-    if (resolver == null || _disposed) return false;
+    if (resolver == null || _disposed) {
+      return (hasLyric: false, newlyCreated: false);
+    }
     try {
       final result = await resolver(track);
       if (result == null || result.lyric.trim().isEmpty || _disposed) {
-        return false;
+        return (hasLyric: false, newlyCreated: false);
       }
       db.saveDownloadedLyric(
         track.id,
@@ -1710,9 +1773,9 @@ class DownloadService {
         tlyric: result.tlyric,
         rlyric: result.rlyric,
       );
-      return true;
+      return (hasLyric: true, newlyCreated: true);
     } catch (_) {
-      return false;
+      return (hasLyric: false, newlyCreated: false);
     }
   }
 
@@ -1849,6 +1912,10 @@ class DownloadService {
   void _cancelRetryTimer(String taskId) {
     _retryTimers.remove(taskId)?.cancel();
     _retryDelayedTaskIds.remove(taskId);
+  }
+
+  bool _isTaskCanceled(String taskId, CancelToken token) {
+    return _disposed || _cancelReasons[taskId] != null || token.isCancelled;
   }
 
   void _throwIfCanceled(String taskId, CancelToken token) {

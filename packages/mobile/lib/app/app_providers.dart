@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:dio/dio.dart';
@@ -249,18 +250,57 @@ class MobileAppServices {
         return (lyric: data.lyric, tlyric: data.tlyric, rlyric: data.rlyric);
       },
       fetchCoverBytes: (url) async {
+        const maxCoverBytes = 10 * 1024 * 1024;
         final normalized = CoverArtImage.normalizeUrl(url);
         if (normalized == null) return null;
-        final resp = await coverDio.get<List<int>>(
+        final resp = await coverDio.get<ResponseBody>(
           normalized,
           options: Options(
             headers: CoverArtImage.headersForUrl(normalized),
-            responseType: ResponseType.bytes,
+            responseType: ResponseType.stream,
           ),
         );
-        final data = resp.data;
-        if (data == null || data.isEmpty) return null;
-        return Uint8List.fromList(data);
+        final body = resp.data;
+        if (body == null) return null;
+        final contentLengthRaw =
+            resp.headers.value(Headers.contentLengthHeader);
+        final contentLength = int.tryParse(contentLengthRaw ?? '');
+        if (contentLength != null && contentLength > maxCoverBytes) {
+          await body.stream.listen((_) {}).cancel();
+          return null;
+        }
+        final builder = BytesBuilder(copy: false);
+        final completer = Completer<Uint8List?>();
+        late StreamSubscription<List<int>> sub;
+        sub = body.stream.listen(
+          (chunk) {
+            if (completer.isCompleted) return;
+            if (builder.length + chunk.length > maxCoverBytes) {
+              completer.complete(null);
+              unawaited(sub.cancel());
+              return;
+            }
+            builder.add(chunk);
+          },
+          onError: (Object error, StackTrace stackTrace) {
+            if (!completer.isCompleted) {
+              completer.completeError(error, stackTrace);
+            }
+          },
+          onDone: () {
+            if (!completer.isCompleted) {
+              completer.complete(
+                builder.isEmpty ? null : builder.takeBytes(),
+              );
+            }
+          },
+          cancelOnError: true,
+        );
+        try {
+          return await completer.future;
+        } finally {
+          await sub.cancel();
+        }
       },
       isForegroundBusy: () => resolver.isForegroundResolving,
       onLog: logFn,
