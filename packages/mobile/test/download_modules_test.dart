@@ -967,6 +967,44 @@ void main() {
       await scheduler.cancelTask('task_active');
       expect(store.findTaskByTrackKey(buildTrackKey(t1)), isNull);
     });
+
+    test('re-validates queued candidates after getFreeDiskBytes completes so paused and removed tasks are not launched', () async {
+      final diskRequested = Completer<void>();
+      final diskGate = Completer<int>();
+      final executedTaskIds = <String>[];
+
+      final scheduler = createScheduler(
+        getFreeDiskBytes: () {
+          if (!diskRequested.isCompleted) diskRequested.complete();
+          return diskGate.future;
+        },
+        onExecuteTask: (task, _) async {
+          executedTaskIds.add(task.taskId);
+        },
+      );
+      addTearDown(scheduler.dispose);
+
+      final t1 = _track('stale_pause');
+      final t2 = _track('stale_remove');
+      store.upsertTask(queuedTask(t1, taskId: 'task_stale_pause'));
+      store.upsertTask(queuedTask(t2, taskId: 'task_stale_remove'));
+
+      scheduler.init();
+      await diskRequested.future.timeout(const Duration(seconds: 2));
+
+      await scheduler.pauseTask('task_stale_pause');
+      store.removeSingleTracks([buildTrackKey(t2)]);
+
+      diskGate.complete(10 * 1024 * 1024 * 1024);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      expect(executedTaskIds, isEmpty);
+      expect(
+        store.findTaskByTrackKey(buildTrackKey(t1))!.status,
+        DownloadTaskStatus.paused,
+      );
+      expect(store.findTaskByTrackKey(buildTrackKey(t2)), isNull);
+    });
   });
 
   group('DownloadTaskExecutor', () {

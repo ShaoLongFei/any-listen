@@ -333,21 +333,26 @@ export class DownloadWorker {
       if (controller.signal.aborted || this.scheduler.isDisposed()) return
       await this.handleWorkerFailure(scope, task, err, worker.key)
     } finally {
-      if (partPath) {
-        await fs.unlink(partPath).catch(() => {})
-      }
-      if (!committed && (adoptedAudioKey || adoptedCoverKey)) {
-        const latestExisting = await this.scheduler.runInScope(scope, () => this.deps.db.dlGetTrack(task.trackKey))
-        if (adoptedAudioKey && adoptedAudioKey !== latestExisting?.audioFileKey) {
-          await this.deps.filePool.release('audio', adoptedAudioKey, scope).catch(() => {})
+      try {
+        if (partPath) {
+          await fs.unlink(partPath).catch(() => {})
         }
-        if (adoptedCoverKey && adoptedCoverKey !== latestExisting?.coverFileKey) {
-          await this.deps.filePool.release('covers', adoptedCoverKey, scope).catch(() => {})
+        if (!committed && (adoptedAudioKey || adoptedCoverKey)) {
+          const latestExisting = await this.scheduler.runInScope(scope, () => this.deps.db.dlGetTrack(task.trackKey))
+          if (adoptedAudioKey && adoptedAudioKey !== latestExisting?.audioFileKey) {
+            await this.deps.filePool.release('audio', adoptedAudioKey, scope).catch(() => {})
+          }
+          if (adoptedCoverKey && adoptedCoverKey !== latestExisting?.coverFileKey) {
+            await this.deps.filePool.release('covers', adoptedCoverKey, scope).catch(() => {})
+          }
         }
-      }
-      this.scheduler.releaseWorkerSlot(worker.key)
-      if (!this.scheduler.isDisposed()) {
-        void this.scheduler.pump()
+      } catch {
+        // Best-effort cleanup during teardown
+      } finally {
+        this.scheduler.releaseWorkerSlot(worker.key)
+        if (!this.scheduler.isDisposed()) {
+          void this.scheduler.pump()
+        }
       }
     }
   }

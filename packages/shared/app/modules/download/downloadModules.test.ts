@@ -26,7 +26,7 @@ import {
 } from './downloadHelpers'
 import { DownloadReuse } from './downloadReuse'
 import { DownloadScheduler } from './downloadScheduler'
-import { writeTempFileFromStream } from './downloadWorker'
+import { DownloadWorker, writeTempFileFromStream } from './downloadWorker'
 import { GlobalDownloadFilePool } from './filePool'
 import { buildAudioFileKey, buildCoverFileKey, buildDownloadTrackKey } from './quality'
 import type { DownloadDbAdapter, DownloadDependencies, FetchedCover, SharedCacheAudioMatch } from './types'
@@ -945,4 +945,147 @@ test('writeTempFileFromStream writes chunks, reports byte progress, and aborts/d
   await assert.rejects(writePromise, /Aborted/)
   assert.deepEqual(abortProgress, [7])
   assert.equal(abortStream.destroyed, true)
+})
+
+test('DownloadWorker.runWorker guards finally dlGetTrack error during abort/teardown after adoptFromTemp and releases worker slot', async (t) => {
+  const tempDir = await makeTempDir(t)
+  const filePool = new GlobalDownloadFilePool(tempDir)
+  await filePool.init()
+  const fx = createMultiScopeFixture()
+
+  let throwOnDlGetTrack = false
+  let dlGetTrackCalls = 0
+  let firstTaskId = ''
+  const workerDispatched = createDeferred<Promise<void>>()
+  const secondDispatched = createDeferred<string>()
+  const releasedKeys: string[] = []
+
+  const db = {
+    ...fx.db,
+    dlGetTrack: (trackKey: string) => {
+      dlGetTrackCalls++
+      if (throwOnDlGetTrack) {
+        throw new Error('DB closed during teardown')
+      }
+      return fx.db.dlGetTrack(trackKey)
+    },
+    dlUpdateTaskStatus: (
+      taskId: string,
+      patch: {
+        status: AnyListen.DownloadV2.DownloadTaskStatus
+        errorMessage?: string | null
+        retryCount?: number
+        allowCellular?: boolean
+        progressBytes?: number
+        totalBytes?: number
+      }
+    ) => {
+      const s = fx.getState()
+      const task = s.tasks.get(taskId)
+      if (!task) return
+      s.tasks.set(taskId, {
+        ...task,
+        status: patch.status,
+        errorMessage: patch.errorMessage !== undefined ? patch.errorMessage : task.errorMessage,
+        retryCount: patch.retryCount !== undefined ? patch.retryCount : task.retryCount,
+        allowCellular: patch.allowCellular !== undefined ? patch.allowCellular : task.allowCellular,
+        progressBytes: patch.progressBytes !== undefined ? patch.progressBytes : task.progressBytes,
+        totalBytes: patch.totalBytes !== undefined ? patch.totalBytes : task.totalBytes,
+        updatedAt: Date.now(),
+      })
+    },
+    dlUpdateTaskProgress: (taskId: string, progressBytes: number, totalBytes: number) => {
+      const s = fx.getState()
+      const task = s.tasks.get(taskId)
+      if (!task) return
+      s.tasks.set(taskId, { ...task, progressBytes, totalBytes, updatedAt: Date.now() })
+    },
+    dlGetOverview: () => {
+      const s = fx.getState()
+      return {
+        singles: [],
+        collections: [],
+        tasks: [...s.tasks.values()].map((task) => structuredClone(task)),
+        totalDownloadedBytes: 0,
+      }
+    },
+  } as unknown as DownloadDbAdapter
+
+  let scheduler!: DownloadScheduler
+  let worker!: DownloadWorker
+
+  const deps: DownloadDependencies = {
+    runInScope: fx.runInScope,
+    db,
+    filePool,
+    maxConcurrent: 1,
+    getFreeDiskBytes: async () => 10 * 1024 * 1024 * 1024,
+    resolveAudioStream: async () => ({
+      stream: Readable.from([Buffer.from('adopted-audio-bytes')]),
+      actualQuality: '320k',
+      ext: 'mp3',
+      totalBytes: 19,
+    }),
+    fetchCover: async () => {
+      // Simulate abort + scoped DB teardown right after adoptFromTemp has succeeded.
+      scheduler.abortWorker('scope-a', firstTaskId, 'dispose')
+      throwOnDlGetTrack = true
+      return null
+    },
+  }
+
+  scheduler = new DownloadScheduler({
+    deps,
+    getOverview: (scope) => fx.runInScope(scope, () => db.dlGetOverview()),
+    onDispatchWorker: async (activeWorker, task) => {
+      if (task.taskId === firstTaskId) {
+        const runPromise = worker.runWorker(activeWorker, task)
+        workerDispatched.resolve(runPromise)
+        await runPromise
+        return
+      }
+      secondDispatched.resolve(task.taskId)
+      scheduler.releaseWorkerSlot(activeWorker.key)
+    },
+  })
+  t.after(() => scheduler.dispose())
+
+  const origReleaseWorkerSlot = scheduler.releaseWorkerSlot.bind(scheduler)
+  scheduler.releaseWorkerSlot = (key: string) => {
+    releasedKeys.push(key)
+    origReleaseWorkerSlot(key)
+  }
+
+  const enricher = new DownloadEnricher({
+    deps,
+    withScopeMutationLock: fx.withScopeMutationLock,
+    isDisposed: () => scheduler.isDisposed(),
+    getDisposeSignal: () => scheduler.getDisposeSignal(),
+  })
+
+  worker = new DownloadWorker({
+    deps,
+    scheduler,
+    enricher,
+    assetTracker: fx.assetTracker,
+  })
+
+  const t1 = makeTrack('tx', 'teardown-1', 'Teardown 1', 'https://example.com/teardown-1.jpg')
+  const t2 = makeTrack('tx', 'teardown-2', 'Teardown 2')
+  firstTaskId = `task-${buildDownloadTrackKey(t1)}`
+  const secondTaskId = `task-${buildDownloadTrackKey(t2)}`
+  fx.getState('scope-a').tasks.set(firstTaskId, makeTaskRecord(t1, { taskId: firstTaskId }))
+  await filePool.setAccountHasPendingTasks('scope-a', true)
+
+  await scheduler.pump()
+  await assert.doesNotReject(workerDispatched.promise)
+
+  assert.equal(dlGetTrackCalls, 2)
+  assert.ok(releasedKeys.includes(workerKey('scope-a', firstTaskId)))
+
+  // Confirm the slot is genuinely free and a subsequent queued task can be dispatched.
+  throwOnDlGetTrack = false
+  fx.getState('scope-a').tasks.set(secondTaskId, makeTaskRecord(t2, { taskId: secondTaskId }))
+  await scheduler.pump()
+  assert.equal(await secondDispatched.promise, secondTaskId)
 })

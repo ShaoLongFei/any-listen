@@ -511,28 +511,39 @@ class DownloadScheduler {
             _scheduleForegroundRetry();
             break;
           }
-          if (shouldWaitForWifi(allowCellular: task.allowCellular)) {
+          final latest = store.findTaskByTrackKey(task.trackKey);
+          if (latest == null ||
+              latest.taskId != task.taskId ||
+              latest.status != DownloadTaskStatus.queued ||
+              _activeTokens.containsKey(latest.taskId) ||
+              _retryDelayedTaskIds.contains(latest.taskId)) {
+            continue;
+          }
+          if (shouldWaitForWifi(allowCellular: latest.allowCellular)) {
             store.updateTaskStatus(
-              task.taskId,
+              latest.taskId,
               DownloadTaskStatus.waitingWifi,
               clearError: true,
             );
-            syncCollectionStatusesForTask(task, DownloadTaskStatus.waitingWifi);
+            syncCollectionStatusesForTask(
+              latest,
+              DownloadTaskStatus.waitingWifi,
+            );
             launched = true;
             continue;
           }
 
           final token = CancelToken();
-          _activeTokens[task.taskId] = token;
-          _cancelReasons.remove(task.taskId);
+          _activeTokens[latest.taskId] = token;
+          _cancelReasons.remove(latest.taskId);
           store.updateTaskStatus(
-            task.taskId,
+            latest.taskId,
             DownloadTaskStatus.resolving,
             clearError: true,
           );
-          syncCollectionStatusesForTask(task, DownloadTaskStatus.resolving);
+          syncCollectionStatusesForTask(latest, DownloadTaskStatus.resolving);
           launched = true;
-          unawaited(_onExecuteTask(task, token));
+          unawaited(_onExecuteTask(latest, token));
         }
 
         if (launched) {
