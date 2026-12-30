@@ -238,7 +238,7 @@ export const getMusicUrl = async (info: AnyListen.IPCMusic.GetMusicUrlInfo): Pro
     let timeout: null | number = setTimeout(() => {
       timeout = null
       reject(new Error('find music timeout'))
-    }, 30_000)
+    }, 12_000)
     getMusicUrlFromRemote(info)
       .then(resolve)
       .catch(reject)

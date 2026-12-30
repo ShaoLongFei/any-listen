@@ -13,7 +13,11 @@ const lastPrepStatus = new Map<string, string>()
 export const createExposeMusic = () => {
   return {
     async getMusicUrl(event, info) {
-      return sessionMusicUrl(session(event), info, getMusicUrl)
+      return sessionMusicUrl(session(event), info, getMusicUrl, (stage) => {
+        if (info.traceId) {
+          void event.remote.executeCommand('audioResolveStage', [info.traceId, stage]).catch(() => {})
+        }
+      })
     },
     async getMusicUrlCount(event) {
       return workers.dbService.musicUrlCount()

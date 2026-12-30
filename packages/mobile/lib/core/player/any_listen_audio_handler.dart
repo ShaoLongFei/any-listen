@@ -889,7 +889,7 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
         duration: Duration.zero,
         clearLyric: true,
         resolveStatus: PlaybackResolveStatus(
-          stage: 'resolving',
+          stage: 'resolving_primary',
           quality: resolver.preferredQuality,
         ),
       ),
@@ -917,6 +917,17 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
         track,
         cancelToken: cancelToken,
         allowNegativeCache: isAutoSkip || allowNegativeCache,
+        onStage: (stage) {
+          if (cancelToken.isCancelled || _snapshot.currentIndex != index) return;
+          _emit(
+            _snapshot.copyWith(
+              resolveStatus: PlaybackResolveStatus(
+                stage: stage,
+                quality: resolver.preferredQuality,
+              ),
+            ),
+          );
+        },
       );
       if (cancelToken.isCancelled) return;
 
@@ -992,12 +1003,15 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
         'player',
         'resolve error id=${track.id}: $e',
       );
-      final friendlyErr = FriendlyError.report(
-        e,
-        scope: 'player.resolve',
-        db: db,
-        fallback: '歌曲加载失败，请稍后重试',
-      );
+      final isTimeout = e is TimeoutException || e.toString().toLowerCase().contains('timeout');
+      final friendlyErr = isTimeout
+          ? (_snapshot.queue.length > 1 ? '解析超时，即将切换下一首...' : '解析超时')
+          : FriendlyError.report(
+              e,
+              scope: 'player.resolve',
+              db: db,
+              fallback: '歌曲加载失败，请稍后重试',
+            );
       _consecutiveLoadErrors += 1;
       _emit(
         _snapshot.copyWith(
@@ -1013,8 +1027,11 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
         final nextIdx = _resolveNextIndex();
         if (nextIdx != index) {
           scheduledAutoSkip = true;
+          final skipDelay = isTimeout
+              ? const Duration(seconds: 1)
+              : const Duration(milliseconds: 150);
           unawaited(
-            Future<void>.delayed(const Duration(milliseconds: 150), () {
+            Future<void>.delayed(skipDelay, () {
               if (!cancelToken.isCancelled && _snapshot.currentIndex == index) {
                 unawaited(_loadAndPlayIndex(nextIdx, isAutoSkip: true));
               } else if (_activeResolveCancel == cancelToken) {

@@ -224,5 +224,98 @@ void main() {
       expect(rangeResp.data!.length, 1024);
       expect(rangeResp.headers.value('content-range'), 'bytes 0-1023/${validMp3.length}');
     });
+
+    test('detects tail-moov M4A and serves tail 206 immediately via parallel Range before mdat completes', () async {
+      Uint8List box(String type, List<int> payload) {
+        final out = Uint8List(8 + payload.length);
+        final bd = ByteData.sublistView(out);
+        bd.setUint32(0, out.length, Endian.big);
+        out.setRange(4, 8, type.codeUnits);
+        out.setRange(8, out.length, payload);
+        return out;
+      }
+
+      final ftyp = box('ftyp', 'M4A \x00\x00\x00\x00M4A mp42isom'.codeUnits);
+      final mdat = box('mdat', List<int>.filled(128 * 1024, 0x55));
+      final moov = box('moov', List<int>.filled(256, 0x22));
+      final tailM4a = Uint8List.fromList([...ftyp, ...mdat, ...moov]);
+      final fastM4a = Uint8List.fromList([...ftyp, ...moov, ...mdat]);
+
+      expect(AudioStreamValidator.detectTailMoovRange(fastM4a.sublist(0, 64), fastM4a.length), isNull);
+      final detected = AudioStreamValidator.detectTailMoovRange(tailM4a.sublist(0, 64), tailM4a.length);
+      expect(detected, isNotNull);
+      expect(detected!.$1, ftyp.length + mdat.length);
+      expect(detected.$2, tailM4a.length - 1);
+
+      final releaseMdat = Completer<void>();
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() {
+        if (!releaseMdat.isCompleted) releaseMdat.complete();
+        return server.close(force: true);
+      });
+
+      server.listen((req) async {
+        final range = req.headers.value(HttpHeaders.rangeHeader);
+        if (range != null) {
+          final m = RegExp(r'bytes=(\d+)-(\d*)').firstMatch(range)!;
+          final s = int.parse(m.group(1)!);
+          final e = m.group(2)!.isEmpty ? tailM4a.length - 1 : int.parse(m.group(2)!);
+          final slice = tailM4a.sublist(s, e + 1);
+          req.response.statusCode = HttpStatus.partialContent;
+          req.response.headers.set(HttpHeaders.contentTypeHeader, 'audio/mp4');
+          req.response.headers.set(HttpHeaders.acceptRangesHeader, 'bytes');
+          req.response.headers.set(HttpHeaders.contentRangeHeader, 'bytes $s-$e/${tailM4a.length}');
+          req.response.contentLength = slice.length;
+          req.response.add(slice);
+          await req.response.close();
+          return;
+        }
+        req.response.statusCode = HttpStatus.ok;
+        req.response.bufferOutput = false;
+        req.response.headers.set(HttpHeaders.contentTypeHeader, 'audio/mp4');
+        req.response.headers.set(HttpHeaders.acceptRangesHeader, 'bytes');
+        req.response.contentLength = tailM4a.length;
+        // Stream only the prefix first; hold mdat gated until tail 206 is verified!
+        req.response.add(tailM4a.sublist(0, 64));
+        await req.response.flush();
+        await releaseMdat.future;
+        req.response.add(tailM4a.sublist(64));
+        await req.response.close();
+      });
+
+      final racer = SourceRacer();
+      final winner = await racer.openAndValidateUrl(
+        sourceId: 'tail_m4a',
+        url: 'http://127.0.0.1:${server.port}/tail.m4a',
+      );
+      expect(winner.fileType, 'm4a');
+      expect(winner.tailRange, isNotNull);
+
+      final tmpCache = Directory.systemTemp.createTempSync('any_listen_tail_cache_');
+      addTearDown(() => tmpCache.deleteSync(recursive: true));
+      final proxy = AudioCacheProxy(cacheDirPath: tmpCache.path);
+      addTearDown(proxy.dispose);
+
+      final key = AudioCacheProxy.cacheKey('mg_tail', '128k');
+      final proxyUri = await proxy.startCachingStream(key, winner);
+
+      // Request tail moov BEFORE releaseMdat completes -> must return 206 immediately!
+      final dio = Dio();
+      final tailResp = await dio
+          .get<List<int>>(
+            proxyUri.toString(),
+            options: Options(
+              responseType: ResponseType.bytes,
+              headers: {'Range': 'bytes=${detected.$1}-${detected.$2}'},
+            ),
+          )
+          .timeout(const Duration(seconds: 2));
+      expect(tailResp.statusCode, 206);
+      expect(tailResp.data, equals(moov));
+
+      releaseMdat.complete();
+      await proxy.waitForDownload(key);
+      expect(proxy.getCompleteFile(key)!.lengthSync(), tailM4a.length);
+    });
   });
 }

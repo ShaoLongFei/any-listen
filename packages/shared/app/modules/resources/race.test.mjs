@@ -176,3 +176,90 @@ test('raceMusicUrls forwards uncompressed upstream contentLength to prepare meta
   })
   assert.equal(gzipMeta.contentLength, undefined)
 })
+
+test('raceMusicUrls probes tail-moov M4A in parallel via Range: rejects trial clip early and forwards tailRange for valid track', async (t) => {
+  const { createServer } = await import('node:http')
+  const { once } = await import('node:events')
+
+  const box = (type, payload) => {
+    const header = Buffer.alloc(8)
+    header.writeUInt32BE(8 + payload.length, 0)
+    header.write(type, 4, 'latin1')
+    return Buffer.concat([header, payload])
+  }
+  const makeTailM4a = (sec) => {
+    const ftyp = box('ftyp', Buffer.from('M4A \x00\x00\x00\x00M4A mp42isom', 'latin1'))
+    const mdat = box('mdat', Buffer.alloc(128 * 1024, 0x55))
+    const mvhd = Buffer.alloc(100)
+    mvhd.writeUInt32BE(44100, 12)
+    mvhd.writeUInt32BE(Math.round(sec * 44100), 16)
+    const moov = box('moov', box('mvhd', mvhd))
+    return Buffer.concat([ftyp, mdat, moov])
+  }
+
+  const trialBuf = makeTailM4a(41.5)
+  const fullBuf = makeTailM4a(228)
+  const rangeRequests = []
+
+  const server = createServer((req, res) => {
+    const buf = req.url === '/trial.m4a' ? trialBuf : fullBuf
+    const range = req.headers.range
+    if (range) {
+      rangeRequests.push({ url: req.url, range })
+      const m = /^bytes=(\d+)-(\d*)$/.exec(range)
+      const start = Number(m[1])
+      const end = m[2] ? Math.min(Number(m[2]), buf.length - 1) : buf.length - 1
+      const slice = buf.subarray(start, end + 1)
+      res.writeHead(206, {
+        'content-type': 'audio/mp4',
+        'accept-ranges': 'bytes',
+        'content-range': `bytes ${start}-${end}/${buf.length}`,
+        'content-length': String(slice.length),
+      })
+      res.end(slice)
+      return
+    }
+    res.writeHead(200, {
+      'content-type': 'audio/mp4',
+      'accept-ranges': 'bytes',
+      'content-length': String(buf.length),
+    })
+    res.end(buf)
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => { server.closeAllConnections(); return new Promise((r) => server.close(r)) })
+  const origin = `http://127.0.0.1:${server.address().port}`
+
+  let capturedMeta
+  const winner = await raceMusicUrls(
+    [
+      { id: 'trial', run: async () => ({ url: `${origin}/trial.m4a` }) },
+      { id: 'full', delayMs: 20, run: async () => ({ url: `${origin}/full.m4a` }) },
+    ],
+    {
+      expectedSeconds: 228,
+      trackName: 'Full Song',
+      platform: 'mg',
+      prepare: async (result, stream, meta) => {
+        capturedMeta = meta
+        const chunks = []
+        const reader = stream.getReader()
+        while (true) {
+          const { value, done } = await reader.read()
+          if (done) break
+          chunks.push(Buffer.from(value))
+        }
+        assert.deepEqual(Buffer.concat(chunks), fullBuf, 'winner head stream must stay intact from byte 0')
+        return result
+      },
+    }
+  )
+
+  assert.equal(winner.url, `${origin}/full.m4a`, 'trial tail-moov M4A must be rejected early via parallel Range probe')
+  assert.ok(rangeRequests.some((r) => r.url === '/trial.m4a'), 'must send Range request to inspect trial tail moov')
+  assert.ok(rangeRequests.some((r) => r.url === '/full.m4a'), 'must send parallel Range request for full tail moov')
+  assert.ok(capturedMeta.tailRange, 'winner metadata must include attached tailRange')
+  const tailData = await capturedMeta.tailRange.promise
+  assert.ok(tailData && tailData.byteLength > 0)
+})

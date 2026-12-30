@@ -1,3 +1,4 @@
+import { commandEvent } from '@any-listen/app/modules/command/event'
 import { logs } from '@any-listen/app/modules/logs'
 import { getLyricInfo, getMusicPic, getMusicUrl } from '@/modules/music'
 import { preparationSession, sessionMusicUrl, sessionPreparation, sessionPreparedUrl, setSessionPrefetch } from '@any-listen/app/modules/resources/prepareHost'
@@ -14,7 +15,11 @@ const lastPrepStatus = new Map<string, string>()
 export const createExposeMusic = () => {
   return {
     async getMusicUrl(event, info) {
-      return sessionMusicUrl(session(event), info, getMusicUrl)
+      return sessionMusicUrl(session(event), info, getMusicUrl, (stage) => {
+        if (info.traceId) {
+          void commandEvent.viewMainCommand('audioResolveStage', info.traceId, stage).catch(() => {})
+        }
+      })
     },
     async getMusicUrlCount(event) {
       return workers.dbService.musicUrlCount()

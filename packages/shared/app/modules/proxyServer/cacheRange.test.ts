@@ -62,3 +62,41 @@ test('growing media and complete ranges agree on byte boundaries', async (t) => 
   assert.equal(invalid?.statusCode, 416)
   assert.equal(invalid?.headers['content-range'], 'bytes */6')
 })
+
+test('partial cache entry with attached tailRange serves tail 206 immediately before sequential head catches up', async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'audio-tail-range-'))
+  const original = proxyServerState.sharedCache
+  t.after(async () => { proxyServerState.sharedCache = original; await rm(dir, { recursive: true, force: true }) })
+  const cache = new SharedDownloadCache({ dir })
+  proxyServerState.sharedCache = cache
+
+  const headBytes = Buffer.from('ftyp-head-bytes-0123456789')
+  const midBytes = Buffer.alloc(1024, 0xaa)
+  const tailBytes = Buffer.from('moov-tail-index-payload')
+  const totalSize = headBytes.length + midBytes.length + tailBytes.length
+  const tailStart = headBytes.length + midBytes.length
+  const tailEnd = totalSize - 1
+
+  const { entry } = await cache.beginWriter('tail_moov.m4a', totalSize)
+  await cache.append(entry, headBytes)
+  // Attach tail bytes while midBytes has NOT been downloaded yet!
+  cache.attachTailRange(entry, tailStart, tailEnd, Promise.resolve(tailBytes))
+
+  // Browser jumps straight to tail to read moov -> must succeed immediately without waiting for midBytes!
+  const tailRes = await proxyRequest(entry.key, { range: `bytes=${tailStart}-${tailEnd}` })
+  assert.equal(tailRes?.statusCode, 206)
+  assert.equal(tailRes?.headers['content-range'], `bytes ${tailStart}-${tailEnd}/${totalSize}`)
+  assert.equal(tailRes?.headers['content-length'], String(tailBytes.length))
+  assert.deepEqual(await buffer(tailRes!.body!), tailBytes)
+
+  // Browser jumps back to head to start playback -> must also serve immediately from partial .part!
+  const headRes = await proxyRequest(entry.key, { range: `bytes=0-${headBytes.length - 1}` })
+  assert.equal(headRes?.statusCode, 206)
+  assert.deepEqual(await buffer(headRes!.body!), headBytes)
+
+  // Finish sequential download; tailRange should be released cleanly.
+  await cache.append(entry, midBytes)
+  await cache.append(entry, tailBytes)
+  await cache.complete(entry)
+  assert.equal(entry.tailRange, undefined)
+})

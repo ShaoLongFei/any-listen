@@ -19,6 +19,12 @@ export interface SharedCacheMeta {
   quality?: string
   ext?: string
 }
+export interface SharedCacheTailRange {
+  start: number
+  end: number
+  promise: Promise<Uint8Array | null>
+  data?: Uint8Array | null
+}
 export interface SharedCacheEntry {
   key: string
   filePath: string
@@ -30,6 +36,7 @@ export interface SharedCacheEntry {
   refs: number
   lastAccess: number
   meta?: SharedCacheMeta
+  tailRange?: SharedCacheTailRange
 }
 export interface SharedCacheEntrySummary {
   key: string
@@ -296,12 +303,25 @@ export class SharedDownloadCache {
       e.bytesWritten = next
     })
   }
+  attachTailRange(e: SharedCacheEntry, start: number, end: number, promise: Promise<Uint8Array | null>) {
+    if (this.get(e.key) !== e || e.status !== 'partial') return
+    const tail: SharedCacheTailRange = { start, end, promise }
+    e.tailRange = tail
+    void promise.then(
+      (data) => {
+        if (e.tailRange === tail) tail.data = data
+      },
+      () => {
+        if (e.tailRange === tail) tail.data = null
+      }
+    )
+  }
   complete(e: SharedCacheEntry) {
     return this.run(async () => {
       this.assertWriter(e)
       if (e.size != null && e.size !== e.bytesWritten) throw new Error('Cache content length mismatch')
       await fs.rename(e.tempPath, e.filePath)
-      e.size = e.bytesWritten; e.status = 'complete'; e.lastAccess = Date.now()
+      e.size = e.bytesWritten; e.status = 'complete'; e.lastAccess = Date.now(); e.tailRange = undefined
       if (e.meta) {
         this.metaIndex.set(e.key, e.meta)
         this.schedulePersistIndex()
@@ -312,7 +332,7 @@ export class SharedDownloadCache {
   fail(e: SharedCacheEntry) {
     return this.run(async () => {
       if (this.get(e.key) !== e || e.status !== 'partial') return
-      e.status = 'failed'; this.pending.get(e)?.reject(new Error('Cache download failed')); this.pending.delete(e)
+      e.status = 'failed'; e.tailRange = undefined; this.pending.get(e)?.reject(new Error('Cache download failed')); this.pending.delete(e)
       await fs.rm(e.tempPath, { force: true }); this.entries.delete(e.key); this.metaIndex.delete(e.key)
     })
   }
@@ -375,9 +395,24 @@ export class SharedDownloadCache {
       if (!e || e.status === 'failed' || this.get(e.key) !== e) return null
       // Open under the same lock as rename/eviction; the descriptor follows the inode.
       const fd = await fs.open(e.status === 'complete' ? e.filePath : e.tempPath, 'r')
+      const tail = e.status === 'partial' ? e.tailRange : undefined
       e.refs++; e.lastAccess = Date.now()
       let out!: Readable
       out = Readable.from((async function* () {
+        if (tail && e.status === 'partial' && start >= tail.start) {
+          const targetEnd = end ?? (e.size != null ? e.size - 1 : tail.end)
+          if (targetEnd <= tail.end) {
+            const data = tail.data !== undefined ? tail.data : await tail.promise.catch(() => null)
+            if (!out.destroyed && data && start >= tail.start) {
+              const sliceStart = start - tail.start
+              const sliceEnd = Math.min(data.byteLength, targetEnd - tail.start + 1)
+              if (sliceEnd > sliceStart && sliceEnd - sliceStart === targetEnd - start + 1) {
+                yield data.subarray(sliceStart, sliceEnd)
+                return
+              }
+            }
+          }
+        }
         let pos = start
         while (!out.destroyed) {
           if (e.status === 'failed') throw new Error('Cache download failed')

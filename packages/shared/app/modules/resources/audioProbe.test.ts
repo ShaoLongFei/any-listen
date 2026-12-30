@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 
-import { probeAudioBuffer, probeAudioFile, validateProbedAudio } from './audioProbe.ts'
+import { detectTailMoovRange, probeAudioBuffer, probeAudioFile, probeMoovFromTailSlice, validateProbedAudio } from './audioProbe.ts'
 
 /** Build a minimal valid MPEG1 Layer III frame (128kbps or 320kbps, 44.1kHz stereo). */
 function makeMp3Frame({ kbps = 128, xingFrames }: { kbps?: 128 | 320; xingFrames?: number } = {}): Uint8Array {
@@ -238,4 +238,26 @@ test('validateProbedAudio rejects VIP previews, fragment tags, and anti-hotlink 
     ),
     null
   )
+})
+
+test('detectTailMoovRange and probeMoovFromTailSlice locate and parse tail moov for tail-moov M4A', () => {
+  const faststart = makeM4aBuffer({ durationSec: 200, title: 'Fast', moovAtEnd: false, mdatBytes: 128 * 1024 })
+  assert.equal(detectTailMoovRange(faststart.subarray(0, 64), faststart.length), null)
+
+  const tailMoov = makeM4aBuffer({ durationSec: 41.52, title: 'Tail Song (片段)', moovAtEnd: true, mdatBytes: 128 * 1024 })
+  const range = detectTailMoovRange(tailMoov.subarray(0, 64), tailMoov.length)
+  assert.ok(range, 'must detect tail moov range from prefix + totalBytes')
+  assert.equal(range.end, tailMoov.length - 1)
+  assert.ok(range.start > 128 * 1024, 'exact mdat end offset should point directly at moov')
+
+  const tailSlice = tailMoov.subarray(range.start, range.end + 1)
+  const probed = probeMoovFromTailSlice(tailSlice)
+  assert.equal(probed.fileType, 'm4a')
+  assert.equal(probed.title, 'Tail Song (片段)')
+  assert.ok(probed.durationSec != null && Math.abs(probed.durationSec - 41.52) < 0.1)
+
+  const paddedSlice = Buffer.concat([Buffer.alloc(37, 0x99), tailSlice])
+  const probedPadded = probeMoovFromTailSlice(paddedSlice)
+  assert.equal(probedPadded.title, 'Tail Song (片段)')
+  assert.ok(probedPadded.durationSec != null && Math.abs(probedPadded.durationSec - 41.52) < 0.1)
 })

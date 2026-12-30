@@ -8,7 +8,7 @@ import { trackCacheStore } from '../cache/trackCacheStore'
 import { isKnownPlaceholderAudioHash, SMALL_STUB_MAX_BYTES, type SharedCacheMeta } from '../proxyServer/cache'
 import { proxyServerState } from '../proxyServer/state'
 import { probeAudioFile, validateProbedAudio } from './audioProbe'
-import type { RaceStream } from './race'
+import type { RaceStream, TailRangePrefetch } from './race'
 
 type WinnerMetadata = Record<string, unknown> & {
   source?: unknown
@@ -29,6 +29,7 @@ type WinnerMetadata = Record<string, unknown> & {
   expectedSeconds?: number
   contentLength?: number
   acceptRanges?: string
+  tailRange?: TailRangePrefetch
   signal?: AbortSignal
   throttle?: (bytes: number) => Promise<void>
   onBuffering?: (bytes: number) => void
@@ -194,6 +195,9 @@ export const writeWinnerToCache = async (url: string, stream: RaceStream, metada
       ? metadata.contentLength
       : undefined
   const acquired = await cache.beginWriter(key, declaredSize, 10, cacheMeta)
+  if (acquired.writer && metadata.tailRange) {
+    cache.attachTailRange(acquired.entry, metadata.tailRange.start, metadata.tailRange.end, metadata.tailRange.promise)
+  }
   if (metadata.source && (metadata.id || metadata.musicId)) {
     trackCacheStore.recordAudio(
       {

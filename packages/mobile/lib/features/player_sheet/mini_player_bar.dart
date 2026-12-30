@@ -86,12 +86,16 @@ class MiniPlayerBar extends ConsumerWidget {
                                 track.singer,
                                 snap.resolveStatus.stage,
                                 snap.resolveStatus.sourceName,
+                                snap.resolveStatus.fromCache,
+                                snap.resolveStatus.error,
                               ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 12,
-                                color: cs.onSurfaceVariant,
+                                color: _isActiveStatus(snap.resolveStatus.stage)
+                                    ? cs.primary
+                                    : cs.onSurfaceVariant,
                               ),
                             ),
                           ],
@@ -123,7 +127,11 @@ class MiniPlayerBar extends ConsumerWidget {
                 ),
                 // Crisp M3 linear progress indicator integrated along card bottom
                 LinearProgressIndicator(
-                  value: snap.resolveStatus.stage == 'resolving' ? null : progress,
+                  value: snap.resolveStatus.stage == 'resolving' ||
+                          snap.resolveStatus.stage == 'resolving_primary' ||
+                          snap.resolveStatus.stage == 'resolving_alternatives'
+                      ? null
+                      : progress,
                   minHeight: 2.5,
                   backgroundColor: cs.surfaceContainerHighest,
                   valueColor: AlwaysStoppedAnimation<Color>(cs.primary),
@@ -136,14 +144,30 @@ class MiniPlayerBar extends ConsumerWidget {
     );
   }
 
-  String _subtitleText(String singer, String stage, String? sourceName) {
+  bool _isActiveStatus(String stage) =>
+      stage == 'resolving' ||
+      stage == 'resolving_primary' ||
+      stage == 'resolving_alternatives' ||
+      stage == 'buffering' ||
+      stage == 'error';
+
+  String _subtitleText(
+    String singer,
+    String stage,
+    String? sourceName,
+    bool fromCache,
+    String? error,
+  ) {
     switch (stage) {
       case 'resolving':
-        return '正在多源竞速解析…';
+      case 'resolving_primary':
+        return '解析主音源中...';
+      case 'resolving_alternatives':
+        return '跨平台寻找替代源中...';
       case 'buffering':
-        return '缓冲中 · ${sourceName ?? singer}';
+        return fromCache ? '缓存播放中...' : '缓冲播放中...';
       case 'error':
-        return '播放失败 · 点击重试或切歌';
+        return error ?? '播放失败 · 点击重试或切歌';
       default:
         return sourceName != null ? '$singer · $sourceName' : singer;
     }

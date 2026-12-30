@@ -71,6 +71,8 @@ class TrackResolver {
   static const int urgentPrimaryLimit = 6;
   static const int urgentHedgeLimit = 4;
   static const Duration urgentHedgeDelay = Duration(milliseconds: 350);
+  static const Duration urgentAlternativeTriggerDelay = Duration(seconds: 5);
+  static const Duration urgentTotalTimeout = Duration(seconds: 10);
   static const int backgroundPrimaryLimit = 3;
   static const int backgroundHedgeLimit = 2;
   static const int queuePrefetchLookahead = 15;
@@ -294,6 +296,7 @@ class TrackResolver {
     String? desiredQuality,
     CancelToken? cancelToken,
     bool allowNegativeCache = false,
+    void Function(String stage)? onStage,
   }) async {
     final userPreferred = desiredQuality ?? preferredQuality;
     final cacheTiers = _fallbackTiersFor(userPreferred);
@@ -429,132 +432,209 @@ class TrackResolver {
       // 2. Yield background prefetch launches while foreground playback resolves
       scheduler.beginUrgentPlayback();
       try {
+        onStage?.call('resolving_primary');
         await sourcePool.waitUntilPlayable(track.source);
         var poolSources = sourcePool.eligibleSourcesFor(track.source, requestedQuality);
         if (poolSources.isEmpty) {
           await sourcePool.init();
           poolSources = sourcePool.eligibleSourcesFor(track.source, requestedQuality);
         }
-        if (poolSources.isEmpty) {
-          throw Exception('暂无可用音源支持平台 ${track.source}');
-        }
 
         final triedComposite = <String>{};
-        Object? lastError;
+        final primaryCancel = CancelToken();
+        final altCancel = CancelToken();
+        final winnerCompleter = Completer<ResolvedPlayableMedia>();
+        var primaryDone = false;
+        var altStarted = false;
+        var altDone = false;
+        Object? primaryError;
+        Object? altError;
+        Timer? altTimer;
+        Timer? deadlineTimer;
 
-        // Multi-wave fallback + cross-platform same-song fallback:
-        // Wave 0: 6 immediate primary + 4 hedged sources at 350ms (10-way coverage, 3s timeout)
-        // Cross-platform fallback: if Wave 0 exhausted on original platform, search alternative
-        //   platforms (wy/kw/tx/kg) for exact same song+singer before grinding leftover weak sources!
-        // Wave 1: try any remaining untried sources on original platform at 128k
-        for (var wave = 0; wave < 2; wave++) {
-          if (cancelToken?.isCancelled == true) {
-            throw Exception('Race canceled');
+        void cancelBranch(CancelToken token, String reason) {
+          if (!token.isCancelled) token.cancel(reason);
+        }
+
+        void cleanupTimers() {
+          altTimer?.cancel();
+          altTimer = null;
+          deadlineTimer?.cancel();
+          deadlineTimer = null;
+        }
+
+        cancelToken?.whenCancel.then((_) {
+          cleanupTimers();
+          cancelBranch(primaryCancel, 'outer canceled');
+          cancelBranch(altCancel, 'outer canceled');
+          if (!winnerCompleter.isCompleted) {
+            winnerCompleter.completeError(Exception('Race canceled'));
           }
-          if (wave > 0) {
-            // Before slow Wave 2 on a likely copyright-blocked platform, try cross-platform fallback!
-            final crossHit = await _tryCrossPlatformFallback(
-              track: track,
-              requestedQuality: requestedQuality,
-              tiers: tiers,
-              cancelToken: cancelToken,
+        });
+
+        void maybeCompleteFailure() {
+          if (!winnerCompleter.isCompleted && primaryDone && altStarted && altDone) {
+            cleanupTimers();
+            winnerCompleter.completeError(
+              primaryError ?? altError ?? Exception('所有音源均未能解析 ${track.name}'),
             );
-            if (crossHit != null) return crossHit;
-            if (cancelToken?.isCancelled == true) {
-              throw Exception('Race canceled');
+          }
+        }
+
+        void launchAlternatives() {
+          if (altStarted || winnerCompleter.isCompleted || cancelToken?.isCancelled == true) {
+            return;
+          }
+          altStarted = true;
+          altTimer?.cancel();
+          altTimer = null;
+          onStage?.call('resolving_alternatives');
+          unawaited(() async {
+            try {
+              final crossHit = await _tryCrossPlatformFallback(
+                track: track,
+                requestedQuality: requestedQuality,
+                tiers: tiers,
+                cancelToken: altCancel,
+              );
+              if (crossHit != null && !winnerCompleter.isCompleted && cancelToken?.isCancelled != true) {
+                cleanupTimers();
+                cancelBranch(primaryCancel, 'cross-platform won');
+                winnerCompleter.complete(crossHit);
+                return;
+              }
+            } catch (e) {
+              altError = e;
+            } finally {
+              altDone = true;
+              maybeCompleteFailure();
             }
-            await sourcePool.init();
-            poolSources = sourcePool.eligibleSourcesFor(track.source, requestedQuality);
-          }
+          }());
+        }
 
-          final waveSpecs = _buildWaveSpecs(
-            track: track,
-            poolSources: poolSources,
-            requestedQuality: requestedQuality,
-            tiers: tiers,
-            triedComposite: triedComposite,
-            wave: wave,
-            urgent: true,
-          );
-          if (waveSpecs.isEmpty) break;
-
-          for (final spec in waveSpecs) {
-            triedComposite.add(spec.sourceId);
-          }
-
-          onLog?.call(
-            'info',
-            '[resolver] wave ${wave + 1} racing ${waveSpecs.map((e) => e.sourceId).join(", ")} for ${track.name}',
-          );
-
+        // Start primary platform racing (does NOT get cancelled when alternatives trigger at 5s).
+        unawaited(() async {
           try {
-            final winner = await racer.race(
-              candidates: waveSpecs,
-              trackInterval: track.interval,
-              platform: track.source,
-              maxConcurrency: waveSpecs.length,
-              outerCancel: cancelToken,
-              onAttempt: (compositeId, outcome, latencyMs, err) {
-                final parts = compositeId.split('@');
-                final rawSourceId = parts.first;
-                final tier = parts.length > 1 ? parts[1] : requestedQuality;
-                scorer.recordAttempt(
-                  sourceId: rawSourceId,
+            if (poolSources.isEmpty) {
+              throw Exception('暂无可用音源支持平台 ${track.source}');
+            }
+            for (var wave = 0; wave < 2; wave++) {
+              if (primaryCancel.isCancelled || winnerCompleter.isCompleted) return;
+              if (wave > 0) {
+                await sourcePool.init();
+                poolSources = sourcePool.eligibleSourcesFor(track.source, requestedQuality);
+              }
+              final waveSpecs = _buildWaveSpecs(
+                track: track,
+                poolSources: poolSources,
+                requestedQuality: requestedQuality,
+                tiers: tiers,
+                triedComposite: triedComposite,
+                wave: wave,
+                urgent: true,
+              );
+              if (waveSpecs.isEmpty) break;
+              for (final spec in waveSpecs) {
+                triedComposite.add(spec.sourceId);
+              }
+              onLog?.call(
+                'info',
+                '[resolver] wave ${wave + 1} racing ${waveSpecs.map((e) => e.sourceId).join(", ")} for ${track.name}',
+              );
+              try {
+                final winner = await racer.race(
+                  candidates: waveSpecs,
+                  trackInterval: track.interval,
                   platform: track.source,
-                  quality: tier,
-                  outcome: outcome,
-                  latencyMs: latencyMs,
+                  maxConcurrency: waveSpecs.length,
+                  outerCancel: primaryCancel,
+                  onAttempt: (compositeId, outcome, latencyMs, err) {
+                    final parts = compositeId.split('@');
+                    final rawSourceId = parts.first;
+                    final tier = parts.length > 1 ? parts[1] : requestedQuality;
+                    scorer.recordAttempt(
+                      sourceId: rawSourceId,
+                      platform: track.source,
+                      quality: tier,
+                      outcome: outcome,
+                      latencyMs: latencyMs,
+                    );
+                    if (err != null) {
+                      onLog?.call('warn', '[resolver] $compositeId failed ($latencyMs ms): $err');
+                    }
+                  },
                 );
-                if (err != null) {
-                  onLog?.call('warn', '[resolver] $compositeId failed ($latencyMs ms): $err');
+                if (primaryCancel.isCancelled || winnerCompleter.isCompleted) {
+                  winner.cancelToken.cancel('primary lost to parallel alternative');
+                  return;
                 }
-              },
-            );
+                final winnerParts = winner.sourceId.split('@');
+                final winnerSource = winnerParts.first;
+                final winnerQuality = winnerParts.length > 1 ? winnerParts[1] : requestedQuality;
+                final cacheKey = AudioCacheProxy.cacheKey(track.id, winnerQuality);
+                _saveCachedPlayUrl(track.id, winnerQuality, winner.url, winnerSource);
 
-            final winnerParts = winner.sourceId.split('@');
-            final winnerSource = winnerParts.first;
-            final winnerQuality = winnerParts.length > 1 ? winnerParts[1] : requestedQuality;
-            final cacheKey = AudioCacheProxy.cacheKey(track.id, winnerQuality);
-            _saveCachedPlayUrl(track.id, winnerQuality, winner.url, winnerSource);
-
-            final proxyUri = await cacheProxy.startCachingStream(cacheKey, winner);
-            cacheProxy.setPinnedKey(cacheKey);
-            onLog?.call(
-              'info',
-              '[resolver] winner=$winnerSource ($winnerQuality/${winner.fileType}, ${winner.latencyMs} ms)',
-            );
-            return ResolvedPlayableMedia(
-              uri: proxyUri,
-              cacheKey: cacheKey,
-              quality: winnerQuality,
-              fromCache: false,
-              sourceName: winnerSource,
-            );
+                final proxyUri = await cacheProxy.startCachingStream(cacheKey, winner);
+                cacheProxy.setPinnedKey(cacheKey);
+                onLog?.call(
+                  'info',
+                  '[resolver] winner=$winnerSource ($winnerQuality/${winner.fileType}, ${winner.latencyMs} ms)',
+                );
+                cleanupTimers();
+                cancelBranch(altCancel, 'primary won');
+                if (!winnerCompleter.isCompleted) {
+                  winnerCompleter.complete(
+                    ResolvedPlayableMedia(
+                      uri: proxyUri,
+                      cacheKey: cacheKey,
+                      quality: winnerQuality,
+                      fromCache: false,
+                      sourceName: winnerSource,
+                    ),
+                  );
+                }
+                return;
+              } catch (e) {
+                if (primaryCancel.isCancelled || winnerCompleter.isCompleted) return;
+                primaryError = e;
+                onLog?.call('warn', '[resolver] wave ${wave + 1} exhausted for ${track.name}: $e');
+              }
+            }
           } catch (e) {
-            if (cancelToken?.isCancelled == true) rethrow;
-            lastError = e;
-            onLog?.call('warn', '[resolver] wave ${wave + 1} exhausted for ${track.name}: $e');
+            primaryError = e;
+          } finally {
+            primaryDone = true;
+            if (!winnerCompleter.isCompleted && cancelToken?.isCancelled != true) {
+              if (!altStarted) {
+                launchAlternatives();
+              } else {
+                maybeCompleteFailure();
+              }
+            }
           }
-        }
+        }());
 
-        // Final fallback attempt if Wave 0 broke early without entering Wave 1
-        if (cancelToken?.isCancelled != true) {
-          final crossHit = await _tryCrossPlatformFallback(
-            track: track,
-            requestedQuality: requestedQuality,
-            tiers: tiers,
-            cancelToken: cancelToken,
-          );
-          if (crossHit != null) return crossHit;
-        }
+        altTimer = Timer(urgentAlternativeTriggerDelay, launchAlternatives);
+        deadlineTimer = Timer(urgentTotalTimeout, () {
+          if (winnerCompleter.isCompleted) return;
+          cleanupTimers();
+          cancelBranch(primaryCancel, 'total timeout');
+          cancelBranch(altCancel, 'total timeout');
+          winnerCompleter.completeError(TimeoutException('Audio resolution timeout'));
+        });
 
-        // All waves failed for this specific track: do NOT let one unplayable song
-        // leave healthy sources stuck in cooldown for the next track!
-        if (triedComposite.isNotEmpty) {
-          scorer.releaseTrackWideCooldown(triedComposite, track.source, requestedQuality);
-          _markUnplayable(track.id);
+        try {
+          return await winnerCompleter.future;
+        } catch (e) {
+          cleanupTimers();
+          cancelBranch(primaryCancel, 'resolve failed');
+          cancelBranch(altCancel, 'resolve failed');
+          if (cancelToken?.isCancelled != true && triedComposite.isNotEmpty) {
+            scorer.releaseTrackWideCooldown(triedComposite, track.source, requestedQuality);
+            _markUnplayable(track.id);
+          }
+          rethrow;
         }
-        throw lastError ?? Exception('所有音源均未能解析 ${track.name}');
       } finally {
         scheduler.endUrgentPlayback();
         _pumpLightUrlPreResolves();

@@ -48,6 +48,7 @@ class _ActiveDownload {
     required this.finalPath,
     required this.contentType,
     required this.expectedLength,
+    this.tailRange,
   }) {
     // Prevent unhandled async errors in root Zone when no caller awaits waitForDownload().
     doneCompleter.future.ignore();
@@ -58,6 +59,7 @@ class _ActiveDownload {
   final String finalPath;
   final String contentType;
   final int? expectedLength;
+  TailRangePrefetch? tailRange;
   int writtenBytes = 0;
   bool completed = false;
   Object? error;
@@ -73,6 +75,7 @@ class _ActiveDownload {
   void finish([Object? err]) {
     error = err;
     completed = true;
+    tailRange = null;
     notifyProgress();
     if (!doneCompleter.isCompleted) {
       if (err != null) {
@@ -194,6 +197,7 @@ class AudioCacheProxy {
       finalPath: finalPath,
       contentType: validated.contentType,
       expectedLength: validated.contentLength,
+      tailRange: validated.tailRange,
     );
     _active[key] = dl;
 
@@ -436,6 +440,26 @@ class AudioCacheProxy {
       }
     }
     req.response.headers.set(HttpHeaders.contentTypeHeader, dl.contentType);
+
+    // Fast path for tail-moov M4A: serve tail Range requests immediately from parallel tail prefetch
+    // without blocking on sequential mdat download.
+    final tail = dl.tailRange;
+    if (!dl.completed && tail != null && start >= tail.start) {
+      final targetEnd = end ?? (total != null && total > 0 ? total - 1 : tail.end);
+      if (targetEnd <= tail.end) {
+        final data = tail.settled ? tail.cachedData : await tail.future.catchError((_) => null);
+        if (data != null && start >= tail.start) {
+          final sliceStart = start - tail.start;
+          final sliceEnd = min(data.length, targetEnd - tail.start + 1);
+          if (sliceEnd > sliceStart && sliceEnd - sliceStart == targetEnd - start + 1) {
+            req.response.add(data.sublist(sliceStart, sliceEnd));
+            await req.response.flush();
+            await req.response.close();
+            return;
+          }
+        }
+      }
+    }
 
     var cursor = start;
     var bufferedSinceFlush = 0;

@@ -65,7 +65,9 @@ const addDelayNextTimeout = () => {
 
 const handleLoadeddata = () => {
   if (!playerState.playing) return
-  setStatusText(i18n.t('player__loading'))
+  if (playerState.statusText !== i18n.t('player__playing_from_cache')) {
+    setStatusText(i18n.t('player__buffering_play'))
+  }
 }
 
 const handlePlaying = () => {
@@ -128,7 +130,9 @@ export const initPlayErrorHandler = () => {
         playerEvent.on('playerLoadstart', () => {
           if (!playerState.playing) return
           if (settingState.setting['player.autoSkipOnError']) startLoadingTimeout()
-          setStatusText(i18n.t('player__loading'))
+          if (playerState.statusText !== i18n.t('player__playing_from_cache')) {
+            setStatusText(i18n.t('player__buffering_play'))
+          }
         })
       )
       unregistered.add(playerEvent.on('playerLoadeddata', handleLoadeddata))

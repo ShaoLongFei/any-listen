@@ -1,15 +1,17 @@
 <script lang="ts">
   import { lyricLine, lyricLines } from '@/modules/lyric/reactive.svelte'
-  import { musicInfo, playerPlaying } from '@/modules/player/reactive.svelte'
+  import { musicInfo, playerPlaying, playing, statusText } from '@/modules/player/reactive.svelte'
   import { setShowPlayDetail } from '@/modules/playDetail/store/commit'
   import { useSettingValue } from '@/modules/setting/reactive.svelte'
   import { buildMusicName } from '@any-listen/common/tools'
   import { t } from '@/plugins/i18n'
 
   let nameFormat = useSettingValue('download.fileName')
+  let isActiveStatus = $derived(Boolean($musicInfo.id && $playing && !$playerPlaying && $statusText))
   let subtitle = $derived.by(() => {
     const info = $musicInfo
     if (!info.id) return $t('journal.start')
+    if (isActiveStatus) return $statusText
     if ($playerPlaying && $lyricLines.length && $lyricLine.text) return $lyricLine.text
     return info.singer || ''
   })
@@ -30,7 +32,9 @@
     }}
   >
     <span class="name">{musicLabel || $t('journal.idle')}</span>
-    <span class="status-text">{subtitle}</span>
+    <span class="status-text" class:is-status={isActiveStatus} role={isActiveStatus ? 'status' : undefined}>
+      {subtitle}
+    </span>
   </button>
 </div>
 
@@ -84,5 +88,9 @@
     line-height: 1.4;
     color: var(--journal-muted);
     .mixin-ellipsis-1();
+
+    &.is-status {
+      color: var(--journal-accent);
+    }
   }
 </style>

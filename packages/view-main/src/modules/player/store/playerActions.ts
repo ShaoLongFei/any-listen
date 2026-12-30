@@ -58,7 +58,8 @@ const createDelayNextTimeout = (delay: number) => {
   }
 }
 const { addDelayNextTimeout, clearDelayNextTimeout } = createDelayNextTimeout(5000)
-const { addDelayNextTimeout: addLoadTimeout, clearDelayNextTimeout: clearLoadTimeout } = createDelayNextTimeout(100000)
+const { addDelayNextTimeout: addTimeoutSkipNext, clearDelayNextTimeout: clearTimeoutSkipNext } = createDelayNextTimeout(1000)
+const { addDelayNextTimeout: addLoadTimeout, clearDelayNextTimeout: clearLoadTimeout } = createDelayNextTimeout(12000)
 
 /**
  * 检查音乐信息是否已更改
@@ -101,18 +102,18 @@ const getMusicPlayUrl = async (
   traceId: string,
   isRefresh = false,
   isRetryed = false
-): Promise<string | null> => {
+): Promise<{ url: string; isFromCache?: boolean } | null> => {
   // this.musicInfo.url = await getMusicPlayUrl(targetSong, type)
-  commit.setStatusText(i18n.t('player__geting_url'))
+  commit.setStatusText(i18n.t('player__resolving_primary'))
   if (settingState.setting['player.autoSkipOnError']) addLoadTimeout()
 
   // const type = getPlayType(settingState.setting['player.playQuality'], musicInfo)
 
   return getMusicUrl({ musicInfo, isRefresh, traceId })
-    .then(({ url }) => {
+    .then((result) => {
       if (!isCurrentTrace(traceId) || diffCurrentMusicInfo(musicInfo)) return null
       // console.log(url)
-      return url
+      return result
     })
     .catch(async (err: Error) => {
       // console.log('err', err.message)
@@ -122,7 +123,7 @@ const getMusicPlayUrl = async (
 
       // if (err.message == requestMsg.tooManyRequests) return delayRetry(musicInfo, isRefresh)
 
-      if (!isRetryed && !/source not found|No eligible|Get url failed/i.test(err.message)) {
+      if (!isRetryed && !/source not found|No eligible|Get url failed|timeout|deadline/i.test(err.message)) {
         return getMusicPlayUrl(musicInfo, traceId, true, true)
       }
 
@@ -139,6 +140,7 @@ export const setMusicUrl = (musicInfo: AnyListen.Music.MusicInfo, isRefresh?: bo
     if (prewarmed) {
       const traceId = beginTrace()
       markTrace('url', traceId)
+      commit.setStatusText(i18n.t('player__playing_from_cache'))
       setResource(prewarmed)
       void getMusicUrl({ musicInfo, isRefresh: false, traceId }).catch(() => {})
       return
@@ -147,14 +149,27 @@ export const setMusicUrl = (musicInfo: AnyListen.Music.MusicInfo, isRefresh?: bo
   gettingUrlId = musicInfo.id
   const traceId = beginTrace()
   void getMusicPlayUrl(musicInfo, traceId, isRefresh)
-    .then((url) => {
-      if (!url || !isCurrentTrace(traceId)) return
+    .then((result) => {
+      if (!result || !isCurrentTrace(traceId)) return
       markTrace('url', traceId)
-      setResource(url)
+      commit.setStatusText(i18n.t(result.isFromCache ? 'player__playing_from_cache' : 'player__buffering_play'))
+      setResource(result.url)
     })
     .catch((err: Error) => {
       if (!isCurrentTrace(traceId)) return
       markTrace('resolve-error', traceId)
+      const isTimeout = /timeout|deadline/i.test(err.message)
+      if (isTimeout) {
+        if (settingState.setting['player.autoSkipOnError']) {
+          commit.setStatusText(i18n.t('player__resolve_timeout_skip'))
+          playerEvent.error()
+          addTimeoutSkipNext()
+        } else {
+          commit.setStatusText(i18n.t('player__resolve_timeout'))
+          playerEvent.error()
+        }
+        return
+      }
       commit.setStatusText(err.message)
       playerEvent.error()
       if (settingState.setting['player.autoSkipOnError']) addDelayNextTimeout()
@@ -307,6 +322,7 @@ const handlePlay = () => {
   // playerEvent.pause()
 
   clearDelayNextTimeout()
+  clearTimeoutSkipNext()
   clearLoadTimeout()
 
   setMusicUrl(playMusicInfo.musicInfo)

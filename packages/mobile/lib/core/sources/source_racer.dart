@@ -65,6 +65,85 @@ class AudioStreamValidator {
         mime == 'application/ogg' ||
         mime == 'video/mp4';
   }
+
+  static const int defaultFallbackTailBytes = 256 * 1024;
+  static const int defaultMaxTailMoovBytes = 2 * 1024 * 1024;
+
+  static int _readU32BE(Uint8List b, int off) =>
+      ((b[off] << 24) | (b[off + 1] << 16) | (b[off + 2] << 8) | b[off + 3]) & 0xffffffff;
+
+  static bool _tagAt(Uint8List b, int off, String ascii) {
+    if (off < 0 || off + ascii.length > b.length) return false;
+    for (var i = 0; i < ascii.length; i++) {
+      if (b[off + i] != ascii.codeUnitAt(i)) return false;
+    }
+    return true;
+  }
+
+  /// Detects when an M4A/MP4 stream stores `moov` at the tail (`ftyp` + `mdat` + `moov`)
+  /// and returns the inclusive `(start, end)` byte range to prefetch in parallel via HTTP Range.
+  /// Returns `null` for faststart M4As, non-M4A streams, or invalid total lengths.
+  static (int, int)? detectTailMoovRange(
+    Uint8List prefix,
+    int totalBytes, {
+    int maxTailBytes = defaultMaxTailMoovBytes,
+  }) {
+    if (totalBytes <= 64 || detectMediaType(prefix) != 'm4a') return null;
+    var pos = 0;
+    for (var steps = 0; steps < 16 && pos + 8 <= prefix.length; steps++) {
+      var boxSize = _readU32BE(prefix, pos);
+      var headerLen = 8;
+      if (boxSize == 1) {
+        if (pos + 16 > prefix.length) break;
+        final hi = _readU32BE(prefix, pos + 8);
+        final lo = _readU32BE(prefix, pos + 12);
+        boxSize = hi * 0x100000000 + lo;
+        headerLen = 16;
+      } else if (boxSize == 0) {
+        boxSize = totalBytes - pos;
+      }
+      if (boxSize < headerLen) break;
+      if (_tagAt(prefix, pos + 4, 'moov')) return null; // Faststart
+      if (_tagAt(prefix, pos + 4, 'mdat')) {
+        final mdatEnd = pos + boxSize;
+        if (mdatEnd > pos && mdatEnd < totalBytes) {
+          final tailLen = totalBytes - mdatEnd;
+          if (tailLen > 0 && tailLen <= maxTailBytes) {
+            return (mdatEnd, totalBytes - 1);
+          }
+          return null;
+        }
+        return null;
+      }
+      if (pos + boxSize <= prefix.length) {
+        pos += boxSize;
+        continue;
+      }
+      break;
+    }
+    if (totalBytes > prefix.length + 1024) {
+      final tailWin = defaultFallbackTailBytes < maxTailBytes
+          ? defaultFallbackTailBytes
+          : maxTailBytes;
+      final start = totalBytes > tailWin ? totalBytes - tailWin : 0;
+      return (start, totalBytes - 1);
+    }
+    return null;
+  }
+}
+
+class TailRangePrefetch {
+  TailRangePrefetch({
+    required this.start,
+    required this.end,
+    required this.future,
+  });
+
+  final int start;
+  final int end;
+  final Future<Uint8List?> future;
+  Uint8List? cachedData;
+  bool settled = false;
 }
 
 class ValidatedAudioStream {
@@ -79,6 +158,7 @@ class ValidatedAudioStream {
     required this.cancelToken,
     required this.latencyMs,
     this.streamTtfbMs,
+    this.tailRange,
   });
 
   final String sourceId;
@@ -91,6 +171,7 @@ class ValidatedAudioStream {
   final CancelToken cancelToken;
   final int latencyMs;
   final int? streamTtfbMs;
+  final TailRangePrefetch? tailRange;
 
   Stream<Uint8List> combinedStream() async* {
     for (final c in prefixChunks) {
@@ -326,7 +407,14 @@ class SourceRacer {
     final status = resp.statusCode ?? 0;
     final body = resp.data;
     final contentType = resp.headers.value('content-type') ?? 'audio/mpeg';
-    final contentLength = int.tryParse(resp.headers.value('content-length') ?? '');
+    final contentEncoding = (resp.headers.value('content-encoding') ?? '').trim().toLowerCase();
+    final rawLength = int.tryParse(resp.headers.value('content-length') ?? '');
+    final contentLength = (contentEncoding.isEmpty || contentEncoding == 'identity') &&
+            rawLength != null &&
+            rawLength > 0
+        ? rawLength
+        : null;
+    final acceptRanges = (resp.headers.value('accept-ranges') ?? '').trim().toLowerCase();
 
     if (status != 200 || body == null) {
       httpCancel.cancel('invalid status $status');
@@ -336,12 +424,12 @@ class SourceRacer {
       httpCancel.cancel('invalid mime $contentType');
       throw Exception('Invalid MIME: $contentType');
     }
-    if (minBytes > 0 && contentLength != null && contentLength > 0 && contentLength < minBytes) {
+    if (minBytes > 0 && contentLength != null && contentLength < minBytes) {
       httpCancel.cancel('audio too short ($contentLength < $minBytes)');
       throw Exception('Audio response too short for track duration ($contentLength B)');
     }
 
-    // Read first >= 12 bytes for magic header validation while retaining chunks for downstream cache writer.
+    // Read first >= 12 bytes (and enough for ftyp + mdat box headers on M4A) while retaining chunks.
     final iterator = StreamIterator<Uint8List>(body.stream);
     final prefixChunks = <Uint8List>[];
     final prefixBuf = BytesBuilder(copy: false);
@@ -355,12 +443,43 @@ class SourceRacer {
         prefixChunks.add(chunk);
         prefixBuf.add(chunk);
       }
-      final prefixBytes = prefixBuf.takeBytes();
+      var prefixBytes = prefixBuf.toBytes();
       final fileType = AudioStreamValidator.detectMediaType(prefixBytes);
       if (fileType == null) {
         await iterator.cancel();
         httpCancel.cancel('unrecognized audio magic bytes');
         throw Exception('Unrecognized media prefix');
+      }
+
+      // For M4A with known Content-Length, ensure we have read past ftyp (+ small leading boxes)
+      // to see the mdat header so we can compute the exact tail-moov Range offset.
+      TailRangePrefetch? tailRange;
+      if (fileType == 'm4a' && contentLength != null && acceptRanges != 'none') {
+        while (prefixBytes.length < 64 && prefixBytes.length < contentLength) {
+          if (cancelToken.isCancelled) throw Exception('Canceled');
+          final hasNext = await iterator.moveNext().timeout(const Duration(milliseconds: 4500));
+          if (!hasNext) break;
+          final chunk = iterator.current;
+          if (chunk.isEmpty) continue;
+          prefixChunks.add(chunk);
+          prefixBuf.add(chunk);
+          prefixBytes = prefixBuf.toBytes();
+        }
+        final tailSpec = AudioStreamValidator.detectTailMoovRange(prefixBytes, contentLength);
+        if (tailSpec != null) {
+          final (tailStart, tailEnd) = tailSpec;
+          final tailFuture = _fetchTailMoovRange(url, tailStart, tailEnd, httpCancel);
+          tailRange = TailRangePrefetch(start: tailStart, end: tailEnd, future: tailFuture);
+          unawaited(
+            tailFuture.then((data) {
+              tailRange!.cachedData = data;
+              tailRange.settled = true;
+            }, onError: (_) {
+              tailRange!.cachedData = null;
+              tailRange.settled = true;
+            }),
+          );
+        }
       }
 
       // Lazily pump remaining chunks only once subscribed, and tear down immediately on cancel.
@@ -429,6 +548,7 @@ class SourceRacer {
         cancelToken: httpCancel,
         latencyMs: latency,
         streamTtfbMs: streamTtfbMs,
+        tailRange: tailRange,
       );
     } catch (e) {
       try {
@@ -438,6 +558,57 @@ class SourceRacer {
         httpCancel.cancel('validation failed');
       }
       rethrow;
+    }
+  }
+
+  Future<Uint8List?> _fetchTailMoovRange(
+    String url,
+    int start,
+    int end,
+    CancelToken parentCancel,
+  ) async {
+    final expectedLen = end - start + 1;
+    if (expectedLen <= 0 || expectedLen > AudioStreamValidator.defaultMaxTailMoovBytes) {
+      return null;
+    }
+    final rangeCancel = CancelToken();
+    parentCancel.whenCancel.then((_) {
+      if (!rangeCancel.isCancelled) rangeCancel.cancel('parent canceled');
+    });
+    try {
+      final resp = await _dio
+          .get<ResponseBody>(
+            url,
+            cancelToken: rangeCancel,
+            options: Options(
+              responseType: ResponseType.stream,
+              headers: {'Range': 'bytes=$start-$end'},
+            ),
+          )
+          .timeout(const Duration(seconds: 4));
+      if (resp.statusCode != 206 || resp.data == null) {
+        if (!rangeCancel.isCancelled) rangeCancel.cancel('non-206 range response');
+        return null;
+      }
+      final contentRange = resp.headers.value('content-range') ?? '';
+      if (contentRange.isNotEmpty && !contentRange.startsWith('bytes $start-')) {
+        if (!rangeCancel.isCancelled) rangeCancel.cancel('unexpected content-range');
+        return null;
+      }
+      final builder = BytesBuilder(copy: false);
+      await for (final chunk in resp.data!.stream.timeout(const Duration(seconds: 4))) {
+        if (chunk.isEmpty) continue;
+        builder.add(chunk);
+        if (builder.length > expectedLen + 64) {
+          if (!rangeCancel.isCancelled) rangeCancel.cancel('range overflow');
+          return null;
+        }
+      }
+      final bytes = builder.takeBytes();
+      if (bytes.length != expectedLen) return null;
+      return bytes;
+    } catch (_) {
+      return null;
     }
   }
 }

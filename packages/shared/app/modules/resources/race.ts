@@ -1,4 +1,4 @@
-import { detectAudioType, getId3v2Size, probeAudioBuffer, validateProbedAudio } from './audioProbe'
+import { detectAudioType, detectTailMoovRange, getId3v2Size, probeAudioBuffer, probeMoovFromTailSlice, validateProbedAudio } from './audioProbe'
 
 export type RaceStream = ReadableStream<Uint8Array>
 export interface RaceCandidate<T> {
@@ -82,12 +82,79 @@ async function openMedia(url: string, signal: AbortSignal, fetcher = fetch, minB
 }
 
 const MAX_PREFIX_PROBE_BYTES = 64 * 1024
+const TAIL_MOOV_MAX_BYTES = 2 * 1024 * 1024
+const TAIL_MOOV_PROBE_WAIT_MS = 1_500
+const TAIL_MOOV_FETCH_TIMEOUT_MS = 4_000
+
+export interface TailRangePrefetch {
+  start: number
+  end: number
+  promise: Promise<Uint8Array | null>
+}
 
 interface PrefixProbeOptions {
+  url?: string
   contentLength?: number
+  acceptRanges?: string
   expectedSeconds?: number
   trackName?: string
   platform?: string
+  fetcher?: typeof fetch
+}
+
+const fetchTailMoovRange = async (
+  url: string,
+  start: number,
+  end: number,
+  signal: AbortSignal,
+  fetcher = fetch
+): Promise<Uint8Array | null> => {
+  const expectedLen = end - start + 1
+  if (expectedLen <= 0 || expectedLen > TAIL_MOOV_MAX_BYTES) return null
+  const ctrl = new AbortController()
+  const onOuterAbort = () => ctrl.abort(signal.reason)
+  signal.addEventListener('abort', onOuterAbort, { once: true })
+  const timer = setTimeout(() => ctrl.abort(new Error('Tail range timeout')), TAIL_MOOV_FETCH_TIMEOUT_MS)
+  try {
+    const resp = await fetcher(url, {
+      headers: { Range: `bytes=${start}-${end}` },
+      signal: ctrl.signal,
+    })
+    if (resp.status !== 206 || !resp.body) {
+      await resp.body?.cancel().catch(() => {})
+      return null
+    }
+    const contentRange = resp.headers.get('content-range') ?? ''
+    if (contentRange && !contentRange.startsWith(`bytes ${start}-`)) {
+      await resp.body.cancel().catch(() => {})
+      return null
+    }
+    const chunks: Uint8Array[] = []
+    let total = 0
+    const reader = resp.body.getReader()
+    try {
+      while (true) {
+        const { value, done } = await reader.read()
+        if (done) break
+        if (!value?.byteLength) continue
+        total += value.byteLength
+        if (total > expectedLen + 64) {
+          await reader.cancel().catch(() => {})
+          return null
+        }
+        chunks.push(value)
+      }
+    } finally {
+      reader.releaseLock()
+    }
+    if (total !== expectedLen) return null
+    return concatBytes(chunks, total)
+  } catch {
+    return null
+  } finally {
+    clearTimeout(timer)
+    signal.removeEventListener('abort', onOuterAbort)
+  }
 }
 
 const concatBytes = (chunks: Uint8Array[], total: number): Uint8Array => {
@@ -109,21 +176,32 @@ const desiredProbeBytes = (buf: Uint8Array, fileType: string, expectedSeconds: n
     return Math.min(MAX_PREFIX_PROBE_BYTES, id3End + 2048)
   }
   if (fileType === 'm4a') {
-    // Only buffer ahead if moov appears immediately after ftyp (faststart).
-    // Tail-moov M4As are verified post-download without adding streaming start latency.
-    if (buf.length < 16) return 16
-    const ftypSize = ((buf[0] << 24) | (buf[1] << 16) | (buf[2] << 8) | buf[3]) >>> 0
-    if (ftypSize < 8 || ftypSize + 8 > MAX_PREFIX_PROBE_BYTES) return 12
-    if (buf.length < ftypSize + 8) return ftypSize + 8
-    const isMoov =
-      buf[ftypSize + 4] === 0x6d &&
-      buf[ftypSize + 5] === 0x6f &&
-      buf[ftypSize + 6] === 0x6f &&
-      buf[ftypSize + 7] === 0x76
-    if (!isMoov) return 12
-    const moovSize =
-      ((buf[ftypSize] << 24) | (buf[ftypSize + 1] << 16) | (buf[ftypSize + 2] << 8) | buf[ftypSize + 3]) >>> 0
-    return Math.min(MAX_PREFIX_PROBE_BYTES, ftypSize + moovSize)
+    // Walk leading MP4 boxes so we can read either faststart `moov` or the `mdat` header
+    // (to compute exact tail-moov offset for parallel Range prefetch).
+    let pos = 0
+    for (let steps = 0; steps < 8; steps++) {
+      if (buf.length < pos + 8) return Math.min(MAX_PREFIX_PROBE_BYTES, pos + 16)
+      const rawSize = ((buf[pos] << 24) | (buf[pos + 1] << 16) | (buf[pos + 2] << 8) | buf[pos + 3]) >>> 0
+      const b0 = buf[pos + 4], b1 = buf[pos + 5], b2 = buf[pos + 6], b3 = buf[pos + 7]
+      const isMoov = b0 === 0x6d && b1 === 0x6f && b2 === 0x6f && b3 === 0x76
+      const isMdat = b0 === 0x6d && b1 === 0x64 && b2 === 0x61 && b3 === 0x74
+      if (rawSize === 1 && buf.length < pos + 16) {
+        return Math.min(MAX_PREFIX_PROBE_BYTES, pos + 16)
+      }
+      if (isMoov) {
+        return rawSize >= 8 ? Math.min(MAX_PREFIX_PROBE_BYTES, pos + rawSize) : 12
+      }
+      if (isMdat) {
+        // We already have the mdat header (8 or 16 bytes) needed to compute exact mdatEnd.
+        return buf.length
+      }
+      if (rawSize < 8 || pos + rawSize > MAX_PREFIX_PROBE_BYTES) return buf.length
+      if (buf.length < pos + rawSize + 16) {
+        return Math.min(MAX_PREFIX_PROBE_BYTES, pos + rawSize + 16)
+      }
+      pos += rawSize
+    }
+    return buf.length
   }
   return 12
 }
@@ -137,6 +215,12 @@ async function validatedStream(body: RaceStream, signal: AbortSignal, probeOpts?
   let streamEnded = false
   const expectedSeconds = probeOpts?.expectedSeconds ?? 0
   const shouldProbe = Boolean(probeOpts && (expectedSeconds >= 60 || probeOpts.trackName))
+  const shouldInspectM4aTail = Boolean(
+    probeOpts?.url &&
+    probeOpts.contentLength &&
+    probeOpts.acceptRanges !== 'none'
+  )
+  let tailRange: TailRangePrefetch | undefined
   const abort = () => { void reader.cancel().catch(() => {}) }
   signal.addEventListener('abort', abort, { once: true })
   try {
@@ -153,7 +237,7 @@ async function validatedStream(body: RaceStream, signal: AbortSignal, probeOpts?
     fileType = detectAudioType(snapshot)
     if (!fileType) throw new Error('Unrecognized media prefix')
 
-    if (shouldProbe && !streamEnded) {
+    if ((shouldProbe || (fileType === 'm4a' && shouldInspectM4aTail)) && !streamEnded) {
       while (buffered < MAX_PREFIX_PROBE_BYTES) {
         const target = desiredProbeBytes(snapshot, fileType, expectedSeconds)
         if (buffered >= target) break
@@ -176,6 +260,43 @@ async function validatedStream(body: RaceStream, signal: AbortSignal, probeOpts?
         platform: probeOpts?.platform,
       })
       if (rejection) throw new Error(rejection)
+    }
+
+    // For tail-moov M4A with known Content-Length, fetch the tail moov in parallel via Range
+    // while keeping the primary head stream open from byte 0.
+    if (fileType === 'm4a' && shouldInspectM4aTail && probeOpts?.url && probeOpts.contentLength) {
+      const tailSpec = detectTailMoovRange(snapshot, probeOpts.contentLength, TAIL_MOOV_MAX_BYTES)
+      if (tailSpec) {
+        const promise = fetchTailMoovRange(
+          probeOpts.url,
+          tailSpec.start,
+          tailSpec.end,
+          signal,
+          probeOpts.fetcher ?? fetch
+        )
+        tailRange = { start: tailSpec.start, end: tailSpec.end, promise }
+        if (shouldProbe) {
+          let waitTimer: ReturnType<typeof setTimeout> | undefined
+          const tailData = await Promise.race([
+            promise,
+            new Promise<undefined>((resolve) => {
+              waitTimer = setTimeout(() => resolve(undefined), TAIL_MOOV_PROBE_WAIT_MS)
+            }),
+          ]).finally(() => {
+            if (waitTimer) clearTimeout(waitTimer)
+          })
+          signal.throwIfAborted()
+          if (tailData) {
+            const tailProbed = probeMoovFromTailSlice(tailData)
+            const rejection = validateProbedAudio(tailProbed, {
+              expectedSeconds: probeOpts?.expectedSeconds,
+              trackName: probeOpts?.trackName,
+              platform: probeOpts?.platform,
+            })
+            if (rejection) throw new Error(rejection)
+          }
+        }
+      }
     }
   } catch (error) {
     signal.removeEventListener('abort', abort)
@@ -206,7 +327,7 @@ async function validatedStream(body: RaceStream, signal: AbortSignal, probeOpts?
       return reader.cancel(reason)
     },
   })
-  return { stream, fileType }
+  return { stream, fileType, tailRange }
 }
 
 export async function validateMediaUrl(url: string, options: { fetch?: typeof fetch; timeoutMs?: number } = {}) {
@@ -318,13 +439,15 @@ export async function raceMusicUrls<T extends { url: string }>(candidates: RaceC
           acceptRanges = opened.acceptRanges
         }
         if (signal.aborted) { void body.cancel().catch(() => {}); signal.throwIfAborted() }
-        const { stream, fileType } = await validatedStream(body, signal, {
+        const { stream, fileType, tailRange } = await validatedStream(body, signal, {
+          url: candidate.openCandidate ? undefined : result.url,
           contentLength,
+          acceptRanges,
           expectedSeconds: options.expectedSeconds,
           trackName: options.trackName,
           platform: options.platform,
         })
-        return { i, result, stream, fileType, contentLength, acceptRanges, firstByteMs: Date.now() - attemptStarted }
+        return { i, result, stream, fileType, contentLength, acceptRanges, tailRange, firstByteMs: Date.now() - attemptStarted }
       } catch (error) {
         report(i, signal.aborted ? 'canceled' : 'failure')
         if (!(candidate.delayMs && candidate.delayMs > 0)) {
@@ -352,6 +475,7 @@ export async function raceMusicUrls<T extends { url: string }>(candidates: RaceC
       fileType: first.fileType,
       ...(first.contentLength !== undefined ? { contentLength: first.contentLength } : {}),
       ...(first.acceptRanges !== undefined ? { acceptRanges: first.acceptRanges } : {}),
+      ...(first.tailRange !== undefined ? { tailRange: first.tailRange } : {}),
       ...(pool[winner].meta ?? {}),
     })
     const completed = (prepared as T & { completed?: Promise<unknown> }).completed

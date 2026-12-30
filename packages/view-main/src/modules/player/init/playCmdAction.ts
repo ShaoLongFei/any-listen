@@ -1,9 +1,12 @@
 import { onRelease } from '@/modules/app/shared'
 import { commandEvent } from '@/modules/command/event'
+import { i18n } from '@/plugins/i18n'
 import { createUnsubscriptionSet } from '@/shared'
 
 import { onPlayerCreated } from '../shared'
-import { collectMusic, dislikeMusic, pause, play, skipNext, skipPrev, togglePlay, uncollectMusic } from '../store/actions'
+import { collectMusic, dislikeMusic, pause, play, setStatusText, skipNext, skipPrev, togglePlay, uncollectMusic } from '../store/actions'
+import { playerState } from '../store/state'
+import { isCurrentTrace } from '../trace'
 
 let unregistered = createUnsubscriptionSet()
 export const initPlayCmdAction = () => {
@@ -48,6 +51,16 @@ export const initPlayCmdAction = () => {
       unregistered.add(
         commandEvent.register('dislike', async () => {
           void dislikeMusic()
+        })
+      )
+      unregistered.add(
+        commandEvent.register('audioResolveStage', async (traceId?: string, stage?: string) => {
+          if (!traceId || !isCurrentTrace(traceId) || !playerState.playing || playerState.playerPlaying) return
+          if (stage === 'primary') {
+            setStatusText(i18n.t('player__resolving_primary'))
+          } else if (stage === 'alternatives') {
+            setStatusText(i18n.t('player__resolving_alternatives'))
+          }
         })
       )
     })

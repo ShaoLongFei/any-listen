@@ -347,6 +347,101 @@ const probeM4aBuffer = (bytes: Uint8Array): ProbedAudio => {
   return { fileType: 'm4a' }
 }
 
+const DEFAULT_FALLBACK_TAIL_BYTES = 256 * 1024
+const DEFAULT_MAX_TAIL_MOOV_BYTES = 2 * 1024 * 1024
+
+/**
+ * Inspect an M4A/MP4 prefix together with known total byte size.
+ * Returns the byte range `{ start, end }` (inclusive) to fetch in parallel when `moov`
+ * appears to live at the end of the file (tail-moov), or `null` for faststart / non-M4A.
+ */
+export const detectTailMoovRange = (
+  prefix: Uint8Array,
+  totalBytes: number,
+  maxTailBytes = DEFAULT_MAX_TAIL_MOOV_BYTES
+): { start: number; end: number } | null => {
+  if (!Number.isSafeInteger(totalBytes) || totalBytes <= 64 || detectAudioType(prefix) !== 'm4a') {
+    return null
+  }
+  let pos = 0
+  for (let steps = 0; steps < 16 && pos + 8 <= prefix.length; steps++) {
+    let boxSize = readU32BE(prefix, pos)
+    let headerLen = 8
+    if (boxSize === 1) {
+      if (pos + 16 > prefix.length) break
+      boxSize = readU32BE(prefix, pos + 8) * 0x100000000 + readU32BE(prefix, pos + 12)
+      headerLen = 16
+    } else if (boxSize === 0) {
+      boxSize = totalBytes - pos
+    }
+    if (boxSize < headerLen) break
+    if (tagAt(prefix, pos + 4, 'moov')) {
+      return null // Faststart: moov is already at the beginning.
+    }
+    if (tagAt(prefix, pos + 4, 'mdat')) {
+      const mdatEnd = pos + boxSize
+      if (mdatEnd > pos && mdatEnd < totalBytes) {
+        const tailLen = totalBytes - mdatEnd
+        if (tailLen > 0 && tailLen <= maxTailBytes) {
+          return { start: mdatEnd, end: totalBytes - 1 }
+        }
+        return null
+      }
+      return null
+    }
+    // Small leading box (ftyp / free / wide / skip): advance if within prefix.
+    if (pos + boxSize <= prefix.length) {
+      pos += boxSize
+      continue
+    }
+    break
+  }
+  // Could not see moov in prefix; request a bounded fallback tail window if file is larger than prefix.
+  if (totalBytes > prefix.length + 1024) {
+    const start = Math.max(0, totalBytes - Math.min(DEFAULT_FALLBACK_TAIL_BYTES, maxTailBytes))
+    return { start, end: totalBytes - 1 }
+  }
+  return null
+}
+
+/**
+ * Locate and parse a `moov` box inside a tail slice fetched via HTTP Range.
+ * Works both when the slice starts directly on `moov` and when it contains preceding `mdat` bytes.
+ */
+export const probeMoovFromTailSlice = (tailSlice: Uint8Array): ProbedAudio => {
+  if (tailSlice.length < 16) return { fileType: 'm4a' }
+  // Fast path: walk top-level boxes from offset 0 (when exact mdatEnd offset was fetched).
+  const direct = probeM4aBuffer(tailSlice)
+  if (direct.durationSec != null || direct.title != null) return direct
+
+  // Fallback scan: find a valid `moov` box header anywhere in the tail window.
+  for (let i = 0; i + 8 <= tailSlice.length; i++) {
+    if (
+      tailSlice[i + 4] !== 0x6d ||
+      tailSlice[i + 5] !== 0x6f ||
+      tailSlice[i + 6] !== 0x6f ||
+      tailSlice[i + 7] !== 0x76
+    ) {
+      continue
+    }
+    let boxSize = readU32BE(tailSlice, i)
+    let headerLen = 8
+    if (boxSize === 1 && i + 16 <= tailSlice.length) {
+      boxSize = readU32BE(tailSlice, i + 8) * 0x100000000 + readU32BE(tailSlice, i + 12)
+      headerLen = 16
+    } else if (boxSize === 0) {
+      boxSize = tailSlice.length - i
+    }
+    if (boxSize >= headerLen + 16 && i + boxSize <= tailSlice.length) {
+      const parsed = parseMoovPayload(tailSlice, i + headerLen, i + boxSize)
+      if (parsed.durationSec != null || parsed.title != null) {
+        return { fileType: 'm4a', ...parsed }
+      }
+    }
+  }
+  return { fileType: 'm4a' }
+}
+
 export const probeAudioBuffer = (bytes: Uint8Array, totalBytes?: number): ProbedAudio => {
   const fileType = detectAudioType(bytes)
   if (!fileType) return {}
