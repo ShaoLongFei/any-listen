@@ -46,18 +46,19 @@ const insertMiddlewareBeforeStatic = (app: Koa, middleware: Koa.Middleware): voi
     return
   }
 
-  // If @koa/cors is mounted, insert immediately after it so CORS headers still apply to
-  // /healthz, /metrics, and /api/diagnostics/slo, while running before static-file middleware.
-  const corsIdx = app.middleware.findIndex((fn) => fn.name === 'cors')
-  if (corsIdx !== -1) {
-    app.middleware.splice(corsIdx + 1, 0, middleware)
-    return
-  }
-
-  // Otherwise insert directly before static-file middleware (which sits right before @koa/router).
+  // Insert directly before static-file middleware (which sits right before @koa/router) so
+  // reqInit, logHttp, cors, securityHeaders, and rateLimiter all run ahead of observability
+  // routes in both CORS-enabled and CORS-disabled stacks.
   const routerDispatchIdx = app.middleware.findIndex(isRouterDispatchMiddleware)
   if (routerDispatchIdx > 0) {
     app.middleware.splice(routerDispatchIdx - 1, 0, middleware)
+    return
+  }
+
+  // Fallback when no router dispatch middleware is present: insert after @koa/cors if mounted.
+  const corsIdx = app.middleware.findIndex((fn) => fn.name === 'cors')
+  if (corsIdx !== -1) {
+    app.middleware.splice(corsIdx + 1, 0, middleware)
     return
   }
 

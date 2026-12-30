@@ -449,3 +449,71 @@ test('registerObservabilityRoutes precedes static-file middleware in production 
   assert.equal(apiPing.status, 200)
   assert.equal(await apiPing.text(), 'pong')
 })
+
+test('registerObservabilityRoutes preserves security headers and rate-limit middleware between cors and static-file', async (t) => {
+  const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'any-listen-obs-sec-'))
+  t.after(async () => {
+    await fs.rm(tempDir, { recursive: true, force: true })
+  })
+
+  const app = new Koa()
+  const router = new Router({ prefix: '/api' })
+  const seenByRateLimiter: string[] = []
+
+  // Mirrors stack with CORS + securityHeaders + rateLimiter mounted between cors and static-file.
+  const cors: Koa.Middleware = async (ctx, next) => {
+    ctx.set('Access-Control-Allow-Origin', '*')
+    await next()
+  }
+  const securityHeaders: Koa.Middleware = async (ctx, next) => {
+    ctx.set('X-Content-Type-Options', 'nosniff')
+    await next()
+  }
+  const rateLimiter: Koa.Middleware = async (ctx, next) => {
+    seenByRateLimiter.push(ctx.path)
+    ctx.set('X-RateLimit-Checked', '1')
+    await next()
+  }
+  const staticFileCatchAll: Koa.Middleware = async (ctx, next) => {
+    if (!ctx.path.startsWith('/api')) return
+    await next()
+  }
+
+  app.use(async (_ctx, next) => next())
+  app.use(cors)
+  app.use(securityHeaders)
+  app.use(rateLimiter)
+  app.use(async (_ctx, next) => next()) // streamBody
+  app.use(staticFileCatchAll)
+  app.use(router.routes())
+  app.use(router.allowedMethods())
+
+  registerObservabilityRoutes(app, {
+    tracker: new PlaybackSloTracker(),
+    attachDiagnosticsBridge: false,
+    health: {
+      checkSqlite: async () => true,
+      getCacheDir: () => tempDir,
+      getCacheStats: () => ({ entries: 0, totalBytes: 0, quotaBytes: 1024 }),
+      checkWorkers: async () => ({
+        extensionWorkerReady: true,
+        catalogReady: true,
+        resourceSourceCount: 1,
+        crashMessage: null,
+      }),
+    },
+  })
+
+  const { origin, close } = await startTestServer(app)
+  t.after(close)
+
+  for (const endpoint of ['/healthz', '/metrics', '/api/diagnostics/slo']) {
+    const res = await fetch(`${origin}${endpoint}`)
+    assert.equal(res.status, 200, `expected 200 for ${endpoint}`)
+    assert.equal(res.headers.get('access-control-allow-origin'), '*', `CORS missing on ${endpoint}`)
+    assert.equal(res.headers.get('x-content-type-options'), 'nosniff', `security header missing on ${endpoint}`)
+    assert.equal(res.headers.get('x-ratelimit-checked'), '1', `rate limiter skipped on ${endpoint}`)
+  }
+
+  assert.deepEqual(seenByRateLimiter, ['/healthz', '/metrics', '/api/diagnostics/slo'])
+})
