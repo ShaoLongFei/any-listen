@@ -428,12 +428,7 @@ class _DownloadedCollectionDetailPageState
                                 color: cs.primary,
                               ),
                             )
-                          : Badge(
-                              isLabelVisible: failedCount > 0,
-                              backgroundColor: cs.error,
-                              smallSize: 8,
-                              child: const Icon(Icons.more_horiz_rounded),
-                            ),
+                          : const Icon(Icons.more_horiz_rounded),
                       onPressed: () => _openManageSheet(
                         services: services,
                         collection: collection,

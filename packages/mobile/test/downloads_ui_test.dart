@@ -648,6 +648,7 @@ void main() {
     expect(find.text('管理音质 / 同步'), findsNothing);
     expect(find.text('重试失败 (1)'), findsNothing);
     expect(find.byTooltip('多选删除'), findsNothing);
+    expect(find.byType(Badge), findsNothing);
 
     // Play All skips the failed track and plays only completed tracks
     await tester.tap(find.text('播放全部'));
