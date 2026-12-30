@@ -112,11 +112,11 @@ void main() {
     await tester.scrollUntilVisible(find.text('标准 128k'), 180, scrollable: find.byType(Scrollable).first);
     expect(find.text('标准 128k'), findsOneWidget);
     await tester.scrollUntilVisible(
-      find.text('本地缓存统计（上限 5 GB）'),
+      find.text('本地缓存统计（上限 10 GB）'),
       180,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(find.text('本地缓存统计（上限 5 GB）'), findsOneWidget);
+    expect(find.text('本地缓存统计（上限 10 GB）'), findsOneWidget);
     expect(find.textContaining('LX 音源'), findsNothing);
   });
 

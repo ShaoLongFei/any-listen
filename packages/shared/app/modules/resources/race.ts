@@ -52,23 +52,32 @@ async function openMedia(url: string, signal: AbortSignal, fetcher = fetch, minB
   if (!/^https?:\/\//i.test(url)) throw new Error('Candidate requires a host media adapter')
   const response = await fetcher(url, { signal })
   const mime = (response.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase()
-  const contentLength = Number(response.headers.get('content-length') ?? 0)
+  const contentEncoding = (response.headers.get('content-encoding') ?? '').trim().toLowerCase()
+  const rawLength = Number(response.headers.get('content-length') ?? 0)
+  const validLength =
+    (!contentEncoding || contentEncoding === 'identity') &&
+    Number.isSafeInteger(rawLength) &&
+    rawLength > 0
+      ? rawLength
+      : undefined
+  const acceptRanges = (response.headers.get('accept-ranges') ?? '').trim().toLowerCase() || undefined
   if (
     response.status !== 200 ||
     !response.body ||
     (mime && !mime.startsWith('audio/') && !['application/octet-stream', 'application/ogg', 'video/mp4'].includes(mime)) ||
-    (minBytes > 0 && Number.isFinite(contentLength) && contentLength > 0 && contentLength < minBytes)
+    (minBytes > 0 && validLength !== undefined && validLength < minBytes)
   ) {
     await response.body?.cancel()
     throw new Error(
-      minBytes > 0 && Number.isFinite(contentLength) && contentLength > 0 && contentLength < minBytes
+      minBytes > 0 && validLength !== undefined && validLength < minBytes
         ? 'Audio response too short for track duration'
         : 'Invalid audio response'
     )
   }
   return {
     body: response.body,
-    contentLength: Number.isFinite(contentLength) && contentLength > 0 ? contentLength : undefined,
+    contentLength: validLength,
+    acceptRanges,
   }
 }
 
@@ -299,12 +308,14 @@ export async function raceMusicUrls<T extends { url: string }>(candidates: RaceC
         signal.throwIfAborted()
         let body: RaceStream
         let contentLength: number | undefined
+        let acceptRanges: string | undefined
         if (candidate.openCandidate) {
           body = await candidate.openCandidate(result, signal)
         } else {
           const opened = await openMedia(result.url, signal, fetch, options.minBytes ?? 0)
           body = opened.body
           contentLength = opened.contentLength
+          acceptRanges = opened.acceptRanges
         }
         if (signal.aborted) { void body.cancel().catch(() => {}); signal.throwIfAborted() }
         const { stream, fileType } = await validatedStream(body, signal, {
@@ -313,7 +324,7 @@ export async function raceMusicUrls<T extends { url: string }>(candidates: RaceC
           trackName: options.trackName,
           platform: options.platform,
         })
-        return { i, result, stream, fileType, firstByteMs: Date.now() - attemptStarted }
+        return { i, result, stream, fileType, contentLength, acceptRanges, firstByteMs: Date.now() - attemptStarted }
       } catch (error) {
         report(i, signal.aborted ? 'canceled' : 'failure')
         if (!(candidate.delayMs && candidate.delayMs > 0)) {
@@ -327,7 +338,7 @@ export async function raceMusicUrls<T extends { url: string }>(candidates: RaceC
       Promise.any(attempts),
       new Promise<never>((_, reject) => {
         rejectRace = reject
-        timer = setTimeout(() => reject(new Error('Audio source deadline exceeded')), options.timeoutMs ?? 8_000)
+        timer = setTimeout(() => reject(new Error('Audio source deadline exceeded')), options.timeoutMs ?? 10_000)
       }),
     ])
     settled = true
@@ -339,6 +350,8 @@ export async function raceMusicUrls<T extends { url: string }>(candidates: RaceC
     const prepared = await options.prepare(first.result, first.stream, {
       candidateId: pool[winner].id,
       fileType: first.fileType,
+      ...(first.contentLength !== undefined ? { contentLength: first.contentLength } : {}),
+      ...(first.acceptRanges !== undefined ? { acceptRanges: first.acceptRanges } : {}),
       ...(pool[winner].meta ?? {}),
     })
     const completed = (prepared as T & { completed?: Promise<unknown> }).completed

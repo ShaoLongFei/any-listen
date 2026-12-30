@@ -93,7 +93,7 @@ class _ActiveDownload {
 class AudioCacheProxy {
   AudioCacheProxy({
     required String cacheDirPath,
-    this.maxCacheBytes = 5 * 1024 * 1024 * 1024, // 5 GiB fixed cap
+    this.maxCacheBytes = 10 * 1024 * 1024 * 1024, // 10 GiB fixed cap
     this.onDownloadMeasured,
   }) : _cacheDir = Directory(cacheDirPath);
 

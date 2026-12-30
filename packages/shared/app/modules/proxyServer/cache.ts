@@ -73,7 +73,7 @@ const parseMetaFromKey = (key: string): SharedCacheMeta => {
   return {}
 }
 
-export const DEFAULT_SHARED_AUDIO_QUOTA_BYTES = 20 * 1024 * 1024 * 1024
+export const DEFAULT_SHARED_AUDIO_QUOTA_BYTES = 10 * 1024 * 1024 * 1024
 
 export class SharedDownloadCache {
   readonly entries = new Map<string, SharedCacheEntry>()

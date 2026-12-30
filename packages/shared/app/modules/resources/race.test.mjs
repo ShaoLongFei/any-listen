@@ -137,3 +137,42 @@ test('hedged delayed candidate stays idle when primary wins fast, wakes on stall
   const stallRes = await raceMusicUrls([stallPrimary, stallHedge], { timeoutMs: 500, prepare: async (r, s) => { await s.cancel(); return r } })
   assert.equal(stallRes.url, 'hedge-stall')
 })
+
+test('raceMusicUrls forwards uncompressed upstream contentLength to prepare metadata', async (t) => {
+  const wavBytes = new Uint8Array(64)
+  wavBytes.set(bytes.encode('RIFF'), 0)
+  wavBytes.set(bytes.encode('WAVE'), 8)
+  const origFetch = globalThis.fetch
+  t.after(() => { globalThis.fetch = origFetch })
+  globalThis.fetch = async (url) => {
+    const isGzip = String(url).includes('gzip')
+    return new Response(wavBytes, {
+      status: 200,
+      headers: {
+        'content-type': 'audio/wav',
+        'content-length': String(wavBytes.byteLength),
+        ...(isGzip ? { 'content-encoding': 'gzip' } : { 'accept-ranges': 'bytes' }),
+      },
+    })
+  }
+  let capturedMeta
+  await raceMusicUrls([{ id: 'plain', run: async () => ({ url: 'https://cdn.test/song.wav' }) }], {
+    prepare: async (result, stream, meta) => {
+      capturedMeta = meta
+      await stream.cancel()
+      return result
+    },
+  })
+  assert.equal(capturedMeta.contentLength, wavBytes.byteLength)
+  assert.equal(capturedMeta.acceptRanges, 'bytes')
+
+  let gzipMeta
+  await raceMusicUrls([{ id: 'gzipped', run: async () => ({ url: 'https://cdn.test/gzip.wav' }) }], {
+    prepare: async (result, stream, meta) => {
+      gzipMeta = meta
+      await stream.cancel()
+      return result
+    },
+  })
+  assert.equal(gzipMeta.contentLength, undefined)
+})

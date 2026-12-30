@@ -7,7 +7,7 @@ import { services } from './shared'
 import { createTraceId, sourceDiagnostics } from './sourceDiagnostics'
 import { getSourceScores } from './sourceScoreStore'
 import { recordSourceAttempt, selectSourceCandidates, type SourceCandidate } from './sourceScore'
-import { findMusic, findMusicAlternatives } from './tools'
+import { findMusic, findMusicAlternativesParallel } from './tools'
 import { allowedUrl, buildExtSourceId, getExtSource } from './utils'
 import type { PreparedAudio } from './prepare'
 import { preparationKey, recoveredHigherTrackWinner, recoveredWinner, writeWinnerToCache } from './winnerCache'
@@ -82,9 +82,14 @@ const handleGetMusicUrlLegacy = async (
   })
 }
 
+export type AudioResolveStage = 'primary' | 'alternatives' | 'buffering'
+
 const URGENT_PRIMARY_LIMIT = 3
 const URGENT_HEDGE_LIMIT = 2
 const URGENT_HEDGE_DELAY_MS = 1500
+const URGENT_ALTERNATIVE_DELAY_MS = 5_000
+const URGENT_TOTAL_TIMEOUT_MS = 10_000
+const BACKGROUND_TOTAL_TIMEOUT_MS = 20_000
 const BACKGROUND_PRIMARY_LIMIT = 3
 
 const LOSSLESS_TIERS = new Set(['wav', 'flac', 'flac24bit', 'dolby', 'master'])
@@ -101,6 +106,7 @@ const raceTrackPlatform = async ({
   store,
   urgent = true,
   hedgeDelayMs = URGENT_HEDGE_DELAY_MS,
+  timeoutMs,
   expectedInterval,
   onBuffering,
   throttle,
@@ -115,6 +121,7 @@ const raceTrackPlatform = async ({
   store: Awaited<ReturnType<typeof getSourceScores>>
   urgent?: boolean
   hedgeDelayMs?: number
+  timeoutMs?: () => number
   expectedInterval?: string | null
   onBuffering?: (bytes: number) => void
   throttle?: (bytes: number) => Promise<void>
@@ -200,6 +207,7 @@ const raceTrackPlatform = async ({
       {
         signal,
         limit: entries.length,
+        timeoutMs: timeoutMs ? timeoutMs() : URGENT_TOTAL_TIMEOUT_MS,
         minBytes,
         expectedSeconds,
         trackName: musicInfo.name,
@@ -277,7 +285,11 @@ export const prepareMusicUrl = async ({
   signal,
   traceId,
   urgent = true,
+  refresh = false,
   hedgeDelayMs,
+  alternativeDelayMs,
+  totalTimeoutMs,
+  onStage,
   onBuffering,
   throttle,
 }: {
@@ -288,7 +300,11 @@ export const prepareMusicUrl = async ({
   scope?: string
   traceId?: string
   urgent?: boolean
+  refresh?: boolean
   hedgeDelayMs?: number
+  alternativeDelayMs?: number
+  totalTimeoutMs?: number
+  onStage?: (stage: AudioResolveStage) => void
   onBuffering?: (bytes: number) => void
   throttle?: (bytes: number) => Promise<void>
 }) => {
@@ -307,8 +323,10 @@ export const prepareMusicUrl = async ({
   const minBytes = minExpectedAudioBytes(musicInfo.interval, { platform: musicInfo.meta.source })
   // Use the conservative base floor when validating existing cache entries (may come from cross-platform fallback).
   const cacheMinBytes = minExpectedAudioBytes(musicInfo.interval)
-  const cached = recoveredWinner(requestKey, cacheMinBytes) ?? recoveredHigherTrackWinner(trackKey, requested, cacheMinBytes)
-  if (cached) return cached
+  if (!refresh) {
+    const cached = recoveredWinner(requestKey, cacheMinBytes) ?? recoveredHigherTrackWinner(trackKey, requested, cacheMinBytes)
+    if (cached) return cached
+  }
   const prepare = async (result: AnyListen.IPCExtension.MusicUrlInfo, stream: ReadableStream<Uint8Array>, metadata: Record<string, unknown>) => {
     const versioned = result as typeof result & { contentVersion?: string; version?: string; versionId?: string }
     return { ...result, ...await writeWinnerToCache(result.url, stream, {
@@ -321,27 +339,172 @@ export const prepareMusicUrl = async ({
   }
   // Single-source prefetch uses the same media check and transfers the opened body to the writer.
   if (!racing) {
+    onStage?.('primary')
     return raceMusicUrls([{ id: 'legacy', run: () => handleGetMusicUrlLegacy({ musicInfo, quality, type }) }],
-      { signal, minBytes, expectedSeconds, trackName: musicInfo.name, platform: musicInfo.meta.source, prepare }) as Promise<PreparedAudio>
+      { signal, timeoutMs: totalTimeoutMs ?? (urgent ? URGENT_TOTAL_TIMEOUT_MS : BACKGROUND_TOTAL_TIMEOUT_MS), minBytes, expectedSeconds, trackName: musicInfo.name, platform: musicInfo.meta.source, prepare }) as Promise<PreparedAudio>
   }
+
   const store = await getSourceScores()
-  try {
-    return await raceTrackPlatform({
-      musicInfo, quality, type, signal, traceId, requestKey, allCandidates, store, urgent, hedgeDelayMs, expectedInterval: musicInfo.interval, onBuffering, throttle,
-    })
-  } catch (err) {
-    signal?.throwIfAborted()
-    try {
-      return await findMusicAlternatives(musicInfo, (altTrack) => {
-        signal?.throwIfAborted()
-        return raceTrackPlatform({
-          musicInfo: altTrack, quality, type, signal, traceId, requestKey, allCandidates, store, urgent, hedgeDelayMs, expectedInterval: musicInfo.interval, onBuffering, throttle,
-        })
-      })
-    } catch {
-      throw err
+  const budgetMs = totalTimeoutMs ?? (urgent ? URGENT_TOTAL_TIMEOUT_MS : BACKGROUND_TOTAL_TIMEOUT_MS)
+  const altDelay = alternativeDelayMs ?? URGENT_ALTERNATIVE_DELAY_MS
+  const deadlineAt = Date.now() + budgetMs
+  const remainingMs = () => Math.max(50, deadlineAt - Date.now())
+
+  return new Promise<PreparedAudio>((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(signal.reason ?? new DOMException('Aborted', 'AbortError'))
+      return
     }
-  }
+
+    let settled = false
+    let primaryDone = false
+    let altStarted = false
+    let altSearchDone = false
+    let activeBranches = 0
+    let primaryError: unknown
+    let lastError: unknown
+    let altTimer: ReturnType<typeof setTimeout> | undefined
+    let deadlineTimer: ReturnType<typeof setTimeout> | undefined
+
+    const branchControllers = new Set<AbortController>()
+    const altSearchController = new AbortController()
+
+    const clearTimers = () => {
+      if (altTimer) { clearTimeout(altTimer); altTimer = undefined }
+      if (deadlineTimer) { clearTimeout(deadlineTimer); deadlineTimer = undefined }
+    }
+
+    const abortAll = (reason?: unknown) => {
+      if (!altSearchController.signal.aborted) altSearchController.abort(reason)
+      for (const ctrl of branchControllers) {
+        if (!ctrl.signal.aborted) ctrl.abort(reason)
+      }
+      branchControllers.clear()
+    }
+
+    const onOuterAbort = () => {
+      const reason = signal?.reason ?? new DOMException('Aborted', 'AbortError')
+      clearTimers()
+      abortAll(reason)
+      if (!settled) {
+        settled = true
+        reject(reason)
+      }
+    }
+
+    const detachOuter = () => {
+      signal?.removeEventListener('abort', onOuterAbort)
+    }
+
+    signal?.addEventListener('abort', onOuterAbort, { once: true })
+
+    const fail = (err: unknown) => {
+      if (settled) return
+      settled = true
+      clearTimers()
+      abortAll(err)
+      detachOuter()
+      reject(err)
+    }
+
+    const maybeFailAllExhausted = () => {
+      if (!settled && primaryDone && altStarted && altSearchDone && activeBranches === 0) {
+        fail(primaryError ?? lastError ?? new Error('No eligible audio source'))
+      }
+    }
+
+    const spawnBranch = (targetTrack: AnyListen.Music.MusicInfoOnline, isPrimary: boolean) => {
+      if (settled || signal?.aborted) return
+      const ctrl = new AbortController()
+      branchControllers.add(ctrl)
+      activeBranches++
+      void raceTrackPlatform({
+        musicInfo: targetTrack,
+        quality,
+        type,
+        signal: ctrl.signal,
+        traceId,
+        requestKey,
+        allCandidates,
+        store,
+        urgent,
+        hedgeDelayMs,
+        timeoutMs: remainingMs,
+        expectedInterval: musicInfo.interval,
+        onBuffering,
+        throttle,
+      }).then(
+        (media) => {
+          if (settled) {
+            if (!ctrl.signal.aborted) ctrl.abort()
+            branchControllers.delete(ctrl)
+            return
+          }
+          settled = true
+          clearTimers()
+          if (!altSearchController.signal.aborted) altSearchController.abort()
+          for (const other of [...branchControllers]) {
+            if (other !== ctrl) {
+              if (!other.signal.aborted) other.abort()
+              branchControllers.delete(other)
+            }
+          }
+          if (media.completed) {
+            void media.completed.finally(() => {
+              branchControllers.delete(ctrl)
+              detachOuter()
+            }).catch(() => {})
+          } else {
+            branchControllers.delete(ctrl)
+            detachOuter()
+          }
+          resolve(media)
+        },
+        (err) => {
+          branchControllers.delete(ctrl)
+          activeBranches--
+          if (isPrimary) {
+            primaryDone = true
+            primaryError = err
+            if (!settled && !altStarted) launchAlternatives()
+          } else {
+            lastError = err
+          }
+          maybeFailAllExhausted()
+        }
+      )
+    }
+
+    const launchAlternatives = () => {
+      if (settled || altStarted || signal?.aborted) return
+      altStarted = true
+      if (altTimer) { clearTimeout(altTimer); altTimer = undefined }
+      onStage?.('alternatives')
+      void findMusicAlternativesParallel(
+        musicInfo,
+        (altTrack) => {
+          if (!settled && !altSearchController.signal.aborted) {
+            spawnBranch(altTrack, false)
+          }
+        },
+        { signal: altSearchController.signal }
+      ).finally(() => {
+        altSearchDone = true
+        maybeFailAllExhausted()
+      })
+    }
+
+    onStage?.('primary')
+    spawnBranch(musicInfo, true)
+
+    altTimer = setTimeout(() => {
+      launchAlternatives()
+    }, altDelay)
+
+    deadlineTimer = setTimeout(() => {
+      fail(new Error('Audio resolution timeout'))
+    }, budgetMs)
+  })
 }
 
 export const getMusicUrl = async (data: {

@@ -41,7 +41,7 @@ class _StorageBreakdown {
   final int downloadBytes;
   final int downloadTrackCount;
 
-  // Offline downloads are permanently retained and excluded from the 5 GiB LRU quota.
+  // Offline downloads are permanently retained and excluded from the 10 GiB LRU quota.
   int get totalUsedBytes => audioBytes + coverBytes + dbAndLyricBytes;
   int get remainingBytes => math.max(0, quotaBytes - totalUsedBytes);
 }
@@ -430,7 +430,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
           ),
 
           const SizedBox(height: 20),
-          const _SectionHeader('本地缓存统计（上限 5 GB）'),
+          const _SectionHeader('本地缓存统计（上限 10 GB）'),
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
@@ -515,7 +515,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                     children: [
                       Expanded(
                         child: Text(
-                          '固定 5 GB 智能 LRU 配额，超出时自动淘汰最久未播缓存；不影响「我的下载」',
+                          '固定 10 GB 智能 LRU 配额，超出时自动淘汰最久未播缓存；不影响「我的下载」',
                           style: TextStyle(fontSize: 11.5, color: tokens.subtle),
                         ),
                       ),
@@ -872,7 +872,7 @@ class _StackedQuotaBar extends StatelessWidget {
     final coverFrac = (breakdown.coverBytes / quota).clamp(0.0, 1.0);
     final dbFrac = (breakdown.dbAndLyricBytes / quota).clamp(0.0, 1.0);
 
-    // Ensure non-zero categories remain subtly visible even at small MB vs 5 GB
+    // Ensure non-zero categories remain subtly visible even at small MB vs 10 GB
     int weight(double frac, int rawBytes) =>
         rawBytes <= 0 ? 0 : math.max(12, (frac * 1000).round());
 

@@ -128,3 +128,31 @@ test('writeWinnerToCache rejects tail-moov M4A trial clip post-download and remo
   await assert.rejects(res.completed, /trial|short|duration/i)
   assert.equal(proxyServerState.sharedCache.entries.size, 0)
 })
+
+test('writeWinnerToCache forwards contentLength to beginWriter so partial entry exposes known size', async (t) => {
+  await fixture(t)
+  let releaseTail
+  const tailGate = new Promise((resolve) => { releaseTail = resolve })
+  const stream = new ReadableStream({
+    async start(controller) {
+      controller.enqueue(wav.subarray(0, 12))
+      await tailGate
+      controller.enqueue(wav.subarray(12))
+      controller.close()
+    },
+  })
+  const res = await writeWinnerToCache('https://cdn.test/known.wav', stream, {
+    contentId: 'known-size',
+    source: 'x',
+    quality: '128k',
+    ext: 'wav',
+    contentLength: wav.byteLength,
+  })
+  const entry = [...proxyServerState.sharedCache.entries.values()][0]
+  assert.equal(entry.status, 'partial')
+  assert.equal(entry.size, wav.byteLength)
+  releaseTail()
+  await res.completed
+  assert.equal(entry.status, 'complete')
+  assert.equal(entry.bytesWritten, wav.byteLength)
+})

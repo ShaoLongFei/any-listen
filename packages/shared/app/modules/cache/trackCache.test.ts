@@ -82,7 +82,7 @@ test('UnifiedTrackCacheStore evicts expired 30-day bundles atomically across aud
   }
 })
 
-test('SharedDownloadCache 20 GiB (or custom quota) LRU eviction cascades atomically into UnifiedTrackCacheStore', async () => {
+test('SharedDownloadCache 10 GiB (or custom quota) LRU eviction cascades atomically into UnifiedTrackCacheStore', async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'any-listen-track-lru-'))
   try {
     const removedLyrics: string[] = []
@@ -188,7 +188,7 @@ test('prefetchTrackAssetsNow populates cover, synced lyric, and hot comments int
   assert.equal(hot?.list[0].likedCount, 520)
   const detail = await trackCacheStore.buildUnifiedDetail({
     totalSize: 0,
-    quotaBytes: 20 * 1024 * 1024 * 1024,
+    quotaBytes: 10 * 1024 * 1024 * 1024,
     audioSize: 0,
     audioCount: 0,
     legacySize: 0,

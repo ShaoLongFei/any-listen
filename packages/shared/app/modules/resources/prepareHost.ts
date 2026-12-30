@@ -4,7 +4,7 @@ import { getFileType } from '@any-listen/common/tools'
 
 import { getSettings } from '../../common'
 import { resolveDownloadedPlaybackUrl, tryGetDownloadManager } from '../download/playbackAsset'
-import { prepareMusicUrl } from './musicUrl'
+import { prepareMusicUrl, type AudioResolveStage } from './musicUrl'
 import { createAudioScheduler } from './prepare'
 import { scheduleTrackAssetPrefetch } from './trackPrefetch'
 
@@ -65,7 +65,12 @@ const beginForegroundPlayback = () => {
   }
 }
 
-export const sessionMusicUrl = async (scope: string, info: AnyListen.IPCMusic.GetMusicUrlInfo, fallback: (info: AnyListen.IPCMusic.GetMusicUrlInfo) => Promise<AnyListen.IPCMusic.MusicUrlInfo>) => {
+export const sessionMusicUrl = async (
+  scope: string,
+  info: AnyListen.IPCMusic.GetMusicUrlInfo,
+  fallback: (info: AnyListen.IPCMusic.GetMusicUrlInfo) => Promise<AnyListen.IPCMusic.MusicUrlInfo>,
+  onStage?: (stage: AudioResolveStage) => void
+) => {
   if (!info.isRefresh) {
     const downloaded = await resolveDownloadedPlaybackUrl(info.musicInfo)
     if (downloaded) {
@@ -80,11 +85,30 @@ export const sessionMusicUrl = async (scope: string, info: AnyListen.IPCMusic.Ge
   const settings = getSettings()
   const endForegroundPlayback = beginForegroundPlayback()
   try {
-    if (!info.isRefresh && (settings['player.audioPrefetch'] || settings['player.sourceRacing'])) {
+    if (settings['player.sourceRacing']) {
+      // Source racing handles primary + parallel cross-platform alternatives within a 10s budget.
+      // Never fall back to the legacy 10s-per-source serial chain when source racing is enabled.
+      return await scheduler.play(
+        scope,
+        info.musicInfo,
+        info.quality ?? settings['player.playQuality'],
+        info.traceId,
+        info.isRefresh,
+        onStage
+      )
+    }
+    if (!info.isRefresh && settings['player.audioPrefetch']) {
       try {
-        return await scheduler.play(scope, info.musicInfo, info.quality ?? settings['player.playQuality'], info.traceId, info.isRefresh)
+        return await scheduler.play(
+          scope,
+          info.musicInfo,
+          info.quality ?? settings['player.playQuality'],
+          info.traceId,
+          info.isRefresh,
+          onStage
+        )
       } catch {
-        // Sources with unsupported stream formats still use the normal playback fallback.
+        // Non-racing prefetch mode keeps legacy fallback for unsupported stream formats.
       }
     }
     const result = await fallback(info)

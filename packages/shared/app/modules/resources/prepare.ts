@@ -2,6 +2,8 @@ import { setTimeout as delay } from 'node:timers/promises'
 
 type Track = AnyListen.Music.MusicInfo
 type Status = 'idle' | 'resolving' | 'buffering' | 'ready' | 'failed'
+export type AudioResolveStage = 'primary' | 'alternatives' | 'buffering'
+
 export interface PrepareRequest {
   scope: string
   musicInfo: Track
@@ -10,6 +12,9 @@ export interface PrepareRequest {
   traceId?: string
   /** True when actively requested by foreground playback (enables urgent hedged quality racing). */
   urgent?: boolean
+  /** True when explicitly refreshing playback URL (bypasses cached winner). */
+  refresh?: boolean
+  onStage?: (stage: AudioResolveStage) => void
   throttle: (bytes: number) => Promise<void>
 }
 export interface PreparedAudio {
@@ -68,13 +73,13 @@ export const createAudioScheduler = (resolve: Resolve, bytesPerSecond = 32 * 102
       void start(next).catch(() => {})
     }
   }
-  const start = (task: Task, traceId?: string): Promise<PreparedAudio> => {
+  const start = (task: Task, traceId?: string, refresh = false, onStage?: (stage: AudioResolveStage) => void): Promise<PreparedAudio> => {
     if (task.result) return task.result
     const counted = !task.foreground.size
     if (counted) background++
     task.status = 'resolving'
     const signal = task.controller.signal
-    task.result = Promise.resolve().then(() => resolve({ scope: task.scope, musicInfo: task.track, quality: task.quality, signal, traceId, urgent: task.foreground.size > 0,
+    task.result = Promise.resolve().then(() => resolve({ scope: task.scope, musicInfo: task.track, quality: task.quality, signal, traceId, urgent: task.foreground.size > 0, refresh, onStage,
       async throttle(bytes) {
         signal.throwIfAborted()
         if (task.foreground.size || !bytes) return
@@ -148,7 +153,7 @@ export const createAudioScheduler = (resolve: Resolve, bytesPerSecond = 32 * 102
       if (task.media?.isAvailable && !task.media.isAvailable()) return null
       return task.media?.url ?? null
     },
-    async play(scope: string, track: Track, quality: string, traceId?: string, refresh = false) {
+    async play(scope: string, track: Track, quality: string, traceId?: string, refresh = false, onStage?: (stage: AudioResolveStage) => void) {
       const key = keyOf(scope, track, quality)
       let task = tasks.get(key)
       if (task && (refresh || task.status === 'failed' || (task.media?.isAvailable && !task.media.isAvailable()))) {
@@ -168,7 +173,7 @@ export const createAudioScheduler = (resolve: Resolve, bytesPerSecond = 32 * 102
       task.foreground.add(scope)
       task.foregroundRefs++
       try {
-        const media = await start(task, traceId)
+        const media = await start(task, traceId, refresh, onStage)
         observePlayback?.(isFromCache || media.isFromCache ? 'warm' : partial ? 'partial' : 'cold', predicted, traceId)
         return { url: media.url, quality: media.quality, isFromCache: isFromCache || media.isFromCache === true, traceId }
       } finally {

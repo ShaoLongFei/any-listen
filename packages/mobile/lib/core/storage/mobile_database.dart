@@ -226,7 +226,7 @@ class MobileDatabase {
       INSERT OR IGNORE INTO metadata (field_name, field_value) VALUES
         ('db_version', '6'),
         ('preferred_quality', '128k'),
-        ('max_cache_mb', '5120'),
+        ('max_cache_mb', '10240'),
         ('loop_mode', 'listLoop'),
         ('download_wifi_only', 'false');
       INSERT OR IGNORE INTO my_list (id, name, type, parent_id, meta, position) VALUES

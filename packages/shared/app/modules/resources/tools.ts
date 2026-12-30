@@ -1,4 +1,5 @@
 import { findMusic as findMusicByExt } from './search/music'
+import { resourceState } from './shared'
 import { buildExtSourceId, getExtSource, getSourceAllExtSourceIds } from './utils'
 
 const findSourceMusic = async <T>(
@@ -149,6 +150,60 @@ export const findMusicAlternatives = async <T>(
   handler: (info: AnyListen.Music.MusicInfoOnline) => Promise<T>
 ) => {
   return findMusicByOnline(musicInfo, handler)
+}
+
+/**
+ * Concurrently search all alternative platforms (excluding `musicInfo.meta.source`) and
+ * invoke `onMatch` as soon as each platform finds a matching track.
+ */
+export const findMusicAlternativesParallel = async (
+  musicInfo: AnyListen.Music.MusicInfoOnline,
+  onMatch: (altTrack: AnyListen.Music.MusicInfoOnline) => void,
+  options: { signal?: AbortSignal } = {}
+): Promise<void> => {
+  const excluded = new Set(
+    musicInfo.meta.source ? getSourceAllExtSourceIds('musicSearch', musicInfo.meta.source) : []
+  )
+  const searchSources = (resourceState.resources.musicSearch ?? []).filter(
+    (s) => !excluded.has(buildExtSourceId(s.extensionId, s.id))
+  )
+  if (!searchSources.length || options.signal?.aborted) return
+
+  const queries: Array<{ name: string; singer: string }> = [
+    { name: musicInfo.name, singer: musicInfo.singer },
+  ]
+  if (musicInfo.name.includes('-')) {
+    const [a, b] = musicInfo.name.split('-').map((v) => v.trim())
+    if (a && b) {
+      queries.push({ name: a, singer: b }, { name: b, singer: a })
+    }
+  }
+
+  const seenTrackKeys = new Set<string>()
+  await Promise.allSettled(
+    searchSources.map(async (source) => {
+      for (const query of queries) {
+        if (options.signal?.aborted) return
+        const found = await findMusicByExt({
+          extensionId: source.extensionId,
+          source: source.id,
+          name: query.name,
+          singer: query.singer,
+          albumName: musicInfo.meta.albumName,
+          interval: musicInfo.interval,
+        }).catch(() => null)
+        if (options.signal?.aborted) return
+        if (found) {
+          const trackKey = `${found.meta.source}:${found.meta.musicId || found.id}`
+          if (!seenTrackKeys.has(trackKey)) {
+            seenTrackKeys.add(trackKey)
+            onMatch(found)
+          }
+          return
+        }
+      }
+    })
+  )
 }
 
 export const findMusic = async <T>(

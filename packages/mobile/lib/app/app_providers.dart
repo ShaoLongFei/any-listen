@@ -121,7 +121,7 @@ class MobileAppServices {
     );
   }
 
-  static const int fixedMaxCacheBytes = 5 * 1024 * 1024 * 1024; // 5 GiB
+  static const int fixedMaxCacheBytes = 10 * 1024 * 1024 * 1024; // 10 GiB
 
   final MobileDatabase db;
   final CatalogEngine catalog;

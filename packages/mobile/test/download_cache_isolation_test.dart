@@ -561,7 +561,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // 5 GiB LRU audio cache card reports ONLY the 2.0 KB LRU cache, NOT the ~1.5 MB offline downloads.
+      // 10 GiB LRU audio cache card reports ONLY the 2.0 KB LRU cache, NOT the ~1.5 MB offline downloads.
       await tester.scrollUntilVisible(find.text('音频缓存 (1 首)'), 260);
       expect(find.text('音频缓存 (1 首)'), findsOneWidget);
       expect(find.text('2.0 KB'), findsOneWidget);

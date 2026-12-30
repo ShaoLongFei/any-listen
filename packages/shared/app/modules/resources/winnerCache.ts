@@ -27,6 +27,8 @@ type WinnerMetadata = Record<string, unknown> & {
   requestKey?: string
   minBytes?: number
   expectedSeconds?: number
+  contentLength?: number
+  acceptRanges?: string
   signal?: AbortSignal
   throttle?: (bytes: number) => Promise<void>
   onBuffering?: (bytes: number) => void
@@ -187,7 +189,11 @@ export const writeWinnerToCache = async (url: string, stream: RaceStream, metada
           ext: key.split('.').pop(),
         }
       : undefined
-  const acquired = await cache.beginWriter(key, undefined, 10, cacheMeta)
+  const declaredSize =
+    typeof metadata.contentLength === 'number' && Number.isSafeInteger(metadata.contentLength) && metadata.contentLength > 0
+      ? metadata.contentLength
+      : undefined
+  const acquired = await cache.beginWriter(key, declaredSize, 10, cacheMeta)
   if (metadata.source && (metadata.id || metadata.musicId)) {
     trackCacheStore.recordAudio(
       {

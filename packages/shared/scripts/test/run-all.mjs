@@ -39,6 +39,7 @@ const nodeTests = [
   'packages/shared/scripts/test/device-account-isolation.test.mjs',
   'packages/shared/scripts/test/diagnostics-access.test.mjs',
   'packages/shared/scripts/test/monthly-report.test.mjs',
+  'packages/shared/scripts/test/music-url-race.test.mjs',
   'packages/shared/scripts/test/playback-fixture.test.mjs',
   'packages/shared/scripts/test/prefetch-integration.test.mjs',
   'packages/shared/scripts/test/resource-cache-paths.test.mjs',

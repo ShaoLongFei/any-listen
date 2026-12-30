@@ -84,7 +84,7 @@ test('fresh host recovers completed bytes and downgraded quality without any res
   const fresh = await e.start(), b = fresh.client(), result = await b.play(song)
   assert.deepEqual(await fresh.read(result.url), audio); assert.deepEqual(e.count, before)
   assert.equal(result.isFromCache, true); assert.equal(result.quality, '128k')
-  const refreshed = await b.play(song, { isRefresh: true, traceId: 'retry' }); assert.equal(refreshed.traceId, 'retry'); assert.equal(refreshed.url, e.origin)
+  const refreshed = await b.play(song, { isRefresh: true, traceId: 'retry' }); assert.equal(refreshed.traceId, 'retry'); assert.ok(refreshed.url.startsWith('al-ps-host:/proxy/')); assert.equal(e.count.fallback, 0)
 })
 
 test('two socket owners share one gated HTTP GET; disconnecting one preserves the other reader', async t => {
@@ -94,12 +94,11 @@ test('two socket owners share one gated HTTP GET; disconnecting one preserves th
   e.finish(); assert.deepEqual(await h.read(result.url), audio); assert.equal(e.count.gets, 1); b.close()
 })
 
-test('fallback preserves trace and unsupported online URL without a second race', async t => {
+test('sourceRacing failure rejects cleanly without invoking slow serial legacy fallback', async t => {
   const e = await fixture(t), h = await e.start(), a = h.client()
   e.invalidate()
-  const direct = await a.play(song, { traceId: 'direct' })
-  assert.equal(direct.traceId, 'direct'); assert.equal(direct.url, e.origin)
-  assert.deepEqual(e.count, { gets: 1, races: 1, resolutions: 1, fallback: 1 })
+  await assert.rejects(a.play(song, { traceId: 'direct' }))
+  assert.deepEqual(e.count, { gets: 1, races: 1, resolutions: 0, fallback: 0 })
 })
 
 test('evicted foreground media is not returned as a hit and cache refills once', async t => {
