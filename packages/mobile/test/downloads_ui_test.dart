@@ -642,10 +642,12 @@ void main() {
     expect(find.text('下载失败'), findsOneWidget);
     expect(find.text('1 首失败'), findsOneWidget);
 
-    // Management actions are collapsed out of the header body into the top-right manage sheet
+    // Management actions & multi-select are collapsed out of the header/AppBar into the top-right manage sheet
     expect(find.text('同步更新'), findsNothing);
+    expect(find.text('管理音质'), findsNothing);
     expect(find.text('管理音质 / 同步'), findsNothing);
     expect(find.text('重试失败 (1)'), findsNothing);
+    expect(find.byTooltip('多选删除'), findsNothing);
 
     // Play All skips the failed track and plays only completed tracks
     await tester.tap(find.text('播放全部'));
@@ -656,12 +658,12 @@ void main() {
     // Open top-right management sheet and verify collapsed actions + retry failed
     await tester.tap(find.byTooltip('歌单管理'));
     await tester.pumpAndSettle();
-    expect(find.text('管理音质 / 同步'), findsOneWidget);
+    expect(find.text('管理音质'), findsOneWidget);
     expect(find.text('同步更新'), findsOneWidget);
     expect(find.text('重试失败 (1)'), findsOneWidget);
-    expect(find.text('补全缺失封面'), findsOneWidget);
-    expect(find.text('多选移除曲目'), findsOneWidget);
-    expect(find.text('删除离线歌单'), findsOneWidget);
+    expect(find.text('多选删除'), findsOneWidget);
+    expect(find.text('补全缺失封面'), findsNothing);
+    expect(find.text('删除离线歌单'), findsNothing);
 
     // Retry Failed inside management sheet re-queues failed track
     await tester.tap(find.text('重试失败 (1)'));
@@ -682,8 +684,10 @@ void main() {
     Navigator.of(tester.element(find.byType(PlayDetailSheet))).pop();
     await tester.pumpAndSettle();
 
-    // Multi-select remove track from non-autoSync snapshot playlist via top-right AppBar button
-    await tester.tap(find.byTooltip('多选删除'));
+    // Multi-select remove track from non-autoSync snapshot playlist via top-right manage sheet
+    await tester.tap(find.byTooltip('歌单管理'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('多选删除'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('已完成曲目一'));
     await tester.pumpAndSettle();
@@ -740,17 +744,18 @@ void main() {
 
     expect(find.text('自动同步'), findsOneWidget);
     expect(find.text('同步更新'), findsNothing);
-    expect(find.text('管理音质 / 同步'), findsNothing);
+    expect(find.text('管理音质'), findsNothing);
     expect(find.byTooltip('多选删除'), findsNothing);
 
-    // Top-right management sheet shows autoSync options and hides snapshot-only options
+    // Top-right management sheet shows autoSync options and hides snapshot-only / removed options
     await tester.tap(find.byTooltip('歌单管理'));
     await tester.pumpAndSettle();
-    expect(find.text('管理音质 / 同步'), findsOneWidget);
-    expect(find.text('补全缺失封面'), findsOneWidget);
-    expect(find.text('关闭离线同步并删除'), findsOneWidget);
+    expect(find.text('管理音质'), findsOneWidget);
+    expect(find.text('补全缺失封面'), findsNothing);
+    expect(find.text('关闭离线同步并删除'), findsNothing);
+    expect(find.text('删除离线歌单'), findsNothing);
     expect(find.text('同步更新'), findsNothing);
-    expect(find.text('多选移除曲目'), findsNothing);
+    expect(find.text('多选删除'), findsNothing);
   });
 
   testWidgets(

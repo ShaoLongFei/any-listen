@@ -36,7 +36,6 @@ class DownloadedCollectionDetailPage extends ConsumerStatefulWidget {
 class _DownloadedCollectionDetailPageState
     extends ConsumerState<DownloadedCollectionDetailPage> {
   bool _syncingOnline = false;
-  bool _refreshingCovers = false;
   bool _selectionMode = false;
   final Set<String> _selectedTrackKeys = <String>{};
   bool _removing = false;
@@ -184,85 +183,6 @@ class _DownloadedCollectionDetailPageState
       );
   }
 
-  Future<void> _refreshMissingCovers(DownloadCollectionRecord col) async {
-    if (_refreshingCovers) return;
-    setState(() => _refreshingCovers = true);
-    final services = ref.read(mobileServicesProvider);
-    final messenger = ScaffoldMessenger.of(context);
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(
-          content: Text('正在补全缺失的歌曲封面…'),
-          duration: Duration(seconds: 2),
-        ),
-      );
-    try {
-      final count = await services.downloadService.backfillMissingCovers(
-        prioritizeCollectionId: col.collectionId,
-        force: true,
-      );
-      if (!mounted) return;
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(
-              count > 0 ? '已补全 $count 张歌曲封面' : '当前歌单封面已为最新',
-            ),
-          ),
-        );
-    } finally {
-      if (mounted) setState(() => _refreshingCovers = false);
-    }
-  }
-
-  Future<void> _confirmDeleteCollection(DownloadCollectionRecord col) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(col.autoSync ? '关闭离线同步并删除' : '删除离线歌单'),
-        content: Text(
-          col.autoSync
-              ? '确定关闭「${col.name}」的离线同步并移除离线记录？仅清理未被其他歌单或单曲引用的本地文件。'
-              : '确定删除离线歌单「${col.name}」？仅清理未被其他歌单或单曲引用的本地文件。',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(ctx).colorScheme.error,
-              foregroundColor: Theme.of(ctx).colorScheme.onError,
-            ),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('删除'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-    final services = ref.read(mobileServicesProvider);
-    final freed =
-        await services.downloadService.removeCollection(col.collectionId);
-    if (!mounted) return;
-    final messenger = ScaffoldMessenger.of(context);
-    Navigator.of(context).pop();
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(
-            freed > 0
-                ? '已删除离线歌单，释放 $freed 个无引用文件'
-                : '已删除离线歌单「${col.name}」',
-          ),
-        ),
-      );
-  }
-
   Future<void> _openManageSheet({
     required MobileAppServices services,
     required DownloadCollectionRecord collection,
@@ -285,24 +205,19 @@ class _DownloadedCollectionDetailPageState
         canSyncOnline: canSyncOnline,
         canMultiDelete: canMultiDelete,
         syncingOnline: _syncingOnline,
-        refreshingCovers: _refreshingCovers,
         headerCover: headerCover,
       ),
     );
     if (!mounted || action == null) return;
     switch (action) {
-      case _CollectionManageAction.qualityAndSync:
+      case _CollectionManageAction.manageQuality:
         await _openQualitySheet(collection, tracks);
       case _CollectionManageAction.syncOnline:
         await _syncSnapshotOnline(collection);
       case _CollectionManageAction.retryFailed:
         await _retryAllFailed(collection, failedCount);
-      case _CollectionManageAction.refreshCovers:
-        await _refreshMissingCovers(collection);
       case _CollectionManageAction.multiDelete:
         _enterSelectionMode();
-      case _CollectionManageAction.deleteCollection:
-        await _confirmDeleteCollection(collection);
     }
   }
 
@@ -502,12 +417,6 @@ class _DownloadedCollectionDetailPageState
                     const SizedBox(width: 6),
                   ]
                 : [
-                    if (canMultiDelete)
-                      IconButton(
-                        tooltip: '多选删除',
-                        icon: const Icon(Icons.checklist_rounded),
-                        onPressed: () => _enterSelectionMode(),
-                      ),
                     IconButton(
                       tooltip: '歌单管理',
                       icon: _syncingOnline
@@ -1079,17 +988,14 @@ class _DownloadedCollectionDetailPageState
 }
 
 enum _CollectionManageAction {
-  qualityAndSync,
+  manageQuality,
   syncOnline,
   retryFailed,
-  refreshCovers,
   multiDelete,
-  deleteCollection,
 }
 
-/// Polished M3 bottom sheet housing all collection management actions
-/// (Quality/Sync, Sync Online Update, Retry Failed, Refresh Missing Covers,
-/// Multi-select Remove, and Delete Collection).
+/// Polished M3 bottom sheet housing collection management actions
+/// (Manage Quality, Sync Online Update, Retry Failed, and Multi-select Delete).
 class _CollectionManageSheet extends StatelessWidget {
   const _CollectionManageSheet({
     required this.collection,
@@ -1099,7 +1005,6 @@ class _CollectionManageSheet extends StatelessWidget {
     required this.canSyncOnline,
     required this.canMultiDelete,
     required this.syncingOnline,
-    required this.refreshingCovers,
     required this.headerCover,
   });
 
@@ -1110,7 +1015,6 @@ class _CollectionManageSheet extends StatelessWidget {
   final bool canSyncOnline;
   final bool canMultiDelete;
   final bool syncingOnline;
-  final bool refreshingCovers;
   final ({String? url, String? localPath}) headerCover;
 
   @override
@@ -1124,12 +1028,12 @@ class _CollectionManageSheet extends StatelessWidget {
         icon: Icons.tune_rounded,
         iconBg: cs.primaryContainer,
         iconFg: cs.onPrimaryContainer,
-        title: '管理音质 / 同步',
+        title: '管理音质',
         subtitle:
             '当前 ${formatDownloadQualityBadge(collection.preferredQuality)} · ${collection.autoSync ? '已开启自动同步' : '升级音质或重新校验曲目'}',
         onTap: () => Navigator.pop(
           context,
-          _CollectionManageAction.qualityAndSync,
+          _CollectionManageAction.manageQuality,
         ),
       ),
       if (canSyncOnline)
@@ -1161,25 +1065,12 @@ class _CollectionManageSheet extends StatelessWidget {
             _CollectionManageAction.retryFailed,
           ),
         ),
-      _ManageActionTile(
-        icon: Icons.image_search_rounded,
-        iconBg: cs.tertiaryContainer,
-        iconFg: cs.onTertiaryContainer,
-        title: refreshingCovers ? '正在补全封面…' : '补全缺失封面',
-        subtitle: '重新尝试获取当前歌单未显示的歌曲封面',
-        loading: refreshingCovers,
-        enabled: !refreshingCovers,
-        onTap: () => Navigator.pop(
-          context,
-          _CollectionManageAction.refreshCovers,
-        ),
-      ),
       if (canMultiDelete)
         _ManageActionTile(
           icon: Icons.checklist_rounded,
           iconBg: cs.surfaceContainerHighest,
           iconFg: cs.onSurfaceVariant,
-          title: '多选移除曲目',
+          title: '多选删除',
           subtitle: '批量选择并从当前离线歌单移除',
           onTap: () => Navigator.pop(
             context,
@@ -1260,69 +1151,6 @@ class _CollectionManageSheet extends StatelessWidget {
                       ),
                   ],
                 ],
-              ),
-            ),
-            const SizedBox(height: 12),
-
-            // Separated destructive action card
-            Material(
-              color: cs.errorContainer.withValues(alpha: 0.36),
-              borderRadius: BorderRadius.circular(18),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: () => Navigator.pop(
-                  context,
-                  _CollectionManageAction.deleteCollection,
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 13,
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 38,
-                        height: 38,
-                        decoration: BoxDecoration(
-                          color: cs.errorContainer.withValues(alpha: 0.85),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Icon(
-                          Icons.delete_outline_rounded,
-                          size: 20,
-                          color: cs.onErrorContainer,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              collection.autoSync
-                                  ? '关闭离线同步并删除'
-                                  : '删除离线歌单',
-                              style: TextStyle(
-                                fontSize: 14.5,
-                                fontWeight: FontWeight.w600,
-                                color: cs.error,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              '仅清理未被其他歌单或单曲引用的本地文件',
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                color: cs.onSurfaceVariant,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
               ),
             ),
           ],
