@@ -87,6 +87,8 @@ class TrackWarmupCoordinator {
   final Set<String> _urlPreResolveInFlight = {};
   final List<MusicTrack> _urlPreResolveQueue = [];
   int _activeUrlPreResolves = 0;
+  CancelToken? _predictiveCancelToken;
+  int _predictiveGeneration = 0;
   bool _disposed = false;
 
   int get urlPreResolveQueueLength => _urlPreResolveQueue.length;
@@ -323,6 +325,46 @@ class TrackWarmupCoordinator {
     }
   }
 
+  /// Proactively warms the exact upcoming track (head + tail-moov into AudioCacheProxy
+  /// plus cover/lyric assets) when playback reaches <= 25s remaining (or < 35s short tracks).
+  /// Cancels any previous in-flight predictive warmup cleanly.
+  void warmPredictiveNext(MusicTrack track) {
+    if (_disposed || track.id.isEmpty) return;
+    if (networkProbe?.snapshot.tier == NetworkQualityTier.offline) return;
+    final quality = resolveEffectiveQuality();
+    scheduler.scheduleAssets(track, includeComments: true);
+    if (hasInstantCache(track, desiredQuality: quality)) return;
+
+    cancelPredictiveNext();
+    final gen = ++_predictiveGeneration;
+    final token = CancelToken();
+    _predictiveCancelToken = token;
+
+    scheduler.forgetCompleted(track.id);
+    unawaited(() async {
+      try {
+        if (_disposed || token.isCancelled || gen != _predictiveGeneration) return;
+        await prefetchTrack(track, cancelToken: token);
+      } catch (_) {
+        // Predictive warmup is best-effort.
+      } finally {
+        if (identical(_predictiveCancelToken, token)) {
+          _predictiveCancelToken = null;
+        }
+      }
+    }());
+  }
+
+  /// Cancels any in-flight predictive next-track warmup (called on skip, queue change, stop, or dispose).
+  void cancelPredictiveNext() {
+    _predictiveGeneration++;
+    final token = _predictiveCancelToken;
+    _predictiveCancelToken = null;
+    if (token != null && !token.isCancelled) {
+      token.cancel('predictive warmup superseded');
+    }
+  }
+
   void releasePagePrefetch(String owner) {
     scheduler.release(owner);
   }
@@ -350,7 +392,8 @@ class TrackWarmupCoordinator {
 
   /// Prefetches a single track into local audio cache (shared with foreground playback
   /// via [_inFlightAudio]) and holds the worker slot up to 25s until download finishes.
-  Future<void> prefetchTrack(MusicTrack track) async {
+  Future<void> prefetchTrack(MusicTrack track, {CancelToken? cancelToken}) async {
+    if (_disposed || cancelToken?.isCancelled == true) return;
     if (hasValidDownloadedAudio(track)) return;
     if (networkProbe?.snapshot.tier == NetworkQualityTier.offline) return;
     final quality = resolveEffectiveQuality();
@@ -423,6 +466,7 @@ class TrackWarmupCoordinator {
             trackInterval: track.interval,
             platform: track.source,
             maxConcurrency: specs.length,
+            outerCancel: cancelToken,
             onAttempt: (compositeId, outcome, latencyMs, _) {
               final parts = compositeId.split('@');
               final rawSourceId = parts.first;
@@ -491,6 +535,7 @@ class TrackWarmupCoordinator {
 
   void dispose() {
     _disposed = true;
+    cancelPredictiveNext();
     _urlPreResolveQueue.clear();
     unawaited(_networkSub?.cancel());
     _networkSub = null;

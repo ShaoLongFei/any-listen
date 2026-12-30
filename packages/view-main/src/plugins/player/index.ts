@@ -3,6 +3,13 @@
 import { buildUrl } from '@any-listen/web'
 
 import { appState } from '@/modules/app/store/state'
+import {
+  createWebAudioLoudnessStage,
+  DEFAULT_TARGET_LUFS,
+  type LoudnessSnapshot,
+  type ReplayGainMetadata,
+  type WebAudioLoudnessStage,
+} from '@/modules/player/audio/loudnessNormalizer'
 import { settingState } from '@/modules/setting/store/state'
 
 import { equalPowerGains } from './crossfade'
@@ -45,6 +52,7 @@ let crossfadeState: {
   rafId: number | null
   startTime: number
   durationMs: number
+  completing: boolean
   onComplete?: () => void
 } | null = null
 const activeAudio = (): HTMLAudioElement | null => decks?.[activeIdx] ?? null
@@ -122,6 +130,9 @@ export const convolutions = [
 // export const semitones = [-1.5, -1, -0.5, 0.5, 1, 1.5, 2, 2.5, 3, 3.5] as const
 
 let gainNode: GainNode | null = null
+let loudnessStage: WebAudioLoudnessStage | null = null
+let desiredLoudnessNormalization = true
+let desiredLoudnessTargetLufs = DEFAULT_TARGET_LUFS
 let jamesDspNode: AudioWorkletNode | null = null
 let jamesDspLoadStatus: 'none' | 'loading' | 'connected' = 'none'
 let jamesDspWorkletAdded = false
@@ -147,13 +158,23 @@ const setupDeck = (el: HTMLAudioElement) => {
   el.crossOrigin = 'anonymous'
   el.addEventListener('playing', () => {
     if (el !== activeAudio()) return
+    if (desiredLoudnessNormalization && !gainNode) {
+      initAdvancedAudioFeatures()
+    }
     if (audioContext?.state == 'suspended') {
       void audioContext.resume().catch((err) => {
-        console.error('Resume audio context failed:', err)
-        throw err
+        console.warn('Resume audio context failed:', err)
       })
     }
+    loudnessStage?.setMeteringActive(desiredLoudnessNormalization)
   })
+  const stopMetering = () => {
+    if (el !== activeAudio()) return
+    loudnessStage?.setMeteringActive(false)
+  }
+  el.addEventListener('pause', stopMetering)
+  el.addEventListener('ended', stopMetering)
+  el.addEventListener('emptied', stopMetering)
   return el
 }
 
@@ -209,6 +230,8 @@ export const releasePlayer = async () => {
     jamesDspWorkletAdded = false
     analyser?.disconnect()
     analyser = null
+    loudnessStage?.dispose()
+    loudnessStage = null
     gainNode.disconnect()
     gainNode = null
     pitchShifterNode?.disconnect()
@@ -249,6 +272,9 @@ const rewireEffectChain = () => {
   analyser.disconnect()
   pitchShifterNode?.disconnect()
   jamesDspNode?.disconnect()
+  try {
+    loudnessStage?.output.disconnect()
+  } catch {}
 
   if (!isConnected) return
 
@@ -261,17 +287,25 @@ const rewireEffectChain = () => {
     tail.connect(jamesDspNode)
     tail = jamesDspNode
   }
+  if (loudnessStage && desiredLoudnessNormalization) {
+    tail.connect(loudnessStage.input)
+    tail = loudnessStage.output
+  }
   tail.connect(gainNode)
 }
 
 const initAdvancedAudioFeatures = () => {
   if (gainNode) return
   if (!decks) throw new Error('audio not defined')
-  console.log('init advanced audio features (JamesDSP WASM)')
+  console.log('init advanced audio features (JamesDSP WASM + LUFS Normalizer)')
 
   initAnalyser()
   initGain()
-  // source -> analyser -> [pitchShifter] -> [jamesDspNode] -> gain
+  loudnessStage = createWebAudioLoudnessStage(audioContext!, {
+    enabled: desiredLoudnessNormalization,
+    targetLufs: desiredLoudnessTargetLufs,
+  })
+  // source -> analyser -> [pitchShifter] -> [jamesDspNode] -> [loudnessNormalizer + limiter] -> gain
   mediaSources = [
     audioContext!.createMediaElementSource(decks[0]),
     audioContext!.createMediaElementSource(decks[1]),
@@ -282,6 +316,36 @@ const initAdvancedAudioFeatures = () => {
   if (!connectAudioOutput()) {
     gainNode!.connect(audioContext!.destination)
   }
+  const active = activeAudio()
+  if (active && !active.paused && desiredLoudnessNormalization) {
+    loudnessStage.setMeteringActive(true)
+  }
+}
+
+export const setLoudnessNormalization = (enabled: boolean) => {
+  desiredLoudnessNormalization = enabled
+  if (enabled && decks && !gainNode) {
+    initAdvancedAudioFeatures()
+  }
+  if (loudnessStage) {
+    loudnessStage.setEnabled(enabled)
+    const active = activeAudio()
+    loudnessStage.setMeteringActive(enabled && Boolean(active && !active.paused))
+    rewireEffectChain()
+  }
+}
+
+export const setLoudnessTargetLufs = (targetLufs: number) => {
+  desiredLoudnessTargetLufs = targetLufs
+  loudnessStage?.setTargetLufs(targetLufs)
+}
+
+export const notifyLoudnessTrackChanged = (replayGain?: ReplayGainMetadata | null) => {
+  loudnessStage?.onTrackChanged(replayGain ?? null)
+}
+
+export const getLoudnessSnapshot = (): LoudnessSnapshot | null => {
+  return loudnessStage?.getSnapshot() ?? null
 }
 
 const initAudioOutputDestination = () => {
@@ -611,6 +675,7 @@ export const prewarmResource = (src: string) => {
   if (activeAudio()?.src === resolved || standby.src === resolved) return
   standby.autoplay = false
   standby.muted = true
+  standby.volume = 0
   standby.preload = 'auto'
   standby.src = resolved
   standby.load()
@@ -640,7 +705,7 @@ export const startCrossfade = (src: string, durationSec: number, onComplete?: ()
   standby.loop = false
   standby.volume = 0
   try {
-    standby.currentTime = 0
+    if (standby.currentTime > 0.05) standby.currentTime = 0
   } catch {}
 
   const state = {
@@ -648,6 +713,7 @@ export const startCrossfade = (src: string, durationSec: number, onComplete?: ()
     rafId: null as number | null,
     startTime: performance.now(),
     durationMs,
+    completing: false,
     onComplete,
   }
   crossfadeState = state
@@ -660,9 +726,15 @@ export const startCrossfade = (src: string, durationSec: number, onComplete?: ()
     standby.volume = incoming
     if (p >= 1) {
       state.rafId = null
+      // Mark completing so synchronous musicChanged/setStop hooks during skipNext
+      // preserve the already-faded-in standby deck for a true 0ms handoff.
+      state.completing = true
       const cb = state.onComplete
       state.onComplete = undefined
       cb?.()
+      if (crossfadeState === state) {
+        crossfadeState = null
+      }
       return
     }
     state.rafId = requestAnimationFrame(step)
@@ -698,7 +770,7 @@ export const setResource = (src: string) => {
     clearDeck(active)
     standby.autoplay = true
     syncAudioProps(standby)
-    if (!wasCrossfadingThis) {
+    if (!wasCrossfadingThis && standby.currentTime > 0.05) {
       try {
         standby.currentTime = 0
       } catch {
@@ -727,14 +799,19 @@ export const setPlay = () => {
 }
 
 export const setPause = () => {
-  cancelCrossfade(false)
+  if (!crossfadeState?.completing) cancelCrossfade(false)
   activeAudio()?.pause()
 }
 
 export const setStop = () => {
-  cancelCrossfade()
+  // Preserve prewarmed standby deck for 0ms gapless & completing crossfade swaps.
+  // Explicit user stop calls clearPrewarm() separately via PlaybackFsm.USER_STOP.
+  if (crossfadeState && !crossfadeState.completing) {
+    cancelCrossfade(true)
+  }
   const active = activeAudio()
   if (active) {
+    active.pause()
     active.src = ''
     active.removeAttribute('src')
   }
@@ -783,6 +860,7 @@ export const getCurrentTime = () => {
 }
 
 export const setCurrentTime = (time: number) => {
+  if (crossfadeState?.completing) return
   cancelCrossfade(false)
   const active = activeAudio()
   if (active) active.currentTime = time

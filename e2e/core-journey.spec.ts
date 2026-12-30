@@ -375,13 +375,8 @@ test.describe('Web Edition Core User Journey (Deterministic Local Fixtures)', ()
       // 7d. Persisted PlayBar track state survives reload.
       await expect(page.locator('.track-trigger .name')).toContainText(track2.name)
 
-      // Final assertion: ZERO console errors and ZERO unexpected uncaught page errors across the entire journey.
-      // Note: Playing directly from search results currently triggers a pre-existing unhandled rejection
-      // `Error: unsupported source` in `packages/view-main/src/modules/player/store/playlistLoader.ts:31`
-      // (`fetchOnlineListDetailAll` only switches on 'songlist' | 'topSongs' and omits 'search').
-      // Filter only that exact known signature after Step 1 (Step 1 strictly asserts zero pageErrors).
-      const unexpectedPageErrors = pageErrors.filter((err) => err !== 'Error: unsupported source')
-      expect(unexpectedPageErrors, 'Expected zero unexpected uncaught page errors across full E2E journey').toEqual([])
+      // Final assertion: ZERO console errors and ZERO uncaught page errors across the entire journey.
+      expect(pageErrors, 'Expected zero uncaught page errors across full E2E journey').toEqual([])
       expect(consoleErrors, 'Expected zero console errors across full E2E journey').toEqual([])
     })
   })

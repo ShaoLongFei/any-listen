@@ -1,7 +1,4 @@
-import { buildUrl } from '@any-listen/web'
-
 import { onRelease } from '@/modules/app/shared'
-import { appState } from '@/modules/app/store/state'
 import { settingEvent } from '@/modules/setting/store/event'
 import { settingState } from '@/modules/setting/store/state'
 import {
@@ -17,6 +14,11 @@ import { createUnsubscriptionSet } from '@/shared'
 import { getAudioPreparedUrl } from '@/shared/ipc/music'
 import { recordPlayStat } from '@/shared/ipc/player'
 
+import {
+  createPrewarmGuard,
+  shouldTriggerCrossfade,
+  shouldTriggerPredictivePrefetch,
+} from '../audio/predictivePrefetch'
 import { nextPreparation } from '../preparation'
 import { onPlayerCreated } from '../shared'
 import { playerEvent } from '../store/event'
@@ -24,12 +26,15 @@ import { getNextPlayMusicInfo, resetRandomNextMusicInfo, skipNext } from '../sto
 import { getMusicLyric, getMusicPic, getMusicUrl } from '../store/playerRemoteAction'
 import { playerState } from '../store/state'
 
-const prewarmedUrls = new Map<string, string>()
+const prewarmGuard = createPrewarmGuard()
 const metadataWarmed = new Set<string>()
-let prewarmRequestingId = ''
+let currentNextPrepared: { track: AnyListen.Music.MusicInfo | null; status: string } = {
+  track: null,
+  status: 'idle',
+}
 
 export const peekPrewarmedUrl = (musicId: string): string | null => {
-  const url = prewarmedUrls.get(musicId)
+  const url = prewarmGuard.peek(musicId)
   if (!url) return null
   if (!isPrewarmedReady(url)) return null
   return url
@@ -43,76 +48,70 @@ const warmTrackMetadata = (track: AnyListen.Music.MusicInfo) => {
   void getMusicLyric({ musicInfo: track }).catch(() => {})
 }
 
-const prewarmPreparedNext = async (track: AnyListen.Music.MusicInfo) => {
+const invalidateStalePrewarm = (keepTrackId?: string | null) => {
+  if (isCrossfading()) return
+  const shouldClearStandby = prewarmGuard.invalidate(keepTrackId)
+  if (shouldClearStandby) {
+    clearPrewarm()
+  }
+}
+
+/**
+ * Proactively resolve next track URL (warming head + tail-moov into shared cache)
+ * and pre-load the standby `<audio>` deck so advancing achieves 0ms gapless transition.
+ */
+const prewarmNextTrack = async (track: AnyListen.Music.MusicInfo, allowDirectResolve: boolean) => {
+  if (!playerState.playing || !track.id) return
+  if (settingState.setting['player.togglePlayMethod'] === 'singleLoop') return
+  if (playerState.musicInfo.id === track.id) return
+
   warmTrackMetadata(track)
-  if (prewarmRequestingId === track.id) return
-  const existing = prewarmedUrls.get(track.id)
+
+  const existing = prewarmGuard.peek(track.id)
   if (existing) {
     prewarmResource(existing)
     return
   }
-  prewarmRequestingId = track.id
+
+  const token = prewarmGuard.begin(track.id)
+  if (token === null) return
+
   try {
-    const url = await getAudioPreparedUrl(track).catch(() => null)
-    if (!url || !playerState.playing) return
-    if (prewarmedUrls.size > 20) prewarmedUrls.clear()
-    prewarmedUrls.set(track.id, url)
+    let url = await getAudioPreparedUrl(track).catch(() => null)
+    if (!prewarmGuard.isCurrent(token, track.id) || !playerState.playing) {
+      prewarmGuard.fail(token, track.id)
+      return
+    }
+    if (!url && allowDirectResolve) {
+      const resolved = await getMusicUrl({ musicInfo: track }).catch(() => null)
+      url = resolved?.url || null
+    }
+    if (!url || !playerState.playing) {
+      prewarmGuard.fail(token, track.id)
+      return
+    }
+    if (!prewarmGuard.commit(token, track.id, url)) return
     prewarmResource(url)
-  } finally {
-    if (prewarmRequestingId === track.id) prewarmRequestingId = ''
+  } catch {
+    prewarmGuard.fail(token, track.id)
   }
 }
 
-let audio: HTMLAudioElement
-const PRELOAD_TIME = 15
-const initAudio = () => {
-  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-  if (audio) return
-  audio = new Audio()
-  audio.controls = false
-  audio.preload = 'auto'
-  audio.crossOrigin = 'anonymous'
-  audio.muted = true
-  audio.volume = 0
-  audio.autoplay = true
-  audio.addEventListener('playing', () => {
-    audio.pause()
-  })
-}
-const checkMusicUrl = async (url: string): Promise<boolean> => {
-  initAudio()
-  return new Promise<boolean>((resolve) => {
-    const clear = () => {
-      audio.removeEventListener('error', handleErr)
-      audio.removeEventListener('canplay', handlePlay)
-    }
-    const handleErr = () => {
-      clear()
-      // https://developer.mozilla.org/en-US/docs/Web/API/MediaError/code
-      // MediaError.MEDIA_ERR_ABORTED
-      if (audio.error?.code === 1) {
-        resolve(true)
-      } else {
-        resolve(false)
-      }
-    }
-    const handlePlay = () => {
-      clear()
-      resolve(true)
-    }
-    audio.addEventListener('error', handleErr)
-    audio.addEventListener('canplay', handlePlay)
-    audio.src = buildUrl(url, settingState.setting['network.proxyAllResources'], appState.proxyServerHost)
-  }).finally(() => {
-    audio.src = ''
-  })
+let predictiveResolveInFlight = false
+const triggerPredictivePrewarm = async () => {
+  if (predictiveResolveInFlight || !playerState.playing) return
+  if (settingState.setting['player.togglePlayMethod'] === 'singleLoop') return
+  predictiveResolveInFlight = true
+  try {
+    const nextTrack =
+      currentNextPrepared.track ?? (await getNextPlayMusicInfo().catch(() => null))?.musicInfo ?? null
+    if (!nextTrack || !playerState.playing) return
+    await prewarmNextTrack(nextTrack, true)
+  } finally {
+    predictiveResolveInFlight = false
+  }
 }
 
-const preloadMusicInfo = {
-  isLoading: false,
-  preProgress: 0,
-  info: null as AnyListen.Player.PlayMusicInfo | null,
-}
 let crossfadeTriggeredTrackId = ''
 let statTracker: {
   trackId: string
@@ -144,9 +143,6 @@ const flushTrackStat = (minSeconds = 10) => {
 
 const resetPreloadInfo = () => {
   flushTrackStat(10)
-  preloadMusicInfo.preProgress = 0
-  preloadMusicInfo.info = null
-  preloadMusicInfo.isLoading = false
   crossfadeTriggeredTrackId = ''
   statTracker = {
     trackId: playerState.musicInfo.id ?? '',
@@ -155,63 +151,109 @@ const resetPreloadInfo = () => {
     lastTime: 0,
     recorded: false,
   }
+  // Keep standby only if it already holds the newly active track (during gapless handoff),
+  // otherwise invalidate stale preloads from the previous track.
+  const activeId = playerState.musicInfo.id ?? null
+  if (activeId && prewarmGuard.peek(activeId)) {
+    prewarmGuard.invalidate(activeId)
+  } else {
+    invalidateStalePrewarm(null)
+  }
 }
-const preloadNextMusicUrl = async (curTime: number) => {
-  if (preloadMusicInfo.isLoading || curTime - preloadMusicInfo.preProgress < 3) return
-  preloadMusicInfo.isLoading = true
-  console.log('preload next music url')
-  const info = await getNextPlayMusicInfo()
-  if (info) {
-    preloadMusicInfo.info = info
-    const { url } = await getMusicUrl({ musicInfo: info.musicInfo }).catch(() => ({ url: '' }))
-    if (url) {
-      console.log('preload URL resolved')
-      const result = await checkMusicUrl(url)
-      if (!result) {
-        const { url } = await getMusicUrl({ musicInfo: info.musicInfo, isRefresh: true }).catch(() => ({ url: '' }))
-        // 空地址不进检查：audio.src 置空不会触发任何事件，checkMusicUrl 会永远挂起并泄漏监听器
-        if (url) void checkMusicUrl(url)
-        console.log('preload URL refreshed')
-      }
+
+const evaluatePredictiveWindow = (time: number, duration: number) => {
+  if (!shouldTriggerPredictivePrefetch({ currentTime: time, duration, isPlaying: playerState.playing })) {
+    return
+  }
+
+  const nextTrack = currentNextPrepared.track
+  if (nextTrack && (currentNextPrepared.status === 'ready' || currentNextPrepared.status === 'buffering')) {
+    void prewarmNextTrack(nextTrack, true)
+  } else {
+    void triggerPredictivePrewarm()
+  }
+
+  const crossfadeSec = settingState.setting['player.crossfadeSeconds'] ?? 0
+  const candidateTrackId = nextTrack?.id ?? prewarmGuard.getState().prewarmedTrackId
+  const nextUrl = candidateTrackId ? peekPrewarmedUrl(candidateTrackId) : null
+  if (
+    nextUrl &&
+    shouldTriggerCrossfade({
+      currentTime: time,
+      duration,
+      crossfadeSec,
+      isSingleLoop: settingState.setting['player.togglePlayMethod'] === 'singleLoop',
+      isCrossfading: isCrossfading(),
+      alreadyTriggered: crossfadeTriggeredTrackId === playerState.musicInfo.id,
+      hasPrewarmedReady: true,
+    })
+  ) {
+    const started = startCrossfade(nextUrl, crossfadeSec, () => {
+      void skipNext(true)
+    })
+    if (started) {
+      crossfadeTriggeredTrackId = playerState.musicInfo.id ?? ''
     }
   }
-  preloadMusicInfo.isLoading = false
 }
 
 let unregistered = createUnsubscriptionSet()
 export const initPreloadNextMusic = () => {
-  onRelease(unregistered.clear.bind(unregistered))
+  onRelease(() => {
+    invalidateStalePrewarm(null)
+    unregistered.clear()
+  })
   onPlayerCreated(() => {
     unregistered.register((unregistered) => {
-      unregistered.add(
-        playerEvent.on('setProgress', (time: number, maxTime?: number) => {
-          if (!playerState.musicInfo.id) return
-          preloadMusicInfo.preProgress = time
-        })
-      )
       unregistered.add(playerEvent.on('musicChanged', resetPreloadInfo))
       unregistered.add(
+        playerEvent.on('playListChanged', () => {
+          void getNextPlayMusicInfo()
+            .then((next) => invalidateStalePrewarm(next?.musicInfo.id ?? null))
+            .catch(() => invalidateStalePrewarm(null))
+        })
+      )
+      unregistered.add(
+        playerEvent.on('playHistoryListChanged', () => {
+          void getNextPlayMusicInfo()
+            .then((next) => invalidateStalePrewarm(next?.musicInfo.id ?? null))
+            .catch(() => invalidateStalePrewarm(null))
+        })
+      )
+      unregistered.add(
         settingEvent.on('updated', (keys) => {
-          if (keys.includes('player.togglePlayMethod')) {
-            if (!preloadMusicInfo.info || preloadMusicInfo.info.playLater) return
-            resetRandomNextMusicInfo()
-            preloadMusicInfo.info = null
-            preloadMusicInfo.preProgress = playerState.progress.nowPlayTime
+          if (keys.includes('player.togglePlayMethod') || keys.includes('player.playQuality')) {
+            if (keys.includes('player.togglePlayMethod')) resetRandomNextMusicInfo()
+            invalidateStalePrewarm(null)
           }
         })
       )
       unregistered.add(
         nextPreparation.subscribe(({ track, status }) => {
+          currentNextPrepared = { track, status }
           if (!settingState.setting['player.audioPrefetch']) return
           if (!track || !playerState.playing) {
-            if (!track) clearPrewarm()
+            if (!track) invalidateStalePrewarm(null)
             return
           }
+          // Invalidate standby if the planned next track changed
+          const currentPrewarmed = prewarmGuard.getState().prewarmedTrackId
+          if (currentPrewarmed && currentPrewarmed !== track.id && currentPrewarmed !== playerState.musicInfo.id) {
+            invalidateStalePrewarm(track.id)
+          }
           if (status === 'ready') {
-            void prewarmPreparedNext(track)
+            void prewarmNextTrack(track, false)
           } else if (status === 'buffering') {
             warmTrackMetadata(track)
           }
+        })
+      )
+      unregistered.add(
+        playerEvent.on('playerLoadeddata', () => {
+          // Immediately trigger predictive prefetch for short tracks (< 35s) once duration is known.
+          const duration = playerState.progress.maxPlayTime
+          const time = playerState.progress.nowPlayTime
+          evaluatePredictiveWindow(time, duration)
         })
       )
       unregistered.add(
@@ -241,40 +283,7 @@ export const initPreloadNextMusic = () => {
             }
           }
 
-          if (settingState.setting['player.audioPrefetch']) {
-            const crossfadeSec = settingState.setting['player.crossfadeSeconds'] ?? 0
-            if (duration > 0 && duration - time < 25) {
-              let currentNext: { track: AnyListen.Music.MusicInfo | null; status: string } | undefined
-              const unsub = nextPreparation.subscribe((val) => { currentNext = val })
-              unsub()
-              if (currentNext?.track && (currentNext.status === 'ready' || currentNext.status === 'buffering')) {
-                void prewarmPreparedNext(currentNext.track)
-              }
-              if (
-                crossfadeSec > 0 &&
-                currentNext?.track &&
-                settingState.setting['player.togglePlayMethod'] !== 'singleLoop' &&
-                duration > crossfadeSec + 4 &&
-                duration - time <= crossfadeSec &&
-                !isCrossfading() &&
-                crossfadeTriggeredTrackId !== playerState.musicInfo.id
-              ) {
-                const nextUrl = peekPrewarmedUrl(currentNext.track.id)
-                if (nextUrl) {
-                  const started = startCrossfade(nextUrl, crossfadeSec, () => {
-                    void skipNext(true)
-                  })
-                  if (started) {
-                    crossfadeTriggeredTrackId = playerState.musicInfo.id ?? ''
-                  }
-                }
-              }
-            }
-            return
-          }
-          if (duration > PRELOAD_TIME && duration - time < PRELOAD_TIME && !preloadMusicInfo.info) {
-            void preloadNextMusicUrl(time)
-          }
+          evaluatePredictiveWindow(time, duration)
         })
       )
       unregistered.add(

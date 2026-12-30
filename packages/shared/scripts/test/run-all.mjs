@@ -37,6 +37,8 @@ const tsxTests = [
   'packages/shared/host-core/src/__tests__/handlers.test.ts',
   'packages/shared/host-core/src/__tests__/modules.test.ts',
   'packages/shared/host-core/src/__tests__/preload.test.ts',
+  'packages/view-main/src/modules/player/audio/loudnessNormalizer.test.ts',
+  'packages/view-main/src/modules/player/audio/predictivePrefetch.test.ts',
   'packages/view-main/src/modules/player/store/queueNavigation.test.mjs',
 ]
 

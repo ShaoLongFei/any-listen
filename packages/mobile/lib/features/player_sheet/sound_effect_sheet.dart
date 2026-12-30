@@ -76,6 +76,21 @@ class SoundEffectSheet extends ConsumerWidget {
                 child: ListView(
                   padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
                   children: [
+                    // 0. Unified Loudness Normalization (-14 LUFS + Anti-Clipping Limiter)
+                    _EffectCard(
+                      title: '统一响度均衡 (-14 LUFS)',
+                      trailing: Switch(
+                        key: const Key('sound_effect_loudness_switch'),
+                        value: state.loudnessNormalizationEnabled,
+                        onChanged: fx.setLoudnessNormalizationEnabled,
+                      ),
+                      child: Text(
+                        '自动将跨曲目响度平衡至 -14 LUFS，并启用 -1 dBFS 防削波限幅器保护。',
+                        style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+
                     // 1. Equalizer (Desktop-parity 10-band -> JamesDSP 15-band IIR MultimodalEQ)
                     _EffectCard(
                       title: '10 段均衡器',
