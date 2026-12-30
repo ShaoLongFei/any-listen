@@ -108,7 +108,12 @@ const createInMemoryMultiScopeDb = () => {
       }
       if (inCollection) continue
       s.tracks.delete(trackKey)
-      s.lyrics.delete(row.musicId)
+      let lyricKey = row.musicId || row.trackKey
+      try {
+        const parsed = JSON.parse(row.trackJson) as { id?: unknown } | null
+        if (parsed && typeof parsed.id === 'string' && parsed.id.trim()) lyricKey = parsed.id.trim()
+      } catch {}
+      s.lyrics.delete(lyricKey)
       orphans.push({
         trackKey: row.trackKey,
         musicId: row.musicId,
@@ -1324,4 +1329,185 @@ test('async DB adapter: concurrent removeSingleTracks during runWorker commit ne
   assert.equal(ov.singles.length, 0)
   assert.equal(ov.tasks.length, 0)
   assert.equal(await store.runInScope('default', () => store.db.dlGetTrack(trackKey)), null)
+})
+
+test('offline lyrics are saved and deleted under musicInfo.id (wy_101), not raw meta.musicId (101)', async (t) => {
+  const track = makeTrack('wy', '101', 'Cross Platform Song')
+  assert.equal(track.id, 'wy_101')
+  assert.equal(track.meta.musicId, '101')
+
+  const { store, manager } = await createFixture(t, {
+    fetchLyric: async (tr) => ({ name: tr.name, singer: tr.singer, interval: '03:30', lyric: '[00:00.00]wy-101-lyric' }),
+    resolveAudioStream: async () => ({
+      stream: bufferStream(Buffer.from('wy-101-audio')),
+      ext: 'mp3',
+      actualQuality: '320k',
+    }),
+  })
+
+  // Seed another platform's lyric under raw '101'
+  await store.runInScope('default', () => {
+    store.db.saveDownloadedLyric('101', { name: 'Other', singer: 'S', interval: '01:00', lyric: '[00:00.00]other-101' })
+  })
+
+  await manager.enqueueTracks('default', { tracks: [track], quality: '320k', asSingle: true })
+  await waitFor(async () => (await manager.getOverview('default')).tasks.length === 0, 4000, 'wy_101 done')
+
+  const state = store.getState('default')
+  assert.equal(state.lyrics.get('wy_101')?.lyric, '[00:00.00]wy-101-lyric')
+  assert.equal(state.lyrics.get('101')?.lyric, '[00:00.00]other-101')
+
+  const rec = await store.runInScope('default', () => store.db.dlGetTrack(buildDownloadTrackKey(track)))
+  assert.equal(rec?.musicId, 'wy_101')
+
+  await manager.removeSingleTracks('default', [buildDownloadTrackKey(track)])
+  assert.equal(state.lyrics.has('wy_101'), false)
+  assert.equal(state.lyrics.get('101')?.lyric, '[00:00.00]other-101')
+})
+
+test('cancelTask and pauseTask racing with runWorker commit never clobber completed collection status', async (t) => {
+  for (const action of ['cancel', 'pause'] as const) {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), `al-dl-mgr-race-${action}-`))
+    t.after(() => fs.rm(dir, { recursive: true, force: true }))
+    const filePool = new GlobalDownloadFilePool(dir)
+    await filePool.init()
+    const store = createInMemoryMultiScopeDb()
+    const track = makeTrack('tx', `race-${action}`)
+    const trackKey = buildDownloadTrackKey(track)
+
+    let progressSaved = false
+    let commitIntercepted = false
+    const commitEntered = createDeferred<void>()
+    const commitGate = createDeferred<void>()
+
+    const asyncDb: DownloadDbAdapter = {
+      ...store.db,
+      dlUpdateTaskProgress: async (taskId, progressBytes, totalBytes) => {
+        store.db.dlUpdateTaskProgress(taskId, progressBytes, totalBytes)
+        if (progressBytes > 0) progressSaved = true
+      },
+      dlListTasks: async () => {
+        const rows = store.db.dlListTasks()
+        if (progressSaved && !commitIntercepted) {
+          commitIntercepted = true
+          commitEntered.resolve()
+          await commitGate.promise
+        }
+        return rows
+      },
+    }
+
+    const manager = new DownloadManager({
+      runInScope: store.runInScope,
+      db: asyncDb,
+      filePool,
+      resolveAudioStream: async () => ({
+        stream: bufferStream(Buffer.alloc(1024, 0x33)),
+        ext: 'mp3',
+        actualQuality: '128k',
+        totalBytes: 1024,
+      }),
+      getFreeDiskBytes: async () => 10 * 1024 * 1024 * 1024,
+      retryDelayMs: 20,
+      emitThrottleMs: 20,
+    })
+    t.after(() => manager.dispose())
+
+    await manager.enqueueCollection('default', {
+      collection: { collectionId: `user:race_${action}`, kind: 'user', sourceListId: `race_${action}`, name: 'Race' },
+      tracks: [track],
+      quality: '128k',
+    })
+    await commitEntered.promise
+    const taskId = store.db.dlListTasks()[0].taskId
+
+    const actionPromise = action === 'cancel' ? manager.cancelTask('default', taskId) : manager.pauseTask('default', taskId)
+    await new Promise((r) => setTimeout(r, 20))
+    commitGate.resolve()
+    await actionPromise
+    await new Promise((r) => setTimeout(r, 40))
+
+    const colTracks = await manager.getCollectionTracks('default', `user:race_${action}`)
+    assert.equal(colTracks[0].trackKey, trackKey)
+    assert.equal(colTracks[0].status, 'completed')
+    assert.equal((await manager.getOverview('default')).tasks.length, 0)
+  }
+})
+
+test('zero-network adoption from GlobalDownloadFilePool and SharedDownloadCache backfills cover and lyric', async (t) => {
+  const track = makeTrack('wy', 'bf1', 'Backfill Song', 'https://example.com/bf1.jpg')
+  const { dir, manager, store } = await createFixture(t, {
+    fetchCover: async () => ({ bytes: Buffer.from('backfill-cover-jpeg'), ext: 'jpg' }),
+    fetchLyric: async (tr) => ({ name: tr.name, singer: tr.singer, interval: '03:30', lyric: '[00:00.00]backfilled' }),
+    findSharedCacheAudio: async (tr) => {
+      if (tr.meta.musicId !== 'bf1') return null
+      const p = path.join(dir, 'bf1-shared.flac')
+      await fs.writeFile(p, Buffer.from('backfill-shared-flac'))
+      return { filePath: p, quality: 'flac', ext: 'flac' }
+    },
+    resolveAudioStream: async () => {
+      throw new Error('should not hit network for audio')
+    },
+  })
+
+  // Device A adopts from SharedDownloadCache -> must backfill cover & downloaded lyric under track.id ('wy_bf1')
+  await manager.enqueueTracks('devA', { tracks: [track], quality: 'flac', asSingle: true })
+  const devATrack = (await manager.getOverview('devA')).singles[0]
+  assert.equal(devATrack.actualQuality, 'flac')
+  assert.ok(devATrack.coverFileKey)
+  assert.equal(devATrack.hasLyric, true)
+  assert.equal(store.getState('devA').lyrics.get('wy_bf1')?.lyric, '[00:00.00]backfilled')
+
+  // Device B adopts Device A's audio from GlobalDownloadFilePool -> must also backfill cover & lyric for Device B
+  await manager.enqueueTracks('devB', { tracks: [track], quality: 'flac', asSingle: true })
+  const devBTrack = (await manager.getOverview('devB')).singles[0]
+  assert.equal(devBTrack.actualQuality, 'flac')
+  assert.ok(devBTrack.coverFileKey)
+  assert.equal(devBTrack.hasLyric, true)
+  assert.equal(store.getState('devB').lyrics.get('wy_bf1')?.lyric, '[00:00.00]backfilled')
+})
+
+test('enqueueCollection (merge:false) syncs totalCount to actual row count and handleWorkerFailure preserves playable status', async (t) => {
+  const t1 = makeTrack('tx', 'cnt1')
+  const t2 = makeTrack('tx', 'cnt2')
+  const t3 = makeTrack('tx', 'cnt3')
+
+  const { manager, store } = await createFixture(t, {
+    resolveAudioStream: async (track, quality) => {
+      if (track.meta.musicId === 'cnt1' && quality !== '128k') {
+        throw new Error('upgrade failed')
+      }
+      const b = Buffer.from(`${track.meta.musicId}-${quality}`)
+      return { stream: bufferStream(b), ext: 'mp3', actualQuality: quality, totalBytes: b.byteLength }
+    },
+  })
+
+  // Seed collection with 3 tracks at 128k
+  await manager.enqueueCollection('default', {
+    collection: { collectionId: 'online:tx:cnt', kind: 'online', sourceListId: 'cnt', name: 'Cnt' },
+    tracks: [t1, t2, t3],
+    quality: '128k',
+  })
+  await waitFor(async () => (await manager.getOverview('default')).tasks.length === 0, 4000, 'initial 3 done')
+
+  // Re-enqueue only 1 track with merge: false -> totalCount must still equal actual row count (3), not 1
+  await manager.enqueueCollection('default', {
+    collection: { collectionId: 'online:tx:cnt', kind: 'online', sourceListId: 'cnt', name: 'Cnt' },
+    tracks: [t1],
+    quality: '128k',
+    merge: false,
+  })
+  const col = await manager.getCollection('default', 'online:tx:cnt')
+  assert.equal(col?.totalCount, 3)
+
+  // Upgrade t1 to flac (fails after retries) -> existing playable 128k status must remain 'completed'
+  await manager.upgradeCollectionQuality('default', 'online:tx:cnt', 'flac')
+  await waitFor(async () => {
+    const ov = await manager.getOverview('default')
+    return ov.tasks.some((task) => task.trackKey === 'tx:cnt1' && task.status === 'failed')
+  }, 4000, 't1 upgrade failed')
+
+  const colTracks = await manager.getCollectionTracks('default', 'online:tx:cnt')
+  assert.equal(colTracks.find((ct) => ct.trackKey === 'tx:cnt1')?.status, 'completed')
+  assert.ok(await store.runInScope('default', () => store.db.dlGetTrack('tx:cnt1')))
 })

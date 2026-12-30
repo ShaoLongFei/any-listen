@@ -29,7 +29,6 @@ import {
   createSelectDownloadedQualitiesStatement,
   createSelectSinglesStatement,
   createSelectTaskByTrackKeyStatement,
-  createSelectTasksContainingCollectionStatement,
   createSelectTasksStatement,
   createSelectTrackByKeyStatement,
   createSyncCollectionTotalCountStatement,
@@ -74,6 +73,18 @@ const isCoverReferenced = (coverFileKey: string): boolean => {
   return createCountCoverFileRefsInCollectionsStatement().get(coverFileKey)!.count > 0
 }
 
+const resolveLyricKey = (row: DownloadedTrackRow): string => {
+  try {
+    const parsed = JSON.parse(row.track_json) as { id?: unknown } | null
+    if (parsed && typeof parsed.id === 'string' && parsed.id.trim().length > 0) {
+      return parsed.id.trim()
+    }
+  } catch {
+    // Fall back to stored music_id or track_key for malformed/minimal rows.
+  }
+  return row.music_id || row.track_key
+}
+
 const collectOrphansForTrackKeys = (trackKeys: string[]): AnyListen.DownloadV2.DownloadOrphanAsset[] => {
   const uniqueKeys = Array.from(new Set(trackKeys))
   const selectTrack = createSelectTrackByKeyStatement()
@@ -88,7 +99,7 @@ const collectOrphansForTrackKeys = (trackKeys: string[]): AnyListen.DownloadV2.D
     if (countCollectionRefs.get(trackKey)!.count > 0) continue
 
     deleteTrack.run(trackKey)
-    deleteLyric.run(row.music_id)
+    deleteLyric.run(resolveLyricKey(row))
 
     const audioFileKey = isAudioReferenced(row.audio_file_key) ? null : row.audio_file_key
     const coverFileKey = row.cover_file_key && !isCoverReferenced(row.cover_file_key) ? row.cover_file_key : null
@@ -300,9 +311,11 @@ export const removeCollectionAndCollectOrphans = (collectionId: string): AnyList
     createDeleteCollectionTracksStatement().run(targetCollectionId)
     createDeleteCollectionStatement().run(targetCollectionId)
 
-    const tasks = createSelectTasksContainingCollectionStatement().all(`%${targetCollectionId}%`)
+    const tasks = createSelectTasksStatement().all()
     for (const task of tasks) {
-      detachCollectionFromTaskRow(task, targetCollectionId, now)
+      if (parseTargetCollections(task.target_collections).includes(targetCollectionId)) {
+        detachCollectionFromTaskRow(task, targetCollectionId, now)
+      }
     }
 
     return collectOrphansForTrackKeys(trackKeys)

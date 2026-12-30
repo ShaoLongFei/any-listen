@@ -147,14 +147,45 @@ const defaultResolveAudioStream = async (
   }
 }
 
+const MAX_COVER_BYTES = 10 * 1024 * 1024
+
 const defaultFetchCover = async (url: string, signal: AbortSignal): Promise<FetchedCover | null> => {
   if (!/^https?:\/\//i.test(url)) return null
   const response = await fetch(url, { signal })
   if (!response.ok) return null
   const contentType = (response.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase()
   if (contentType && !contentType.startsWith('image/')) return null
-  const bytes = new Uint8Array(await response.arrayBuffer())
-  if (bytes.byteLength === 0) return null
+  const contentLength = Number(response.headers.get('content-length') ?? 0)
+  if (Number.isFinite(contentLength) && contentLength > MAX_COVER_BYTES) {
+    await response.body?.cancel().catch(() => {})
+    return null
+  }
+  if (!response.body) return null
+  const reader = response.body.getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      if (!value || value.byteLength === 0) continue
+      total += value.byteLength
+      if (total > MAX_COVER_BYTES) {
+        await reader.cancel().catch(() => {})
+        return null
+      }
+      chunks.push(value)
+    }
+  } finally {
+    reader.releaseLock()
+  }
+  if (total === 0) return null
+  const bytes = new Uint8Array(total)
+  let offset = 0
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset)
+    offset += chunk.byteLength
+  }
   return {
     bytes,
     ext: inferCoverExt(contentType, url),
@@ -193,7 +224,10 @@ const defaultFindSharedCacheAudio = async (
     } catch {
       continue
     }
-    const ext = summary.ext || entry.key.split('.').pop() || getFileType(summary.quality)
+    const ext =
+      summary.ext ||
+      (entry.key.includes('.') ? entry.key.split('.').pop() : undefined) ||
+      getFileType(summary.quality)
     best = {
       rank,
       match: {
@@ -237,6 +271,10 @@ let filePoolInstance: GlobalDownloadFilePool | null = null
 let managerInstance: DownloadManager | null = null
 let detachSyncHook: (() => void) | null = null
 let unsubscribeManagerState: (() => void) | null = null
+let moduleReady = false
+let readyPromise: Promise<DownloadManager> | null = null
+let resolveReady: ((manager: DownloadManager) => void) | null = null
+let rejectReady: ((err: unknown) => void) | null = null
 const stateListeners = new Set<DownloadStateListener>()
 
 export const onDownloadStateChanged = (listener: DownloadStateListener): (() => void) => {
@@ -246,7 +284,8 @@ export const onDownloadStateChanged = (listener: DownloadStateListener): (() => 
   }
 }
 
-export const disposeDownloadModule = (): void => {
+const resetDownloadModuleState = (rejectWaiters: boolean): void => {
+  moduleReady = false
   setDownloadAssetRuntime(null)
   if (unsubscribeManagerState) {
     unsubscribeManagerState()
@@ -261,10 +300,27 @@ export const disposeDownloadModule = (): void => {
     managerInstance = null
   }
   filePoolInstance = null
+  if (rejectWaiters) {
+    const reject = rejectReady
+    readyPromise = null
+    resolveReady = null
+    rejectReady = null
+    reject?.(new Error('Download module was disposed'))
+  }
+}
+
+export const disposeDownloadModule = (): void => {
+  resetDownloadModuleState(true)
 }
 
 export const initDownloadModule = async (options: InitDownloadModuleOptions): Promise<DownloadManager> => {
-  disposeDownloadModule()
+  const hadResolvedReady = moduleReady
+  resetDownloadModuleState(false)
+  if (hadResolvedReady) {
+    readyPromise = null
+    resolveReady = null
+    rejectReady = null
+  }
 
   const filePool = new GlobalDownloadFilePool(options.downloadsRootDir)
   const manager = new DownloadManager({
@@ -302,15 +358,26 @@ export const initDownloadModule = async (options: InitDownloadModuleOptions): Pr
   })
   detachSyncHook = attachPlaylistDownloadSync(manager, options.listEvents ?? musicListEvent, {
     getUserListById: (listId) => options.dbService.getUserListById(listId),
+    getAllUserLists: (scope) => runInAccountScope(scope, () => options.dbService.getAllUserLists()),
     onError: options.onSyncError,
   })
 
   try {
     await manager.init()
   } catch (err) {
-    disposeDownloadModule()
+    const reject = rejectReady
+    readyPromise = null
+    resolveReady = null
+    rejectReady = null
+    resetDownloadModuleState(false)
+    reject?.(err)
     throw err
   }
+  moduleReady = true
+  const resolve = resolveReady
+  resolveReady = null
+  rejectReady = null
+  resolve?.(manager)
   if (stateListeners.size > 0) {
     const scope = getCurrentAccountScope()
     if (isDefaultAccountScope(scope)) {
@@ -334,6 +401,19 @@ export const initDownloadModule = async (options: InitDownloadModuleOptions): Pr
 export const getDownloadManager = (): DownloadManager => {
   if (!managerInstance) throw new Error('Download module is not initialized')
   return managerInstance
+}
+
+export const waitForDownloadModuleReady = (): Promise<DownloadManager> => {
+  if (moduleReady && managerInstance) {
+    return Promise.resolve(managerInstance)
+  }
+  if (!readyPromise) {
+    readyPromise = new Promise<DownloadManager>((resolve, reject) => {
+      resolveReady = resolve
+      rejectReady = reject
+    })
+  }
+  return readyPromise
 }
 
 export const getDownloadFilePool = (): GlobalDownloadFilePool => {
@@ -368,7 +448,13 @@ export {
   qualityRank,
 } from './quality'
 export { attachPlaylistDownloadSync } from './syncHook'
-export type { GetUserListById, PlaylistListEventsLike, PlaylistSyncDeps, PlaylistSyncManager } from './syncHook'
+export type {
+  GetAllUserLists,
+  GetUserListById,
+  PlaylistListEventsLike,
+  PlaylistSyncDeps,
+  PlaylistSyncManager,
+} from './syncHook'
 export type {
   DownloadDbAdapter,
   DownloadDependencies,

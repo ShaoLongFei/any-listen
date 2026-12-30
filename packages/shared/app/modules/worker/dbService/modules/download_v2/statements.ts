@@ -369,12 +369,6 @@ export const createSelectTaskByTrackKeyStatement = () =>
     WHERE "track_key" = ?
   `)
 
-export const createSelectTasksContainingCollectionStatement = () =>
-  dbPrepare<[string], DownloadTaskRow>(`
-    SELECT * FROM "main"."download_tasks"
-    WHERE "target_collections" LIKE ?
-  `)
-
 export const createInsertTaskStatement = () =>
   dbPrepare<DownloadTaskRow>(`
     INSERT INTO "main"."download_tasks" (

@@ -61,6 +61,11 @@ const parseMusicInfo = (trackJson: string, fallback?: AnyListen.DownloadV2.Downl
   }
 }
 
+const resolveTrackLyricKey = (
+  track: AnyListen.Music.MusicInfo | null | undefined,
+  fallback: string
+): string => (track?.id?.trim() ? track.id.trim() : fallback)
+
 const dedupeTracks = (tracks: AnyListen.Music.MusicInfo[]): Array<{ trackKey: string; track: AnyListen.Music.MusicInfo }> => {
   const seen = new Set<string>()
   const out: Array<{ trackKey: string; track: AnyListen.Music.MusicInfo }> = []
@@ -381,6 +386,10 @@ export class DownloadManager {
         addedAt: now,
       }))
       await this.deps.db.dlUpsertCollection(colRecord, trackRecords)
+      const actualCount = (await this.deps.db.dlGetCollectionTracks(collection.collectionId)).length
+      if (actualCount !== colRecord.totalCount) {
+        await this.deps.db.dlUpdateCollectionMeta(collection.collectionId, { totalCount: actualCount })
+      }
       return items
     })
 
@@ -498,23 +507,27 @@ export class DownloadManager {
   }
 
   async pauseTask(scope: string, taskId: string | 'all'): Promise<void> {
-    const targets = await this.runInScope(scope, async () => {
-      const tasks = await this.deps.db.dlListTasks()
-      return taskId === 'all' ? tasks : tasks.filter((t) => t.taskId === taskId)
-    })
-
-    const targetIds = new Set(targets.map((t) => t.taskId))
-    for (const id of targetIds) {
-      this.clearRetryTimer(scope, id)
-      this.abortWorker(scope, id, 'pause')
+    if (taskId === 'all') {
+      const initialTasks = await this.runInScope(scope, () => this.deps.db.dlListTasks())
+      for (const task of initialTasks) {
+        this.clearRetryTimer(scope, task.taskId)
+        this.abortWorker(scope, task.taskId, 'pause')
+      }
+    } else {
+      this.clearRetryTimer(scope, taskId)
+      this.abortWorker(scope, taskId, 'pause')
     }
 
-    await this.runInScope(scope, async () => {
+    await this.withScopeMutationLock(scope, async () => {
+      const tasks = await this.deps.db.dlListTasks()
+      const targets = taskId === 'all' ? tasks : tasks.filter((t) => t.taskId === taskId)
       for (const task of targets) {
         if (isActiveTaskStatus(task.status) || task.status === 'waiting_wifi') {
           await this.deps.db.dlUpdateTaskStatus(task.taskId, { status: 'paused' })
+          const existing = await this.deps.db.dlGetTrack(task.trackKey)
+          const hasValid = existing ? await this.deps.filePool.hasFile('audio', existing.audioFileKey) : false
           for (const colId of task.targetCollections) {
-            await this.deps.db.dlUpdateCollectionTrackStatus(colId, task.trackKey, 'queued')
+            await this.deps.db.dlUpdateCollectionTrackStatus(colId, task.trackKey, hasValid ? 'completed' : 'queued')
           }
         }
       }
@@ -526,7 +539,7 @@ export class DownloadManager {
 
   async resumeTask(scope: string, taskId: string | 'all'): Promise<void> {
     let resumedAny = false
-    await this.runInScope(scope, async () => {
+    await this.withScopeMutationLock(scope, async () => {
       const tasks = await this.deps.db.dlListTasks()
       const targets = taskId === 'all' ? tasks : tasks.filter((t) => t.taskId === taskId)
       for (const task of targets) {
@@ -548,7 +561,7 @@ export class DownloadManager {
 
   async retryTask(scope: string, taskId: string | 'all'): Promise<void> {
     const retriedIds: string[] = []
-    await this.runInScope(scope, async () => {
+    await this.withScopeMutationLock(scope, async () => {
       const tasks = await this.deps.db.dlListTasks()
       const targets = taskId === 'all' ? tasks : tasks.filter((t) => t.taskId === taskId)
       for (const task of targets) {
@@ -573,21 +586,25 @@ export class DownloadManager {
   }
 
   async cancelTask(scope: string, taskId: string | 'all'): Promise<void> {
-    const targets = await this.runInScope(scope, async () => {
-      const tasks = await this.deps.db.dlListTasks()
-      return taskId === 'all' ? tasks : tasks.filter((t) => t.taskId === taskId)
-    })
-
-    for (const task of targets) {
-      this.clearRetryTimer(scope, task.taskId)
-      this.abortWorker(scope, task.taskId, 'cancel')
+    if (taskId === 'all') {
+      const initialTasks = await this.runInScope(scope, () => this.deps.db.dlListTasks())
+      for (const task of initialTasks) {
+        this.clearRetryTimer(scope, task.taskId)
+        this.abortWorker(scope, task.taskId, 'cancel')
+      }
+    } else {
+      this.clearRetryTimer(scope, taskId)
+      this.abortWorker(scope, taskId, 'cancel')
     }
 
-    await this.runInScope(scope, async () => {
+    await this.withScopeMutationLock(scope, async () => {
+      const tasks = await this.deps.db.dlListTasks()
+      const targets = taskId === 'all' ? tasks : tasks.filter((t) => t.taskId === taskId)
       for (const task of targets) {
         const existing = await this.deps.db.dlGetTrack(task.trackKey)
+        const hasValid = existing ? await this.deps.filePool.hasFile('audio', existing.audioFileKey) : false
         for (const colId of task.targetCollections) {
-          await this.deps.db.dlUpdateCollectionTrackStatus(colId, task.trackKey, existing ? 'completed' : 'failed')
+          await this.deps.db.dlUpdateCollectionTrackStatus(colId, task.trackKey, hasValid ? 'completed' : 'failed')
         }
         await this.deps.db.dlDeleteTask(task.taskId)
       }
@@ -694,6 +711,7 @@ export class DownloadManager {
       if (replacedAudioKey) {
         await this.deps.filePool.release('audio', replacedAudioKey, scope)
       }
+      await this.backfillCoverAndLyric(scope, trackKey, track)
       return true
     }
 
@@ -714,6 +732,7 @@ export class DownloadManager {
           if (replacedAudioKey) {
             await this.deps.filePool.release('audio', replacedAudioKey, scope)
           }
+          await this.backfillCoverAndLyric(scope, trackKey, track)
           return true
         } catch {
           // Invalid or placeholder shared cache file: fall back to normal download.
@@ -722,6 +741,77 @@ export class DownloadManager {
     }
 
     return false
+  }
+
+  private async backfillCoverAndLyric(
+    scope: string,
+    trackKey: string,
+    track: AnyListen.Music.MusicInfo
+  ): Promise<void> {
+    if (this.disposed) return
+    const existing = await this.runInScope(scope, () => this.deps.db.dlGetTrack(trackKey))
+    if (!existing || this.disposed) return
+
+    let adoptedCoverKey: string | null = null
+    const coverUrl = track.meta.picUrl ?? existing.coverUrl ?? null
+    const existingHasCover = existing.coverFileKey
+      ? await this.deps.filePool.hasFile('covers', existing.coverFileKey)
+      : false
+    if (coverUrl && this.deps.fetchCover && !existingHasCover && !this.disposed) {
+      let coverPart: string | null = null
+      try {
+        const fetched = await this.deps.fetchCover(coverUrl, new AbortController().signal)
+        if (fetched && fetched.bytes.byteLength > 0 && !this.disposed) {
+          coverPart = path.join(this.deps.filePool.rootDir, `${randomUUID()}.part`)
+          await fs.writeFile(coverPart, fetched.bytes)
+          const coverKey = buildCoverFileKey(coverUrl, fetched.ext)
+          const adoptedCover = await this.deps.filePool.adoptFromTemp('covers', coverPart, coverKey, scope)
+          coverPart = null
+          adoptedCoverKey = adoptedCover.fileKey
+        }
+      } catch {
+        if (coverPart) await fs.unlink(coverPart).catch(() => {})
+      }
+    }
+
+    let fetchedLyric: AnyListen.Music.LyricInfo | null = null
+    if (this.deps.fetchLyric && !existing.hasLyric && !this.disposed) {
+      try {
+        const lyric = await this.deps.fetchLyric(track)
+        if (lyric && lyric.lyric.trim().length > 0) fetchedLyric = lyric
+      } catch {
+        // Best-effort only
+      }
+    }
+
+    if (!adoptedCoverKey && !fetchedLyric) return
+
+    const releaseCovers: string[] = []
+    await this.withScopeMutationLock(scope, async () => {
+      const current = await this.deps.db.dlGetTrack(trackKey)
+      if (!current || this.disposed) {
+        if (adoptedCoverKey) releaseCovers.push(adoptedCoverKey)
+        return
+      }
+      if (fetchedLyric && !current.hasLyric) {
+        await this.deps.db.saveDownloadedLyric(resolveTrackLyricKey(track, trackKey), fetchedLyric)
+      }
+      const nextCoverKey = adoptedCoverKey ?? current.coverFileKey ?? null
+      const replaced = await this.deps.db.dlUpsertTrack({
+        ...current,
+        coverFileKey: nextCoverKey,
+        coverUrl: coverUrl ?? current.coverUrl ?? null,
+        hasLyric: Boolean(fetchedLyric) || current.hasLyric,
+        updatedAt: Date.now(),
+      })
+      if (replaced.coverFileKey && replaced.coverFileKey !== nextCoverKey) {
+        releaseCovers.push(replaced.coverFileKey)
+      }
+    })
+
+    for (const key of releaseCovers) {
+      await this.deps.filePool.release('covers', key, scope).catch(() => {})
+    }
   }
 
   private async adoptExistingMatchInScope(
@@ -764,7 +854,7 @@ export class DownloadManager {
       const now = Date.now()
       const replaced = await this.deps.db.dlUpsertTrack({
         trackKey,
-        musicId: track.meta.musicId || track.id,
+        musicId: resolveTrackLyricKey(track, trackKey),
         source: track.meta.source,
         name: track.name,
         singer: track.singer,
@@ -822,7 +912,7 @@ export class DownloadManager {
       this.deps.db.dlUpsertTask({
         taskId: randomUUID(),
         trackKey,
-        musicId: track.meta.musicId || track.id,
+        musicId: resolveTrackLyricKey(track, trackKey),
         source: track.meta.source,
         name: track.name,
         singer: track.singer,
@@ -994,7 +1084,7 @@ export class DownloadManager {
     this.retryTimers.clear()
 
     for (const scope of scopeSet) {
-      await this.runInScope(scope, async () => {
+      await this.withScopeMutationLock(scope, async () => {
         const tasks = await this.deps.db.dlListTasks()
         for (const task of tasks) {
           if (isActiveTaskStatus(task.status)) {
@@ -1002,8 +1092,10 @@ export class DownloadManager {
               status: 'paused',
               errorMessage: DISK_LOW_ERROR_MESSAGE,
             })
+            const existing = await this.deps.db.dlGetTrack(task.trackKey)
+            const hasValid = existing ? await this.deps.filePool.hasFile('audio', existing.audioFileKey) : false
             for (const colId of task.targetCollections) {
-              await this.deps.db.dlUpdateCollectionTrackStatus(colId, task.trackKey, 'queued')
+              await this.deps.db.dlUpdateCollectionTrackStatus(colId, task.trackKey, hasValid ? 'completed' : 'queued')
             }
           }
         }
@@ -1175,7 +1267,7 @@ export class DownloadManager {
         const latestTask = (await this.deps.db.dlListTasks()).find((t) => t.trackKey === task.trackKey) ?? null
         const latestExisting = await this.deps.db.dlGetTrack(task.trackKey)
 
-        if (!latestTask) {
+        if (!latestTask || !isActiveTaskStatus(latestTask.status)) {
           if (adoptedAudioKey && adoptedAudioKey !== latestExisting?.audioFileKey) {
             releaseAfterCommit.push({ kind: 'audio', fileKey: adoptedAudioKey })
           }
@@ -1218,13 +1310,14 @@ export class DownloadManager {
           return
         }
 
+        const lyricKey = resolveTrackLyricKey(track, task.trackKey)
         const now = Date.now()
         if (fetchedLyric) {
-          await this.deps.db.saveDownloadedLyric(task.musicId, fetchedLyric)
+          await this.deps.db.saveDownloadedLyric(lyricKey, fetchedLyric)
         }
         const replaced = await this.deps.db.dlUpsertTrack({
           trackKey: task.trackKey,
-          musicId: task.musicId,
+          musicId: lyricKey,
           source: task.source,
           name: task.name,
           singer: task.singer,
@@ -1304,7 +1397,7 @@ export class DownloadManager {
   private async finishWithoutOverwrite(scope: string, task: AnyListen.DownloadV2.DownloadTaskRecord, currentWorkerKey?: string): Promise<void> {
     await this.withScopeMutationLock(scope, async () => {
       const latestTask = (await this.deps.db.dlListTasks()).find((t) => t.trackKey === task.trackKey)
-      if (!latestTask) return
+      if (!latestTask || !isActiveTaskStatus(latestTask.status)) return
       if (qualityRank(latestTask.requestedQuality) > qualityRank(task.requestedQuality)) {
         await this.deps.db.dlUpdateTaskStatus(latestTask.taskId, {
           status: 'queued',
@@ -1338,6 +1431,11 @@ export class DownloadManager {
       const latestTask = (await this.deps.db.dlListTasks()).find((t) => t.taskId === task.taskId)
       if (!latestTask || !isActiveTaskStatus(latestTask.status)) return
 
+      const existingSnapshot = await this.deps.db.dlGetTrack(task.trackKey)
+      const existingHasValidFile = existingSnapshot
+        ? await this.deps.filePool.hasFile('audio', existingSnapshot.audioFileKey)
+        : false
+
       if (latestTask.retryCount < MAX_AUTO_RETRIES) {
         await this.deps.db.dlUpdateTaskStatus(latestTask.taskId, {
           status: 'queued',
@@ -1351,8 +1449,11 @@ export class DownloadManager {
           status: 'failed',
           errorMessage: message,
         })
+        const colStatus: AnyListen.DownloadV2.DownloadCollectionTrackStatus = existingHasValidFile
+          ? 'completed'
+          : 'failed'
         for (const colId of latestTask.targetCollections) {
-          await this.deps.db.dlUpdateCollectionTrackStatus(colId, latestTask.trackKey, 'failed')
+          await this.deps.db.dlUpdateCollectionTrackStatus(colId, latestTask.trackKey, colStatus)
         }
       }
     })

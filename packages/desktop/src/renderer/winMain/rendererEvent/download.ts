@@ -1,5 +1,5 @@
 import { getCurrentAccountScope } from '@any-listen/app/common/accountScope'
-import { getDownloadManager } from '@any-listen/app/modules/download'
+import { waitForDownloadModuleReady } from '@any-listen/app/modules/download'
 
 import type { ExposeFunctions } from '.'
 
@@ -7,43 +7,51 @@ import type { ExposeFunctions } from '.'
 export const createExposeDownload = () => {
   return {
     async downloadEnqueueTracks(event, req) {
-      return getDownloadManager().enqueueTracks(getCurrentAccountScope(), req)
+      return (await waitForDownloadModuleReady()).enqueueTracks(getCurrentAccountScope(), req)
     },
     async downloadEnqueueCollection(event, req) {
-      return getDownloadManager().enqueueCollection(getCurrentAccountScope(), req)
+      return (await waitForDownloadModuleReady()).enqueueCollection(getCurrentAccountScope(), req)
     },
     async downloadUpgradeCollectionQuality(event, collectionId, newQuality) {
-      return getDownloadManager().upgradeCollectionQuality(getCurrentAccountScope(), collectionId, newQuality)
+      return (await waitForDownloadModuleReady()).upgradeCollectionQuality(
+        getCurrentAccountScope(),
+        collectionId,
+        newQuality
+      )
     },
     async downloadRetryCollectionFailed(event, collectionId) {
-      return getDownloadManager().retryCollectionFailed(getCurrentAccountScope(), collectionId)
+      return (await waitForDownloadModuleReady()).retryCollectionFailed(getCurrentAccountScope(), collectionId)
     },
     async downloadGetOverview() {
-      return getDownloadManager().getOverview(getCurrentAccountScope())
+      return (await waitForDownloadModuleReady()).getOverview(getCurrentAccountScope())
     },
     async downloadGetCollectionTracks(event, collectionId) {
-      return getDownloadManager().getCollectionTracks(getCurrentAccountScope(), collectionId)
+      return (await waitForDownloadModuleReady()).getCollectionTracks(getCurrentAccountScope(), collectionId)
     },
     async downloadPauseTask(event, taskId) {
-      return getDownloadManager().pauseTask(getCurrentAccountScope(), taskId)
+      return (await waitForDownloadModuleReady()).pauseTask(getCurrentAccountScope(), taskId)
     },
     async downloadResumeTask(event, taskId) {
-      return getDownloadManager().resumeTask(getCurrentAccountScope(), taskId)
+      return (await waitForDownloadModuleReady()).resumeTask(getCurrentAccountScope(), taskId)
     },
     async downloadRetryTask(event, taskId) {
-      return getDownloadManager().retryTask(getCurrentAccountScope(), taskId)
+      return (await waitForDownloadModuleReady()).retryTask(getCurrentAccountScope(), taskId)
     },
     async downloadCancelTask(event, taskId) {
-      return getDownloadManager().cancelTask(getCurrentAccountScope(), taskId)
+      return (await waitForDownloadModuleReady()).cancelTask(getCurrentAccountScope(), taskId)
     },
     async downloadRemoveSingleTracks(event, trackKeys) {
-      return getDownloadManager().removeSingleTracks(getCurrentAccountScope(), trackKeys)
+      return (await waitForDownloadModuleReady()).removeSingleTracks(getCurrentAccountScope(), trackKeys)
     },
     async downloadRemoveCollection(event, collectionId) {
-      return getDownloadManager().removeCollection(getCurrentAccountScope(), collectionId)
+      return (await waitForDownloadModuleReady()).removeCollection(getCurrentAccountScope(), collectionId)
     },
     async downloadDetachTrackFromCollection(event, collectionId, trackKey) {
-      return getDownloadManager().detachTrackFromCollection(getCurrentAccountScope(), collectionId, trackKey)
+      return (await waitForDownloadModuleReady()).detachTrackFromCollection(
+        getCurrentAccountScope(),
+        collectionId,
+        trackKey
+      )
     },
   } satisfies Partial<ExposeFunctions>
 }

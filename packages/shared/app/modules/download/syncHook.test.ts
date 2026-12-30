@@ -151,6 +151,17 @@ const createMockManager = (options: {
     options.tracksByScope?.[scope]?.[collectionId] ?? options.tracksByScope?.['__default__']?.[collectionId] ?? []
 
   const manager: PlaylistSyncManager = {
+    async getOverview(scope) {
+      calls.push({ method: 'getOverview', scope, args: [] })
+      await maybeDelay()
+      const scoped = options.collectionsByScope?.[scope] ?? options.collectionsByScope?.['__default__'] ?? {}
+      return {
+        singles: [],
+        collections: Object.values(scoped),
+        tasks: [],
+        totalBytes: 0,
+      }
+    },
     async getCollection(scope, collectionId) {
       calls.push({ method: 'getCollection', scope, args: [collectionId] })
       await maybeDelay()
@@ -507,6 +518,53 @@ test('unsubscribe stops all subsequent playlist sync events', async (t) => {
   await flushAsync()
 
   assert.equal(calls.length, 0)
+})
+
+test('deleting a folder cascades removal to auto-synced child playlists missing from getAllUserLists', async (t) => {
+  const child = makeGeneralList('child_1', 'Child Playlist')
+  const survivor = makeGeneralList('keep_1', 'Survivor Playlist')
+  const remainingUserLists = new Map<string, AnyListen.List.MyListInfo>([
+    ['child_1', child],
+    ['keep_1', survivor],
+  ])
+
+  const { manager, calls } = createMockManager({
+    collectionsByScope: {
+      __default__: {
+        child_1: makeCollection('child_1', { autoSync: true }),
+        keep_1: makeCollection('keep_1', { autoSync: true }),
+        'online:wy:saved_1': makeCollection('saved_1', {
+          collectionId: 'online:wy:saved_1',
+          kind: 'online',
+          sourcePlatform: 'wy',
+          autoSync: false,
+        }),
+      },
+    },
+  })
+
+  const listEvents = createListEvents()
+  const detach = attachPlaylistDownloadSync(manager, listEvents, {
+    getUserListById: (id) => remainingUserLists.get(id),
+    getAllUserLists: () => ({
+      defaultList: { id: LIST_IDS.DEFAULT, name: 'default' } as AnyListen.List.DefaultListInfo,
+      loveList: { id: LIST_IDS.LOVE, name: 'love' } as AnyListen.List.LoveListInfo,
+      lastPlayList: { id: LIST_IDS.LAST_PLAYED, name: 'last' } as AnyListen.List.LastPlayListInfo,
+      userList: [...remainingUserLists.values()],
+    }),
+  })
+  t.after(detach)
+
+  // Folder deletion cascades child_1 out of DB before emitting list_remove(['folder_1'])
+  remainingUserLists.delete('child_1')
+  listEvents.emit('list_remove', ['folder_1'], false)
+  await flushAsync()
+
+  const removeCalls = calls.filter((c) => c.method === 'removeCollection')
+  assert.deepEqual(
+    removeCalls.map((c) => c.args[0]),
+    ['user:child_1']
+  )
 })
 
 const createAsyncInMemoryDb = () => {

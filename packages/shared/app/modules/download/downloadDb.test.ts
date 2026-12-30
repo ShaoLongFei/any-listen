@@ -515,3 +515,101 @@ test('dbService migrates v4 database to v5 with all download_v2 tables passing v
     assert.equal(getPlayerLyric('wy_901').lyric, '[00:00.00]alpha')
   })
 })
+
+test('orphan lyric deletion uses track_json id instead of raw music_id and avoids SQL LIKE wildcards', async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'al-dl-regress-'))
+  t.after(async () => {
+    try {
+      getDB()?.close()
+    } catch {}
+    await fs.rm(dir, { recursive: true, force: true })
+  })
+
+  await initDb(dir, nativeBindingRel, 'test-machine')
+
+  // Save downloaded lyrics under both 'wy_101' and another platform's raw '101'
+  saveDownloadedLyric('wy_101', { name: 'WY', singer: 'S1', interval: '03:00', lyric: '[00:00.00]wy-lyric' })
+  saveDownloadedLyric('101', { name: 'OTHER', singer: 'S2', interval: '03:00', lyric: '[00:00.00]other-lyric' })
+
+  dlUpsertTrack({
+    trackKey: 'wy:101',
+    musicId: '101',
+    source: 'wy',
+    name: 'WY',
+    singer: 'S1',
+    trackJson: JSON.stringify({ id: 'wy_101', meta: { source: 'wy', musicId: '101' } }),
+    isSingle: true,
+    requestedQuality: '320k',
+    actualQuality: '320k',
+    audioFileKey: 'wy101.mp3',
+    audioExt: 'mp3',
+    audioSizeBytes: 512,
+    hasLyric: true,
+    singleAddedAt: 1,
+    downloadedAt: 1,
+    updatedAt: 1,
+  })
+
+  dlRemoveSingleAndCollectOrphans(['wy:101'])
+  assert.equal(getPlayerLyric('wy_101').lyric, '')
+  assert.equal(getPlayerLyric('101').lyric, '[00:00.00]other-lyric')
+
+  // Special characters '%' and '"' in collectionId must match exact JSON element, never SQL LIKE wildcard
+  const specialColId = 'online:wy:col%"_special'
+  const decoyColId = 'online:wy:colXX"_special'
+  dlUpsertCollection(
+    {
+      collectionId: specialColId,
+      kind: 'online',
+      sourceListId: 'col%"_special',
+      sourcePlatform: 'wy',
+      name: 'Special',
+      preferredQuality: '320k',
+      autoSync: false,
+      totalCount: 0,
+      createdAt: 1,
+      updatedAt: 1,
+    },
+    []
+  )
+  dlUpsertCollection(
+    {
+      collectionId: decoyColId,
+      kind: 'online',
+      sourceListId: 'colXX"_special',
+      sourcePlatform: 'wy',
+      name: 'Decoy',
+      preferredQuality: '320k',
+      autoSync: false,
+      totalCount: 0,
+      createdAt: 1,
+      updatedAt: 1,
+    },
+    []
+  )
+  dlUpsertTask({
+    taskId: 't-special',
+    trackKey: 'wy:501',
+    musicId: 'wy_501',
+    source: 'wy',
+    name: 'Special Track',
+    singer: 'S',
+    trackJson: JSON.stringify({ id: 'wy_501', meta: { source: 'wy', musicId: '501' } }),
+    requestedQuality: '320k',
+    targetSingle: false,
+    targetCollections: [specialColId, decoyColId],
+    status: 'queued',
+    progressBytes: 0,
+    totalBytes: 100,
+    retryCount: 0,
+    allowCellular: true,
+    createdAt: 1,
+    updatedAt: 1,
+  })
+
+  dlRemoveCollectionAndCollectOrphans(specialColId)
+  assert.deepEqual(dlListTasks()[0]?.targetCollections, [decoyColId])
+
+  dlRemoveCollectionAndCollectOrphans(decoyColId)
+  assert.equal(dlListTasks().length, 0)
+})

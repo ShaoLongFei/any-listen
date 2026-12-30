@@ -7,7 +7,12 @@ export type GetUserListById = (
   listId: string
 ) => Promise<AnyListen.List.MyListInfo | null | undefined> | AnyListen.List.MyListInfo | null | undefined
 
+export type GetAllUserLists = (
+  scope: string
+) => Promise<AnyListen.List.MyAllList | null | undefined> | AnyListen.List.MyAllList | null | undefined
+
 export interface PlaylistSyncManager {
+  getOverview: (scope: string) => Promise<AnyListen.DownloadV2.DownloadOverview>
   getCollection: (
     scope: string,
     collectionId: string
@@ -46,6 +51,7 @@ export interface PlaylistListEventsLike {
 
 export interface PlaylistSyncDeps {
   getUserListById: GetUserListById
+  getAllUserLists?: GetAllUserLists
   getCurrentScope?: () => string
   onError?: (error: unknown) => void
 }
@@ -285,12 +291,30 @@ export const attachPlaylistDownloadSync = (
     const scope = getScope()
     if (!Array.isArray(ids) || ids.length === 0) return
     enqueueScopedWork(scope, async () => {
+      const removedCollectionIds = new Set<string>()
       for (const listId of ids) {
         if (isSystemExcludedListId(listId)) continue
         // musicListEvent deletes lists from DB before emitting list_remove, so rely on the
         // stored collection record (online collections live under online:<source>:<id>, not user:<id>).
         const col = await manager.getCollection(scope, userCollectionId(listId))
         if (col && col.kind === 'user' && col.autoSync) {
+          await manager.removeCollection(scope, col.collectionId)
+          removedCollectionIds.add(col.collectionId)
+        }
+      }
+      if (!deps.getAllUserLists) return
+      const allLists = await deps.getAllUserLists(scope)
+      if (!allLists) return
+      const remainingListIds = new Set<string>([
+        LIST_IDS.LOVE,
+        ...allLists.userList.map((list) => list.id),
+      ])
+      const overview = await manager.getOverview(scope)
+      for (const col of overview.collections) {
+        if (removedCollectionIds.has(col.collectionId)) continue
+        if (col.kind !== 'user' || !col.autoSync) continue
+        if (isSystemExcludedListId(col.sourceListId)) continue
+        if (!remainingListIds.has(col.sourceListId)) {
           await manager.removeCollection(scope, col.collectionId)
         }
       }
