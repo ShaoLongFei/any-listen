@@ -400,7 +400,6 @@ async function createFixture(
   overrides: Partial<DownloadDependencies> = {}
 ) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'al-dl-mgr-'))
-  t.after(() => fs.rm(dir, { recursive: true, force: true }))
   const filePool = new GlobalDownloadFilePool(dir)
   await filePool.init()
   const store = createInMemoryMultiScopeDb()
@@ -414,7 +413,10 @@ async function createFixture(
     emitThrottleMs: 20,
     ...overrides,
   })
-  t.after(() => manager.dispose())
+  t.after(async () => {
+    manager.dispose()
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 30 })
+  })
   return { dir, filePool, store, manager }
 }
 
