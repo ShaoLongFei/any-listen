@@ -113,11 +113,11 @@ test('BuiltInCatalog v0.4.13 parses kw master quality from search results', asyn
   const res = await catalog.resourceAction('musicSearch', {
     extensionId: CATALOG_EXTENSION_ID,
     source: 'kw',
-    str: '晴天',
+    name: '晴天',
     page: 1,
     limit: 10,
   })
   assert.equal(res.list.length, 1)
-  assert.deepEqual(res.list[0].meta.qualitys.master, { sizeStr: '120.5MB' })
-  assert.deepEqual(res.list[0].meta.qualitys.flac, { sizeStr: '32.1MB' })
+  assert.deepEqual(res.list[0].meta.qualitys?.master, { sizeStr: '120.5MB' })
+  assert.deepEqual(res.list[0].meta.qualitys?.flac, { sizeStr: '32.1MB' })
 })

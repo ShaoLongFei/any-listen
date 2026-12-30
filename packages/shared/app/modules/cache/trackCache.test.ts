@@ -19,6 +19,9 @@ const sampleTrack = (id = 'kw_100', source = 'kw'): AnyListen.Music.MusicInfoOnl
     musicId: id.split('_')[1] || id,
     albumName: '叶惠美',
     qualitys: {},
+    createTime: 0,
+    updateTime: 0,
+    posTime: 0,
   },
 })
 

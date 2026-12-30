@@ -1,0 +1,631 @@
+import assert from 'node:assert/strict'
+import { spawn, spawnSync } from 'node:child_process'
+import { once } from 'node:events'
+import http from 'node:http'
+import type { AddressInfo } from 'node:net'
+import path from 'node:path'
+import { PassThrough } from 'node:stream'
+import test from 'node:test'
+import { fileURLToPath } from 'node:url'
+
+import { IPC_CODE, PROXY_URL_PATH } from '@any-listen/common/constants'
+import Router from '@koa/router'
+import Koa from 'koa'
+
+import { SlidingWindowRateLimiter } from './rateLimiter'
+import { registerSecurityMiddleware } from './security'
+import {
+  assertSafeProxyUrl,
+  type DnsResolver,
+  fetchSafeProxyStream,
+  handleSafeProxyUrlRequest,
+  isBlockedIp,
+  ProxyConcurrencyLimiter,
+  type SafeProxyTransport,
+  SsrfBlockedError,
+} from './ssrfGuard'
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const deployScriptPath = path.resolve(__dirname, '../../../shared/scripts/deploy-web-release.sh')
+
+const createLocalRedirectTransport = (localPort: number): {
+  transport: SafeProxyTransport
+  calls: string[]
+} => {
+  const calls: string[] = []
+  const transport: SafeProxyTransport = (target, headers, options) => {
+    calls.push(target.url.href)
+    return new Promise((resolve, reject) => {
+      const req = http.request(
+        {
+          host: '127.0.0.1',
+          port: localPort,
+          path: `${target.url.pathname}${target.url.search}`,
+          method: 'GET',
+          headers: {
+            ...headers,
+            'x-original-host': target.hostname,
+          },
+          timeout: options.timeoutMs,
+          signal: options.signal,
+        },
+        (res) => {
+          resolve({
+            statusCode: res.statusCode ?? 0,
+            headers: res.headers,
+            body: res,
+            destroy: () => {
+              res.destroy()
+              req.destroy()
+            },
+          })
+        }
+      )
+      req.on('error', reject)
+      req.end()
+    })
+  }
+  return { transport, calls }
+}
+
+const readStreamText = async (stream: NodeJS.ReadableStream): Promise<string> => {
+  const chunks: Buffer[] = []
+  for await (const chunk of stream) {
+    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)))
+  }
+  return Buffer.concat(chunks).toString('utf8')
+}
+
+test('isBlockedIp blocks loopback, RFC1918, link-local, CGNAT, ULA, unspecified, and IPv4-mapped IPv6', () => {
+  const blockedIps = [
+    // Unspecified
+    '0.0.0.0',
+    '0.1.2.3',
+    '::',
+    '0:0:0:0:0:0:0:0',
+    // Loopback
+    '127.0.0.1',
+    '127.0.0.2',
+    '127.255.255.254',
+    '::1',
+    '0:0:0:0:0:0:0:1',
+    '[::1]',
+    // RFC 1918 private
+    '10.0.0.1',
+    '10.255.255.255',
+    '172.16.0.1',
+    '172.31.255.254',
+    '192.168.0.1',
+    '192.168.255.254',
+    // Link-local & cloud metadata
+    '169.254.169.254',
+    '169.254.0.1',
+    'fe80::1',
+    'febf::1234',
+    'fe80::1%eth0',
+    // CGNAT (RFC 6598)
+    '100.64.0.1',
+    '100.127.255.254',
+    // IPv6 ULA
+    'fc00::1',
+    'fd12:3456:789a::1',
+    // IPv4-mapped IPv6 (dotted and hex forms)
+    '::ffff:127.0.0.1',
+    '::ffff:7f00:1',
+    '::ffff:7f00:0001',
+    '0:0:0:0:0:ffff:169.254.169.254',
+    '::ffff:10.0.0.1',
+    '::ffff:172.16.0.1',
+    '::ffff:192.168.1.1',
+    '::ffff:100.64.0.1',
+    '::ffff:0.0.0.0',
+    '::ffff:93.184.216.34',
+    // IPv4-compatible / NAT64 / 6to4 private / multicast / broadcast
+    '::127.0.0.1',
+    '64:ff9b::127.0.0.1',
+    '64:ff9b::169.254.169.254',
+    '2002:7f00:0001::1',
+    '224.0.0.1',
+    '255.255.255.255',
+    'ff02::1',
+  ]
+
+  for (const ip of blockedIps) {
+    assert.equal(isBlockedIp(ip), true, `expected ${ip} to be blocked`)
+  }
+
+  const allowedIps = [
+    '1.1.1.1',
+    '8.8.8.8',
+    '93.184.216.34',
+    '100.63.255.255',
+    '100.128.0.1',
+    '172.15.255.255',
+    '172.32.0.1',
+    '2606:2800:220:1:248:1893:25c8:1946',
+    '2001:4860:4860::8888',
+  ]
+
+  for (const ip of allowedIps) {
+    assert.equal(isBlockedIp(ip), false, `expected ${ip} to be allowed`)
+  }
+})
+
+test('assertSafeProxyUrl blocks disallowed schemes, credentials, obfuscated IPs, and dual-record DNS bypasses', async () => {
+  const staticPublicDns: DnsResolver = async () => [{ address: '93.184.216.34', family: 4 }]
+
+  const blockedUrls = [
+    'file:///etc/passwd',
+    'ftp://cdn.example.com/track.mp3',
+    'gopher://127.0.0.1:70/',
+    'javascript:alert(1)',
+    'http://user:pass@93.184.216.34/track.mp3',
+    'http://localhost/track.mp3',
+    'http://localhost./track.mp3',
+    'http://sub.localhost/track.mp3',
+    'http://printer.local/track.mp3',
+    'http://metadata.google.internal/computeMetadata/v1/',
+    'http://127.0.0.1:9500/api/ipc/hello',
+    'http://2130706433/track.mp3',
+    'http://0x7f000001/track.mp3',
+    'http://127.1/track.mp3',
+    'http://169.254.169.254/latest/meta-data/',
+    'http://[::1]:9500/track.mp3',
+    'http://[::ffff:127.0.0.1]/track.mp3',
+    'http://[::ffff:7f00:1]/track.mp3',
+    'http://[fe80::1]/track.mp3',
+    'http://[fd00::1]/track.mp3',
+  ]
+
+  for (const url of blockedUrls) {
+    await assert.rejects(
+      assertSafeProxyUrl(url, { dnsResolver: staticPublicDns }),
+      SsrfBlockedError,
+      `expected ${url} to throw SsrfBlockedError`
+    )
+  }
+
+  // Dual-record DNS: public A + loopback AAAA must be blocked
+  const dualRecordResolver: DnsResolver = async () => [
+    { address: '93.184.216.34', family: 4 },
+    { address: '::1', family: 6 },
+  ]
+  await assert.rejects(
+    assertSafeProxyUrl('https://dual.example.com/audio.mp3', { dnsResolver: dualRecordResolver }),
+    (err: unknown) => err instanceof SsrfBlockedError && err.code === 'SSRF_BLOCKED_RESOLVED_IP'
+  )
+
+  // Empty DNS response or DNS failure must fail closed
+  await assert.rejects(
+    assertSafeProxyUrl('https://empty.example.com/audio.mp3', { dnsResolver: async () => [] }),
+    SsrfBlockedError
+  )
+  await assert.rejects(
+    assertSafeProxyUrl('https://nxdomain.example.com/audio.mp3', {
+      dnsResolver: async () => {
+        throw new Error('ENOTFOUND')
+      },
+    }),
+    SsrfBlockedError
+  )
+
+  // Valid public domain passes and returns validated addresses
+  const valid = await assertSafeProxyUrl('https://cdn.example.com/track.mp3', { dnsResolver: staticPublicDns })
+  assert.equal(valid.hostname, 'cdn.example.com')
+  assert.deepEqual(valid.addresses, [{ address: '93.184.216.34', family: 4 }])
+})
+
+test('fetchSafeProxyStream re-validates every redirect hop and blocks 302-to-localhost/metadata/rebind', async (t) => {
+  const upstreamServer = http.createServer((req, res) => {
+    const reqUrl = req.url ?? '/'
+    if (reqUrl === '/redir-localhost.mp3') {
+      res.writeHead(302, { Location: 'http://127.0.0.1:9500/secret.mp3' })
+      res.end()
+      return
+    }
+    if (reqUrl === '/redir-metadata.mp3') {
+      res.writeHead(302, { Location: 'http://169.254.169.254/latest/meta-data/' })
+      res.end()
+      return
+    }
+    if (reqUrl === '/redir-mapped-v6.mp3') {
+      res.writeHead(302, { Location: 'http://[::ffff:127.0.0.1]/secret.mp3' })
+      res.end()
+      return
+    }
+    if (reqUrl === '/redir-rebind.mp3') {
+      res.writeHead(302, { Location: 'http://rebind.example.com/final.mp3' })
+      res.end()
+      return
+    }
+    if (reqUrl === '/redir-loop.mp3') {
+      res.writeHead(302, { Location: 'http://cdn.example.com/redir-loop.mp3' })
+      res.end()
+      return
+    }
+    if (reqUrl === '/redir-public.mp3') {
+      res.writeHead(302, { Location: 'http://cdn2.example.com/audio-final.mp3' })
+      res.end()
+      return
+    }
+    if (reqUrl === '/audio-final.mp3') {
+      res.writeHead(200, { 'Content-Type': 'audio/mpeg' })
+      res.end('AUDIO_OK_BYTES')
+      return
+    }
+    res.writeHead(404)
+    res.end('Not Found')
+  })
+
+  upstreamServer.listen(0, '127.0.0.1')
+  await once(upstreamServer, 'listening')
+  t.after(() => new Promise<void>((resolve) => upstreamServer.close(() => resolve())))
+  const { port } = upstreamServer.address() as AddressInfo
+
+  const dnsResolver: DnsResolver = async (hostname) => {
+    if (hostname === 'rebind.example.com') {
+      return [{ address: '127.0.0.1', family: 4 }]
+    }
+    return [{ address: '93.184.216.34', family: 4 }]
+  }
+
+  for (const pathName of ['/redir-localhost.mp3', '/redir-metadata.mp3', '/redir-mapped-v6.mp3', '/redir-rebind.mp3']) {
+    const { transport, calls } = createLocalRedirectTransport(port)
+    await assert.rejects(
+      fetchSafeProxyStream(`http://cdn.example.com${pathName}`, { dnsResolver, transport }),
+      SsrfBlockedError,
+      `expected redirect ${pathName} to be blocked`
+    )
+    assert.equal(calls.length, 1, `redirect target must NEVER be contacted for ${pathName}`)
+  }
+
+  // Redirect loop exceeds maxRedirects
+  const loopHarness = createLocalRedirectTransport(port)
+  await assert.rejects(
+    fetchSafeProxyStream('http://cdn.example.com/redir-loop.mp3', {
+      dnsResolver,
+      transport: loopHarness.transport,
+      maxRedirects: 2,
+    }),
+    (err: unknown) => err instanceof SsrfBlockedError && err.code === 'SSRF_TOO_MANY_REDIRECTS'
+  )
+  assert.equal(loopHarness.calls.length, 3)
+
+  // Public -> public redirect succeeds cleanly
+  const okHarness = createLocalRedirectTransport(port)
+  const result = await fetchSafeProxyStream('http://cdn.example.com/redir-public.mp3', {
+    dnsResolver,
+    transport: okHarness.transport,
+  })
+  assert.equal(result.statusCode, 200)
+  assert.equal(result.finalUrl, 'http://cdn2.example.com/audio-final.mp3')
+  assert.deepEqual(result.redirectChain, [
+    'http://cdn.example.com/redir-public.mp3',
+    'http://cdn2.example.com/audio-final.mp3',
+  ])
+  assert.equal(await readStreamText(result.body), 'AUDIO_OK_BYTES')
+})
+
+test('audio proxy enforces concurrency cap (503 + Retry-After) and releases slots on client abort, SSRF block, and completion', async (t) => {
+  const limiter = new ProxyConcurrencyLimiter({ maxConcurrent: 2, retryAfterSeconds: 4 })
+  const activeStreams: PassThrough[] = []
+  let transportCalls = 0
+
+  const transport: SafeProxyTransport = async () => {
+    transportCalls += 1
+    const stream = new PassThrough()
+    activeStreams.push(stream)
+    // Emit initial chunk so response headers flush immediately while keeping stream open
+    stream.write('ID3-AUDIO-CHUNK-1')
+    return {
+      statusCode: 200,
+      headers: {
+        'content-type': 'audio/mpeg',
+      },
+      body: stream,
+      destroy: () => stream.destroy(),
+    }
+  }
+
+  const dnsResolver: DnsResolver = async () => [{ address: '93.184.216.34', family: 4 }]
+
+  const app = new Koa()
+  app.on('error', (err: NodeJS.ErrnoException) => {
+    if (err.code !== 'ERR_STREAM_PREMATURE_CLOSE') throw err
+  })
+  const router = new Router({ prefix: '/api' })
+  router.get(`${PROXY_URL_PATH}/:url`, async (ctx) => {
+    await handleSafeProxyUrlRequest(ctx, ctx.params.url, {
+      limiter,
+      dnsResolver,
+      transport,
+    })
+  })
+  app.use(router.routes())
+  app.use(router.allowedMethods())
+
+  const server = app.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => new Promise<void>((resolve) => server.close(() => resolve())))
+  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+
+  const publicTrack = encodeURIComponent('https://cdn.example.com/song.mp3')
+
+  // SSRF target returns 403 and releases slot immediately
+  const ssrfRes = await fetch(`${origin}/api/p_url/${encodeURIComponent('http://127.0.0.1:9500/song.mp3')}`)
+  assert.equal(ssrfRes.status, 403)
+  assert.equal(limiter.activeCount, 0)
+  assert.equal(transportCalls, 0)
+
+  // Disallowed extension returns 404 before upstream transport and releases slot
+  const badExtRes = await fetch(`${origin}/api/p_url/${encodeURIComponent('https://cdn.example.com/index.html')}`)
+  assert.equal(badExtRes.status, 404)
+  assert.equal(limiter.activeCount, 0)
+  assert.equal(transportCalls, 0)
+
+  // Hold 2 concurrent open audio streams
+  const abort1 = new AbortController()
+  const res1 = await fetch(`${origin}/api/p_url/${publicTrack}`, { signal: abort1.signal })
+  assert.equal(res1.status, 200)
+
+  const res2 = await fetch(`${origin}/api/p_url/${publicTrack}`)
+  assert.equal(res2.status, 200)
+  assert.equal(limiter.activeCount, 2)
+
+  // 3rd concurrent stream is rejected with 503 + Retry-After
+  const saturatedRes = await fetch(`${origin}/api/p_url/${publicTrack}`)
+  assert.equal(saturatedRes.status, 503)
+  assert.equal(saturatedRes.headers.get('retry-after'), '4')
+  assert.equal(limiter.activeCount, 2)
+
+  // Abort stream 1 mid-flight -> slot must be released and upstream stream destroyed
+  abort1.abort()
+  await new Promise<void>((resolve) => {
+    const deadline = Date.now() + 2000
+    const poll = () => {
+      if (limiter.activeCount === 1 || Date.now() > deadline) {
+        resolve()
+        return
+      }
+      setTimeout(poll, 15)
+    }
+    poll()
+  })
+  assert.equal(limiter.activeCount, 1)
+  assert.equal(activeStreams[0].destroyed, true)
+
+  // A new stream can now acquire the freed slot
+  const res3 = await fetch(`${origin}/api/p_url/${publicTrack}`)
+  assert.equal(res3.status, 200)
+  assert.equal(limiter.activeCount, 2)
+
+  // End streams 2 and 3 normally and consume bodies -> activeCount returns to 0
+  activeStreams[1].end('END-2')
+  activeStreams[2].end('END-3')
+  assert.equal(await res2.text(), 'ID3-AUDIO-CHUNK-1END-2')
+  assert.equal(await res3.text(), 'ID3-AUDIO-CHUNK-1END-3')
+
+  await new Promise<void>((resolve) => {
+    const deadline = Date.now() + 2000
+    const poll = () => {
+      if (limiter.activeCount === 0 || Date.now() > deadline) {
+        resolve()
+        return
+      }
+      setTimeout(poll, 15)
+    }
+    poll()
+  })
+  assert.equal(limiter.activeCount, 0)
+})
+
+test('SlidingWindowRateLimiter enforces sliding window precision and hard bounded memory cap', () => {
+  let clock = 1_000_000
+  const limiter = new SlidingWindowRateLimiter({
+    maxEntries: 50,
+    cleanupIntervalMs: 0,
+    now: () => clock,
+  })
+
+  try {
+    // 3 requests spread across a 1000ms window
+    assert.equal(limiter.check('api:1.2.3.4', 3, 1000).allowed, true)
+    clock += 400
+    assert.equal(limiter.check('api:1.2.3.4', 3, 1000).allowed, true)
+    clock += 400
+    assert.equal(limiter.check('api:1.2.3.4', 3, 1000).allowed, true)
+
+    // At t=+800ms, 4th request is denied with Retry-After >= 1s
+    const denied = limiter.check('api:1.2.3.4', 3, 1000)
+    assert.equal(denied.allowed, false)
+    assert.equal(denied.remaining, 0)
+    assert.ok(denied.retryAfterSeconds >= 1)
+
+    // At t=+1001ms, only the first request expired -> exactly 1 slot opens
+    clock += 201
+    const reopened = limiter.check('api:1.2.3.4', 3, 1000)
+    assert.equal(reopened.allowed, true)
+    assert.equal(reopened.remaining, 0)
+    assert.equal(limiter.check('api:1.2.3.4', 3, 1000).allowed, false)
+
+    // Memory cap stress: flood 500 distinct IPs -> map size NEVER exceeds maxEntries (50)
+    for (let i = 0; i < 500; i++) {
+      limiter.check(`api:198.51.100.${i}`, 10, 60_000)
+      assert.ok(limiter.size <= 50, `store size ${limiter.size} exceeded maxEntries 50`)
+    }
+    assert.equal(limiter.size, 50)
+
+    // Advancing clock beyond windowMs allows evictExpired() to reclaim all entries
+    clock += 61_000
+    const evicted = limiter.evictExpired()
+    assert.equal(evicted, 50)
+    assert.equal(limiter.size, 0)
+  } finally {
+    limiter.dispose()
+  }
+})
+
+test('registerSecurityMiddleware sets CSP/security headers, enforces per-route 429 + Retry-After, and exempts /healthz', async (t) => {
+  const app = new Koa()
+  // Simulate createServerApp() order: reqInitMiddleware + logHttpMiddleware + route handlers BEFORE registerSecurityMiddleware()
+  const reqInitMiddleware: Koa.Middleware = async (ctx, next) => {
+    ;(ctx as AnyListen.RequestContext).userIp = ctx.get('x-test-ip') || '10.1.1.1'
+    ;(ctx as AnyListen.RequestContext).now = Date.now()
+    return next()
+  }
+  const logHttpMiddleware: Koa.Middleware = async (_ctx, next) => next()
+  app.use(reqInitMiddleware)
+  app.use(logHttpMiddleware)
+
+  const router = new Router()
+  router.get('/', (ctx) => {
+    ctx.type = 'text/html'
+    ctx.body = '<!doctype html><html><body>ok</body></html>'
+  })
+  router.get('/healthz', (ctx) => {
+    ctx.body = { status: 'ok' }
+  })
+  router.get('/api/search', (ctx) => {
+    ctx.body = { items: [] }
+  })
+  router.get('/api/ipc/hello', (ctx) => {
+    ctx.body = IPC_CODE.helloMsg
+  })
+  app.use(router.routes())
+
+  const security = registerSecurityMiddleware(app, {
+    rateLimit: {
+      cleanupIntervalMs: 0,
+      maxEntries: 100,
+      rules: {
+        search: { limit: 2, windowMs: 10_000 },
+        api: { limit: 3, windowMs: 10_000 },
+        default: { limit: 10, windowMs: 10_000 },
+      },
+    },
+  })
+  t.after(() => security.dispose())
+
+  const server = app.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => new Promise<void>((resolve) => server.close(() => resolve())))
+  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+
+  // 1. Verify security headers & CSP on root HTML
+  const homeRes = await fetch(`${origin}/`, { headers: { 'x-test-ip': '203.0.113.10' } })
+  assert.equal(homeRes.status, 200)
+  assert.equal(homeRes.headers.get('x-content-type-options'), 'nosniff')
+  assert.equal(homeRes.headers.get('referrer-policy'), 'strict-origin-when-cross-origin')
+  assert.equal(homeRes.headers.get('x-frame-options'), 'SAMEORIGIN')
+  const permissionsPolicy = homeRes.headers.get('permissions-policy') ?? ''
+  assert.match(permissionsPolicy, /camera=\(\)/)
+  assert.match(permissionsPolicy, /microphone=\(\)/)
+  assert.match(permissionsPolicy, /geolocation=\(\)/)
+
+  const csp = homeRes.headers.get('content-security-policy') ?? ''
+  assert.match(csp, /default-src 'self'/)
+  assert.match(csp, /object-src 'none'/)
+  assert.match(csp, /frame-ancestors 'self'/)
+  assert.match(csp, /script-src[^;]*'self'/)
+  assert.match(csp, /script-src[^;]*'unsafe-inline'/)
+  assert.match(csp, /script-src[^;]*'wasm-unsafe-eval'/)
+  assert.match(csp, /style-src[^;]*'unsafe-inline'/)
+  assert.match(csp, /img-src[^;]*https:/)
+  assert.match(csp, /img-src[^;]*data:/)
+  assert.match(csp, /img-src[^;]*blob:/)
+  assert.match(csp, /media-src[^;]*blob:/)
+  assert.match(csp, /worker-src[^;]*blob:/)
+  assert.match(csp, /connect-src[^;]*ws:/)
+  assert.match(csp, /connect-src[^;]*wss:/)
+
+  // 2. Sliding-window 429 on /api/search with X-RateLimit-* and Retry-After
+  const ipHeaders = { 'x-test-ip': '203.0.113.20' }
+  const s1 = await fetch(`${origin}/api/search`, { headers: ipHeaders })
+  assert.equal(s1.status, 200)
+  assert.equal(s1.headers.get('x-ratelimit-limit'), '2')
+  assert.equal(s1.headers.get('x-ratelimit-remaining'), '1')
+  assert.ok(Number(s1.headers.get('x-ratelimit-reset')) > 0)
+
+  const s2 = await fetch(`${origin}/api/search`, { headers: ipHeaders })
+  assert.equal(s2.status, 200)
+  assert.equal(s2.headers.get('x-ratelimit-remaining'), '0')
+
+  const s3 = await fetch(`${origin}/api/search`, { headers: ipHeaders })
+  assert.equal(s3.status, 429)
+  assert.equal(s3.headers.get('x-ratelimit-remaining'), '0')
+  assert.ok(Number(s3.headers.get('retry-after')) >= 1)
+  assert.equal(s3.headers.get('x-content-type-options'), 'nosniff')
+
+  // Exhausting search bucket does not block separate API bucket or another IP
+  const apiOk = await fetch(`${origin}/api/ipc/hello`, { headers: ipHeaders })
+  assert.equal(apiOk.status, 200)
+  const otherIpOk = await fetch(`${origin}/api/search`, { headers: { 'x-test-ip': '203.0.113.21' } })
+  assert.equal(otherIpOk.status, 200)
+
+  // 3. /healthz is strictly exempt from rate limiting while still receiving security headers
+  for (let i = 0; i < 20; i++) {
+    const hz = await fetch(`${origin}/healthz`, { headers: ipHeaders })
+    assert.equal(hz.status, 200)
+    assert.equal(hz.headers.get('x-content-type-options'), 'nosniff')
+    assert.equal(hz.headers.get('x-ratelimit-limit'), null)
+  }
+})
+
+test('deploy-web-release.sh syntax check and smoke probe helpers verify /healthz, security headers, API, and proxy SSRF', async (t) => {
+  const syntaxCheck = spawnSync('bash', ['-n', deployScriptPath], { encoding: 'utf8' })
+  assert.equal(syntaxCheck.status, 0, syntaxCheck.stderr)
+
+  let healthStatus: 'ok' | 'degraded' = 'ok'
+  const app = new Koa()
+  const router = new Router()
+  router.get('/', (ctx) => {
+    ctx.type = 'text/html'
+    ctx.body = '<html>ok</html>'
+  })
+  router.get('/healthz', (ctx) => {
+    ctx.status = healthStatus === 'ok' ? 200 : 503
+    ctx.body = { status: healthStatus }
+  })
+  router.get('/api/ipc/hello', (ctx) => {
+    ctx.body = IPC_CODE.helloMsg
+  })
+  router.get('/api/ipc/id', (ctx) => {
+    ctx.body = `${IPC_CODE.idPrefix}test-server`
+  })
+  router.get('/api/p_static/:name', (ctx) => {
+    ctx.status = 404
+    ctx.body = 'Not Found'
+  })
+  router.get('/api/p_url/:url', (ctx) => {
+    ctx.status = 403
+    ctx.body = 'Forbidden'
+  })
+  app.use(router.routes())
+
+  const security = registerSecurityMiddleware(app, { rateLimit: { cleanupIntervalMs: 0 } })
+  t.after(() => security.dispose())
+
+  const server = app.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => new Promise<void>((resolve) => server.close(() => resolve())))
+  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+
+  const runBashProbe = async (snippet: string): Promise<{ status: number | null; stderr: string }> => {
+    const child = spawn('bash', ['-ec', snippet, '_', deployScriptPath, origin], {
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+    let stderr = ''
+    child.stderr.on('data', (chunk: Buffer) => {
+      stderr += chunk.toString('utf8')
+    })
+    const [status] = (await once(child, 'close')) as [number | null]
+    return { status, stderr }
+  }
+
+  const healthyProbe = await runBashProbe('source "$1"; probe_healthz "$2" && probe_api_and_audio_smoke "$2" 1')
+  assert.equal(healthyProbe.status, 0, healthyProbe.stderr)
+
+  healthStatus = 'degraded'
+  const degradedProbe = await runBashProbe('source "$1"; probe_healthz "$2"')
+  assert.notEqual(degradedProbe.status, 0, 'probe_healthz must fail when /healthz is degraded')
+})

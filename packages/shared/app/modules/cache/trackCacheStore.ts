@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises'
 import { dirname } from 'node:path'
 
+import { parsePersistedTrackCacheBundles } from '../../utils/boundarySchemas'
 import type { SharedCacheEntry, SharedCacheEntrySummary } from '../proxyServer/cache'
 
 export const TRACK_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000
@@ -60,20 +61,16 @@ export class UnifiedTrackCacheStore {
   async init(): Promise<void> {
     if (this.indexPath) {
       try {
-        const raw = JSON.parse(await fs.readFile(this.indexPath, 'utf8')) as Record<string, TrackCacheBundle> | null
-        if (raw && typeof raw === 'object') {
+        const raw: unknown = JSON.parse(await fs.readFile(this.indexPath, 'utf8'))
+        const parsed = parsePersistedTrackCacheBundles(raw)
+        if (parsed.ok) {
           this.bundles.clear()
           this.audioKeyToTrackKey.clear()
           this.musicIdToTrackKey.clear()
-          for (const [key, bundle] of Object.entries(raw)) {
-            if (!bundle || typeof bundle !== 'object' || !bundle.trackKey) continue
-            this.bundles.set(key, {
-              ...bundle,
-              audioKeys: Array.isArray(bundle.audioKeys) ? bundle.audioKeys : [],
-              playUrlKeys: Array.isArray(bundle.playUrlKeys) ? bundle.playUrlKeys : [],
-            })
+          for (const [key, bundle] of Object.entries(parsed.value.entries)) {
+            this.bundles.set(key, bundle)
             if (bundle.musicId) this.musicIdToTrackKey.set(bundle.musicId, bundle.trackKey)
-            for (const ak of bundle.audioKeys ?? []) this.audioKeyToTrackKey.set(ak, bundle.trackKey)
+            for (const ak of bundle.audioKeys) this.audioKeyToTrackKey.set(ak, bundle.trackKey)
           }
         }
       } catch {

@@ -247,11 +247,11 @@ export function createWebHostAdapter(): HostAdapter<ServerSocketWinMain> {
       },
       warn(...args) {
         logs.App.logcat.warn(...args)
-        appLog.warn(...args)
+        if (args.length > 0) appLog.warn(args[0], ...args.slice(1))
       },
       error(...args) {
         logs.App.logcat.error(...args)
-        appLog.error(...args)
+        if (args.length > 0) appLog.error(args[0], ...args.slice(1))
       },
     },
   }

@@ -123,9 +123,7 @@ export const eachMirror = async <T = unknown>(
     if (type === null || type === 'ghProxy') {
       let newUrl = getGhProxyUrl(url)
       if (newUrl) {
-        // @ts-expect-error
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
-        if (import.meta.env.DEV) {
+        if ((import.meta as { env?: { DEV?: boolean } }).env?.DEV) {
           console.warn(`Request failed, trying mirror: ${url} -> ${newUrl}`)
         }
         return eachMirror<T>('ghProxy', rawUrl, newUrl, request)
@@ -134,9 +132,7 @@ export const eachMirror = async <T = unknown>(
     }
     let newUrl = getMirrorUrl(url)
     if (newUrl) {
-      // @ts-expect-error
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
-      if (import.meta.env.DEV) {
+      if ((import.meta as { env?: { DEV?: boolean } }).env?.DEV) {
         console.warn(`Request failed, trying mirror: ${url} -> ${newUrl}`)
       }
       return eachMirror<T>('mirror', rawUrl, newUrl, request)

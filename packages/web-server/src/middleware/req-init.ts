@@ -1,7 +1,7 @@
 export default () => {
   const proxyHeaderKey = global.anylisten.config['upstreamProxy.enabled'] && global.anylisten.config['upstreamProxy.header']
 
-  return async (ctx: AnyListen.RequestContext, next: AnyListen.Next): Promise<unknown> => {
+  const reqInitMiddleware = async (ctx: AnyListen.RequestContext, next: AnyListen.Next): Promise<unknown> => {
     let ip = ctx.ip
     if (proxyHeaderKey) {
       const proxyIp = ctx.headers[proxyHeaderKey]
@@ -12,4 +12,6 @@ export default () => {
     ctx.now = Date.now()
     return next()
   }
+
+  return reqInitMiddleware
 }

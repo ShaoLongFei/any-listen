@@ -2,6 +2,9 @@
   "name": "@shared/app",
   "type": "module",
   "types": "./types.d.ts",
+  "scripts": {
+    "check": "node ./node_modules/@any-listen/eslint/node_modules/typescript/bin/tsc -p ./tsconfig.json --noEmit"
+  },
   "dependencies": {
     "@any-listen/common": "workspace:@shared/common@*",
     "@any-listen/i18n": "workspace:@shared/i18n@*",

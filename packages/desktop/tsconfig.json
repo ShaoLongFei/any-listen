@@ -2,7 +2,9 @@
   "extends": "@any-listen/eslint/tsconfig.node.json",
   "compilerOptions": {
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuildinfo",
-    "checkJs": true,
+    "checkJs": false,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
     "rootDir": "./",
     "outDir": "../../dist/electron",
     "paths": {

@@ -1,7 +1,9 @@
 import { migrateCommonSetting } from '@any-listen/host-core/modules'
 
-export const migrateSetting = (setting: Record<string, unknown>): Partial<AnyListen.AppSetting> => {
-  return migrateCommonSetting(setting, {
+export const migrateSetting = (
+  setting: Partial<AnyListen.AppSetting> | Record<string, unknown>
+): Partial<AnyListen.AppSetting> => {
+  return migrateCommonSetting({ ...setting }, {
     migrateHostVersion(next) {
       next['extension.ghMirrorHosts'] = global.anylisten.config['extension.ghMirrorHosts'].join('\n')
       if (global.anylisten.config.httpProxy) {

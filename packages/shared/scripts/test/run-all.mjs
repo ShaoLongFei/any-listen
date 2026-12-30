@@ -7,6 +7,7 @@ const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../.
 const tsxBin = path.join(rootDir, 'packages/shared/scripts/node_modules/.bin/tsx')
 
 const tsxTests = [
+  'packages/web-server/src/middleware/security.test.ts',
   'packages/web-server/src/middleware/shared/stream-file.test.ts',
   'packages/web-server/src/modules/ipc/auth.test.ts',
   'packages/shared/app/modules/catalog/catalog.test.ts',
@@ -28,6 +29,7 @@ const tsxTests = [
   'packages/shared/app/modules/resources/sourceScore.test.ts',
   'packages/shared/app/modules/resources/winnerCache.test.mjs',
   'packages/shared/app/modules/roam/roam.test.ts',
+  'packages/shared/app/utils/boundarySchemas.test.ts',
   'packages/shared/app/modules/worker/extensionService/loaderPool.test.cjs',
   'packages/shared/contracts/golden-contracts.test.ts',
   'packages/shared/host-core/src/__tests__/boundary.test.ts',
