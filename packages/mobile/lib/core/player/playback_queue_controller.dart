@@ -262,6 +262,17 @@ class PlaybackQueueController {
     return true;
   }
 
+  /// Replaces the track at [index] in place when bounds and `id` match, preserving
+  /// `currentIndex` and shuffle order (e.g. for async cover-art enrichment).
+  bool updateTrackAt(int index, MusicTrack updated) {
+    if (index < 0 || index >= _queue.length) return false;
+    if (_queue[index].id != updated.id) return false;
+    final nextQueue = List<MusicTrack>.from(_queue);
+    nextQueue[index] = updated;
+    _queue = nextQueue;
+    return true;
+  }
+
   /// Seeds queue state directly for unit tests without writing to SQLite.
   void seedForTest(
     List<MusicTrack> tracks, {

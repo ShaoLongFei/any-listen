@@ -514,6 +514,31 @@ void main() {
       final nextIdx = queue.resolveNextIndex();
       expect(queue.queue[nextIdx].id, target.id);
     });
+
+    test('updateTrackAt enriches metadata in place and survives append/reorder without disturbing index or shuffle', () {
+      final tracks = List.generate(4, (i) => _track(i + 1));
+      queue.seedForTest(tracks, currentIndex: 1, loopMode: PlaybackLoopMode.shuffle);
+      final expectedNextId = queue.queue[queue.resolveNextIndex()].id;
+
+      // Rejects out-of-bounds and mismatched track id.
+      expect(queue.updateTrackAt(-1, _track(2)), isFalse);
+      expect(queue.updateTrackAt(9, _track(2)), isFalse);
+      expect(queue.updateTrackAt(1, _track(99)), isFalse);
+
+      // Enriches matching track in place.
+      final enriched = _track(2).copyWith(picUrl: 'https://img.example.com/song2.jpg');
+      expect(queue.updateTrackAt(1, enriched), isTrue);
+      expect(queue.queue[1].picUrl, 'https://img.example.com/song2.jpg');
+      expect(queue.currentIndex, 1);
+      expect(queue.queue[queue.resolveNextIndex()].id, expectedNextId);
+
+      // Survives subsequent appendTracks and reorder.
+      expect(queue.appendTracks([_track(5)]), isTrue);
+      queue.reorder(1, 0);
+      expect(queue.currentIndex, 0);
+      expect(queue.queue[0].id, 'wy_2');
+      expect(queue.queue[0].picUrl, 'https://img.example.com/song2.jpg');
+    });
   });
 
   group('PauseKeepAliveController', () {
