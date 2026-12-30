@@ -1,10 +1,16 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math';
 
+import 'package:any_listen_mobile/app/app_providers.dart';
+import 'package:any_listen_mobile/core/cache/audio_cache_proxy.dart';
 import 'package:any_listen_mobile/core/catalog/catalog_engine.dart';
 import 'package:any_listen_mobile/core/models/music_models.dart';
-import 'package:any_listen_mobile/core/player/player_snapshot.dart';
+import 'package:any_listen_mobile/core/player/any_listen_audio_handler.dart';
+import 'package:any_listen_mobile/core/player/sound_effect_controller.dart';
+import 'package:any_listen_mobile/core/player/track_resolver.dart';
 import 'package:any_listen_mobile/core/roam/roam_candidate_fetcher.dart';
+import 'package:any_listen_mobile/core/roam/roam_controller.dart';
 import 'package:any_listen_mobile/core/roam/roam_engine.dart';
 import 'package:any_listen_mobile/core/roam/roam_graph_cache.dart';
 import 'package:any_listen_mobile/core/roam/roam_models.dart';
@@ -13,8 +19,12 @@ import 'package:any_listen_mobile/core/roam/roam_profile_store.dart';
 import 'package:any_listen_mobile/core/roam/roam_scorer.dart';
 import 'package:any_listen_mobile/core/roam/roam_telemetry_tracker.dart';
 import 'package:any_listen_mobile/core/roam/wy_graph_client.dart';
+import 'package:any_listen_mobile/core/sources/lx_source_sandbox.dart';
+import 'package:any_listen_mobile/core/sources/source_racer.dart';
+import 'package:any_listen_mobile/core/sources/source_scorer.dart' show SourceScorer;
 import 'package:any_listen_mobile/core/storage/mobile_database.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 MusicTrack _track(
@@ -2375,6 +2385,291 @@ void main() {
       );
     });
   });
+
+  group('RoamController race safety', () {
+    RoamBatchResponse makeRoamBatch(
+      String sessionId,
+      RoamMode mode,
+      List<MusicTrack> tracks, {
+      String summary = '基于测试口味生成',
+    }) {
+      return RoamBatchResponse(
+        sessionId: sessionId,
+        mode: mode,
+        seedSummary: summary,
+        tracks: tracks
+            .map(
+              (t) => RoamTrackItem(
+                track: t,
+                reason: const RoamTrackReason(
+                  route: RoamRouteKind.cooccur,
+                  label: '同源歌单推荐',
+                ),
+                score: 5.0,
+              ),
+            )
+            .toList(),
+      );
+    }
+
+    ({
+      ProviderContainer container,
+      _FakeRoamAudioHandler audioHandler,
+      _FakeRaceRoamEngine roamEngine,
+      MobileDatabase db,
+      Directory tmpDir,
+    }) createHarness({
+      Future<RoamBatchResponse> Function(RoamMode mode, MusicTrack? seedTrack, List<String> tags)?
+          onStart,
+      Future<RoamBatchResponse> Function(String sessionId, List<String> excludeFps, int batchSize)?
+          onNextBatch,
+      RoamFeedbackResponse Function(
+        String sessionId,
+        MusicTrack track,
+        RoamFeedbackType event,
+      )? onFeedback,
+    }) {
+      final tmpDir = Directory.systemTemp.createTempSync('any_listen_roam_race_');
+      final db = MobileDatabase.open(':memory:');
+      final cacheProxy = AudioCacheProxy(cacheDirPath: tmpDir.path);
+      final catalog =
+          CatalogEngine(bundleCode: 'globalThis.initOnlineMetadataProvider = () => {};');
+      final sourcePool = LxSourcePool(loadAsset: (_) async => '');
+      final scorer = SourceScorer(db: db);
+      final racer = SourceRacer();
+      final resolver = TrackResolver(
+        db: db,
+        catalog: catalog,
+        sourcePool: sourcePool,
+        scorer: scorer,
+        racer: racer,
+        cacheProxy: cacheProxy,
+      );
+      final audioHandler = _FakeRoamAudioHandler(db: db);
+      final roamEngine = _FakeRaceRoamEngine(
+        db: db,
+        graphClient: _EmptyWyGraphClient(catalog: catalog),
+        onStart: onStart,
+        onNextBatch: onNextBatch,
+        onFeedback: onFeedback,
+      );
+      final services = MobileAppServices(
+        db: db,
+        catalog: catalog,
+        sourcePool: sourcePool,
+        scorer: scorer,
+        racer: racer,
+        cacheProxy: cacheProxy,
+        resolver: resolver,
+        audioHandler: audioHandler,
+        roamEngine: roamEngine,
+        tempDirPath: tmpDir.path,
+      );
+      final container = ProviderContainer(
+        overrides: [mobileServicesProvider.overrideWithValue(services)],
+      );
+      return (
+        container: container,
+        audioHandler: audioHandler,
+        roamEngine: roamEngine,
+        db: db,
+        tmpDir: tmpDir,
+      );
+    }
+
+    test('dispose during in-flight startRoam completes cleanly without StateError (Review Focus #4)',
+        () async {
+      // Case 1: start() resolves with a valid batch after ProviderContainer.dispose()
+      final validEntered = Completer<void>();
+      final validGate = Completer<RoamBatchResponse>();
+      final h1 = createHarness(
+        onStart: (mode, seedTrack, tags) {
+          if (!validEntered.isCompleted) validEntered.complete();
+          return validGate.future;
+        },
+      );
+      addTearDown(() async {
+        await h1.audioHandler.disposeFake();
+        h1.db.close();
+        if (h1.tmpDir.existsSync()) h1.tmpDir.deleteSync(recursive: true);
+      });
+
+      final controller1 = h1.container.read(roamControllerProvider.notifier);
+      final startFuture1 = controller1.startRoam();
+      await validEntered.future;
+
+      h1.container.dispose();
+      validGate.complete(
+        makeRoamBatch('sess_disp_ok', RoamMode.defaultMode, [
+          _track('disp_1', '测试曲1', '歌手1'),
+          _track('disp_2', '测试曲2', '歌手2'),
+        ]),
+      );
+
+      final result1 = await startFuture1;
+      expect(result1, isFalse);
+      expect(h1.audioHandler.playTracksCalls, 0);
+
+      // Case 2: start() fails with an error after ProviderContainer.dispose()
+      final errEntered = Completer<void>();
+      final errGate = Completer<RoamBatchResponse>();
+      final h2 = createHarness(
+        onStart: (mode, seedTrack, tags) {
+          if (!errEntered.isCompleted) errEntered.complete();
+          return errGate.future;
+        },
+      );
+      addTearDown(() async {
+        await h2.audioHandler.disposeFake();
+        h2.db.close();
+        if (h2.tmpDir.existsSync()) h2.tmpDir.deleteSync(recursive: true);
+      });
+
+      final controller2 = h2.container.read(roamControllerProvider.notifier);
+      final startFuture2 = controller2.startRoam();
+      await errEntered.future;
+
+      h2.container.dispose();
+      errGate.completeError(const SocketException('network down during dispose'));
+
+      final result2 = await startFuture2;
+      expect(result2, isFalse);
+    });
+
+    test('dispose during in-flight replenishment completes cleanly without StateError (Review Focus #4)',
+        () async {
+      final uncaughtErrors = <Object>[];
+      final done = Completer<void>();
+
+      runZonedGuarded(
+        () async {
+          final replenishEntered = Completer<void>();
+          final replenishGate = Completer<RoamBatchResponse>();
+          final initialTracks = [
+            for (var i = 0; i < 4; i++) _track('init_$i', '初始曲$i', '初始歌手$i'),
+          ];
+          final h = createHarness(
+            onStart: (mode, seedTrack, tags) async =>
+                makeRoamBatch('sess_repl_disp', mode, initialTracks),
+            onNextBatch: (sessionId, excludeFps, batchSize) {
+              if (!replenishEntered.isCompleted) replenishEntered.complete();
+              return replenishGate.future;
+            },
+          );
+          try {
+            final controller = h.container.read(roamControllerProvider.notifier);
+            final started = await controller.startRoam();
+            expect(started, isTrue);
+
+            // Initial queue has 4 tracks (remaining = 3 <= 4), triggering auto-replenish
+            await replenishEntered.future;
+            expect(h.container.read(roamControllerProvider).replenishing, isTrue);
+
+            h.container.dispose();
+            replenishGate.complete(
+              makeRoamBatch('sess_repl_disp', RoamMode.defaultMode, [
+                _track('late_repl_1', '迟到补充曲1', '补充歌手1'),
+              ]),
+            );
+
+            // Allow async finally block and microtasks to settle
+            await Future<void>.delayed(const Duration(milliseconds: 50));
+          } finally {
+            await h.audioHandler.disposeFake();
+            h.db.close();
+            if (h.tmpDir.existsSync()) h.tmpDir.deleteSync(recursive: true);
+            if (!done.isCompleted) done.complete();
+          }
+        },
+        (error, stack) {
+          uncaughtErrors.add(error);
+        },
+      );
+
+      await done.future;
+      expect(uncaughtErrors, isEmpty);
+    });
+
+    test('pivot triggered during in-flight replenish is queued and never dropped (Review Focus #5)',
+        () async {
+      final replenishEntered = Completer<void>();
+      final replenishGate = Completer<RoamBatchResponse>();
+      final pivotDone = Completer<void>();
+      var nextBatchCallCount = 0;
+
+      final initialTracks = [
+        for (var i = 0; i < 4; i++) _track('init_$i', '初始曲$i', '初始歌手$i'),
+      ];
+      final replenishTracks = [
+        for (var i = 0; i < 5; i++) _track('repl_$i', '补充曲$i', '补充歌手$i'),
+      ];
+      final pivotTracks = [
+        for (var i = 0; i < 5; i++) _track('pivot_$i', '新口味曲$i', '新口味歌手$i'),
+      ];
+
+      final h = createHarness(
+        onStart: (mode, seedTrack, tags) async =>
+            makeRoamBatch('sess_pivot_race', mode, initialTracks),
+        onNextBatch: (sessionId, excludeFps, batchSize) {
+          nextBatchCallCount++;
+          if (nextBatchCallCount == 1) {
+            if (!replenishEntered.isCompleted) replenishEntered.complete();
+            return replenishGate.future;
+          }
+          final resp = makeRoamBatch(sessionId, RoamMode.defaultMode, pivotTracks);
+          Future<void>.microtask(() {
+            if (!pivotDone.isCompleted) pivotDone.complete();
+          });
+          return Future.value(resp);
+        },
+        onFeedback: (sessionId, track, event) => const RoamFeedbackResponse(
+          shouldRefreshUpcoming: true,
+          consecutiveEarlySkips: 0,
+        ),
+      );
+      addTearDown(() async {
+        await h.audioHandler.disposeFake();
+        h.db.close();
+        if (h.tmpDir.existsSync()) h.tmpDir.deleteSync(recursive: true);
+      });
+
+      final controller = h.container.read(roamControllerProvider.notifier);
+      final started = await controller.startRoam();
+      expect(started, isTrue);
+
+      // 1st nextBatch (replenish) is now in flight
+      await replenishEntered.future;
+      expect(nextBatchCallCount, 1);
+      expect(h.container.read(roamControllerProvider).replenishing, isTrue);
+
+      // Trigger pivot via dislike while replenishment is still in flight
+      await controller.roamDislikeCurrent();
+      expect(nextBatchCallCount, 1);
+
+      // Complete 1st nextBatch; queued pivot must run automatically afterwards
+      replenishGate.complete(
+        makeRoamBatch('sess_pivot_race', RoamMode.defaultMode, replenishTracks),
+      );
+      try {
+        await pivotDone.future.timeout(const Duration(milliseconds: 300));
+      } on TimeoutException {
+        // Expected on unfixed controller when pivot is dropped; assertions below will fail.
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+
+      expect(nextBatchCallCount, 2);
+      final uiState = h.container.read(roamControllerProvider);
+      expect(uiState.pivotedNotice, '检测到连续切歌，已为你切换一批新口味');
+      expect(uiState.replenishing, isFalse);
+
+      final snap = h.audioHandler.snapshot;
+      final upcomingIds = snap.queue.sublist(snap.currentIndex + 1).map((t) => t.id).toList();
+      expect(upcomingIds, equals(pivotTracks.map((t) => t.id).toList()));
+
+      // Disposing container cleanly cancels the 5s _noticeTimer without throwing
+      h.container.dispose();
+    });
+  });
 }
 
 class _FailingHotChartCatalog extends CatalogEngine {
@@ -2550,5 +2845,160 @@ class _CountingCandidateFetcher extends RoamCandidateFetcher {
       tagTargets: const ['民谣'],
       degraded: false,
     );
+  }
+}
+
+class _FakeRoamAudioHandler implements AnyListenAudioHandler {
+  _FakeRoamAudioHandler({required this.db}) : soundEffects = SoundEffectController(db: db);
+
+  @override
+  final MobileDatabase db;
+
+  @override
+  final SoundEffectController soundEffects;
+
+  final StreamController<PlayerSnapshot> _stateController =
+      StreamController<PlayerSnapshot>.broadcast();
+  PlayerSnapshot _snapshot = const PlayerSnapshot();
+  int playTracksCalls = 0;
+
+  @override
+  PlayerSnapshot get snapshot => _snapshot;
+
+  @override
+  Stream<PlayerSnapshot> get snapshotStream => _stateController.stream;
+
+  void _emit(PlayerSnapshot next) {
+    _snapshot = next;
+    if (!_stateController.isClosed) {
+      _stateController.add(next);
+    }
+  }
+
+  @override
+  Future<void> playTracks(
+    List<MusicTrack> tracks, {
+    int startIndex = 0,
+    String? queueContextId,
+    bool skipKnownUnplayable = false,
+  }) async {
+    playTracksCalls++;
+    _emit(
+      _snapshot.copyWith(
+        queue: List<MusicTrack>.from(tracks),
+        currentIndex: tracks.isEmpty ? -1 : startIndex.clamp(0, tracks.length - 1),
+        queueContextId: queueContextId,
+        clearQueueContext: queueContextId == null,
+        isPlaying: tracks.isNotEmpty,
+      ),
+    );
+  }
+
+  @override
+  void appendTracksToQueue(List<MusicTrack> tracks, {String? expectedContextId}) {
+    if (expectedContextId != null && _snapshot.queueContextId != expectedContextId) return;
+    final nextQueue = [..._snapshot.queue, ...tracks];
+    _emit(_snapshot.copyWith(queue: nextQueue));
+  }
+
+  @override
+  void replaceUpcomingQueue(List<MusicTrack> freshTracks, {String? expectedContextId}) {
+    if (expectedContextId != null && _snapshot.queueContextId != expectedContextId) return;
+    final keepEnd = (_snapshot.currentIndex + 1).clamp(0, _snapshot.queue.length);
+    final nextQueue = [..._snapshot.queue.sublist(0, keepEnd), ...freshTracks];
+    _emit(_snapshot.copyWith(queue: nextQueue));
+  }
+
+  @override
+  Future<void> skipToNext() async {
+    if (_snapshot.queue.isEmpty) return;
+    final nextIdx = (_snapshot.currentIndex + 1) % _snapshot.queue.length;
+    _emit(_snapshot.copyWith(currentIndex: nextIdx, isPlaying: true));
+  }
+
+  @override
+  Future<void> play() async {
+    _emit(_snapshot.copyWith(isPlaying: true));
+  }
+
+  @override
+  Future<void> pause() async {
+    _emit(_snapshot.copyWith(isPlaying: false));
+  }
+
+  Future<void> disposeFake() async {
+    await _stateController.close();
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeRaceRoamEngine extends RoamEngine {
+  _FakeRaceRoamEngine({
+    required super.db,
+    required super.graphClient,
+    this.onStart,
+    this.onNextBatch,
+    this.onFeedback,
+  });
+
+  final Future<RoamBatchResponse> Function(
+    RoamMode mode,
+    MusicTrack? seedTrack,
+    List<String> coldStartTags,
+  )? onStart;
+
+  final Future<RoamBatchResponse> Function(
+    String sessionId,
+    List<String> excludeFingerprints,
+    int batchSize,
+  )? onNextBatch;
+
+  final RoamFeedbackResponse Function(
+    String sessionId,
+    MusicTrack track,
+    RoamFeedbackType event,
+  )? onFeedback;
+
+  @override
+  Future<RoamBatchResponse> start({
+    RoamMode mode = RoamMode.defaultMode,
+    MusicTrack? seedTrack,
+    List<String> coldStartTags = const [],
+  }) {
+    if (onStart != null) {
+      return onStart!(mode, seedTrack, coldStartTags);
+    }
+    return super.start(mode: mode, seedTrack: seedTrack, coldStartTags: coldStartTags);
+  }
+
+  @override
+  Future<RoamBatchResponse> nextBatch({
+    required String sessionId,
+    List<String> excludeFingerprints = const [],
+    int batchSize = 14,
+  }) {
+    if (onNextBatch != null) {
+      return onNextBatch!(sessionId, excludeFingerprints, batchSize);
+    }
+    return super.nextBatch(
+      sessionId: sessionId,
+      excludeFingerprints: excludeFingerprints,
+      batchSize: batchSize,
+    );
+  }
+
+  @override
+  RoamFeedbackResponse feedback({
+    required String sessionId,
+    required MusicTrack track,
+    required RoamFeedbackType event,
+    List<String>? tags,
+  }) {
+    if (onFeedback != null) {
+      return onFeedback!(sessionId, track, event);
+    }
+    return super.feedback(sessionId: sessionId, track: track, event: event, tags: tags);
   }
 }

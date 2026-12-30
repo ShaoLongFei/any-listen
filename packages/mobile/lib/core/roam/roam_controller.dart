@@ -7,6 +7,8 @@ import '../errors/friendly_error.dart';
 import '../models/music_models.dart';
 import '../player/any_listen_audio_handler.dart';
 import 'roam_models.dart';
+import 'roam_prewarm_coordinator.dart';
+import 'roam_telemetry_tracker.dart';
 
 const int _kReplenishThreshold = 4;
 const int _kBatchSize = 14;
@@ -73,25 +75,14 @@ class RoamUiState {
 /// Manages active 私人漫游 session state, listening-duration feedback tracking,
 /// consecutive-skip pivot, and automatic background queue replenishment.
 class RoamController extends Notifier<RoamUiState> {
+  final RoamTelemetryTracker _telemetry = RoamTelemetryTracker();
+  RoamPrewarmCoordinator? _prewarm;
   StreamSubscription<PlayerSnapshot>? _playerSub;
   Timer? _noticeTimer;
-  Timer? _prewarmTimer;
 
-  // Background prewarmed Roam batch so tapping "开始漫游" starts instantly with prefetched audio
-  RoamBatchResponse? _prewarmedBatch;
-  String? _prewarmedKey;
-  DateTime? _prewarmedAt;
-  bool _prewarmInFlight = false;
   bool _disposed = false;
-
-  // Per-track listening telemetry
-  String? _trackedTrackId;
-  MusicTrack? _trackedTrack;
-  double _listenedSec = 0;
-  double _lastPositionSec = 0;
-  double _trackedDurationSec = 0;
-  bool _reportedCurrent = false;
   bool _replenishInFlight = false;
+  bool _pendingPivot = false;
 
   @override
   RoamUiState build() {
@@ -99,82 +90,50 @@ class RoamController extends Notifier<RoamUiState> {
     final profile = services.roamEngine.getProfileSummary();
 
     _disposed = false;
+    _replenishInFlight = false;
+    _pendingPivot = false;
+    _telemetry.reset();
+
     _playerSub?.cancel();
+    _noticeTimer?.cancel();
+    _prewarm?.dispose();
+    _prewarm = RoamPrewarmCoordinator(
+      startBatch: (mode, tags) => services.roamEngine.start(mode: mode, coldStartTags: tags),
+      prefetchTracks: (tracks) {
+        if (_disposed) return;
+        // Prewarm top 2 Roam tracks while idle without starving Home heads on first launch.
+        services.resolver.claimPagePrefetch('roam', tracks, limit: 2);
+      },
+      canPrewarm: () =>
+          !_disposed && !state.loading && !services.audioHandler.snapshot.isRoamActive,
+    );
     _playerSub = services.audioHandler.snapshotStream.listen(_onPlayerSnapshot);
+
     ref.onDispose(() {
       _disposed = true;
+      _pendingPivot = false;
       _playerSub?.cancel();
       _noticeTimer?.cancel();
-      _prewarmTimer?.cancel();
+      _prewarm?.dispose();
     });
 
     // Silently prewarm initial Roam batch & prefetch first 2 tracks in background
     _schedulePrewarm(delay: const Duration(milliseconds: 500));
 
-    return RoamUiState(
-      profile: profile,
-      selectedColdTags: profile.preferredColdTags,
-    );
+    return RoamUiState(profile: profile, selectedColdTags: profile.preferredColdTags);
   }
 
-  String _prewarmKeyFor(RoamMode mode, List<String> coldTags) {
-    final sorted = List<String>.from(coldTags)..sort();
-    return '${mode.id}|${sorted.join(",")}';
-  }
-
-  void _schedulePrewarm({Duration delay = const Duration(milliseconds: 400)}) {
-    _prewarmTimer?.cancel();
-    _prewarmTimer = Timer(delay, () {
-      if (!_disposed) {
-        unawaited(prewarmIfIdle());
-      }
-    });
-  }
+  void _schedulePrewarm({Duration delay = const Duration(milliseconds: 400)}) => _prewarm?.schedule(
+      delay: delay, getMode: () => state.mode, getColdTags: () => state.selectedColdTags);
 
   Future<void> prewarmIfIdle() async {
-    if (_disposed || _prewarmInFlight || state.loading) return;
-    final services = ref.read(mobileServicesProvider);
-    if (services.audioHandler.snapshot.isRoamActive) return;
-
-    final targetMode = state.mode == RoamMode.seed ? RoamMode.defaultMode : state.mode;
-    final tags = List<String>.from(state.selectedColdTags);
-    final key = _prewarmKeyFor(targetMode, tags);
-    if (_prewarmedBatch != null &&
-        _prewarmedKey == key &&
-        _prewarmedAt != null &&
-        DateTime.now().difference(_prewarmedAt!) < const Duration(minutes: 15)) {
-      return;
-    }
-
-    _prewarmInFlight = true;
-    try {
-      final resp = await services.roamEngine.start(
-        mode: targetMode,
-        coldStartTags: tags,
-      );
-      if (_disposed || resp.tracks.isEmpty) return;
-      _prewarmedBatch = resp;
-      _prewarmedKey = key;
-      _prewarmedAt = DateTime.now();
-
-      // Prewarm top 2 Roam tracks while idle so tapping "开始漫游" starts instantly
-      // without starving Home recommended songlist heads on first launch (once Roam starts,
-      // prefetchUpcoming expands immediately to 15 tracks).
-      services.resolver.claimPagePrefetch(
-        'roam',
-        resp.tracks.map((e) => e.track).toList(),
-        limit: 2,
-      );
-    } catch (_) {
-      // Silent background prewarm
-    } finally {
-      _prewarmInFlight = false;
-    }
+    if (_disposed) return;
+    await _prewarm?.prewarmIfIdle(mode: state.mode, coldTags: state.selectedColdTags);
   }
 
   void refreshProfile() {
-    final services = ref.read(mobileServicesProvider);
-    final profile = services.roamEngine.getProfileSummary();
+    if (_disposed) return;
+    final profile = ref.read(mobileServicesProvider).roamEngine.getProfileSummary();
     state = state.copyWith(
       profile: profile,
       selectedColdTags: state.selectedColdTags.isEmpty && profile.preferredColdTags.isNotEmpty
@@ -184,6 +143,7 @@ class RoamController extends Notifier<RoamUiState> {
   }
 
   void toggleColdTag(String tag) {
+    if (_disposed) return;
     final current = List<String>.from(state.selectedColdTags);
     if (current.contains(tag)) {
       current.remove(tag);
@@ -191,7 +151,7 @@ class RoamController extends Notifier<RoamUiState> {
       current.add(tag);
     }
     state = state.copyWith(selectedColdTags: current);
-    _prewarmedBatch = null;
+    _prewarm?.invalidate();
     _schedulePrewarm(delay: const Duration(milliseconds: 600));
   }
 
@@ -200,98 +160,72 @@ class RoamController extends Notifier<RoamUiState> {
     MusicTrack? seedTrack,
     bool forceFresh = false,
   }) async {
-    if (state.loading) return false;
+    if (_disposed || state.loading) return false;
+    _pendingPivot = false;
+
     final services = ref.read(mobileServicesProvider);
     final targetMode = seedTrack != null ? RoamMode.seed : (mode ?? state.mode);
-    final key = _prewarmKeyFor(targetMode, state.selectedColdTags);
 
     // Use prewarmed batch (with prefetched audio!) for instant start when available
-    RoamBatchResponse? prewarmed;
-    if (!forceFresh &&
-        seedTrack == null &&
-        _prewarmedBatch != null &&
-        _prewarmedKey == key &&
-        _prewarmedAt != null &&
-        DateTime.now().difference(_prewarmedAt!) < const Duration(minutes: 15)) {
-      prewarmed = _prewarmedBatch;
-      _prewarmedBatch = null;
-      _prewarmedKey = null;
+    final prewarmed = (!forceFresh && seedTrack == null)
+        ? _prewarm?.consumeIfFresh(mode: targetMode, coldTags: state.selectedColdTags)
+        : null;
+    if (prewarmed == null) {
+      _prewarm?.invalidate();
     }
 
     state = state.copyWith(
-      loading: prewarmed == null,
-      clearError: true,
-      clearPivotedNotice: true,
-      mode: targetMode,
-    );
+        loading: prewarmed == null, clearError: true, clearPivotedNotice: true, mode: targetMode);
 
     try {
       final resp = prewarmed ??
           await services.roamEngine.start(
-            mode: targetMode,
-            seedTrack: seedTrack,
-            coldStartTags: state.selectedColdTags,
-          );
+              mode: targetMode, seedTrack: seedTrack, coldStartTags: state.selectedColdTags);
+      if (_disposed) return false;
       if (resp.tracks.isEmpty) {
-        state = state.copyWith(
-          loading: false,
-          error: '暂时没有找到合适的漫游歌曲，请稍后重试',
-        );
+        state = state.copyWith(loading: false, error: '暂时没有找到合适的漫游歌曲，请稍后重试');
         return false;
       }
 
-      final reasonMap = <String, RoamTrackReason>{
-        for (final item in resp.tracks) item.track.id: item.reason,
-      };
+      final reasonMap = {for (final item in resp.tracks) item.track.id: item.reason};
       final tracks = resp.tracks.map((item) => item.track).toList();
       final contextId =
           'roam:${resp.mode.id}:${resp.sessionId.substring(0, resp.sessionId.length.clamp(0, 8))}';
 
-      _resetTrackTelemetry();
+      _telemetry.reset();
       state = state.copyWith(
-        sessionId: resp.sessionId,
-        mode: resp.mode,
-        seedSummary: resp.seedSummary,
-        degraded: resp.degraded,
-        reasonByTrackId: reasonMap,
-        loading: false,
+        sessionId: resp.sessionId, mode: resp.mode, seedSummary: resp.seedSummary,
+        degraded: resp.degraded, reasonByTrackId: reasonMap, loading: false,
       );
 
-      await services.audioHandler.playTracks(
-        tracks,
-        startIndex: 0,
-        queueContextId: contextId,
-      );
+      await services.audioHandler.playTracks(tracks, startIndex: 0, queueContextId: contextId);
+      if (_disposed) return false;
       refreshProfile();
       return true;
     } catch (e) {
+      if (_disposed) return false;
       final msg = FriendlyError.report(
-        e,
-        scope: 'roam',
-        db: services.db,
-        fallback: '启动漫游失败，请稍后重试',
-      );
-      state = state.copyWith(
-        loading: false,
-        error: msg,
-      );
+          e, scope: 'roam', db: services.db, fallback: '启动漫游失败，请稍后重试');
+      state = state.copyWith(loading: false, error: msg);
       return false;
     }
   }
 
   Future<void> switchMode(RoamMode mode) async {
-    if (state.loading) return;
+    if (_disposed || state.loading) return;
+    _pendingPivot = false;
     final isActive = ref.read(mobileServicesProvider).audioHandler.snapshot.isRoamActive;
     state = state.copyWith(mode: mode);
     if (isActive) {
       await startRoam(mode: mode, forceFresh: true);
     } else {
-      _prewarmedBatch = null;
+      _prewarm?.invalidate();
       _schedulePrewarm(delay: const Duration(milliseconds: 350));
     }
   }
 
   Future<void> toggleRoamPlay() async {
+    if (_disposed) return;
     final handler = ref.read(mobileServicesProvider).audioHandler;
     if (handler.snapshot.isRoamActive) {
       if (handler.snapshot.isPlaying) {
@@ -305,6 +239,7 @@ class RoamController extends Notifier<RoamUiState> {
   }
 
   Future<void> roamNext() async {
+    if (_disposed) return;
     final handler = ref.read(mobileServicesProvider).audioHandler;
     if (!handler.snapshot.isRoamActive) return;
     _flushCurrentTrackTelemetry();
@@ -312,6 +247,7 @@ class RoamController extends Notifier<RoamUiState> {
   }
 
   Future<void> roamLikeCurrent() async {
+    if (_disposed) return;
     final services = ref.read(mobileServicesProvider);
     final track = services.audioHandler.snapshot.currentTrack;
     if (track == null) return;
@@ -319,14 +255,10 @@ class RoamController extends Notifier<RoamUiState> {
     final alreadyLoved = services.db.isTrackInPlaylist('love', track.id);
     if (alreadyLoved) {
       services.db.removeTrackFromPlaylist('love', track.id);
-      unawaited(
-        services.downloadService.onUserPlaylistTracksRemoved('love', [track]),
-      );
+      unawaited(services.downloadService.onUserPlaylistTracksRemoved('love', [track]));
     } else {
       services.db.addTrackToPlaylist('love', track, prepend: true);
-      unawaited(
-        services.downloadService.onUserPlaylistTracksAdded('love', [track]),
-      );
+      unawaited(services.downloadService.onUserPlaylistTracksAdded('love', [track]));
     }
     ref.read(libraryRevisionProvider.notifier).bump();
 
@@ -337,18 +269,19 @@ class RoamController extends Notifier<RoamUiState> {
         event: RoamFeedbackType.like,
         tags: state.reasonByTrackId[track.id]?.tags,
       );
-      _reportedCurrent = true;
+      _telemetry.markReported();
       refreshProfile();
     }
   }
 
   Future<void> roamDislikeCurrent() async {
+    if (_disposed) return;
     final services = ref.read(mobileServicesProvider);
     final snap = services.audioHandler.snapshot;
     final track = snap.currentTrack;
     if (track == null || !snap.isRoamActive) return;
 
-    _reportedCurrent = true;
+    _telemetry.markReported();
     var shouldPivot = false;
     if (state.sessionId != null) {
       final res = services.roamEngine.feedback(
@@ -363,173 +296,82 @@ class RoamController extends Notifier<RoamUiState> {
     if (shouldPivot) {
       await _refreshUpcomingAfterPivot();
     }
+    if (_disposed) return;
     await services.audioHandler.skipToNext();
+    if (_disposed) return;
     refreshProfile();
   }
 
   Future<void> roamFromCurrentTrack() async {
+    if (_disposed) return;
     final track = ref.read(mobileServicesProvider).audioHandler.snapshot.currentTrack;
     if (track == null) return;
     await startRoam(mode: RoamMode.seed, seedTrack: track);
   }
 
   void _onPlayerSnapshot(PlayerSnapshot snap) {
-    if (!snap.isRoamActive || state.sessionId == null) {
-      _resetTrackTelemetry();
-      return;
+    if (_disposed) return;
+    final events = _telemetry.onSnapshot(snap, hasActiveSession: state.sessionId != null);
+    for (final evt in events) {
+      _reportFeedback(evt.track, evt.event);
     }
+    if (!snap.isRoamActive || state.sessionId == null) return;
 
-    final current = snap.currentTrack;
-    if (current != null) {
-      if (_trackedTrackId != current.id) {
-        if (_trackedTrack != null && !_reportedCurrent) {
-          _flushCurrentTrackTelemetry();
-        }
-        _trackedTrackId = current.id;
-        _trackedTrack = current;
-        _listenedSec = 0;
-        _lastPositionSec = snap.position.inMilliseconds / 1000.0;
-        _trackedDurationSec = snap.duration.inMilliseconds / 1000.0;
-        _reportedCurrent = false;
-      } else {
-        final posSec = snap.position.inMilliseconds / 1000.0;
-        final durSec = snap.duration.inMilliseconds / 1000.0;
-        if (durSec > 0) _trackedDurationSec = durSec;
-        if (snap.isPlaying && posSec > _lastPositionSec) {
-          final delta = posSec - _lastPositionSec;
-          if (delta > 0 && delta < 3.0) {
-            _listenedSec += delta;
-          }
-        }
-        _lastPositionSec = posSec;
-
-        // Record playError feedback if resolver exhausted all waves on this track
-        if (!_reportedCurrent && snap.resolveStatus.stage == 'error') {
-          _reportFeedback(current, RoamFeedbackType.playError);
-          _reportedCurrent = true;
-        }
-
-        // Mark completed once user has listened to >= 80% (or >= 90s when duration unknown)
-        if (!_reportedCurrent) {
-          final ratio = _trackedDurationSec > 0 ? _listenedSec / _trackedDurationSec : 0.0;
-          if ((_trackedDurationSec > 0 && ratio >= 0.8) ||
-              (_trackedDurationSec <= 0 && _listenedSec >= 90)) {
-            _reportFeedback(current, RoamFeedbackType.complete);
-            _reportedCurrent = true;
-          }
-        }
-      }
-    }
-
-    // Check auto-replenish threshold
     if (snap.currentIndex >= 0) {
       final remaining = snap.queue.length - 1 - snap.currentIndex;
       if (remaining <= _kReplenishThreshold && !_replenishInFlight && !state.loading) {
-        unawaited(_replenishQueue(snap));
+        unawaited(_runQueueUpdate(isPivot: false, snap: snap));
       }
     }
   }
 
   void _flushCurrentTrackTelemetry() {
-    final track = _trackedTrack;
-    if (track == null || _reportedCurrent || state.sessionId == null) return;
-
-    final ratio = _trackedDurationSec > 0 ? _listenedSec / _trackedDurationSec : 0.0;
-    RoamFeedbackType event;
-    if ((_trackedDurationSec > 0 && ratio >= 0.8) ||
-        (_trackedDurationSec <= 0 && _listenedSec >= 90)) {
-      event = RoamFeedbackType.complete;
-    } else if (_listenedSec < 15 && (_trackedDurationSec <= 0 || ratio < 0.25)) {
-      event = RoamFeedbackType.skipEarly;
-    } else {
-      event = RoamFeedbackType.skipMid;
-    }
-
-    _reportedCurrent = true;
-    _reportFeedback(track, event);
+    if (state.sessionId == null) return;
+    final evt = _telemetry.flushCurrent();
+    if (evt != null) _reportFeedback(evt.track, evt.event);
   }
 
   void _reportFeedback(MusicTrack track, RoamFeedbackType event) {
     final sid = state.sessionId;
-    if (sid == null) return;
-    final services = ref.read(mobileServicesProvider);
-    final res = services.roamEngine.feedback(
-      sessionId: sid,
-      track: track,
-      event: event,
-      tags: state.reasonByTrackId[track.id]?.tags,
-    );
-    if (res.shouldRefreshUpcoming) {
-      unawaited(_refreshUpcomingAfterPivot());
-    }
-  }
-
-  Future<void> _replenishQueue(PlayerSnapshot snap) async {
-    final sid = state.sessionId;
-    if (sid == null || _replenishInFlight) return;
-    _replenishInFlight = true;
-    state = state.copyWith(replenishing: true);
-
-    try {
-      final services = ref.read(mobileServicesProvider);
-      final expectedContextId = snap.queueContextId;
-      final excludeFps = snap.queue
-          .map((t) => RoamNormalize.trackFingerprint(t.name, t.singer))
-          .toList();
-      final resp = await services.roamEngine.nextBatch(
-        sessionId: sid,
-        excludeFingerprints: excludeFps,
-        batchSize: _kBatchSize,
-      );
-      if (resp.tracks.isEmpty) return;
-      if (_disposed ||
-          !services.audioHandler.snapshot.isRoamActive ||
-          services.audioHandler.snapshot.queueContextId != expectedContextId ||
-          state.sessionId != sid) {
-        return;
-      }
-
-      final nextReasons = Map<String, RoamTrackReason>.from(state.reasonByTrackId);
-      for (final item in resp.tracks) {
-        nextReasons[item.track.id] = item.reason;
-      }
-      state = state.copyWith(
-        reasonByTrackId: nextReasons,
-        degraded: resp.degraded,
-      );
-      services.audioHandler.appendTracksToQueue(
-        resp.tracks.map((item) => item.track).toList(),
-        expectedContextId: expectedContextId,
-      );
-    } catch (_) {
-    } finally {
-      _replenishInFlight = false;
-      state = state.copyWith(replenishing: false);
-    }
+    if (_disposed || sid == null) return;
+    final res = ref.read(mobileServicesProvider).roamEngine.feedback(
+          sessionId: sid,
+          track: track,
+          event: event,
+          tags: state.reasonByTrackId[track.id]?.tags,
+        );
+    if (res.shouldRefreshUpcoming) unawaited(_refreshUpcomingAfterPivot());
   }
 
   Future<void> _refreshUpcomingAfterPivot() async {
+    if (_disposed || state.sessionId == null) return;
+    if (_replenishInFlight) {
+      _pendingPivot = true;
+      return;
+    }
+    final snap = ref.read(mobileServicesProvider).audioHandler.snapshot;
+    if (!snap.isRoamActive) return;
+    await _runQueueUpdate(isPivot: true, snap: snap);
+  }
+
+  Future<void> _runQueueUpdate({required bool isPivot, required PlayerSnapshot snap}) async {
     final sid = state.sessionId;
-    if (sid == null || _replenishInFlight) return;
+    if (_disposed || sid == null || _replenishInFlight) return;
     _replenishInFlight = true;
     state = state.copyWith(replenishing: true);
 
+    final services = ref.read(mobileServicesProvider);
     try {
-      final services = ref.read(mobileServicesProvider);
-      final snap = services.audioHandler.snapshot;
-      if (!snap.isRoamActive) return;
       final expectedContextId = snap.queueContextId;
-
-      final excludeFps = snap.queue
-          .map((t) => RoamNormalize.trackFingerprint(t.name, t.singer))
-          .toList();
+      final excludeFps =
+          snap.queue.map((t) => RoamNormalize.trackFingerprint(t.name, t.singer)).toList();
       final resp = await services.roamEngine.nextBatch(
         sessionId: sid,
         excludeFingerprints: excludeFps,
         batchSize: _kBatchSize,
       );
-      if (resp.tracks.isEmpty) return;
       if (_disposed ||
+          resp.tracks.isEmpty ||
           !services.audioHandler.snapshot.isRoamActive ||
           services.audioHandler.snapshot.queueContextId != expectedContextId ||
           state.sessionId != sid) {
@@ -540,33 +382,30 @@ class RoamController extends Notifier<RoamUiState> {
       for (final item in resp.tracks) {
         nextReasons[item.track.id] = item.reason;
       }
-      services.audioHandler.replaceUpcomingQueue(
-        resp.tracks.map((item) => item.track).toList(),
-        expectedContextId: expectedContextId,
-      );
+      final tracks = resp.tracks.map((item) => item.track).toList();
 
-      _noticeTimer?.cancel();
-      state = state.copyWith(
-        reasonByTrackId: nextReasons,
-        pivotedNotice: '检测到连续切歌，已为你切换一批新口味',
-      );
-      _noticeTimer = Timer(const Duration(seconds: 5), () {
-        state = state.copyWith(clearPivotedNotice: true);
-      });
+      if (isPivot) {
+        services.audioHandler.replaceUpcomingQueue(tracks, expectedContextId: expectedContextId);
+        _noticeTimer?.cancel();
+        state = state.copyWith(
+            reasonByTrackId: nextReasons, pivotedNotice: '检测到连续切歌，已为你切换一批新口味');
+        _noticeTimer = Timer(const Duration(seconds: 5), () {
+          if (!_disposed) state = state.copyWith(clearPivotedNotice: true);
+        });
+      } else {
+        state = state.copyWith(reasonByTrackId: nextReasons, degraded: resp.degraded);
+        services.audioHandler.appendTracksToQueue(tracks, expectedContextId: expectedContextId);
+      }
     } catch (_) {
     } finally {
       _replenishInFlight = false;
-      state = state.copyWith(replenishing: false);
+      if (!_disposed) state = state.copyWith(replenishing: false);
+      if (!_disposed && _pendingPivot && state.sessionId != null &&
+          services.audioHandler.snapshot.isRoamActive) {
+        _pendingPivot = false;
+        unawaited(_refreshUpcomingAfterPivot());
+      }
     }
-  }
-
-  void _resetTrackTelemetry() {
-    _trackedTrackId = null;
-    _trackedTrack = null;
-    _listenedSec = 0;
-    _lastPositionSec = 0;
-    _trackedDurationSec = 0;
-    _reportedCurrent = false;
   }
 }
 
