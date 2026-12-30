@@ -8,7 +8,7 @@ import { authConnect } from './ipc/auth'
 const DOWNLOAD_ASSET_PATH_PREFIX = `${DOWNLOAD_ASSET_PATH}/`
 
 const sendKoaProxyResult = (
-  ctx: Parameters<Parameters<Router<unknown, AnyListen.RequestContext>['get']>[1]>[0],
+  ctx: Pick<AnyListen.RequestContext, 'status' | 'body' | 'set'>,
   result: Awaited<ReturnType<typeof proxyRequest>>
 ) => {
   if (!result) {

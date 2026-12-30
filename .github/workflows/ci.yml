@@ -1,0 +1,113 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  node-ci:
+    name: Node / TypeScript / Web CI
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check shared contract constants
+        run: pnpm contracts:check
+
+      - name: Type-check full workspace
+        run: pnpm check:types
+
+      - name: Run unit & integration test suite
+        run: pnpm test
+
+      - name: Build web release bundle
+        run: pnpm build:web
+
+      - name: Run web release canary smoke suite
+        run: pnpm test:canary
+
+      # Audit policy: currently non-blocking because pnpm-lock.yaml contains known
+      # transitive high/critical advisories in build/dev tooling (electron-builder ->
+      # cross-spawn, stylelint/vite-plugin-svg-icons -> domutils) and tar@7 -> tar@8
+      # major-version upgrades. Kept visible in CI logs to track remediation progress;
+      # flip continue-on-error to false once those upstream majors land.
+      - name: Security dependency audit (advisory)
+        continue-on-error: true
+        run: pnpm audit --audit-level=high
+
+  flutter-ci:
+    name: Mobile (Flutter) CI
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js (for mobile asset sync)
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Sync shared JS engine assets into mobile bundle
+        run: pnpm mobile:sync
+
+      - name: Install Linux native build & SQLite headers for Dart test hooks
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libsqlite3-dev clang
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Cache Flutter pub dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.pub-cache
+          key: ${{ runner.os }}-pub-${{ hashFiles('packages/mobile/pubspec.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-pub-
+
+      - name: Fetch Flutter dependencies
+        working-directory: packages/mobile
+        run: flutter pub get
+
+      # Fails on all analyzer errors and warnings; --no-fatal-infos avoids breaking on
+      # non-functional info lints (e.g. Flutter 3.47+ material.dart deprecation notices).
+      - name: Static analysis (flutter analyze)
+        working-directory: packages/mobile
+        run: flutter analyze --no-fatal-infos
+
+      - name: Run Flutter unit & QuickJS runtime tests
+        working-directory: packages/mobile
+        run: flutter test

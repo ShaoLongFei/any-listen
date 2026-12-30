@@ -3,7 +3,14 @@
   "compilerOptions": {
     "moduleResolution": "Bundler",
     "declaration": false,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
     "rootDir": "./",
     "types": ["@any-listen/types", "../scripts/node_modules/vite/client"]
-  }
+  },
+  "exclude": [
+    "node_modules",
+    "modules/catalog/providerBundle.js",
+    "modules/worker/extensionService/internalExtension/extensions/lxSource/**"
+  ]
 }

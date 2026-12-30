@@ -1,3 +1,5 @@
+import { parsePersistedSettings } from '@any-listen/app/utils/boundarySchemas'
+
 export interface MigrateSettingHooks {
   migrateHostVersion?: (setting: Record<string, unknown>) => void
 }
@@ -6,7 +8,8 @@ export const migrateCommonSetting = (
   setting: Record<string, unknown>,
   hooks?: MigrateSettingHooks
 ): Record<string, unknown> => {
-  const next: Record<string, unknown> = { ...setting }
+  const parsed = parsePersistedSettings(setting)
+  const next: Record<string, unknown> = parsed.ok ? { ...parsed.value.sanitized } : {}
 
   hooks?.migrateHostVersion?.(next)
 

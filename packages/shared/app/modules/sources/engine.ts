@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import type { request as rawRequest } from '@any-listen/nodejs/request'
 
 import catalog from '../../../scripts/sourceCatalog/manifest.json'
+import { assertValidBoundary, parseUpstreamMusicUrl } from '../../utils/boundarySchemas'
 import { createLXScriptSandbox, type LXScriptInfo, type SandboxInstance } from './sandbox'
 
 export interface SourceScriptDescriptor {
@@ -179,7 +180,8 @@ export class BuiltInSourceEngine {
     if (!sandbox.sources[musicInfo.meta.source]?.includes(quality)) {
       throw new Error(`Unsupported quality ${quality} on script ${scriptId} for ${musicInfo.meta.source}`)
     }
-    const url = await sandbox.getMusicUrl(toLXMusicInfo(musicInfo), quality)
+    const rawUrl = await sandbox.getMusicUrl(toLXMusicInfo(musicInfo), quality)
+    const url = assertValidBoundary('source.resolve', parseUpstreamMusicUrl(rawUrl, { virtualProtocol: '' }))
     return { url, quality }
   }
 
@@ -199,9 +201,10 @@ export class BuiltInSourceEngine {
         if (!sandbox.sources?.[musicInfo.meta.source]?.includes(quality)) continue
         tried.add(`${sandbox.id}:${quality}`)
         try {
-          const url = await sandbox.getMusicUrl(toLXMusicInfo(musicInfo), quality)
-          if (typeof url === 'string' && /^https?:\/\//i.test(url)) {
-            return { url, quality }
+          const rawUrl = await sandbox.getMusicUrl(toLXMusicInfo(musicInfo), quality)
+          const parsedUrl = parseUpstreamMusicUrl(rawUrl, { virtualProtocol: '' })
+          if (parsedUrl.ok) {
+            return { url: parsedUrl.value, quality }
           }
         } catch (err) {
           lastError = err
