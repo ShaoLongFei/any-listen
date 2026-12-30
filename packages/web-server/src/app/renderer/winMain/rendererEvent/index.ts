@@ -1,28 +1,14 @@
+import { createSharedMainHandlers } from '@any-listen/host-core/handlers'
 import { createMessage2Call } from 'message2call'
 
+import { webHostAdapter } from '@/app/hostAdapter'
 import { runWithAccountContext } from '@/app/shared/accountContext'
+import { sharedHostModules } from '@/app/sharedHostModules'
 import { socketEvent } from '@/modules/ipc/event'
 import type { ServerSocketWinMain } from '@/modules/ipc/websocket'
 import { appLog } from '@/shared/log4js'
 
-import { createExposeApp, createServerApp } from './app'
-import { createExposeData } from './data'
-import { createExposeDiagnostics } from './diagnostics'
-import { createExposeDislike, createServerDislike } from './dislike'
-import { createExposeDownload, createServerDownload } from './download'
-import { createExposeExtension, createServerExtension } from './extension'
-import { createExposeHotkey, createServerHotkey } from './hotkey'
-import { createExposeList, createServerList } from './list'
-import { createExposeMusic } from './music'
-import { createExposePlayer, createServerPlayer } from './player'
-import { createExposeResource } from './resource'
-import { createExposeSoundEffect } from './soundEffect'
-import { createExposeTheme } from './theme'
-
-export type ExposeServerFunctions = Omit<
-  AnyListen.IPC.ClientIPCActions,
-  'winShow' | 'hotKeyDown' | 'showMessageBox' | 'showInputBox' | 'showOpenBox' | 'showSaveBox' | 'fullscreen'
->
+import { createExposeApp } from './app'
 
 export type ExposeClientFunctions = Omit<
   AnyListen.IPC.ServerIPCActions<ServerSocketWinMain>,
@@ -51,19 +37,8 @@ export const init = () => {
   isInitialized = true
 
   const exposeObj: ExposeClientFunctions = {
+    ...createSharedMainHandlers(webHostAdapter, sharedHostModules),
     ...createExposeApp(),
-    ...createExposePlayer(),
-    ...createExposeData(),
-    ...createExposeDiagnostics(),
-    ...createExposeHotkey(),
-    ...createExposeList(),
-    ...createExposeMusic(),
-    ...createExposeResource(),
-    ...createExposeDislike(),
-    ...createExposeDownload(),
-    ...createExposeTheme(),
-    ...createExposeExtension(),
-    ...createExposeSoundEffect(),
   }
 
   socketEvent.on('new_socket', (socket) => {
@@ -105,14 +80,4 @@ export const init = () => {
       msg2call.destroy()
     })
   })
-}
-
-export const rendererIPC: ExposeServerFunctions = {
-  ...createServerApp(),
-  ...createServerPlayer(),
-  ...createServerHotkey(),
-  ...createServerList(),
-  ...createServerDislike(),
-  ...createServerDownload(),
-  ...createServerExtension(),
 }

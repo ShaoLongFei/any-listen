@@ -1,6 +1,5 @@
+import { extensionEvent, extensionState } from '@any-listen/app/modules/extension'
 import { startExtensionServiceWorker as _startExtensionServiceWorker, workers } from '@any-listen/app/modules/worker'
-
-import { extensionEvent, extensionState } from '@/app/modules/extension'
 
 const registerExtensionServiceEvent = () => {
   workers.extensionServiceWorker.on('messageerror', (err) => {

@@ -6,11 +6,11 @@ import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 
 const root = fileURLToPath(new URL('../../../../', import.meta.url))
-const web = './packages/web-server/src/app/renderer/winMain'
 const desktop = './packages/desktop/src/renderer/winMain'
 const { outputFiles } = await build({
   absWorkingDir: root, stdin: { resolveDir: root, contents: `
-    export { createExposeDiagnostics as web } from '${web}/rendererEvent/diagnostics'
+    export { createExposeDiagnostics } from './packages/shared/host-core/src/handlers/diagnostics'
+    export { assertWebMainSession } from './packages/web-server/src/app/assertWebMainSession'
     export { createExposeDiagnostics as desktop } from '${desktop}/rendererEvent/diagnostics'
     export { createClientDiagnostics } from './packages/shared/host-core/src/preload'
   ` }, bundle: true, format: 'esm', platform: 'node', write: false,
@@ -22,7 +22,8 @@ const { outputFiles } = await build({
 const handlers = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`)
 
 test('web diagnostics require authenticated main-window IPC; no writes exposed', async () => {
-  const server = handlers.web(), main = { winType: 'main', keyInfo: { clientId: 'fixture' } }
+  const server = handlers.createExposeDiagnostics({ transport: { assertMainSession: handlers.assertWebMainSession } })
+  const main = { winType: 'main', keyInfo: { clientId: 'fixture' } }
   await assert.rejects(server.getSourceDiagnostics({ winType: 'main' }), /Forbidden/)
   await assert.rejects(server.getSourceDiagnostics({ ...main, winType: 'desktopLyric' }), /Forbidden/)
   const client = handlers.createClientDiagnostics({ remote: { getSourceDiagnostics: () => server.getSourceDiagnostics(main) } })

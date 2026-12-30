@@ -1,36 +1,17 @@
 import { winMainReadyEvent } from '@any-listen/app/common/event'
-import { appLogEvent } from '@any-listen/app/modules/logs'
-import { playerEvent } from '@any-listen/app/modules/player'
+import { bindSharedServerPush } from '@any-listen/host-core/handlers'
 
 import { appEvent } from '@/app/app'
-import { extensionEvent } from '@/app/modules/extension'
-import { hotKeyEvent } from '@/app/modules/hotKey'
+import { webHostAdapter } from '@/app/hostAdapter'
 
-import { init as initRendererEvent, rendererIPC } from './rendererEvent'
+import { init as initRendererEvent } from './rendererEvent'
 
 export const initWinMain = () => {
   initRendererEvent()
+  bindSharedServerPush(webHostAdapter)
   // Auto-update disabled: updates are managed externally.
 
   appEvent.on('inited', () => {
     winMainReadyEvent.emit()
-  })
-  appEvent.on('updated_config', (keys, setting) => {
-    void rendererIPC.settingChanged(keys, setting)
-  })
-  hotKeyEvent.on('config_updated', (config) => {
-    void rendererIPC.hotKeyConfigUpdated(config)
-  })
-  hotKeyEvent.on('enable_chenged', (config) => {
-    void rendererIPC.hotKeyEnabled(config)
-  })
-  extensionEvent.on('extensionEvent', (event) => {
-    void rendererIPC.extensionEvent(event)
-  })
-  playerEvent.on('collectStatus', (status) => {
-    void rendererIPC.playerAction({ action: 'collectStatus', data: status })
-  })
-  appLogEvent.on('logOutput', (type, log) => {
-    void rendererIPC.appLog(type, log)
   })
 }
