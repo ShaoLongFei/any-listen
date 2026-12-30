@@ -1,21 +1,12 @@
 import 'dart:convert';
 
+import '../contracts/generated_constants.dart';
 import '../models/music_models.dart';
 
 /// Standard downloadable quality tiers in ascending order.
-const List<String> kDownloadableQualities = [
-  '128k',
-  '320k',
-  'flac',
-  'flac24bit',
-];
+const List<String> kDownloadableQualities = ContractConstants.downloadableQualities;
 
-const List<String> _kFallbackOrderDesc = [
-  'flac24bit',
-  'flac',
-  '320k',
-  '128k',
-];
+const List<String> _kFallbackOrderDesc = ContractConstants.downloadFallbackOrderDesc;
 
 /// Returns the ordinal rank of [quality] according to [kQualityOrder], or `-1` if unknown.
 int downloadQualityRank(String quality) {

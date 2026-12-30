@@ -2,11 +2,13 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import '../catalog/catalog_engine.dart';
+import '../contracts/generated_constants.dart';
 import '../models/music_models.dart';
 
-const int kPerPlatformHotCommentLimit = 20;
-const int kAggregatedHotCommentLimit = 50;
-const Duration kPlatformCommentTimeout = Duration(seconds: 7);
+const int kPerPlatformHotCommentLimit = ContractConstants.perPlatformHotCommentLimit;
+const int kAggregatedHotCommentLimit = ContractConstants.aggregatedHotCommentLimit;
+const Duration kPlatformCommentTimeout =
+    Duration(milliseconds: ContractConstants.platformCommentTimeoutMs);
 
 class PlatformCommentBatch {
   const PlatformCommentBatch({

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
+import '../contracts/generated_constants.dart';
 import '../models/music_models.dart';
 import '../storage/mobile_database.dart';
 import 'roam_models.dart';
@@ -12,40 +13,22 @@ const int _kSevenDaysMs = 7 * 24 * 60 * 60 * 1000;
 const int _kFourteenDaysMs = 14 * 24 * 60 * 60 * 1000;
 const String _kProfileSettingKey = 'roam_profile_v1';
 
-const Map<RoamMode, Map<RoamRouteKind, double>> kRoamRouteQuotas = {
-  RoamMode.defaultMode: {
-    RoamRouteKind.cooccur: 0.45,
-    RoamRouteKind.simiSong: 0.10,
-    RoamRouteKind.familiar: 0.18,
-    RoamRouteKind.artistDeep: 0.08,
-    RoamRouteKind.tagExplore: 0.14,
-    RoamRouteKind.coldStart: 0.05,
-  },
-  RoamMode.familiar: {
-    RoamRouteKind.familiar: 0.48,
-    RoamRouteKind.cooccur: 0.25,
-    RoamRouteKind.artistDeep: 0.17,
-    RoamRouteKind.simiSong: 0.07,
-    RoamRouteKind.tagExplore: 0.03,
-    RoamRouteKind.coldStart: 0.0,
-  },
-  RoamMode.explore: {
-    RoamRouteKind.cooccur: 0.48,
-    RoamRouteKind.tagExplore: 0.27,
-    RoamRouteKind.simiSong: 0.12,
-    RoamRouteKind.artistDeep: 0.08,
-    RoamRouteKind.coldStart: 0.05,
-    RoamRouteKind.familiar: 0.0,
-  },
-  RoamMode.seed: {
-    RoamRouteKind.cooccur: 0.62,
-    RoamRouteKind.simiSong: 0.18,
-    RoamRouteKind.artistDeep: 0.12,
-    RoamRouteKind.tagExplore: 0.08,
-    RoamRouteKind.familiar: 0.0,
-    RoamRouteKind.coldStart: 0.0,
-  },
+const Map<RoamRouteKind, String> _kRoamRouteContractKeys = {
+  RoamRouteKind.cooccur: 'cooccur',
+  RoamRouteKind.simiSong: 'simi_song',
+  RoamRouteKind.familiar: 'familiar',
+  RoamRouteKind.artistDeep: 'artist_deep',
+  RoamRouteKind.tagExplore: 'tag_explore',
+  RoamRouteKind.coldStart: 'cold_start',
 };
+
+final Map<RoamMode, Map<RoamRouteKind, double>> kRoamRouteQuotas = Map.unmodifiable({
+  for (final mode in RoamMode.values)
+    mode: Map<RoamRouteKind, double>.unmodifiable({
+      for (final entry in _kRoamRouteContractKeys.entries)
+        entry.key: ContractConstants.roamRouteQuotas[mode.id]![entry.value]!,
+    }),
+});
 
 class _WeightedEntry {
   _WeightedEntry({required this.score, required this.updatedAt});

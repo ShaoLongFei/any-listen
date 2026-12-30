@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import '../contracts/generated_constants.dart';
 import '../models/music_models.dart';
 
 enum RoamMode {
@@ -120,7 +121,7 @@ class RoamNormalize {
     r'\s*-\s*(?:live|伴奏|dj|remix|cover|翻唱).*$',
     caseSensitive: false,
   );
-  static final RegExp _punct = RegExp(r'''[·•・'"`’‘“”\-—_.,!！?？:：;；/\\|&+~～\s]+''');
+  static final RegExp _punct = RegExp(r'''[·•・'"`’‘“”\-—_.,!！?？:：;；/\\|&+~～\u2026\s]+''');
   static final RegExp _artistSplit = RegExp(
     r'[、/,&；;]+|\s+(?:feat\.?|ft\.?|&|x)\s+',
     caseSensitive: false,
@@ -134,14 +135,29 @@ class RoamNormalize {
     RegExp(r'(?:吉他谱|教学|简谱|口琴谱|钢琴教学)', caseSensitive: false),
   ];
 
+  static String _foldFullwidth(String input) {
+    final buf = StringBuffer();
+    for (final rune in input.runes) {
+      if (rune >= 0xFF01 && rune <= 0xFF5E) {
+        buf.writeCharCode(rune - 0xFEE0);
+      } else if (rune == 0x3000) {
+        buf.writeCharCode(0x0020);
+      } else {
+        buf.writeCharCode(rune);
+      }
+    }
+    return buf.toString();
+  }
+
   static String normalizeText(String? input) {
     if (input == null || input.isEmpty) return '';
-    return input.toLowerCase().replaceAll(_punct, '').trim();
+    return _foldFullwidth(input).toLowerCase().replaceAll(_punct, '').trim();
   }
 
   static String normalizeTitle(String? name) {
     if (name == null || name.isEmpty) return '';
-    final stripped = name.replaceAll(_bracketSuffix, '').replaceAll(_dashSuffix, '');
+    final stripped =
+        _foldFullwidth(name).replaceAll(_bracketSuffix, '').replaceAll(_dashSuffix, '');
     final norm = normalizeText(stripped);
     return norm.isNotEmpty ? norm : normalizeText(name);
   }
@@ -161,8 +177,8 @@ class RoamNormalize {
 
   static bool isNoiseTrack(String? name, [List<String> seedNames = const []]) {
     if (name == null || name.isEmpty) return true;
-    final lower = name.toLowerCase();
-    final seedsLower = seedNames.map((s) => s.toLowerCase()).toList();
+    final lower = _foldFullwidth(name).toLowerCase();
+    final seedsLower = seedNames.map((s) => _foldFullwidth(s).toLowerCase()).toList();
     for (final re in _noisePatterns) {
       if (!re.hasMatch(lower)) continue;
       if (seedsLower.any(re.hasMatch)) continue;
@@ -171,8 +187,12 @@ class RoamNormalize {
     return false;
   }
 
-  static double decayWeight(int tsMs, int nowMs, {double halfLifeDays = 30}) {
-    if (tsMs <= 0) return 0.35;
+  static double decayWeight(
+    int tsMs,
+    int nowMs, {
+    double halfLifeDays = ContractConstants.roamDecayDefaultHalfLifeDays + 0.0,
+  }) {
+    if (tsMs <= 0) return ContractConstants.roamDecayFallbackWeight;
     final ageDays = max(0.0, (nowMs - tsMs) / (24 * 60 * 60 * 1000));
     return exp((-ln2 * ageDays) / halfLifeDays);
   }

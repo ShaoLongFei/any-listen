@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 
+import '../contracts/generated_constants.dart';
 import '../net/fast_http_client.dart';
 
 /// Audio stream signature & minimum expected byte validation ported from
@@ -39,35 +40,29 @@ class AudioStreamValidator {
     return 0;
   }
 
-  static const Map<String, int> _platformMinBytesPerSec = {
-    'tx': 10000, // 80 kbps effective: rejects 60s (938KB) and 120s (1.88MB) QQ VIP previews
-    'kg': 9500, // 76 kbps effective
-    'kw': 9500, // 76 kbps effective
-    'mg': 8500, // 68 kbps effective: rejects 38–42s Migu previews while allowing 96k AAC live cuts
-    'wy': 6500, // 52 kbps effective: safely below 64 kbps podcasts
-  };
-  static const int _defaultMinBytesPerSec = 6500;
+  static const Map<String, int> _platformMinBytesPerSec =
+      ContractConstants.platformMinBytesPerSec;
+  static const int _defaultMinBytesPerSec = ContractConstants.defaultMinBytesPerSec;
 
   /// Proportional platform-aware minimum byte floor for songs >= 45s to reject VIP/trial clips.
   static int minExpectedAudioBytes(String? interval, {String? platform}) {
     final seconds = parseIntervalSeconds(interval);
-    if (seconds < 45) return 0;
+    if (seconds < ContractConstants.minTrackDurationSec) return 0;
     final key = (platform ?? '').toLowerCase();
     final bytesPerSec = _platformMinBytesPerSec[key] ?? _defaultMinBytesPerSec;
     return seconds * bytesPerSec;
   }
 
   static bool isAllowedMime(String? rawContentType) {
-    if (rawContentType == null || rawContentType.trim().isEmpty) return true;
+    if (rawContentType == null) return true;
     final mime = rawContentType.split(';').first.trim().toLowerCase();
+    if (mime.isEmpty) return true;
     return mime.startsWith('audio/') ||
-        mime == 'application/octet-stream' ||
-        mime == 'application/ogg' ||
-        mime == 'video/mp4';
+        ContractConstants.allowedExactMimes.contains(mime);
   }
 
-  static const int defaultFallbackTailBytes = 256 * 1024;
-  static const int defaultMaxTailMoovBytes = 2 * 1024 * 1024;
+  static const int defaultFallbackTailBytes = ContractConstants.fallbackTailMoovBytes;
+  static const int defaultMaxTailMoovBytes = ContractConstants.maxTailMoovBytes;
 
   static int _readU32BE(Uint8List b, int off) =>
       ((b[off] << 24) | (b[off + 1] << 16) | (b[off + 2] << 8) | b[off + 3]) & 0xffffffff;

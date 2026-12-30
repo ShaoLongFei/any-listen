@@ -1,5 +1,8 @@
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
+
+import '../contracts/generated_constants.dart';
 import '../storage/mobile_database.dart';
 
 class SourceStats {
@@ -115,14 +118,24 @@ class SourceScorer {
     }
   }
 
-  static const int halfLifeMs = 7 * 24 * 60 * 60 * 1000;
-  static const int recentHalfLifeMs = 30 * 60 * 1000;
-  static const double explorationWeight = 0.18;
-  static const int explorationSampleLimit = 3;
-  static const int baseCooldownMs = 30 * 1000;
-  static const int maxCooldownMs = 2 * 60 * 60 * 1000;
-  static const double latencyTargetMs = 5000.0;
-  static const List<int> _backoffMultipliers = [1, 4, 20, 60, 240];
+  static const int halfLifeMs = ContractConstants.sourceHalfLifeMs;
+  static const int recentHalfLifeMs = ContractConstants.sourceRecentHalfLifeMs;
+  static const double explorationWeight = ContractConstants.sourceExplorationWeight;
+  static const int explorationSampleLimit = ContractConstants.sourceExplorationSampleLimit;
+  static const int baseCooldownMs = ContractConstants.sourceBaseCooldownMs;
+  static const int maxCooldownMs = ContractConstants.sourceMaxCooldownMs;
+  static const double latencyTargetMs = ContractConstants.sourceLatencyTargetMs + 0.0;
+  static const List<int> _backoffMultipliers = ContractConstants.sourceBackoffMultipliers;
+
+  static int computeBackoffCooldownMs(
+    int consecutiveFailures, {
+    int baseCooldownMs = ContractConstants.sourceBaseCooldownMs,
+    int maxCooldownMs = ContractConstants.sourceMaxCooldownMs,
+  }) {
+    final n = max(1, consecutiveFailures);
+    final mult = _backoffMultipliers[min(n - 1, _backoffMultipliers.length - 1)];
+    return min(maxCooldownMs, baseCooldownMs * mult);
+  }
 
   /// Lightweight cold-start prior weights for bundled LX sources when no live telemetry
   /// exists yet on a brand-new install (real observed stats immediately override priors).
@@ -153,6 +166,16 @@ class SourceScorer {
 
   SourceStats? getStats(String sourceId, String platform, String quality) =>
       _stats[scoreKey(sourceId, platform, quality)];
+
+  @visibleForTesting
+  void seedStatsForTest(
+    String sourceId,
+    String platform,
+    String quality,
+    SourceStats stats,
+  ) {
+    _stats[scoreKey(sourceId, platform, quality)] = stats;
+  }
 
   static double _decay(int ageMs, int halfLife) =>
       ageMs <= 0 ? 1.0 : pow(0.5, ageMs / halfLife).toDouble();
@@ -188,7 +211,7 @@ class SourceScorer {
   double scoreStats(SourceStats? stats, {int? nowMs}) {
     final now = nowMs ?? DateTime.now().millisecondsSinceEpoch;
     final s = stats ?? SourceStats();
-    final latency = _percentile(s.latencySamplesMs, 0.9) ??
+    final latency = _percentile(s.latencySamplesMs, ContractConstants.sourceLatencyPercentile) ??
         (s.latencySamples > 0 ? s.latencyTotalMs / s.latencySamples : latencyTargetMs);
     final latencyScore = exp(-max(0.0, latency) / latencyTargetMs);
 
@@ -208,7 +231,7 @@ class SourceScorer {
       final fastAge = max(0, now - s.recentLastStatsAt);
       final fastDecay = _decay(fastAge, recentHalfLifeMs);
       final fastAttempts = s.recentAttempts * fastDecay;
-      if (fastAttempts >= 0.25) {
+      if (fastAttempts >= ContractConstants.sourceFastBlendMinAttempts) {
         final fastScore = _scoreWindow(
           fastAttempts,
           s.recentSuccesses * fastDecay,
@@ -217,13 +240,20 @@ class SourceScorer {
           latencyScore,
           3,
         );
-        final fastWeight = min(0.45, (fastAttempts / 2.5) * 0.45);
+        final fastWeight = min(
+          ContractConstants.sourceFastBlendMaxWeight,
+          (fastAttempts / ContractConstants.sourceFastBlendFullAttempts) *
+              ContractConstants.sourceFastBlendMaxWeight,
+        );
         baseScore = baseScore * (1 - fastWeight) + fastScore * fastWeight;
       }
     }
 
     if (s.consecutiveFailures > 0) {
-      baseScore *= pow(0.72, min(s.consecutiveFailures, 5)).toDouble();
+      baseScore *= pow(
+        ContractConstants.sourceConsecutiveFailureDecay,
+        min(s.consecutiveFailures, ContractConstants.sourceConsecutiveFailureCap),
+      ).toDouble();
     }
     return max(0.001, baseScore);
   }
@@ -418,10 +448,8 @@ class SourceScorer {
       // require 2+ consecutive failures before applying cooldown backoff.
       final isProven = s.successes >= 2 && s.successRate >= 0.5;
       if (!isProven || s.consecutiveFailures >= 2) {
-        final backoffIdx = isProven ? s.consecutiveFailures - 2 : s.consecutiveFailures - 1;
-        final mult = _backoffMultipliers[min(backoffIdx, _backoffMultipliers.length - 1)];
-        final cd = min(maxCooldownMs, baseCooldownMs * mult);
-        s.cooldownUntil = now + cd;
+        final effectiveFailures = isProven ? s.consecutiveFailures - 1 : s.consecutiveFailures;
+        s.cooldownUntil = now + computeBackoffCooldownMs(effectiveFailures);
       }
     }
 
