@@ -72,6 +72,10 @@ publish/utils/githubToken.js
 
 src/**/*-internal.js
 
+# Playwright E2E artifacts
+playwright-report/
+test-results/
+
 # Local AI / agent tooling & Android release signing secrets
 .agents/
 .codex/

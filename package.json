@@ -30,10 +30,12 @@
     "pub:web": "pnpm -F @shared/publish pub --type=web-server --commit",
     "test": "node packages/shared/scripts/test/run-all.mjs",
     "test:canary": "pnpm build:web && node --test packages/shared/scripts/test/web-output.test.mjs packages/shared/theme/journal.test.mjs && bash packages/shared/scripts/test/run-web-canary.sh build",
+    "test:e2e": "node packages/shared/scripts/test/run-e2e.mjs",
     "fmt": "oxfmt"
   },
   "devDependencies": {
     "@any-listen/eslint": "workspace:@shared/eslint@^",
+    "@playwright/test": "1.58.2",
     "oxfmt": "^0.81.0",
     "prettier-plugin-organize-imports": "^4.3.0"
   },
