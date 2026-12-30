@@ -71,9 +71,21 @@ export const sessionMusicUrl = async (
   fallback: (info: AnyListen.IPCMusic.GetMusicUrlInfo) => Promise<AnyListen.IPCMusic.MusicUrlInfo>,
   onStage?: (stage: AudioResolveStage) => void
 ) => {
+  const startedAt = Date.now()
+  const traceId = info.traceId ?? createTraceId()
+  const recordPlaybackOutcome = (ok: boolean) => {
+    sourceDiagnostics.record({
+      traceId,
+      at: Date.now(),
+      stage: 'playback',
+      ok,
+      durationMs: Math.max(0, Date.now() - startedAt),
+    })
+  }
   if (!info.isRefresh) {
     const downloaded = await resolveDownloadedPlaybackUrl(info.musicInfo)
     if (downloaded) {
+      recordPlaybackOutcome(true)
       return {
         url: downloaded.url,
         quality: downloaded.quality,
@@ -88,7 +100,7 @@ export const sessionMusicUrl = async (
     if (settings['player.sourceRacing']) {
       // Source racing handles primary + parallel cross-platform alternatives within a 10s budget.
       // Never fall back to the legacy 10s-per-source serial chain when source racing is enabled.
-      return await scheduler.play(
+      const res = await scheduler.play(
         scope,
         info.musicInfo,
         info.quality ?? settings['player.playQuality'],
@@ -96,10 +108,12 @@ export const sessionMusicUrl = async (
         info.isRefresh,
         onStage
       )
+      recordPlaybackOutcome(true)
+      return res
     }
     if (!info.isRefresh && settings['player.audioPrefetch']) {
       try {
-        return await scheduler.play(
+        const res = await scheduler.play(
           scope,
           info.musicInfo,
           info.quality ?? settings['player.playQuality'],
@@ -107,12 +121,19 @@ export const sessionMusicUrl = async (
           info.isRefresh,
           onStage
         )
+        recordPlaybackOutcome(true)
+        return res
       } catch {
         // Non-racing prefetch mode keeps legacy fallback for unsupported stream formats.
       }
     }
     const result = await fallback(info)
+    recordPlaybackOutcome(true)
     return info.traceId ? { ...result, traceId: info.traceId } : result
+  } catch (err) {
+    const isAbort = err instanceof Error && err.name === 'AbortError'
+    if (!isAbort) recordPlaybackOutcome(false)
+    throw err
   } finally {
     endForegroundPlayback()
   }

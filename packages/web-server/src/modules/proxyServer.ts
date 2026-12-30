@@ -18,6 +18,7 @@ import {
   type SafeProxyTransport,
 } from '../middleware/ssrfGuard'
 import { authConnect } from './ipc/auth'
+import { playbackSloTracker } from './observability/playbackSloTracker'
 
 const DOWNLOAD_ASSET_PATH_PREFIX = `${DOWNLOAD_ASSET_PATH}/`
 
@@ -82,7 +83,6 @@ export const registerProxyRouter = (
     const result = await proxyDownloadAsset(rawSegments[0], rawSegments[1], ctx.headers)
     sendKoaProxyResult(ctx, result)
   })
-
   router.get(`${PROXY_SERVER_PATH}/:name`, async (ctx) => {
     const release = limiter.acquire()
     if (!release) {
@@ -94,6 +94,11 @@ export const registerProxyRouter = (
     let handedOffToStream = false
     try {
       const result = await proxyRequest(ctx.params.name, ctx.headers)
+      if (result?.cacheStatus === 'legacy') {
+        playbackSloTracker.recordCacheAccess(true)
+      } else if (result?.cacheStatus === 'upstream') {
+        playbackSloTracker.recordCacheAccess(false)
+      }
       if (result?.body) {
         handedOffToStream = true
         attachStreamRelease(result.body, ctx.res, release)

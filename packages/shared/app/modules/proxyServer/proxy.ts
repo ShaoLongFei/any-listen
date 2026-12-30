@@ -16,6 +16,7 @@ export interface Result {
   statusCode: number
   headers: Response<unknown>['headers']
   body?: Readable
+  cacheStatus?: 'shared' | 'legacy' | 'upstream'
 }
 
 // const NOT_FOUND_RESULT: Result = {
@@ -62,6 +63,7 @@ const getCachedFile = async (id: string, rangeHeader?: string): Promise<Result |
     },
     statusCode: range ? 206 : 200,
     body: fs.createReadStream(filePath, { start: finalStart, end: finalEnd }),
+    cacheStatus: 'legacy',
   }
 }
 
@@ -192,6 +194,7 @@ export const proxyRequest = async (name: string, rawHeaders?: IncomingHttpHeader
         ...(range ? { 'content-range': `bytes ${start}-${end}/${size}` } : {}),
       },
       body,
+      cacheStatus: 'shared',
     }
   }
   // legacy cache
@@ -257,6 +260,7 @@ export const proxyRequest = async (name: string, rawHeaders?: IncomingHttpHeader
     statusCode: resp.statusCode,
     headers: filterResponseHeaders(resp.headers),
     body: tee || resp.body,
+    cacheStatus: 'upstream',
   }
 }
 

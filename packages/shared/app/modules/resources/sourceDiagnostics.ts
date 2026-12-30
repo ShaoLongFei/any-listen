@@ -1,4 +1,4 @@
-export type SourceTraceStage = 'request' | 'winner' | 'loser' | 'cache' | 'first-byte' | 'audio' | 'error' | 'interrupted'
+export type SourceTraceStage = 'request' | 'winner' | 'loser' | 'cache' | 'first-byte' | 'audio' | 'error' | 'interrupted' | 'playback'
 
 export type SourceTraceEvent = {
   traceId: string
@@ -11,6 +11,7 @@ export type SourceTraceEvent = {
   predicted?: boolean
   durationMs?: number
   ok?: boolean
+  previewIntercepted?: boolean
   details?: Record<string, string | number | boolean>
 }
 
@@ -50,7 +51,14 @@ export class SourceDiagnostics {
   private cacheHits = 0
   private cacheMisses = 0
   private readonly firstBytes: number[] = []
+  private readonly listeners = new Set<(event: SourceTraceEvent) => void>()
   constructor(limit = 1000) { this.limit = Math.max(1, limit) }
+  subscribe(listener: (event: SourceTraceEvent) => void): () => void {
+    this.listeners.add(listener)
+    return () => {
+      this.listeners.delete(listener)
+    }
+  }
   record(event: SourceTraceEvent): void {
     const safe: SourceTraceEvent = { ...event, host: event.host ? scrubHost(event.host) : undefined, details: undefined }
     this.events.push(safe)
@@ -67,6 +75,13 @@ export class SourceDiagnostics {
     if (safe.stage === 'first-byte' && safe.durationMs != null && Number.isFinite(safe.durationMs)) {
       this.firstBytes.push(Math.max(0, safe.durationMs))
       if (this.firstBytes.length > this.limit) this.firstBytes.shift()
+    }
+    for (const listener of this.listeners) {
+      try {
+        listener(safe)
+      } catch {
+        // Never break diagnostics recording due to an observer callback.
+      }
     }
   }
   snapshot(): SourceDiagnosticSnapshot {

@@ -222,7 +222,7 @@ const raceTrackPlatform = async ({
         expectedSeconds,
         trackName: musicInfo.name,
         platform: musicInfo.meta.source,
-        onAttempt: ({ candidateId, stage, firstByteMs }) => {
+        onAttempt: ({ candidateId, stage, firstByteMs, previewIntercepted }) => {
           const entry = entryByKey.get(candidateId)
           if (!entry) return
           const source = entry.candidate
@@ -234,7 +234,12 @@ const raceTrackPlatform = async ({
             sourceDiagnostics.record({ ...event, stage: 'winner' })
           } else {
             store.update(source, previous => recordSourceAttempt(previous, stage, at, firstByteMs))
-            sourceDiagnostics.record({ ...event, stage: stage === 'success' ? 'audio' : stage === 'interrupted' ? 'interrupted' : stage === 'canceled' ? 'loser' : 'error', ok: stage === 'success' })
+            sourceDiagnostics.record({
+              ...event,
+              stage: stage === 'success' ? 'audio' : stage === 'interrupted' ? 'interrupted' : stage === 'canceled' ? 'loser' : 'error',
+              ok: stage === 'success',
+              ...(previewIntercepted ? { previewIntercepted: true } : {}),
+            })
           }
         },
         prepare,
