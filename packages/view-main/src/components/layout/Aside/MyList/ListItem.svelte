@@ -4,6 +4,8 @@
   import type { Position } from '@/components/base/Menu.svelte'
   import { location, push, query, replace } from '@/plugins/routes'
   import { useFetchingListStatus, useListCover } from '@/modules/musicLibrary/reactive.svelte'
+  import { buildDownloadCollectionMetaFromMyList } from '@/modules/download/actions'
+  import { downloadStore } from '@/modules/download/store.svelte'
   import { playMusicInfo } from '@/modules/player/reactive.svelte'
   import { LIST_PIC_ICON } from '@/shared/constants'
   import { t } from '@/plugins/i18n'
@@ -24,6 +26,10 @@
   const listCover = $derived(useListCover(listInfo))
   const isCurrent = $derived($location === '/library' && $query.id === listInfo.id)
   const isPlaying = $derived($playMusicInfo?.listId === listInfo.id)
+  const downloadTarget = $derived(buildDownloadCollectionMetaFromMyList(listInfo))
+  const downloadCol = $derived(
+    downloadTarget ? downloadStore.getCollectionDownloadState(downloadTarget.collection.collectionId) : null
+  )
 
   const handleSelect = () => {
     const url = `/library?id=${listInfo.id}`
@@ -73,6 +79,12 @@
       <Image src={listCover.val} icon={LIST_PIC_ICON[listInfo.id as keyof typeof LIST_PIC_ICON] || 'music'} />
     </span>
     <span class="name">{listInfo.name}</span>
+    {#if downloadCol}
+      {@const dlLabel = downloadCol.autoSync ? $t('download.badge.auto_sync') : $t('download.badge.offline')}
+      <span class="offline-badge" title={dlLabel} aria-label={dlLabel}>
+        <SvgIcon name="download" />
+      </span>
+    {/if}
     {#if isPlaying}
       <span class="playing-dot" aria-hidden="true"></span>
     {/if}
@@ -172,6 +184,20 @@
     height: 6px;
     border-radius: 50%;
     background: var(--journal-accent);
+  }
+
+  .offline-badge {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    color: var(--journal-accent);
+    opacity: 0.85;
+
+    :global(svg) {
+      width: 12px;
+      height: 12px;
+    }
   }
 
   .count {

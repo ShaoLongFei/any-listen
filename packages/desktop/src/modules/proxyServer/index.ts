@@ -3,13 +3,36 @@ import http from 'node:http'
 import { pipeline } from 'node:stream/promises'
 
 import { logs } from '@any-listen/app/modules/logs'
-import { initProxyServer as initProxyServerState, proxyRequest } from '@any-listen/app/modules/proxyServer'
-import { PROXY_SERVER_PATH } from '@any-listen/common/constants'
+import { initProxyServer as initProxyServerState, proxyDownloadAsset, proxyRequest } from '@any-listen/app/modules/proxyServer'
+import { DOWNLOAD_ASSET_PATH, PROXY_SERVER_PATH } from '@any-listen/common/constants'
 
 import { appState } from '@/app'
 
 let DEFAULT_PORT = 19500
 const PROXY_PATH_PREFIX = `${PROXY_SERVER_PATH}/`
+const DOWNLOAD_ASSET_PATH_PREFIX = `${DOWNLOAD_ASSET_PATH}/`
+
+const sendProxyResult = async (
+  res: http.ServerResponse,
+  result: NonNullable<Awaited<ReturnType<typeof proxyRequest>>>
+) => {
+  for (const [key, value] of Object.entries(result.headers)) {
+    if (!value) continue
+    try {
+      res.setHeader(key, value)
+    } catch (e) {
+      logs.ProxyService.logcat.warn(`invalid header: ${key}`, value, e)
+    }
+  }
+  res.statusCode = result.statusCode
+  if (result.body) {
+    // A failed growing-cache reader must close this response, not crash the main process.
+    await pipeline(result.body, res).catch(() => res.destroy())
+  } else {
+    res.end()
+  }
+}
+
 const createProxyServer = async () => {
   const server = http.createServer(async (req, res) => {
     try {
@@ -19,25 +42,27 @@ const createProxyServer = async () => {
         return
       }
       const path = req.url.split('?')[0]
+      if (path.startsWith(DOWNLOAD_ASSET_PATH_PREFIX)) {
+        const segments = path.slice(DOWNLOAD_ASSET_PATH_PREFIX.length).split('/')
+        if (segments.length !== 2 || !segments[0] || !segments[1]) {
+          res.writeHead(404, { 'Content-Type': 'text/plain' })
+          res.end('Not Found\n')
+          return
+        }
+        const result = await proxyDownloadAsset(segments[0], segments[1], req.headers)
+        if (result) {
+          await sendProxyResult(res, result)
+          return
+        }
+        res.writeHead(404, { 'Content-Type': 'text/plain' })
+        res.end('Not Found\n')
+        return
+      }
       if (path.startsWith(PROXY_PATH_PREFIX)) {
         const name = decodeURIComponent(path.replace(PROXY_PATH_PREFIX, ''))
         const result = await proxyRequest(name, req.headers)
         if (result) {
-          for (const [key, value] of Object.entries(result.headers)) {
-            if (!value) continue
-            try {
-              res.setHeader(key, value)
-            } catch (e) {
-              logs.ProxyService.logcat.warn(`invalid header: ${key}`, value, e)
-            }
-          }
-          res.statusCode = result.statusCode
-          if (result.body) {
-            // A failed growing-cache reader must close this response, not crash the main process.
-            await pipeline(result.body, res).catch(() => res.destroy())
-          } else {
-            res.end()
-          }
+          await sendProxyResult(res, result)
           return
         }
         res.writeHead(404, { 'Content-Type': 'text/plain' })
@@ -93,5 +118,5 @@ export const initProxyServer = async () => {
     dns.setDefaultResultOrder(defaultResultOrder)
   })
   console.log('Proxy server running at', proxyHost)
-  void initProxyServerState(proxyHost, PROXY_SERVER_PATH, appState.cacheDataPath)
+  await initProxyServerState(proxyHost, PROXY_SERVER_PATH, appState.cacheDataPath)
 }

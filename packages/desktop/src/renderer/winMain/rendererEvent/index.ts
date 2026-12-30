@@ -1,4 +1,5 @@
 import { onDislikeAction } from '@any-listen/app/modules/dislikeList'
+import { onDownloadStateChanged } from '@any-listen/app/modules/download'
 import { onMusicListAction } from '@any-listen/app/modules/musicList'
 import { onPlayHistoryListAction, onPlayListAction } from '@any-listen/app/modules/player'
 
@@ -9,6 +10,7 @@ import { createExposeApp } from './app'
 import { createExposeData } from './data'
 import { createExposeDiagnostics } from './diagnostics'
 import { createExposeDislike } from './dislike'
+import { createExposeDownload } from './download'
 import { createExposeExtension } from './extension'
 import { createExposeHotkey } from './hotKey'
 import { createExposeList } from './list'
@@ -46,6 +48,7 @@ export const init = (sendEvent: (channelName: string, data: unknown) => void) =>
     ...createExposeMusic(),
     ...createExposeResource(),
     ...createExposeDislike(),
+    ...createExposeDownload(),
     ...createExposeTheme(),
     ...createExposeExtension(),
     ...createExposeSoundEffect(),
@@ -58,6 +61,9 @@ export const init = (sendEvent: (channelName: string, data: unknown) => void) =>
   onPlayListAction(ipc.playListAction)
   onPlayHistoryListAction(ipc.playHistoryListAction)
   onDislikeAction(ipc.dislikeAction)
+  onDownloadStateChanged((_scope, overview) => {
+    void ipc.downloadStateChanged(overview).catch(() => {})
+  })
   onMusicListAction(ipc.listAction)
 }
 

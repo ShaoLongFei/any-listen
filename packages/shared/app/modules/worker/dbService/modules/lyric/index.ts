@@ -6,17 +6,21 @@ import {
   clearRawLyric,
   countEditedLyric,
   countRawLyric,
+  deleteDownloadedLyricRows,
   deleteEditedLyric,
   deleteExpiredRawLyric,
   deleteRawLyric,
   inertEditedLyric,
   inertRawLyric,
+  insertDownloadedLyric,
   queryEditedLyric,
   queryLyric,
   queryRawLyric,
   updateEditedLyric,
 } from './dbHelper'
 import type { Lyricnfo } from './statements'
+
+export { clearRawLyric }
 
 const toDBLyric = (id: string, type: Lyricnfo['type'], lyricInfo: AnyListen.Music.LyricInfo): Lyricnfo => {
   const lyrics: string[] = [JSON.stringify(lyricInfo.lyric)]
@@ -76,7 +80,13 @@ const isRawLyricExpired = (time?: number) => time != null && time < Date.now() -
 export const getPlayerLyric = (id: string): AnyListen.Music.LyricInfo => {
   const lyrics = queryLyric(id)
 
-  let lyricInfo: AnyListen.Music.LyricInfo = {
+  let editedLyricInfo: AnyListen.Music.LyricInfo = {
+    name: '',
+    singer: '',
+    interval: '',
+    lyric: '',
+  }
+  let downloadedLyricInfo: AnyListen.Music.LyricInfo = {
     name: '',
     singer: '',
     interval: '',
@@ -91,7 +101,10 @@ export const getPlayerLyric = (id: string): AnyListen.Music.LyricInfo => {
   for (const lyric of lyrics) {
     switch (lyric.type) {
       case 'edited':
-        lyricInfo = toLyricInfo(id, 'edited', lyric)
+        editedLyricInfo = toLyricInfo(id, 'edited', lyric)
+        break
+      case 'downloaded':
+        downloadedLyricInfo = toLyricInfo(id, 'downloaded', lyric)
         break
       default:
         if (isRawLyricExpired(lyric.time)) {
@@ -103,17 +116,22 @@ export const getPlayerLyric = (id: string): AnyListen.Music.LyricInfo => {
     }
   }
 
-  return lyricInfo.lyric
-    ? {
-        ...lyricInfo,
-        rawlrcInfo: {
-          lyric: rawLyricInfo.lyric,
-          tlyric: rawLyricInfo.tlyric,
-          rlyric: rawLyricInfo.rlyric,
-          awlyric: rawLyricInfo.awlyric,
-        },
-      }
-    : rawLyricInfo
+  const baseRaw = rawLyricInfo.lyric ? rawLyricInfo : downloadedLyricInfo
+  if (editedLyricInfo.lyric) {
+    return {
+      ...editedLyricInfo,
+      rawlrcInfo: {
+        lyric: baseRaw.lyric,
+        tlyric: baseRaw.tlyric,
+        rlyric: baseRaw.rlyric,
+        awlyric: baseRaw.awlyric,
+      },
+    }
+  }
+  if (downloadedLyricInfo.lyric) {
+    return downloadedLyricInfo
+  }
+  return rawLyricInfo
 }
 
 /**
@@ -230,4 +248,21 @@ export const editedLyricUpdateAddAndUpdate = (id: string, lyricInfo: AnyListen.M
  */
 export const editedLyricCount = () => {
   return countEditedLyric()
+}
+
+/**
+ * 保存离线下载歌词（不受 30 天 TTL 与清空原始歌词影响）
+ * @param id 歌曲id
+ * @param lyricInfo 歌词信息
+ */
+export const saveDownloadedLyric = (id: string, lyricInfo: AnyListen.Music.LyricInfo) => {
+  insertDownloadedLyric(toDBLyric(id, 'downloaded', lyricInfo))
+}
+
+/**
+ * 删除离线下载歌词
+ * @param id 歌曲id
+ */
+export const deleteDownloadedLyric = (id: string) => {
+  deleteDownloadedLyricRows([id])
 }

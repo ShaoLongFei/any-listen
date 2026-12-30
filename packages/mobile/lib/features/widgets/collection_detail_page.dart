@@ -4,12 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/app_providers.dart';
+import '../../core/download/download_service.dart';
 import '../../core/errors/friendly_error.dart';
 import '../../core/models/music_models.dart';
 import '../../theme/app_skin.dart';
 import '../../theme/skin_background_shell.dart';
 import '../../core/player/track_resolver.dart';
 import '../../theme/journal_theme.dart';
+import '../downloads/download_quality_sheet.dart';
 import 'cover_art_image.dart';
 import 'track_tile.dart';
 
@@ -28,6 +30,10 @@ class CollectionDetailPage extends ConsumerStatefulWidget {
     this.coverUrl,
     this.playCount,
     this.songlistSummary,
+    this.collectionId,
+    this.collectionKind,
+    this.sourcePlatform,
+    this.sourceListId,
   });
 
   final String title;
@@ -37,6 +43,10 @@ class CollectionDetailPage extends ConsumerStatefulWidget {
   final String? coverUrl;
   final String? playCount;
   final SonglistSummary? songlistSummary;
+  final String? collectionId;
+  final String? collectionKind;
+  final String? sourcePlatform;
+  final String? sourceListId;
   final Future<List<MusicTrack>> Function() loader;
 
   @override
@@ -107,11 +117,63 @@ class _CollectionDetailPageState extends ConsumerState<CollectionDetailPage> {
     }
   }
 
+  DownloadCollectionMeta _buildCollectionMeta() {
+    final summary = widget.songlistSummary;
+    if (summary != null) {
+      final kind = widget.collectionKind ?? 'online';
+      final platform = widget.sourcePlatform ?? summary.source;
+      final listId = widget.sourceListId ?? summary.id;
+      return DownloadCollectionMeta(
+        collectionId: widget.collectionId ?? '$kind:$platform:$listId',
+        kind: kind,
+        sourceListId: listId,
+        sourcePlatform: platform,
+        name: widget.title,
+        author: summary.author ?? widget.subtitle,
+        description: summary.desc ?? widget.description,
+        coverUrl: summary.img ?? widget.coverUrl,
+      );
+    }
+    if (widget.sourcePlatform != null && widget.sourceListId != null) {
+      final kind = widget.collectionKind ?? 'chart';
+      return DownloadCollectionMeta(
+        collectionId:
+            widget.collectionId ?? '$kind:${widget.sourcePlatform}:${widget.sourceListId}',
+        kind: kind,
+        sourceListId: widget.sourceListId!,
+        sourcePlatform: widget.sourcePlatform,
+        name: widget.title,
+        author: widget.subtitle,
+        description: widget.description,
+        coverUrl: widget.coverUrl,
+      );
+    }
+    final kind = widget.collectionKind ?? 'online';
+    final listId = widget.sourceListId ?? widget.title;
+    final platform = widget.sourcePlatform ?? 'unknown';
+    return DownloadCollectionMeta(
+      collectionId: widget.collectionId ?? '$kind:$platform:$listId',
+      kind: kind,
+      sourceListId: listId,
+      sourcePlatform: widget.sourcePlatform,
+      name: widget.title,
+      author: widget.subtitle,
+      description: widget.description,
+      coverUrl: widget.coverUrl,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.watch(libraryRevisionProvider);
     final snap = ref.watch(playerSnapshotProvider).asData?.value;
     final services = ref.read(mobileServicesProvider);
+    final overview = ref.watch(downloadOverviewProvider).asData?.value ??
+        services.downloadService.snapshot;
+    final collectionMeta = _buildCollectionMeta();
+    final isOfflineCollection = overview.collections.any(
+      (c) => c.collectionId == collectionMeta.collectionId,
+    );
     final handler = services.audioHandler;
     final summary = widget.songlistSummary;
     final isSaved = summary != null &&
@@ -236,7 +298,10 @@ class _CollectionDetailPageState extends ConsumerState<CollectionDetailPage> {
                     SliverToBoxAdapter(
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(16, 2, 16, 12),
-                        child: Row(
+                        child: Wrap(
+                          spacing: 10,
+                          runSpacing: 8,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             FilledButton.icon(
                               onPressed: _tracks.isEmpty
@@ -249,7 +314,6 @@ class _CollectionDetailPageState extends ConsumerState<CollectionDetailPage> {
                               icon: const Icon(Icons.play_arrow_rounded, size: 20),
                               label: Text('播放全部 (${_tracks.length})'),
                             ),
-                            const SizedBox(width: 10),
                             if (summary != null)
                               FilledButton.tonalIcon(
                                 style: FilledButton.styleFrom(
@@ -279,6 +343,34 @@ class _CollectionDetailPageState extends ConsumerState<CollectionDetailPage> {
                                 ),
                                 label: Text(isSaved ? '已收藏' : '收藏歌单'),
                               ),
+                            FilledButton.tonalIcon(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: isOfflineCollection
+                                    ? cs.primaryContainer
+                                    : cs.surfaceContainerHigh,
+                                foregroundColor: isOfflineCollection
+                                    ? cs.onPrimaryContainer
+                                    : cs.onSurface,
+                              ),
+                              onPressed: _tracks.isEmpty
+                                  ? null
+                                  : () => DownloadQualitySheet.showForCollection(
+                                        context,
+                                        ref,
+                                        collectionMeta: collectionMeta,
+                                        tracks: _tracks,
+                                        isUserPlaylist: false,
+                                      ),
+                              icon: Icon(
+                                isOfflineCollection
+                                    ? Icons.download_done_rounded
+                                    : Icons.download_rounded,
+                                size: 18,
+                              ),
+                              label: Text(
+                                isOfflineCollection ? '已离线 · 同步新增' : '下载全部',
+                              ),
+                            ),
                           ],
                         ),
                       ),

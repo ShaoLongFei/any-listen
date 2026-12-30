@@ -34,6 +34,7 @@
         return {
           id: info.id,
           name: info.name,
+          desc: info.meta.desc,
           createTime: info.type == 'default' ? '' : dateFormat(info.meta.createTime, 'Y-M-D'),
           playCount: info.meta.playCount,
           pic: info.type == 'default' ? '' : info.meta.pic || listCover || '',
@@ -44,6 +45,7 @@
         return {
           id: info.id,
           name: info.name,
+          desc: info.meta.desc,
           createTime: dateFormat(info.meta.createTime, 'Y-M-D'),
           playCount: info.meta.playCount,
           pic: info.meta.pic || listCover || '',
@@ -51,6 +53,7 @@
           listMeta: {
             extensionId: info.meta.extensionId,
             source: info.meta.source,
+            syncId: info.meta.syncId,
           },
         } satisfies ListInfo
     }

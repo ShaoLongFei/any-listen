@@ -7,6 +7,7 @@ import { isUrl } from '@any-listen/common/utils'
 import { extname, getFileStats, joinPath, removeFileIgnoreError } from '@any-listen/nodejs'
 import { request, type Response } from '@any-listen/nodejs/request'
 
+import { proxyDownloadAsset } from '../download/playbackAsset'
 import { logs } from '../logs'
 import { checkAllowedExt, parseRange, TEMP_FILE_EXT } from './shared'
 import { proxyServerState } from './state'
@@ -258,6 +259,8 @@ export const proxyRequest = async (name: string, rawHeaders?: IncomingHttpHeader
     body: tee || resp.body,
   }
 }
+
+export { proxyDownloadAsset }
 
 export const proxyRequestByUrl = async (url: string, rawHeaders?: IncomingHttpHeaders): Promise<Result | null> => {
   if (url.length > 4096 || !isUrl(url) || !isSafeExternalProxyUrl(url)) {

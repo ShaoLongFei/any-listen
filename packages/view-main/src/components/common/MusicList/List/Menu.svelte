@@ -9,6 +9,7 @@
   import { showMusicCommentModal } from '@/components/apis/musicCommentModal'
   import { showMusicToggleModal } from './components/MusicToggleModal'
   import { showMusicSortModal } from './components/MusicSortModal'
+  import { openSingleDownloadModal } from '@/modules/download/actions'
 
   let {
     source,
@@ -45,9 +46,15 @@
   const setMenu = () => {
     let dislike = hasDislike(selectInfo.musicInfo)
     const local = source === 'local'
+    const selectedCount = selectInfo.selectedList.length
+    const downloadLabel =
+      selectedCount > 1
+        ? $t('download.menu_batch', { count: selectedCount })
+        : $t('user_list_music_menu__download')
     const newMenu: Array<MenuList<MenuType>[number] | false> = [
       { action: 'play', label: $t('user_list_music_menu__play') },
       { action: 'playLater', label: $t('user_list_music_menu__play_later') },
+      { action: 'download', label: downloadLabel },
       null,
       { action: 'addTo', label: $t('user_list_music_menu__add_to') },
       local && { action: 'moveTo', label: $t('user_list_music_menu__move_to') },
@@ -85,6 +92,11 @@
           selectInfo.onRemoveAllSelected
         )
         break
+      case 'download': {
+        const targets = selectInfo.selectedList.length ? selectInfo.selectedList : [selectInfo.musicInfo]
+        openSingleDownloadModal(targets)
+        break
+      }
       case 'addTo':
         void showMusicAddModal(
           false,

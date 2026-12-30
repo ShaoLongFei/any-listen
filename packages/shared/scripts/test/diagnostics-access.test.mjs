@@ -52,7 +52,7 @@ test('public HTTP router has no diagnostics endpoint', async (t) => {
     ` }, bundle: true, write: false, platform: 'node', format: 'esm',
     plugins: [{name:'unused-services', setup(b) {
       b.onResolve({filter:/^(?:@\/shared\/data|\.\/(?:ipc\/)?auth|@any-listen\/app\/modules\/(?:logs|proxyServer))$/}, args => ({path:args.path, namespace:'fixture'}))
-      b.onLoad({filter:/.*/, namespace:'fixture'}, () => ({ contents:'export const getLoginPassword = null, getServerId = null, authCode = null, authConnect = null, logs = null, proxyRequest = null, proxyRequestByUrl = null, getProxyUrlKey = null' }))
+      b.onLoad({filter:/.*/, namespace:'fixture'}, () => ({ contents:'export const getLoginPassword = null, getServerId = null, authCode = null, authConnect = null, logs = null, proxyDownloadAsset = null, proxyRequest = null, proxyRequestByUrl = null, getProxyUrlKey = null' }))
     }}],
   })
   const routes = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`)

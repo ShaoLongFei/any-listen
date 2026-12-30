@@ -1,10 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/app_providers.dart';
+import '../../core/download/download_models.dart';
 import '../../core/models/music_models.dart';
 import '../../theme/app_skin.dart';
 import '../../theme/journal_theme.dart';
+import '../downloads/download_quality_sheet.dart';
 import 'cover_art_image.dart';
 
 /// Bottom sheet allowing the user to add a [MusicTrack] to any playlist
@@ -28,7 +32,9 @@ class AddToPlaylistSheet extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     ref.watch(libraryRevisionProvider);
+    ref.watch(downloadOverviewProvider);
     final services = ref.read(mobileServicesProvider);
+    final downloaded = services.downloadStore.getDownloadedTrack(buildTrackKey(track));
     final playlists = services.db
         .getPlaylists()
         .where((p) => p.id != 'last_played')
@@ -45,6 +51,7 @@ class AddToPlaylistSheet extends ConsumerWidget {
               children: [
                 CoverArtImage(
                   url: track.picUrl,
+                  localFilePath: localDownloadCoverPath(services, downloaded),
                   width: 40,
                   height: 40,
                   borderRadius: 6,
@@ -125,12 +132,20 @@ class AddToPlaylistSheet extends ConsumerWidget {
                       onTap: () {
                         if (alreadyIn) {
                           services.db.removeTrackFromPlaylist(pl.id, track.id);
+                          unawaited(
+                            services.downloadService
+                                .onUserPlaylistTracksRemoved(pl.id, [track]),
+                          );
                           ref.read(libraryRevisionProvider.notifier).bump();
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(content: Text('已从「$displayName」移出')),
                           );
                         } else {
                           services.db.addTrackToPlaylist(pl.id, track);
+                          unawaited(
+                            services.downloadService
+                                .onUserPlaylistTracksAdded(pl.id, [track]),
+                          );
                           ref.read(libraryRevisionProvider.notifier).bump();
                           Navigator.of(context).pop();
                           ScaffoldMessenger.of(context).showSnackBar(

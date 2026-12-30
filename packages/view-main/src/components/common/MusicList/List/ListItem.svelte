@@ -12,6 +12,8 @@
   import { useSettingValue } from '@/modules/setting/reactive.svelte'
   import MusicHeartBtn from '@/components/common/MusicHeartBtn.svelte'
   import { LIST_IDS } from '@any-listen/common/constants'
+  import { formatDownloadQualityBadge, openSingleDownloadModal } from '@/modules/download/actions'
+  import { buildTrackKey, downloadStore } from '@/modules/download/store.svelte'
 
   let {
     musicinfo,
@@ -42,6 +44,8 @@
   } = $props()
 
   let sourceLabel = $derived(buildSourceLabel(musicinfo))
+  let trackKey = $derived(buildTrackKey(musicinfo))
+  let downloadedQuality = $derived(downloadStore.getTrackDownloadedQuality(trackKey))
   let picUrl = $state<null | string>(null)
   let hovered = $state(false)
   let isShowActionBtn = useSettingValue('list.isShowActionBtn')
@@ -147,7 +151,33 @@
             >
               <SvgIcon name="play" />
             </Btn>
+            <Btn
+              onclick={(evt) => {
+                evt.stopPropagation()
+                openSingleDownloadModal([musicinfo])
+              }}
+              min
+              icon
+              active={Boolean(downloadedQuality)}
+              aria-label={downloadedQuality
+                ? $t('download.downloaded_badge', { quality: formatDownloadQualityBadge(downloadedQuality) })
+                : $t('user_list_music_menu__download')}
+              title={downloadedQuality
+                ? $t('download.downloaded_badge', { quality: formatDownloadQualityBadge(downloadedQuality) })
+                : $t('user_list_music_menu__download')}
+              class={['dl-btn']}
+            >
+              <SvgIcon name="download" />
+            </Btn>
           </div>
+        {:else if downloadedQuality}
+          <span
+            class="dl-indicator"
+            aria-label={$t('download.downloaded_badge', { quality: formatDownloadQualityBadge(downloadedQuality) })}
+            title={$t('download.downloaded_badge', { quality: formatDownloadQualityBadge(downloadedQuality) })}
+          >
+            <SvgIcon name="download" />
+          </span>
         {/if}
         {#if listid !== LIST_IDS.LOVE}
           <MusicHeartBtn {musicinfo} min />
@@ -342,7 +372,23 @@
   .auto-hide-btns {
     display: flex;
     flex: none;
+    gap: 2px;
     align-items: center;
+  }
+
+  .dl-indicator {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    color: var(--journal-accent);
+
+    :global(svg) {
+      width: 13px;
+      height: 13px;
+    }
   }
 
   @container music-list (max-width: 580px) {

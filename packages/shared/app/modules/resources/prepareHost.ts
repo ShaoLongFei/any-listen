@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { getFileType } from '@any-listen/common/tools'
 
 import { getSettings } from '../../common'
+import { resolveDownloadedPlaybackUrl, tryGetDownloadManager } from '../download/playbackAsset'
 import { prepareMusicUrl } from './musicUrl'
 import { createAudioScheduler } from './prepare'
 import { scheduleTrackAssetPrefetch } from './trackPrefetch'
@@ -47,15 +48,48 @@ export const sessionPreparedUrl = (scope: string, track: AnyListen.Music.MusicIn
 
 export const clearPreparedAudio = () => scheduler.clear()
 
-export const sessionMusicUrl = async (scope: string, info: AnyListen.IPCMusic.GetMusicUrlInfo, fallback: (info: AnyListen.IPCMusic.GetMusicUrlInfo) => Promise<AnyListen.IPCMusic.MusicUrlInfo>) => {
-  const settings = getSettings()
-  if (!info.isRefresh && (settings['player.audioPrefetch'] || settings['player.sourceRacing'])) {
-    try {
-      return await scheduler.play(scope, info.musicInfo, info.quality ?? settings['player.playQuality'], info.traceId, info.isRefresh)
-    } catch {
-      // Sources with unsupported stream formats still use the normal playback fallback.
+let activeForegroundResolutions = 0
+const beginForegroundPlayback = () => {
+  const manager = tryGetDownloadManager()
+  if (!manager) return () => {}
+  if (activeForegroundResolutions === 0) manager.notifyForegroundPlaybackActive(true)
+  activeForegroundResolutions++
+  let released = false
+  return () => {
+    if (released) return
+    released = true
+    activeForegroundResolutions = Math.max(0, activeForegroundResolutions - 1)
+    if (activeForegroundResolutions === 0) {
+      tryGetDownloadManager()?.notifyForegroundPlaybackActive(false)
     }
   }
-  const result = await fallback(info)
-  return info.traceId ? { ...result, traceId: info.traceId } : result
+}
+
+export const sessionMusicUrl = async (scope: string, info: AnyListen.IPCMusic.GetMusicUrlInfo, fallback: (info: AnyListen.IPCMusic.GetMusicUrlInfo) => Promise<AnyListen.IPCMusic.MusicUrlInfo>) => {
+  if (!info.isRefresh) {
+    const downloaded = await resolveDownloadedPlaybackUrl(info.musicInfo)
+    if (downloaded) {
+      return {
+        url: downloaded.url,
+        quality: downloaded.quality,
+        isFromCache: true,
+        ...(info.traceId ? { traceId: info.traceId } : {}),
+      }
+    }
+  }
+  const settings = getSettings()
+  const endForegroundPlayback = beginForegroundPlayback()
+  try {
+    if (!info.isRefresh && (settings['player.audioPrefetch'] || settings['player.sourceRacing'])) {
+      try {
+        return await scheduler.play(scope, info.musicInfo, info.quality ?? settings['player.playQuality'], info.traceId, info.isRefresh)
+      } catch {
+        // Sources with unsupported stream formats still use the normal playback fallback.
+      }
+    }
+    const result = await fallback(info)
+    return info.traceId ? { ...result, traceId: info.traceId } : result
+  } finally {
+    endForegroundPlayback()
+  }
 }

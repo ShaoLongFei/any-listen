@@ -100,10 +100,11 @@ void main() {
     scheduler.dispose();
   });
 
-  test('MobileDatabase defaults preferred_quality to 128k at db_version 5', () {
+  test('MobileDatabase defaults preferred_quality to 128k at db_version 6', () {
     final db = MobileDatabase.open(':memory:');
     expect(db.getSetting('preferred_quality'), '128k');
-    expect(db.getSetting('db_version'), '5');
+    expect(db.getSetting('db_version'), '6');
+    expect(db.getSetting('download_wifi_only'), 'false');
     db.close();
   });
 }

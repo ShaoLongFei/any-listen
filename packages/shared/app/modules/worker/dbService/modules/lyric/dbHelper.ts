@@ -1,13 +1,15 @@
 import { getDB, getSharedDB } from '../../db'
 import type { Lyricnfo } from './statements'
 import {
+  createDownloadedLyricDeleteStatement,
+  createDownloadedLyricInsertStatement,
+  createDownloadedLyricQueryStatement,
   createEditedLyricClearStatement,
   createEditedLyricCountStatement,
   createEditedLyricDeleteStatement,
   createEditedLyricInsertStatement,
   createEditedLyricQueryStatement,
   createEditedLyricUpdateStatement,
-  createLyricQueryStatement,
   createRawLyricClearStatement,
   createRawLyricCountStatement,
   createRawLyricDeleteExpiredStatement,
@@ -18,7 +20,7 @@ import {
 } from './statements'
 
 /**
- * 查询原始歌词
+ * 查询歌词（按 edited > downloaded > raw 顺序）
  * @param id 歌曲id
  * @returns 歌词信息
  */
@@ -26,6 +28,8 @@ export const queryLyric = (id: string): Lyricnfo[] => {
   const results: Lyricnfo[] = []
   const edited = queryEditedLyric(id)
   if (edited) results.push({ ...edited, type: 'edited' })
+  const downloaded = queryDownloadedLyric(id)
+  if (downloaded) results.push({ ...downloaded, type: 'downloaded' })
   const raw = queryRawLyric(id)
   if (raw) results.push({ ...raw, type: 'raw' })
   return results
@@ -167,4 +171,40 @@ export const clearEditedLyric = () => {
 export const countEditedLyric = () => {
   const countStatement = createEditedLyricCountStatement()
   return countStatement.get()!.count
+}
+
+/**
+ * 查询离线下载歌词
+ * @param id 歌曲id
+ * @returns 歌词信息
+ */
+export const queryDownloadedLyric = (id: string) => {
+  return createDownloadedLyricQueryStatement().get(id)
+}
+
+/**
+ * 插入或覆盖离线下载歌词
+ * @param lyric 歌词信息
+ */
+export const insertDownloadedLyric = (lyric: Lyricnfo) => {
+  const db = getDB()
+  const deleteStatement = createDownloadedLyricDeleteStatement()
+  const insertStatement = createDownloadedLyricInsertStatement()
+  const record: Lyricnfo = { ...lyric, time: lyric.time ?? Date.now() }
+  db.transaction((item: Lyricnfo) => {
+    deleteStatement.run(item.id)
+    insertStatement.run(item)
+  })(record)
+}
+
+/**
+ * 批量删除离线下载歌词
+ * @param ids 歌曲id列表
+ */
+export const deleteDownloadedLyricRows = (ids: string[]) => {
+  const db = getDB()
+  const deleteStatement = createDownloadedLyricDeleteStatement()
+  db.transaction((targetIds: string[]) => {
+    for (const id of targetIds) deleteStatement.run(id)
+  })(ids)
 }

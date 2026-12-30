@@ -77,6 +77,30 @@ const migrateV3 = (db: Database.Database) => {
   db.exec(sql)
 }
 
+const migrateV4 = (db: Database.Database) => {
+  const keys = [
+    'downloaded_tracks',
+    'idx_dl_tracks_single',
+    'download_collections',
+    'idx_dl_collections_updated',
+    'download_collection_tracks',
+    'idx_dl_col_tracks_order',
+    'idx_dl_col_tracks_ref',
+    'download_tasks',
+    'idx_dl_tasks_status',
+  ] as const
+  const statements = keys.map((key) => {
+    const ddl = tables.get(key)
+    if (!ddl) throw new Error(`Missing DDL for table/index: ${key}`)
+    return ddl.replace('CREATE TABLE ', 'CREATE TABLE IF NOT EXISTS ').replace('CREATE INDEX ', 'CREATE INDEX IF NOT EXISTS ')
+  })
+  db.exec(`
+    BEGIN TRANSACTION;
+    ${statements.join('\n')}
+    COMMIT;
+  `)
+}
+
 export default (db: Database.Database, machineId: string) => {
   // PRAGMA user_version = x
   // console.log(db.prepare('PRAGMA user_version').get().user_version)
@@ -95,6 +119,9 @@ export default (db: Database.Database, machineId: string) => {
     // fall through
     case '3':
       migrateV3(db)
+    // fall through
+    case '4':
+      migrateV4(db)
       updateDBVersion(db)
       break
   }

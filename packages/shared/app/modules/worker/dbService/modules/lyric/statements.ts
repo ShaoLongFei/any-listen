@@ -8,12 +8,13 @@ export interface Lyricnfo {
   singer: string
   interval: string | null
   lyric: string
-  type: 'raw' | 'edited'
+  type: 'raw' | 'edited' | 'downloaded'
   time?: number
 }
 
 const RAW_LYRIC: Lyricnfo['type'] = 'raw'
 const EDITED_LYRIC: Lyricnfo['type'] = 'edited'
+const DOWNLOADED_LYRIC: Lyricnfo['type'] = 'downloaded'
 
 /**
  * 创建歌词查询语句
@@ -162,4 +163,37 @@ export const createEditedLyricUpdateStatement = () => {
  */
 export const createEditedLyricCountStatement = () => {
   return dbPrepare<[], { count: number }>(`SELECT COUNT(*) as count FROM "main"."lyric" WHERE "type"='${EDITED_LYRIC}'`)
+}
+
+/**
+ * 创建离线下载歌词查询语句
+ * @returns 查询语句
+ */
+export const createDownloadedLyricQueryStatement = () => {
+  return dbPrepare<string, Lyricnfo>(`
+    SELECT "name", "singer", "interval", "lyric", "time"
+    FROM "main"."lyric"
+    WHERE "id"=? AND "type"='${DOWNLOADED_LYRIC}'
+    `)
+}
+
+/**
+ * 创建离线下载歌词插入语句
+ * @returns 插入语句
+ */
+export const createDownloadedLyricInsertStatement = () => {
+  return dbPrepare<Lyricnfo>(`
+    INSERT INTO "main"."lyric" ("id", "name", "singer", "interval", "lyric", "type", "time")
+    VALUES (@id, @name, @singer, @interval, @lyric, '${DOWNLOADED_LYRIC}', @time)`)
+}
+
+/**
+ * 创建离线下载歌词删除语句
+ * @returns 删除语句
+ */
+export const createDownloadedLyricDeleteStatement = () => {
+  return dbPrepare<string>(`
+    DELETE FROM "main"."lyric"
+    WHERE "id"=? AND "type"='${DOWNLOADED_LYRIC}'
+  `)
 }

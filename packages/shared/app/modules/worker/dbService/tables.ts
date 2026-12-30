@@ -11,6 +11,15 @@ type Tables =
   | 'lyric'
   | 'music_url'
   | 'download_list'
+  | 'downloaded_tracks'
+  | 'idx_dl_tracks_single'
+  | 'download_collections'
+  | 'idx_dl_collections_updated'
+  | 'download_collection_tracks'
+  | 'idx_dl_col_tracks_order'
+  | 'idx_dl_col_tracks_ref'
+  | 'download_tasks'
+  | 'idx_dl_tasks_status'
   | 'dislike_list'
   | 'play_count'
   | 'log'
@@ -212,8 +221,139 @@ tables.set(
   );
 `
 )
+tables.set(
+  'downloaded_tracks',
+  `
+  CREATE TABLE "downloaded_tracks" (
+    "track_key" TEXT NOT NULL PRIMARY KEY,
+    "music_id" TEXT NOT NULL,
+    "source" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "singer" TEXT NOT NULL,
+    "album_name" TEXT,
+    "interval" TEXT,
+    "track_json" TEXT NOT NULL,
+    "is_single" INTEGER NOT NULL DEFAULT 0,
+    "requested_quality" TEXT NOT NULL,
+    "actual_quality" TEXT NOT NULL,
+    "audio_file_key" TEXT NOT NULL,
+    "audio_ext" TEXT NOT NULL,
+    "audio_size_bytes" INTEGER NOT NULL DEFAULT 0,
+    "cover_file_key" TEXT,
+    "cover_url" TEXT,
+    "has_lyric" INTEGER NOT NULL DEFAULT 0,
+    "single_added_at" INTEGER,
+    "downloaded_at" INTEGER NOT NULL,
+    "updated_at" INTEGER NOT NULL
+  );
+`
+)
+tables.set(
+  'idx_dl_tracks_single',
+  `
+  CREATE INDEX "idx_dl_tracks_single" ON "downloaded_tracks" (
+    "is_single",
+    "single_added_at" DESC
+  );
+`
+)
+tables.set(
+  'download_collections',
+  `
+  CREATE TABLE "download_collections" (
+    "collection_id" TEXT NOT NULL PRIMARY KEY,
+    "kind" TEXT NOT NULL,
+    "source_list_id" TEXT NOT NULL,
+    "source_platform" TEXT,
+    "name" TEXT NOT NULL,
+    "author" TEXT,
+    "description" TEXT,
+    "cover_file_key" TEXT,
+    "cover_url" TEXT,
+    "preferred_quality" TEXT NOT NULL,
+    "auto_sync" INTEGER NOT NULL DEFAULT 0,
+    "total_count" INTEGER NOT NULL DEFAULT 0,
+    "created_at" INTEGER NOT NULL,
+    "updated_at" INTEGER NOT NULL
+  );
+`
+)
+tables.set(
+  'idx_dl_collections_updated',
+  `
+  CREATE INDEX "idx_dl_collections_updated" ON "download_collections" (
+    "updated_at" DESC
+  );
+`
+)
+tables.set(
+  'download_collection_tracks',
+  `
+  CREATE TABLE "download_collection_tracks" (
+    "collection_id" TEXT NOT NULL,
+    "track_key" TEXT NOT NULL,
+    "position" INTEGER NOT NULL,
+    "track_json" TEXT NOT NULL,
+    "status" TEXT NOT NULL DEFAULT 'queued',
+    "added_at" INTEGER NOT NULL,
+    PRIMARY KEY ("collection_id", "track_key"),
+    FOREIGN KEY ("collection_id") REFERENCES "download_collections" ("collection_id") ON DELETE CASCADE
+  );
+`
+)
+tables.set(
+  'idx_dl_col_tracks_order',
+  `
+  CREATE INDEX "idx_dl_col_tracks_order" ON "download_collection_tracks" (
+    "collection_id",
+    "position"
+  );
+`
+)
+tables.set(
+  'idx_dl_col_tracks_ref',
+  `
+  CREATE INDEX "idx_dl_col_tracks_ref" ON "download_collection_tracks" (
+    "track_key"
+  );
+`
+)
+tables.set(
+  'download_tasks',
+  `
+  CREATE TABLE "download_tasks" (
+    "task_id" TEXT NOT NULL PRIMARY KEY,
+    "track_key" TEXT NOT NULL UNIQUE,
+    "music_id" TEXT NOT NULL,
+    "source" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "singer" TEXT NOT NULL,
+    "track_json" TEXT NOT NULL,
+    "requested_quality" TEXT NOT NULL,
+    "target_single" INTEGER NOT NULL DEFAULT 0,
+    "target_collections" TEXT NOT NULL DEFAULT '[]',
+    "status" TEXT NOT NULL,
+    "progress_bytes" INTEGER NOT NULL DEFAULT 0,
+    "total_bytes" INTEGER NOT NULL DEFAULT 0,
+    "error_message" TEXT,
+    "retry_count" INTEGER NOT NULL DEFAULT 0,
+    "allow_cellular" INTEGER NOT NULL DEFAULT 0,
+    "created_at" INTEGER NOT NULL,
+    "updated_at" INTEGER NOT NULL
+  );
+`
+)
+tables.set(
+  'idx_dl_tasks_status',
+  `
+  CREATE INDEX "idx_dl_tasks_status" ON "download_tasks" (
+    "status",
+    "created_at" ASC
+  );
+`
+)
 
 export default tables
 
-export const DB_VERSION = '4'
+export const DB_VERSION = '5'
 export const DB_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000

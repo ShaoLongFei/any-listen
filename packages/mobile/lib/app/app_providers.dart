@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:audio_service/audio_service.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
@@ -11,6 +13,10 @@ import '../core/cache/audio_cache_proxy.dart';
 import '../core/catalog/catalog_engine.dart';
 import '../core/comments/comment_aggregator.dart';
 import '../core/diagnostics/crash_diagnostics.dart';
+import '../core/download/download_foreground_bridge.dart';
+import '../core/download/download_models.dart';
+import '../core/download/download_service.dart';
+import '../core/download/download_store.dart';
 import '../core/js_runtime/host_http.dart';
 import '../core/models/music_models.dart';
 import '../core/net/fast_http_client.dart';
@@ -25,12 +31,13 @@ import '../core/sources/lx_source_sandbox.dart';
 import '../core/sources/source_racer.dart';
 import '../core/sources/source_scorer.dart';
 import '../core/storage/mobile_database.dart';
+import '../features/widgets/cover_art_image.dart';
 import '../theme/app_skin.dart';
 import '../theme/skin_registry.dart';
 
 /// Holds all initialized standalone mobile services (zero server dependency).
 class MobileAppServices {
-  MobileAppServices({
+  MobileAppServices._({
     required this.db,
     required this.catalog,
     required this.sourcePool,
@@ -40,18 +47,79 @@ class MobileAppServices {
     required this.resolver,
     required this.audioHandler,
     required this.roamEngine,
+    required this.downloadStore,
+    required this.downloadService,
+    required this.commentAggregator,
+    required this.soundEffects,
+    required this.diagnostics,
+    required this.keepAlive,
+    required this.networkProbe,
+    this.dbFilePath,
+    this.tempDirPath,
+  });
+
+  factory MobileAppServices({
+    required MobileDatabase db,
+    required CatalogEngine catalog,
+    required LxSourcePool sourcePool,
+    required SourceScorer scorer,
+    required SourceRacer racer,
+    required AudioCacheProxy cacheProxy,
+    required TrackResolver resolver,
+    required AnyListenAudioHandler audioHandler,
+    required RoamEngine roamEngine,
+    DownloadStore? downloadStore,
+    DownloadService? downloadService,
     CommentAggregator? commentAggregator,
     SoundEffectController? soundEffects,
     CrashDiagnosticsService? diagnostics,
     BackgroundKeepAliveService? keepAlive,
     NetworkProbeService? networkProbe,
-    this.dbFilePath,
-    this.tempDirPath,
-  })  : commentAggregator = commentAggregator ?? CommentAggregator(catalog: catalog),
-        soundEffects = soundEffects ?? audioHandler.soundEffects,
-        diagnostics = diagnostics ?? CrashDiagnosticsService.instance,
-        keepAlive = keepAlive ?? BackgroundKeepAliveService.instance,
-        networkProbe = networkProbe ?? NetworkProbeService(useNativeChannel: false);
+    String? dbFilePath,
+    String? tempDirPath,
+  }) {
+    final resolvedStore = downloadStore ??
+        DownloadStore(
+          db: db,
+          downloadsRootDir: Directory(
+            p.join(
+              tempDirPath ?? Directory.systemTemp.path,
+              'any_listen_downloads_fallback',
+            ),
+          ),
+        );
+    final resolvedProbe =
+        networkProbe ?? NetworkProbeService(useNativeChannel: false);
+    final resolvedDownloadService = downloadService ??
+        DownloadService(
+          store: resolvedStore,
+          db: db,
+          cacheProxy: cacheProxy,
+          networkProbe: resolvedProbe,
+          resolveAudioStream: (_, _, _) async => null,
+          isForegroundBusy: () => resolver.isForegroundResolving,
+        );
+    return MobileAppServices._(
+      db: db,
+      catalog: catalog,
+      sourcePool: sourcePool,
+      scorer: scorer,
+      racer: racer,
+      cacheProxy: cacheProxy,
+      resolver: resolver,
+      audioHandler: audioHandler,
+      roamEngine: roamEngine,
+      downloadStore: resolvedStore,
+      downloadService: resolvedDownloadService,
+      commentAggregator: commentAggregator ?? CommentAggregator(catalog: catalog),
+      soundEffects: soundEffects ?? audioHandler.soundEffects,
+      diagnostics: diagnostics ?? CrashDiagnosticsService.instance,
+      keepAlive: keepAlive ?? BackgroundKeepAliveService.instance,
+      networkProbe: resolvedProbe,
+      dbFilePath: dbFilePath,
+      tempDirPath: tempDirPath,
+    );
+  }
 
   static const int fixedMaxCacheBytes = 5 * 1024 * 1024 * 1024; // 5 GiB
 
@@ -64,6 +132,8 @@ class MobileAppServices {
   final TrackResolver resolver;
   final AnyListenAudioHandler audioHandler;
   final RoamEngine roamEngine;
+  final DownloadStore downloadStore;
+  final DownloadService downloadService;
   final CommentAggregator commentAggregator;
   final SoundEffectController soundEffects;
   final CrashDiagnosticsService diagnostics;
@@ -123,6 +193,10 @@ class MobileAppServices {
 
     final scorer = SourceScorer(db: db);
     final racer = SourceRacer(pool: httpPool);
+    final downloadStore = DownloadStore(
+      db: db,
+      downloadsRootDir: Directory(p.join(appDir.path, 'downloads')),
+    );
     final commentAggregator = CommentAggregator(catalog: catalog);
     final resolver = TrackResolver(
       db: db,
@@ -131,8 +205,104 @@ class MobileAppServices {
       scorer: scorer,
       racer: racer,
       cacheProxy: cacheProxy,
+      downloadStore: downloadStore,
       commentAggregator: commentAggregator,
       networkProbe: networkProbe,
+      onLog: logFn,
+    );
+    final coverDio = httpPool.createDio(
+      BaseOptions(
+        connectTimeout: const Duration(seconds: 6),
+        receiveTimeout: const Duration(seconds: 12),
+        responseType: ResponseType.bytes,
+      ),
+    );
+    final downloadForeground = DownloadForegroundBridge();
+    final downloadService = DownloadService(
+      store: downloadStore,
+      db: db,
+      cacheProxy: cacheProxy,
+      networkProbe: networkProbe,
+      foregroundNotifier: downloadForeground,
+      getFreeDiskBytes: Platform.isAndroid
+          ? () async {
+              final free = await downloadForeground.getFreeDiskBytes(
+                downloadStore.downloadsRootDir.path,
+              );
+              return free ?? 10 * 1024 * 1024 * 1024;
+            }
+          : null,
+      resolveAudioStream: (track, requestedQuality, cancelToken) async {
+        final hit = await resolver.resolveAudioStreamForDownload(
+          track,
+          requestedQuality,
+          cancelToken: cancelToken,
+        );
+        if (hit == null) return null;
+        return ResolvedDownloadAudio.fromValidated(
+          hit.validated,
+          actualQuality: hit.actualQuality,
+        );
+      },
+      resolveLyric: (track) async {
+        final data = await resolver.resolveLyric(track);
+        if (data == null || data.lyric.trim().isEmpty) return null;
+        return (lyric: data.lyric, tlyric: data.tlyric, rlyric: data.rlyric);
+      },
+      fetchCoverBytes: (url) async {
+        const maxCoverBytes = 10 * 1024 * 1024;
+        final normalized = CoverArtImage.normalizeUrl(url);
+        if (normalized == null) return null;
+        final resp = await coverDio.get<ResponseBody>(
+          normalized,
+          options: Options(
+            headers: CoverArtImage.headersForUrl(normalized),
+            responseType: ResponseType.stream,
+          ),
+        );
+        final body = resp.data;
+        if (body == null) return null;
+        final contentLengthRaw =
+            resp.headers.value(Headers.contentLengthHeader);
+        final contentLength = int.tryParse(contentLengthRaw ?? '');
+        if (contentLength != null && contentLength > maxCoverBytes) {
+          await body.stream.listen((_) {}).cancel();
+          return null;
+        }
+        final builder = BytesBuilder(copy: false);
+        final completer = Completer<Uint8List?>();
+        late StreamSubscription<List<int>> sub;
+        sub = body.stream.listen(
+          (chunk) {
+            if (completer.isCompleted) return;
+            if (builder.length + chunk.length > maxCoverBytes) {
+              completer.complete(null);
+              unawaited(sub.cancel());
+              return;
+            }
+            builder.add(chunk);
+          },
+          onError: (Object error, StackTrace stackTrace) {
+            if (!completer.isCompleted) {
+              completer.completeError(error, stackTrace);
+            }
+          },
+          onDone: () {
+            if (!completer.isCompleted) {
+              completer.complete(
+                builder.isEmpty ? null : builder.takeBytes(),
+              );
+            }
+          },
+          cancelOnError: true,
+        );
+        try {
+          return await completer.future;
+        } finally {
+          await sub.cancel();
+        }
+      },
+      isForegroundBusy: () => resolver.isForegroundResolving,
       onLog: logFn,
     );
 
@@ -185,6 +355,8 @@ class MobileAppServices {
     final wyGraphClient = WyGraphClient(catalog: catalog);
     final roamEngine = RoamEngine(db: db, graphClient: wyGraphClient);
 
+    await downloadService.init();
+
     logFn('info', '[app] Standalone mobile engine initialized (QuickJS + SQLite WAL + Native Audio)');
 
     return MobileAppServices(
@@ -197,6 +369,8 @@ class MobileAppServices {
       resolver: resolver,
       audioHandler: audioHandler,
       roamEngine: roamEngine,
+      downloadStore: downloadStore,
+      downloadService: downloadService,
       commentAggregator: commentAggregator,
       soundEffects: soundEffects,
       diagnostics: diagnostics,
@@ -227,6 +401,12 @@ final networkProbeSnapshotProvider = StreamProvider<NetworkProbeSnapshot>((ref) 
   final probe = ref.watch(mobileServicesProvider).networkProbe;
   yield probe.snapshot;
   yield* probe.stream;
+});
+
+final downloadOverviewProvider = StreamProvider<DownloadOverviewSnapshot>((ref) async* {
+  final service = ref.watch(mobileServicesProvider).downloadService;
+  yield service.snapshot;
+  yield* service.stream;
 });
 
 /// Simple counter to trigger reactive UI refreshes when playlists/settings mutate in SQLite.

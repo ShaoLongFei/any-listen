@@ -4,6 +4,7 @@
   import Main from '@/components/layout/Main.svelte'
   import PlayBar from '@/components/layout/PlayBar/index.svelte'
   import PlayDetail from '@/components/layout/PlayDetail/index.svelte'
+  import DownloadQualityModal from '@/components/common/DownloadQualityModal.svelte'
 </script>
 
 <div id="app-main">
@@ -15,6 +16,7 @@
 </div>
 <PlayBar />
 <PlayDetail />
+<DownloadQualityModal />
 
 <style lang="less">
   #app-main {

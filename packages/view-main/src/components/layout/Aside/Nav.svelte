@@ -3,6 +3,7 @@
   import { t } from '@/plugins/i18n'
   import { LIST_IDS } from '@any-listen/common/constants'
   import { defaultLists } from '@/modules/musicLibrary/reactive.svelte'
+  import { downloadStore } from '@/modules/download/store.svelte'
   import { playMusicInfo } from '@/modules/player/reactive.svelte'
   import type { Position } from '@/components/base/Menu.svelte'
   import SvgIcon from '@/components/base/SvgIcon.svelte'
@@ -24,6 +25,14 @@
   ])
 
   const loveInfo = $derived($defaultLists.find((l) => l.id === LIST_IDS.LOVE))
+  const loveOfflineSynced = $derived(
+    Boolean(downloadStore.getCollectionDownloadState(`user:${LIST_IDS.LOVE}`)?.autoSync)
+  )
+  const downloadedTotalCount = $derived(
+    downloadStore.overview.singles.filter((item) => item.isSingle).length +
+      downloadStore.overview.collections.length
+  )
+  const hasActiveDownloads = $derived(downloadStore.activeTaskCount > 0)
 
   const myMusicItems = $derived([
     {
@@ -34,15 +43,30 @@
       navIconKey: 'favorites' as SkinNavIconKey | undefined,
       count: loveInfo?.meta.songCount,
       listInfo: loveInfo,
+      offlineSynced: loveOfflineSynced,
+      activeDot: false,
     },
     {
       id: LIST_IDS.LAST_PLAYED,
       url: `/library?id=${LIST_IDS.LAST_PLAYED}`,
       name: $t('list_name__last_play'),
       icon: 'memories',
-      navIconKey: 'history' as SkinNavIconKey,
+      navIconKey: 'history' as SkinNavIconKey | undefined,
       count: undefined as number | undefined,
       listInfo: undefined as AnyListen.List.MyListInfo | undefined,
+      offlineSynced: false,
+      activeDot: false,
+    },
+    {
+      id: 'downloads',
+      url: '/download',
+      name: $t('download.nav_title'),
+      icon: 'download',
+      navIconKey: undefined as SkinNavIconKey | undefined,
+      count: downloadedTotalCount > 0 ? downloadedTotalCount : undefined,
+      listInfo: undefined as AnyListen.List.MyListInfo | undefined,
+      offlineSynced: false,
+      activeDot: hasActiveDownloads,
     },
   ])
 
@@ -114,6 +138,14 @@
             <SvgIcon name={item.icon} />
           {/if}
           <span class="label">{item.name}</span>
+          {#if item.offlineSynced}
+            <span class="offline-badge" title={$t('download.badge.auto_sync')} aria-label={$t('download.badge.auto_sync')}>
+              <SvgIcon name="download" />
+            </span>
+          {/if}
+          {#if item.activeDot}
+            <span class="active-dl-dot" aria-hidden="true"></span>
+          {/if}
           {#if isPlaying}
             <span class="playing-dot" aria-hidden="true"></span>
           {/if}
@@ -235,12 +267,27 @@
     .mixin-ellipsis-1();
   }
 
-  .playing-dot {
+  .playing-dot,
+  .active-dl-dot {
     flex: none;
     width: 6px;
     height: 6px;
     border-radius: 50%;
     background: var(--journal-accent);
+  }
+
+  .offline-badge {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    color: var(--journal-accent);
+    opacity: 0.85;
+
+    :global(svg) {
+      width: 12px;
+      height: 12px;
+    }
   }
 
   .count {

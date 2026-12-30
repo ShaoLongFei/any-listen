@@ -4,6 +4,7 @@ import { init, backupDB, getDB, runWithAccount } from './db'
 import {
   dislike_list,
   download,
+  download_v2,
   lyric,
   metadata,
   music_library,
@@ -33,6 +34,7 @@ const exposedMethods = {
   ...music_url,
   ...music_other_source,
   ...download,
+  ...download_v2,
   ...dislike_list,
   ...play_count,
 }
@@ -58,5 +60,6 @@ export type workerDBSeriveTypes = typeof common &
   typeof music_url &
   typeof music_other_source &
   typeof download &
+  typeof download_v2 &
   typeof dislike_list &
   typeof play_count

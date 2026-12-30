@@ -1,5 +1,7 @@
 import { initDislikeList } from '@any-listen/app/modules/dislikeList'
-import { initAppLog } from '@any-listen/app/modules/logs'
+import { initDownloadModule } from '@any-listen/app/modules/download'
+import { initAppLog, logs } from '@any-listen/app/modules/logs'
+import { joinPath } from '@any-listen/nodejs'
 
 import { appState } from '@/app'
 // import { initMusicList } from './musicList'
@@ -33,6 +35,14 @@ export const initModules = async () => {
     initCommand(),
     initAppLog(appState.dataPath),
   ])
+  await initDownloadModule({
+    downloadsRootDir: joinPath(appState.dataPath, 'downloads'),
+    dbService: workers.dbService,
+    warn: (message) => logs.App.logcat.warn(message),
+    onSyncError: (err) => {
+      logs.App.logcat.error('Download playlist sync error', err)
+    },
+  })
   // initMusicList()
   // initDielikeList()
   // initUserApi()
