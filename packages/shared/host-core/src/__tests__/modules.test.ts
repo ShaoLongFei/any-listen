@@ -964,6 +964,74 @@ test('createExtensionExposeFuncs delegates UI dialogs, validates input proxy lif
   assert.equal(await desktopExposed.showSaveBox('k-d4', 'ext-d', { title: 'Fallback' }), '')
 })
 
+test('createExtensionExposeFuncs warns when falling back to unkeyed UI dialogs and stays silent when *WithKey is provided', async () => {
+  const fakePlayerEvent = {
+    playerAction: () => {},
+    playListAction: async () => {},
+    playHistoryListAction: async () => {},
+  }
+
+  // Fallback host omitting all *WithKey methods
+  const fallbackHarness = createMockHostAdapter({ kind: 'desktop' })
+  const fallbackExposed = createExtensionExposeFuncs(fallbackHarness.adapter, {
+    getPlayInfo: async () => ({ isCollect: false }) as unknown as AnyListen.IPCPlayer.PlayInfo,
+    playerEvent: fakePlayerEvent,
+  })
+
+  await fallbackExposed.showMessageBox('k-msg', 'ext-1', { title: 'Msg' })
+  await fallbackExposed.showInputBox('k-in', 'ext-1', { title: 'Input' }, async () => 'err')
+  await fallbackExposed.showInputBox('', 'ext-1', { title: 'Input no key' }, async () => 'err')
+  await fallbackExposed.showOpenBox('k-open', 'ext-1', { title: 'Open' })
+  await fallbackExposed.showSaveBox('k-save', 'ext-1', { title: 'Save' })
+  // Empty key and no validateInput must NOT warn
+  await fallbackExposed.showMessageBox('', 'ext-1', { title: 'No key' })
+
+  const fallbackWarns = fallbackHarness.logs.filter((entry) => entry.level === 'warn')
+  assert.equal(fallbackWarns.length, 5)
+  assert.match(String(fallbackWarns[0].args[0]), /showMessageBoxWithKey/)
+  assert.match(String(fallbackWarns[0].args[0]), /key/)
+  assert.match(String(fallbackWarns[1].args[0]), /showInputBoxWithKey/)
+  assert.match(String(fallbackWarns[1].args[0]), /key/)
+  assert.match(String(fallbackWarns[1].args[0]), /validateInput/)
+  assert.match(String(fallbackWarns[2].args[0]), /showInputBoxWithKey/)
+  assert.match(String(fallbackWarns[2].args[0]), /validateInput/)
+  assert.match(String(fallbackWarns[3].args[0]), /showOpenBoxWithKey/)
+  assert.match(String(fallbackWarns[4].args[0]), /showSaveBoxWithKey/)
+
+  // Keyed host implementing all *WithKey methods must NOT warn
+  const keyedHarness = createMockHostAdapter({
+    kind: 'web',
+    extension: {
+      ui: {
+        showMessageBox: async () => 0,
+        closeMessageBox: () => {},
+        showInputBox: async () => '',
+        showOpenBox: async () => [],
+        showSaveBox: async () => '',
+        showMessageBoxWithKey: async () => 1,
+        showInputBoxWithKey: async () => 'ok',
+        showOpenBoxWithKey: async () => ['/a'],
+        showSaveBoxWithKey: async () => '/b',
+      },
+    },
+  })
+  const keyedExposed = createExtensionExposeFuncs(keyedHarness.adapter, {
+    getPlayInfo: async () => ({ isCollect: false }) as unknown as AnyListen.IPCPlayer.PlayInfo,
+    playerEvent: fakePlayerEvent,
+    createProxyCallback: ((fn: (...args: unknown[]) => unknown) =>
+      Object.assign((...args: unknown[]) => fn(...args), {
+        releaseProxy: () => {},
+      })) as typeof import('message2call').createProxyCallback,
+  })
+
+  await keyedExposed.showMessageBox('k-msg', 'ext-1', { title: 'Msg' })
+  await keyedExposed.showInputBox('k-in', 'ext-1', { title: 'Input' }, async () => null)
+  await keyedExposed.showOpenBox('k-open', 'ext-1', { title: 'Open' })
+  await keyedExposed.showSaveBox('k-save', 'ext-1', { title: 'Save' })
+
+  assert.equal(keyedHarness.logs.filter((entry) => entry.level === 'warn').length, 0)
+})
+
 test('createSharedHostModules composes all seven shared host modules', async () => {
   const harness = createMockHostAdapter({
     workers: {

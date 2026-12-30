@@ -47,6 +47,16 @@ export const createExtensionExposeFuncs = (
   const createProxyCallback = deps.createProxyCallback ?? defaultCreateProxyCallback
   const logger = deps.logger ?? logs.ExtensionService.logcat
 
+  const warnMissingKeyedDialog = (method: string, key: string, dropsValidateInput = false) => {
+    const dropped: string[] = []
+    if (key) dropped.push('key')
+    if (dropsValidateInput) dropped.push('validateInput')
+    if (!dropped.length) return
+    host.logger.warn(
+      `[host-core/extension] host.extension.ui.${method} is not implemented; falling back to unkeyed dialog and dropping ${dropped.join(' and ')}`
+    )
+  }
+
   return {
     async onExtensionEvent(action) {
       extensionEvent.extensionEvent(action)
@@ -100,6 +110,7 @@ export const createExtensionExposeFuncs = (
       if (host.extension.ui.showMessageBoxWithKey) {
         return host.extension.ui.showMessageBoxWithKey(key, extId, options)
       }
+      warnMissingKeyedDialog('showMessageBoxWithKey', key)
       return (await host.extension.ui.showMessageBox(extId, options)) as number
     },
     async showInputBox(key, extId, options, _validateInput) {
@@ -111,18 +122,21 @@ export const createExtensionExposeFuncs = (
           validateInput?.releaseProxy()
         }
       }
+      warnMissingKeyedDialog('showInputBoxWithKey', key, Boolean(_validateInput))
       return (await host.extension.ui.showInputBox(extId, options)) as string
     },
     async showOpenBox(key, extId, options) {
       if (host.extension.ui.showOpenBoxWithKey) {
         return host.extension.ui.showOpenBoxWithKey(key, extId, options)
       }
+      warnMissingKeyedDialog('showOpenBoxWithKey', key)
       return (await host.extension.ui.showOpenBox(extId, options)) as string[]
     },
     async showSaveBox(key, extId, options) {
       if (host.extension.ui.showSaveBoxWithKey) {
         return host.extension.ui.showSaveBoxWithKey(key, extId, options)
       }
+      warnMissingKeyedDialog('showSaveBoxWithKey', key)
       return (await host.extension.ui.showSaveBox(extId, options)) as string
     },
     async closeMessageBox(key) {
