@@ -134,7 +134,7 @@ const createDefaultFetcher = (): WyGraphFetcher => ({
       const res = await catalog.resourceAction('musicSearch', {
         extensionId: CATALOG_EXTENSION_ID,
         source: 'wy',
-        str: keyword,
+        name: keyword,
         page: 1,
         limit: 8,
       })

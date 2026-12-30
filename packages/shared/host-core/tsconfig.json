@@ -3,7 +3,9 @@
   "compilerOptions": {
     "moduleResolution": "Bundler",
     "declaration": false,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
     "rootDir": "./",
-    "types": ["@any-listen/types", "../scripts/node_modules/vite/client"]
+    "types": ["@any-listen/types", "@any-listen/app", "../scripts/node_modules/vite/client"]
   }
 }

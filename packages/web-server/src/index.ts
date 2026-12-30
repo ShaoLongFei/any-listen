@@ -10,6 +10,7 @@ import { extname } from '@any-listen/nodejs'
 import { ENV_PARAMS } from '@/shared/constants'
 
 import { printLogo } from './app/shared/utils'
+import { registerSecurityMiddleware } from './middleware/security'
 import { destroySockets, onUpgrade } from './modules/ipc/websocket'
 import { registerObservabilityRoutes } from './modules/observability/routes'
 import { createServerApp } from './server'
@@ -170,6 +171,7 @@ const bindIP = envParams.BIND_IP ?? global.anylisten.config.bindIp
 startupLog.info(`starting web server in ${process.env.NODE_ENV == 'production' ? 'production' : 'development'}`)
 
 const koaApp = createServerApp(global.anylisten.config)
+registerSecurityMiddleware(koaApp)
 registerObservabilityRoutes(koaApp)
 const server = http.createServer(koaApp.callback())
 

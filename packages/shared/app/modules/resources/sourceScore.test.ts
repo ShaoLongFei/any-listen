@@ -37,7 +37,9 @@ test('exploration seat includes low score and cooldown filters', () => {
 test('equivalent dimension-key persistence round trips', async () => {
   const data: Record<string, any> = {}
   const source = { extensionId: 'e', sourceId: 's', platform: 'p', quality: 'q' }
-  const store = new SourceScoreStore({}, (next) => Object.assign(data, next))
+  const store = new SourceScoreStore({}, (next) => {
+    Object.assign(data, next)
+  })
   store.set(source, recordSourceAttempt(undefined, 'failure', 1))
   await store.flush()
   const restored = new SourceScoreStore(data)

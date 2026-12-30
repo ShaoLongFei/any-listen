@@ -32,6 +32,7 @@
     "publish:linux": "node build-config/build-pack.cjs target=linux arch=x64,arm64,armv7l type=deb,appImage,rpm,pacman publish=always",
     "publish": "node publish",
     "build": "vite build",
+    "check": "node ./node_modules/@any-listen/eslint/node_modules/typescript/bin/tsc -p ./tsconfig.json --noEmit",
     "postinstall": "node ./build-config/post-install.cjs",
     "install:deps": "node ./node_modules/electron/install.js"
   },

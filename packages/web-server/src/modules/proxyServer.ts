@@ -1,15 +1,35 @@
+import nodeProcess from 'node:process'
+
 import { logs } from '@any-listen/app/modules/logs'
-import { proxyDownloadAsset, proxyRequest, proxyRequestByUrl, getProxyUrlKey } from '@any-listen/app/modules/proxyServer'
-import { DOWNLOAD_ASSET_PATH, PROXY_SERVER_PATH, PROXY_URL_PATH, PROXY_URL_KEY_COOKIE_NAME } from '@any-listen/common/constants'
+import { getProxyUrlKey, proxyDownloadAsset, proxyRequest } from '@any-listen/app/modules/proxyServer'
+import {
+  DOWNLOAD_ASSET_PATH,
+  PROXY_SERVER_PATH,
+  PROXY_URL_KEY_COOKIE_NAME,
+  PROXY_URL_PATH,
+} from '@any-listen/common/constants'
 import type Router from '@koa/router'
 
+import {
+  attachStreamRelease,
+  type DnsResolver,
+  handleSafeProxyUrlRequest,
+  ProxyConcurrencyLimiter,
+  type SafeProxyTransport,
+} from '../middleware/ssrfGuard'
 import { authConnect } from './ipc/auth'
 import { playbackSloTracker } from './observability/playbackSloTracker'
 
 const DOWNLOAD_ASSET_PATH_PREFIX = `${DOWNLOAD_ASSET_PATH}/`
 
+const parseEnvPositiveInt = (raw: string | undefined, fallback: number): number => {
+  if (!raw) return fallback
+  const parsed = Number.parseInt(raw, 10)
+  return Number.isFinite(parsed) && parsed >= 1 ? parsed : fallback
+}
+
 const sendKoaProxyResult = (
-  ctx: Parameters<Parameters<Router<unknown, AnyListen.RequestContext>['get']>[1]>[0],
+  ctx: Pick<AnyListen.RequestContext, 'status' | 'body' | 'set'>,
   result: Awaited<ReturnType<typeof proxyRequest>>
 ) => {
   if (!result) {
@@ -23,13 +43,34 @@ const sendKoaProxyResult = (
     try {
       ctx.set(k, v)
     } catch (e) {
-      logs.ProxyService.logcat.warn(`invalid header: ${k}`, v, e)
+      logs?.ProxyService?.logcat?.warn(`invalid header: ${k}`, v, e)
     }
   }
   ctx.body = result.body
 }
 
-export const registerProxyRouter = (router: Router<unknown, AnyListen.RequestContext>) => {
+export interface ProxyRouterOptions {
+  concurrencyLimiter?: ProxyConcurrencyLimiter
+  dnsResolver?: DnsResolver
+  transport?: SafeProxyTransport
+  maxRedirects?: number
+  timeoutMs?: number
+  requireUrlCookie?: boolean
+}
+
+export const registerProxyRouter = (
+  router: Router<unknown, AnyListen.RequestContext>,
+  options: ProxyRouterOptions = {}
+) => {
+  const limiter =
+    options.concurrencyLimiter ??
+    new ProxyConcurrencyLimiter({
+      maxConcurrent: parseEnvPositiveInt(nodeProcess.env.PROXY_MAX_CONCURRENT_STREAMS, 32),
+      retryAfterSeconds: parseEnvPositiveInt(nodeProcess.env.PROXY_RETRY_AFTER_SECONDS, 5),
+    })
+
+  const requireUrlCookie = options.requireUrlCookie ?? Boolean(import.meta.env?.PROD)
+
   router.get(`${DOWNLOAD_ASSET_PATH}/:kind/:fileKey`, async (ctx) => {
     const rawPath = (ctx.originalUrl || ctx.url || '').split('?')[0]
     const prefixIdx = rawPath.indexOf(DOWNLOAD_ASSET_PATH_PREFIX)
@@ -42,16 +83,35 @@ export const registerProxyRouter = (router: Router<unknown, AnyListen.RequestCon
     const result = await proxyDownloadAsset(rawSegments[0], rawSegments[1], ctx.headers)
     sendKoaProxyResult(ctx, result)
   })
-  router.get(`${PROXY_SERVER_PATH}/:name`, async (ctx, next) => {
-    const result = await proxyRequest(ctx.params.name, ctx.headers)
-    if (result?.cacheStatus === 'legacy') {
-      playbackSloTracker.recordCacheAccess(true)
-    } else if (result?.cacheStatus === 'upstream') {
-      playbackSloTracker.recordCacheAccess(false)
+  router.get(`${PROXY_SERVER_PATH}/:name`, async (ctx) => {
+    const release = limiter.acquire()
+    if (!release) {
+      ctx.set('Retry-After', String(limiter.retryAfterSeconds))
+      ctx.status = 503
+      ctx.body = 'Too Many Concurrent Proxy Streams'
+      return
     }
-    sendKoaProxyResult(ctx, result)
+    let handedOffToStream = false
+    try {
+      const result = await proxyRequest(ctx.params.name, ctx.headers)
+      if (result?.cacheStatus === 'legacy') {
+        playbackSloTracker.recordCacheAccess(true)
+      } else if (result?.cacheStatus === 'upstream') {
+        playbackSloTracker.recordCacheAccess(false)
+      }
+      if (result?.body) {
+        handedOffToStream = true
+        attachStreamRelease(result.body, ctx.res, release)
+      }
+      sendKoaProxyResult(ctx, result)
+    } finally {
+      if (!handedOffToStream) {
+        release()
+      }
+    }
   })
-  router.get('/proxyUrlToken', async (ctx, next) => {
+
+  router.get('/proxyUrlToken', async (ctx) => {
     const keyInfo = await authConnect(ctx.req).catch(() => null)
     if (!keyInfo) {
       ctx.status = 401
@@ -61,44 +121,28 @@ export const registerProxyRouter = (router: Router<unknown, AnyListen.RequestCon
     ctx.cookies.set(PROXY_URL_KEY_COOKIE_NAME, await getProxyUrlKey(), {
       httpOnly: true,
       sameSite: 'strict',
-      // maxAge: 36500 * 24 * 3600 * 1000,
       maxAge: 0,
     })
     ctx.status = 200
     ctx.body = 'OK'
   })
-  router.get(`${PROXY_URL_PATH}/:url`, async (ctx, next) => {
-    if (import.meta.env.PROD) {
-      if (ctx.cookies.get(PROXY_URL_KEY_COOKIE_NAME) !== (await getProxyUrlKey())) {
-        ctx.status = 403
-        ctx.body = 'Forbidden'
-        return
-      }
-    }
-    try {
-      const result = await proxyRequestByUrl(ctx.params.url, ctx.headers)
-      if (!result) {
-        ctx.status = 404
-        ctx.body = 'Not Found'
-        return
-      }
-      ctx.status = result.statusCode
-      for (const [k, v] of Object.entries(result.headers)) {
-        if (!v) continue
-        try {
-          ctx.set(k, v)
-        } catch (e) {
-          logs.ProxyService.logcat.warn(`invalid header: ${k}`, v, e)
-        }
-      }
-      ctx.body = result.body
-    } catch (err) {
-      logs.ProxyService.logcat.error(
-        `proxyRequestByUrl error, url: ${ctx.params.url}, headers: ${JSON.stringify(ctx.headers)}`,
-        err
-      )
-      ctx.status = 500
-      ctx.body = 'Internal Server Error'
-    }
+
+  router.get(`${PROXY_URL_PATH}/:url`, async (ctx) => {
+    await handleSafeProxyUrlRequest(ctx, ctx.params.url, {
+      limiter,
+      dnsResolver: options.dnsResolver,
+      transport: options.transport,
+      maxRedirects: options.maxRedirects,
+      timeoutMs: options.timeoutMs,
+      authorizeRequest: requireUrlCookie
+        ? async (reqCtx) => reqCtx.cookies.get(PROXY_URL_KEY_COOKIE_NAME) === (await getProxyUrlKey())
+        : undefined,
+      onWarn: (msg) => {
+        logs?.ProxyService?.logcat?.warn(msg)
+      },
+      onError: (msg, err) => {
+        logs?.ProxyService?.logcat?.error(`${msg}, headers: ${JSON.stringify(ctx.headers)}`, err)
+      },
+    })
   })
 }

@@ -1,0 +1,16 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "allowImportingTsExtensions": true
+  },
+  "references": [],
+  "include": ["**/*.d.ts", "**/*.ts"],
+  "exclude": [
+    "node_modules",
+    "server",
+    "src/preload/**/*",
+    "src/app/renderer/winMain/preload/**/*",
+    "src/app/renderer/winLyric/**/*"
+  ]
+}

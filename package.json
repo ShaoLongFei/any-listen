@@ -13,7 +13,7 @@
     "build:skins": "pnpm -F @shared/theme build:skins",
     "build:theme": "pnpm -F @shared/theme build:theme",
     "build:web": "pnpm -F @shared/scripts build:web",
-    "check:types": "pnpm -F view-main check --threshold error && pnpm -F view-lyric check --threshold error",
+    "check:types": "pnpm -F @shared/common check && pnpm -F @shared/host-core check && pnpm -F @shared/app check && pnpm -F web-server check && pnpm -F desktop check && pnpm -F view-main check --threshold error && pnpm -F view-lyric check --threshold error",
     "ckdep": "pnpm -F @shared/deps-update check",
     "cldep": "rm -rf node_modules && pnpm -r exec rm -rf node_modules",
     "contracts:check": "node packages/shared/contracts/sync-constants.mjs --check",
