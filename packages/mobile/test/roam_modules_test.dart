@@ -1,0 +1,772 @@
+import 'dart:math';
+
+import 'package:any_listen_mobile/core/models/music_models.dart';
+import 'package:any_listen_mobile/core/roam/roam_models.dart';
+import 'package:any_listen_mobile/core/roam/roam_scorer.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+MusicTrack _track(
+  String id,
+  String name,
+  String singer, {
+  String source = 'wy',
+  String? musicId,
+}) {
+  return MusicTrack(
+    id: id,
+    name: name,
+    singer: singer,
+    source: source,
+    musicId: musicId ?? id,
+  );
+}
+
+void main() {
+  group('RoamScorer & RoamSessionAffinityState', () {
+    const nowMs = 1767000000000;
+
+    group('matchesDislike', () {
+      test('matches exact fingerprint rule', () {
+        final fp = RoamNormalize.trackFingerprint('晴天', '周杰伦');
+        final rules = <RoamDislikeRule>[
+          (fingerprint: fp, name: null, singer: null),
+        ];
+        expect(RoamScorer.matchesDislike('晴天', '周杰伦', rules), isTrue);
+        expect(RoamScorer.matchesDislike('晴天 (Live)', '周杰伦', rules), isTrue);
+        expect(RoamScorer.matchesDislike('七里香', '周杰伦', rules), isFalse);
+      });
+
+      test('matches song+artist rule across title variants and multi-artist credits', () {
+        const rules = <RoamDislikeRule>[
+          (fingerprint: 'unused', name: '起风了', singer: '买辣椒也用券'),
+        ];
+        expect(
+          RoamScorer.matchesDislike('起风了 (Live)', '买辣椒也用券', rules),
+          isTrue,
+        );
+        expect(
+          RoamScorer.matchesDislike('起风了', '买辣椒也用券、合作歌手', rules),
+          isTrue,
+        );
+        expect(
+          RoamScorer.matchesDislike('起风了', '合作歌手 / 买辣椒也用券', rules),
+          isTrue,
+        );
+        expect(
+          RoamScorer.matchesDislike('起风了', '其他歌手', rules),
+          isFalse,
+        );
+      });
+
+      test('matches song-only rule for any singer', () {
+        const rules = <RoamDislikeRule>[
+          (fingerprint: 'unused', name: '孤勇者', singer: null),
+        ];
+        expect(RoamScorer.matchesDislike('孤勇者', '陈奕迅', rules), isTrue);
+        expect(RoamScorer.matchesDislike('孤勇者 (Live)', '任意翻唱歌手', rules), isTrue);
+        expect(RoamScorer.matchesDislike('十年', '陈奕迅', rules), isFalse);
+      });
+
+      test('matches artist-only rule for single-artist and multi-artist tracks (Defect #3)', () {
+        const nullNameRules = <RoamDislikeRule>[
+          (fingerprint: 'unused', name: null, singer: '某屏蔽歌手'),
+        ];
+        const emptyNameRules = <RoamDislikeRule>[
+          (fingerprint: 'unused', name: '', singer: '某屏蔽歌手'),
+        ];
+
+        for (final rules in [nullNameRules, emptyNameRules]) {
+          expect(RoamScorer.matchesDislike('任意歌曲', '某屏蔽歌手', rules), isTrue);
+          expect(
+            RoamScorer.matchesDislike('合唱歌曲', '某屏蔽歌手、周杰伦', rules),
+            isTrue,
+          );
+          expect(
+            RoamScorer.matchesDislike('合唱歌曲', '周杰伦 / 某屏蔽歌手', rules),
+            isTrue,
+          );
+          expect(RoamScorer.matchesDislike('任意歌曲', '周杰伦', rules), isFalse);
+        }
+      });
+
+      test('returns false for empty rules or non-matching tracks', () {
+        expect(RoamScorer.matchesDislike('晴天', '周杰伦', const []), isFalse);
+        const rules = <RoamDislikeRule>[
+          (fingerprint: 'other|artist', name: '夜曲', singer: '周杰伦'),
+        ];
+        expect(RoamScorer.matchesDislike('稻香', '周杰伦', rules), isFalse);
+      });
+    });
+
+    group('pickAnchorSeeds (Defect #2)', () {
+      test('selects 3 distinct artists deterministically with precomputed sortScore', () {
+        // Construct 20 seeds where top weights share duplicate artists so a broken
+        // single-pass check against only the primary artist would pick duplicates
+        // for slots 2 and 3.
+        final seeds = <WeightedSeed>[
+          for (var i = 0; i < 6; i++)
+            WeightedSeed(
+              track: _track('a_$i', '歌曲A$i', '歌手A'),
+              fingerprint: RoamNormalize.trackFingerprint('歌曲A$i', '歌手A'),
+              artist: RoamNormalize.primaryArtist('歌手A'),
+              weight: 10.0 - i * 0.1,
+            ),
+          for (var i = 0; i < 6; i++)
+            WeightedSeed(
+              track: _track('b_$i', '歌曲B$i', '歌手B'),
+              fingerprint: RoamNormalize.trackFingerprint('歌曲B$i', '歌手B'),
+              artist: RoamNormalize.primaryArtist('歌手B'),
+              weight: 9.8 - i * 0.1,
+            ),
+          for (var i = 0; i < 8; i++)
+            WeightedSeed(
+              track: _track('c_$i', '歌曲C$i', '歌手${i + 3}'),
+              fingerprint: RoamNormalize.trackFingerprint('歌曲C$i', '歌手${i + 3}'),
+              artist: RoamNormalize.primaryArtist('歌手${i + 3}'),
+              weight: 4.0 - i * 0.1,
+            ),
+        ];
+
+        final session = RoamSessionAffinityState();
+        final run1 = RoamScorer.pickAnchorSeeds(seeds, session, count: 3, rng: Random(42));
+        final run2 = RoamScorer.pickAnchorSeeds(seeds, session, count: 3, rng: Random(42));
+
+        expect(run1.length, 3);
+        expect(run1.map((s) => s.artist).toSet().length, 3);
+        expect(
+          run1.map((s) => s.fingerprint).toList(),
+          equals(run2.map((s) => s.fingerprint).toList()),
+        );
+      });
+
+      test('falls back to same-artist seeds only when fewer distinct artists exist', () {
+        final seeds = [
+          WeightedSeed(
+            track: _track('1', '歌1', '唯一歌手'),
+            fingerprint: RoamNormalize.trackFingerprint('歌1', '唯一歌手'),
+            artist: RoamNormalize.primaryArtist('唯一歌手'),
+            weight: 5.0,
+          ),
+          WeightedSeed(
+            track: _track('2', '歌2', '唯一歌手'),
+            fingerprint: RoamNormalize.trackFingerprint('歌2', '唯一歌手'),
+            artist: RoamNormalize.primaryArtist('唯一歌手'),
+            weight: 4.0,
+          ),
+          WeightedSeed(
+            track: _track('3', '歌3', '唯一歌手'),
+            fingerprint: RoamNormalize.trackFingerprint('歌3', '唯一歌手'),
+            artist: RoamNormalize.primaryArtist('唯一歌手'),
+            weight: 3.0,
+          ),
+        ];
+        final chosen = RoamScorer.pickAnchorSeeds(
+          seeds,
+          RoamSessionAffinityState(),
+          count: 3,
+          rng: Random(7),
+        );
+        expect(chosen.length, 3);
+        expect(chosen.map((s) => s.fingerprint).toSet().length, 3);
+      });
+    });
+
+    group('rankCooccurringTrackIds', () {
+      test('prioritizes multi-playlist co-occurrence and excludes specified ids', () {
+        final ranked = RoamScorer.rankCooccurringTrackIds(
+          const [
+            (id: 'pl_1', trackIds: ['10', '20', '30'], tags: ['华语'], weight: 1.0),
+            (id: 'pl_2', trackIds: ['20', '40'], tags: ['民谣'], weight: 1.0),
+          ],
+          {'10'},
+        );
+        expect(ranked.first.wySongId, '20');
+        expect(ranked.first.cooccurCount, 2);
+        expect(ranked.first.sourcePlaylistIds, containsAll(['pl_1', 'pl_2']));
+        expect(ranked.first.tags, containsAll(['华语', '民谣']));
+        expect(ranked.any((e) => e.wySongId == '10'), isFalse);
+      });
+    });
+
+    group('selectRoamBatch', () {
+      ScoredCandidate candidate({
+        required String id,
+        required String name,
+        required String singer,
+        required double baseScore,
+        required RoamRouteKind route,
+        String? playlistId,
+        List<String> tags = const [],
+      }) {
+        final t = _track(id, name, singer);
+        return ScoredCandidate(
+          track: t,
+          fingerprint: RoamNormalize.trackFingerprint(name, singer),
+          artist: RoamNormalize.primaryArtist(singer),
+          baseScore: baseScore,
+          reason: RoamTrackReason(
+            route: route,
+            label: route.name,
+            sourcePlaylistId: playlistId,
+            tags: tags,
+          ),
+        );
+      }
+
+      test('filters noise, artist-only dislikes, and explore library/7-day recent tracks', () {
+        const twoDaysMs = 2 * 24 * 60 * 60 * 1000;
+        const tenDaysMs = 10 * 24 * 60 * 60 * 1000;
+
+        final libFp = RoamNormalize.trackFingerprint('曲库旧歌', '歌手Lib');
+        final recent7dFp = RoamNormalize.trackFingerprint('近期听过', '歌手Recent7');
+        final recent10dFp = RoamNormalize.trackFingerprint('十天前听过', '歌手Recent10');
+
+        final candidates = [
+          candidate(
+            id: 'noise',
+            name: '某首歌 (伴奏)',
+            singer: '歌手Noise',
+            baseScore: 10.0,
+            route: RoamRouteKind.cooccur,
+          ),
+          candidate(
+            id: 'disliked_artist',
+            name: '拉黑歌手新歌',
+            singer: '拉黑歌手、合作者',
+            baseScore: 9.5,
+            route: RoamRouteKind.cooccur,
+          ),
+          candidate(
+            id: 'in_library',
+            name: '曲库旧歌',
+            singer: '歌手Lib',
+            baseScore: 9.0,
+            route: RoamRouteKind.cooccur,
+          ),
+          candidate(
+            id: 'recent_7d',
+            name: '近期听过',
+            singer: '歌手Recent7',
+            baseScore: 8.5,
+            route: RoamRouteKind.cooccur,
+          ),
+          candidate(
+            id: 'recent_10d',
+            name: '十天前听过',
+            singer: '歌手Recent10',
+            baseScore: 7.0,
+            route: RoamRouteKind.cooccur,
+          ),
+          candidate(
+            id: 'fresh',
+            name: '全新探索曲',
+            singer: '新歌手',
+            baseScore: 6.5,
+            route: RoamRouteKind.tagExplore,
+          ),
+        ];
+
+        final picked = RoamScorer.selectRoamBatch(
+          mode: RoamMode.explore,
+          candidates: candidates,
+          batchSize: 10,
+          dislikeRules: const [
+            (fingerprint: 'artist_only', name: null, singer: '拉黑歌手'),
+          ],
+          libraryFingerprints: {libFp},
+          recentPlayedMap: {
+            recent7dFp: nowMs - twoDaysMs,
+            recent10dFp: nowMs - tenDaysMs,
+          },
+          profile: const RoamProfileData(),
+          session: RoamSessionAffinityState(),
+          seedNames: const [],
+          nowMs: nowMs,
+          rng: Random(1),
+        );
+
+        final pickedIds = picked.map((e) => e.track.id).toSet();
+        expect(pickedIds, isNot(contains('noise')));
+        expect(pickedIds, isNot(contains('disliked_artist')));
+        expect(pickedIds, isNot(contains('in_library')));
+        expect(pickedIds, isNot(contains('recent_7d')));
+        expect(pickedIds, containsAll(['recent_10d', 'fresh']));
+      });
+
+      test('enforces 5-track artist sliding window and 3-track playlist sliding window', () {
+        final candidates = <ScoredCandidate>[
+          // 3 very high-scoring tracks by the SAME artist and SAME playlist
+          for (var i = 0; i < 3; i++)
+            candidate(
+              id: 'dup_$i',
+              name: '同歌手曲$i',
+              singer: '热门歌手',
+              baseScore: 10.0 - i * 0.05,
+              route: RoamRouteKind.cooccur,
+              playlistId: 'pl_hot',
+            ),
+          // 6 tracks with distinct artists and distinct playlists
+          for (var i = 0; i < 6; i++)
+            candidate(
+              id: 'uniq_$i',
+              name: '独立曲$i',
+              singer: '独立歌手$i',
+              baseScore: 7.0 - i * 0.05,
+              route: RoamRouteKind.cooccur,
+              playlistId: 'pl_$i',
+            ),
+        ];
+
+        final picked = RoamScorer.selectRoamBatch(
+          mode: RoamMode.defaultMode,
+          candidates: candidates,
+          batchSize: 6,
+          dislikeRules: const [],
+          libraryFingerprints: const {},
+          recentPlayedMap: const {},
+          profile: const RoamProfileData(),
+          session: RoamSessionAffinityState(),
+          seedNames: const [],
+          nowMs: nowMs,
+          rng: Random(11),
+        );
+
+        expect(picked.length, 6);
+
+        // Verify 5-track artist window: no artist repeats within 4 preceding tracks
+        final artists = picked.map((e) => RoamNormalize.primaryArtist(e.track.singer)).toList();
+        for (var i = 0; i < artists.length; i++) {
+          final start = max(0, i - 4);
+          final prevWindow = artists.sublist(start, i);
+          expect(
+            prevWindow.contains(artists[i]),
+            isFalse,
+            reason: 'Artist ${artists[i]} repeated within 5-track window at index $i: $artists',
+          );
+        }
+
+        // Verify 3-track playlist window: no playlist repeats within 2 preceding tracks
+        final playlists = picked.map((e) => e.reason.sourcePlaylistId).toList();
+        for (var i = 0; i < playlists.length; i++) {
+          final pl = playlists[i];
+          if (pl == null) continue;
+          final start = max(0, i - 2);
+          final prevWindow = playlists.sublist(start, i);
+          expect(
+            prevWindow.contains(pl),
+            isFalse,
+            reason: 'Playlist $pl repeated within 3-track window at index $i: $playlists',
+          );
+        }
+      });
+
+      test('respects kRoamRouteQuotas across routes in familiar mode', () {
+        // In familiar mode: familiar=0.48 (5 of 10), cooccur=0.25 (3 of 10), artistDeep=0.17 (2 of 10)
+        final candidates = <ScoredCandidate>[
+          for (var i = 0; i < 8; i++)
+            candidate(
+              id: 'co_$i',
+              name: '共现$i',
+              singer: '共现歌手$i',
+              baseScore: 9.0, // higher base score than familiar to prove quotas govern Pass 1
+              route: RoamRouteKind.cooccur,
+            ),
+          for (var i = 0; i < 8; i++)
+            candidate(
+              id: 'fam_$i',
+              name: '熟悉$i',
+              singer: '熟悉歌手$i',
+              baseScore: 5.0,
+              route: RoamRouteKind.familiar,
+            ),
+          for (var i = 0; i < 5; i++)
+            candidate(
+              id: 'art_$i',
+              name: '延伸$i',
+              singer: '延伸歌手$i',
+              baseScore: 4.5,
+              route: RoamRouteKind.artistDeep,
+            ),
+        ];
+
+        final picked = RoamScorer.selectRoamBatch(
+          mode: RoamMode.familiar,
+          candidates: candidates,
+          batchSize: 10,
+          dislikeRules: const [],
+          libraryFingerprints: const {},
+          recentPlayedMap: const {},
+          profile: const RoamProfileData(),
+          session: RoamSessionAffinityState(),
+          seedNames: const [],
+          nowMs: nowMs,
+          rng: Random(99),
+        );
+
+        final familiarCount =
+            picked.where((item) => item.reason.route == RoamRouteKind.familiar).length;
+        final cooccurCount =
+            picked.where((item) => item.reason.route == RoamRouteKind.cooccur).length;
+        final artistDeepCount =
+            picked.where((item) => item.reason.route == RoamRouteKind.artistDeep).length;
+
+        expect(picked.length, 10);
+        expect(familiarCount, (10 * kRoamRouteQuotas[RoamMode.familiar]![RoamRouteKind.familiar]!).round());
+        expect(cooccurCount, (10 * kRoamRouteQuotas[RoamMode.familiar]![RoamRouteKind.cooccur]!).round());
+        expect(artistDeepCount, (10 * kRoamRouteQuotas[RoamMode.familiar]![RoamRouteKind.artistDeep]!).round());
+      });
+    });
+
+    group('buildWeightedSeeds & buildProfileSummary', () {
+      test('prefers wy track on duplicate merge, applies decayed events, and drops adjusted <= 0.1', () {
+        final loveTx = _track('tx_1', '晴天', '周杰伦', source: 'tx', musicId: 'tx1');
+        final customWy = _track('wy_1', '晴天 (Live)', '周杰伦', source: 'wy', musicId: 'wy1');
+        final dislikedByEvent = _track('wy_2', '被踩歌', '歌手X', source: 'wy', musicId: 'wy2');
+        final recentTrack = _track('wy_3', '常听歌', '歌手Y', source: 'wy', musicId: 'wy3');
+
+        final profile = RoamProfileData(
+          events: [
+            RoamEventRecord(
+              ts: nowMs,
+              fingerprint: RoamNormalize.trackFingerprint('被踩歌', '歌手X'),
+              artist: RoamNormalize.primaryArtist('歌手X'),
+              event: RoamFeedbackType.dislike,
+            ),
+            RoamEventRecord(
+              ts: nowMs,
+              fingerprint: RoamNormalize.trackFingerprint('晴天', '周杰伦'),
+              artist: RoamNormalize.primaryArtist('周杰伦'),
+              event: RoamFeedbackType.like,
+            ),
+          ],
+          tagWeights: {
+            '民谣': const RoamWeightedEntry(score: 3.0, updatedAt: nowMs),
+            '摇滚': const RoamWeightedEntry(score: 1.5, updatedAt: nowMs),
+            '过期低分': const RoamWeightedEntry(score: 0.1, updatedAt: nowMs),
+          },
+          preferredColdTags: const ['民谣', '后摇'],
+        );
+
+        final seeds = RoamScorer.buildWeightedSeeds(
+          loveTracks: [loveTx, dislikedByEvent],
+          customTracks: [customWy],
+          recentTracks: [recentTrack],
+          profile: profile,
+          dislikeRules: const [],
+          nowMs: nowMs,
+        );
+
+        // '被踩歌' has 4.0 + (-6.0 * 1.0) = -2.0 <= 0.1 -> excluded
+        expect(seeds.any((s) => s.track.id == 'wy_2'), isFalse);
+
+        // '晴天' merged love (4.0) + custom (1.8) + like (2.5) = 8.3 and preferred wy track
+        final qingtian = seeds.firstWhere((s) => s.track.name.contains('晴天'));
+        expect(qingtian.track.source, 'wy');
+        expect(qingtian.track.id, 'wy_1');
+        expect(qingtian.weight, closeTo(8.3, 0.001));
+
+        // Summary with 2 seeds -> hasTasteHistory == false
+        final summary2 = RoamScorer.buildProfileSummary(
+          RoamSeedLibrarySnapshot(
+            loveTracks: [loveTx, dislikedByEvent],
+            customTracks: [customWy],
+            recentTracks: [recentTrack],
+            dislikeRules: const [],
+            profile: profile,
+          ),
+          nowMs: nowMs,
+        );
+        expect(summary2.hasTasteHistory, isFalse);
+        expect(summary2.libraryCount, 2);
+        expect(summary2.roamListenCount, 1);
+        expect(summary2.topTags, ['民谣', '摇滚']);
+        expect(summary2.preferredColdTags, ['民谣', '后摇']);
+
+        // Summary with 3 valid seeds -> hasTasteHistory == true
+        final summary3 = RoamScorer.buildProfileSummary(
+          RoamSeedLibrarySnapshot(
+            loveTracks: [loveTx, _track('wy_4', '第三首歌', '歌手Z')],
+            customTracks: [customWy],
+            recentTracks: [recentTrack],
+            dislikeRules: const [],
+            profile: profile,
+          ),
+          nowMs: nowMs,
+        );
+        expect(summary3.hasTasteHistory, isTrue);
+        expect(summary3.libraryCount, 3);
+      });
+
+      test('RoamProfileData serializes, deserializes, and copies cleanly', () {
+        const original = RoamProfileData(
+          events: [
+            RoamEventRecord(
+              ts: nowMs,
+              fingerprint: '歌|手',
+              artist: '手',
+              event: RoamFeedbackType.complete,
+              tags: ['民谣'],
+            ),
+          ],
+          tagWeights: {'民谣': RoamWeightedEntry(score: 2.5, updatedAt: nowMs)},
+          artistAffinity: {'手': RoamWeightedEntry(score: 1.8, updatedAt: nowMs)},
+          recentPlayed: {'歌|手': nowMs},
+          preferredColdTags: ['民谣'],
+        );
+
+        final roundTrip = RoamProfileData.fromJson(original.toJson());
+        expect(roundTrip.events.length, 1);
+        expect(roundTrip.events.first.event, RoamFeedbackType.complete);
+        expect(roundTrip.events.first.tags, ['民谣']);
+        expect(roundTrip.tagWeights['民谣']?.score, 2.5);
+        expect(roundTrip.artistAffinity['手']?.score, 1.8);
+        expect(roundTrip.recentPlayed['歌|手'], nowMs);
+        expect(roundTrip.preferredColdTags, ['民谣']);
+
+        final updated = roundTrip.copyWith(preferredColdTags: const ['摇滚', '后摇']);
+        expect(updated.preferredColdTags, ['摇滚', '后摇']);
+        expect(updated.events.length, 1);
+      });
+    });
+
+    group('RoamSessionAffinityState (Defect #4)', () {
+      test('skipMid resets consecutiveEarlySkips so skipEarly -> skipMid -> skipEarly does not pivot', () {
+        final state = RoamSessionAffinityState();
+
+        final r1 = state.applyFeedback(
+          fingerprint: 's1|a1',
+          artist: 'a1',
+          event: RoamFeedbackType.skipEarly,
+          tags: const ['民谣'],
+        );
+        expect(r1.consecutiveEarlySkips, 1);
+        expect(r1.shouldRefreshUpcoming, isFalse);
+
+        final r2 = state.applyFeedback(
+          fingerprint: 's2|a2',
+          artist: 'a2',
+          event: RoamFeedbackType.skipMid,
+          tags: const ['民谣'],
+        );
+        expect(r2.consecutiveEarlySkips, 0);
+        expect(r2.shouldRefreshUpcoming, isFalse);
+        expect(state.consecutiveEarlySkips, 0);
+
+        final r3 = state.applyFeedback(
+          fingerprint: 's3|a3',
+          artist: 'a3',
+          event: RoamFeedbackType.skipEarly,
+          tags: const ['民谣'],
+        );
+        expect(r3.consecutiveEarlySkips, 1);
+        expect(r3.shouldRefreshUpcoming, isFalse);
+        expect(state.consecutiveEarlySkips, 1);
+        expect(state.excludedClusterArtists, isEmpty);
+      });
+
+      test('two consecutive skipEarly triggers pivot, excludes artist, and resets counter', () {
+        final state = RoamSessionAffinityState();
+
+        final r1 = state.applyFeedback(
+          fingerprint: 's1|a1',
+          artist: 'a1',
+          event: RoamFeedbackType.skipEarly,
+          tags: const [],
+        );
+        expect(r1.shouldRefreshUpcoming, isFalse);
+        expect(r1.consecutiveEarlySkips, 1);
+
+        final r2 = state.applyFeedback(
+          fingerprint: 's2|a2',
+          artist: 'a2',
+          event: RoamFeedbackType.skipEarly,
+          tags: const [],
+        );
+        expect(r2.shouldRefreshUpcoming, isTrue);
+        expect(state.excludedClusterArtists, contains('a2'));
+        expect(state.consecutiveEarlySkips, 0);
+      });
+
+      test('clamps playlistPenalties at -4.0 across repeated skipEarly and dislike', () {
+        final state = RoamSessionAffinityState();
+
+        for (var i = 0; i < 6; i++) {
+          state.applyFeedback(
+            fingerprint: 's$i|a$i',
+            artist: 'a$i',
+            event: i.isEven ? RoamFeedbackType.skipEarly : RoamFeedbackType.dislike,
+            tags: const [],
+            sourcePlaylistId: 'pl_bad',
+          );
+        }
+
+        expect(state.playlistPenalties['pl_bad'], -4.0);
+      });
+
+      test('playError records fingerprint without mutating boosts, penalties, or skip streak', () {
+        final state = RoamSessionAffinityState();
+
+        // Prime state with 1 early skip
+        state.applyFeedback(
+          fingerprint: 's1|a1',
+          artist: 'a1',
+          event: RoamFeedbackType.skipEarly,
+          tags: const ['摇滚'],
+          sourcePlaylistId: 'pl_1',
+        );
+        final prevArtistBoost = state.artistBoosts['a1'];
+        final prevTagBoost = state.tagBoosts['摇滚'];
+        final prevPenalty = state.playlistPenalties['pl_1'];
+
+        final resp = state.applyFeedback(
+          fingerprint: 'err_song|a1',
+          artist: 'a1',
+          event: RoamFeedbackType.playError,
+          tags: const ['摇滚'],
+          sourcePlaylistId: 'pl_1',
+        );
+
+        expect(state.sessionPlayedFingerprints, contains('err_song|a1'));
+        expect(state.artistBoosts['a1'], prevArtistBoost);
+        expect(state.tagBoosts['摇滚'], prevTagBoost);
+        expect(state.playlistPenalties['pl_1'], prevPenalty);
+        expect(state.consecutiveEarlySkips, 1);
+        expect(resp.shouldRefreshUpcoming, isFalse);
+        expect(resp.consecutiveEarlySkips, 1);
+      });
+
+      test('trimMemory bounds sessionPlayedFingerprints (520->400), recentArtists (35->30), recentPlaylists (25->20)', () {
+        final state = RoamSessionAffinityState();
+        for (var i = 0; i < 520; i++) {
+          state.sessionPlayedFingerprints.add('fp_$i');
+        }
+        for (var i = 0; i < 35; i++) {
+          state.recentArtists.add('artist_$i');
+        }
+        for (var i = 0; i < 25; i++) {
+          state.recentPlaylists.add('pl_$i');
+        }
+
+        state.trimMemory();
+
+        expect(state.sessionPlayedFingerprints.length, 400);
+        expect(state.sessionPlayedFingerprints.contains('fp_0'), isFalse);
+        expect(state.sessionPlayedFingerprints.contains('fp_119'), isFalse);
+        expect(state.sessionPlayedFingerprints.contains('fp_120'), isTrue);
+        expect(state.sessionPlayedFingerprints.contains('fp_519'), isTrue);
+
+        expect(state.recentArtists.length, 30);
+        expect(state.recentArtists.first, 'artist_5');
+        expect(state.recentArtists.last, 'artist_34');
+
+        expect(state.recentPlaylists.length, 20);
+        expect(state.recentPlaylists.first, 'pl_5');
+        expect(state.recentPlaylists.last, 'pl_24');
+      });
+    });
+
+    group('resolveExplorationTags & buildSeedSummary', () {
+      test('down-weights broad tags by 0.45 relative to specific tags and supports fallbacks', () {
+        final profile = RoamProfileData(
+          tagWeights: {
+            '流行': const RoamWeightedEntry(score: 4.0, updatedAt: nowMs), // 4.0 * 0.45 = 1.8
+            '华语': const RoamWeightedEntry(score: 3.0, updatedAt: nowMs), // 3.0 * 0.45 = 1.35
+            '后摇': const RoamWeightedEntry(score: 2.5, updatedAt: nowMs), // 2.5 * 1.0 = 2.5
+          },
+          preferredColdTags: const ['电子', '爵士'],
+        );
+
+        final resolved = RoamScorer.resolveExplorationTags(
+          coldStartTags: const [],
+          profile: profile,
+          session: RoamSessionAffinityState(),
+          batchTags: const {},
+          nowMs: nowMs,
+        );
+        expect(resolved, ['后摇', '流行', '华语']);
+
+        // Explicit coldStartTags take precedence
+        final explicitCold = RoamScorer.resolveExplorationTags(
+          coldStartTags: const ['粤语', '民谣'],
+          profile: profile,
+          session: RoamSessionAffinityState(),
+          batchTags: const {},
+          nowMs: nowMs,
+        );
+        expect(explicitCold, ['粤语', '民谣']);
+
+        // Falls back to preferredColdTags when no scored tags
+        final fallbackPreferred = RoamScorer.resolveExplorationTags(
+          coldStartTags: const [],
+          profile: const RoamProfileData(preferredColdTags: ['电子', '爵士']),
+          session: RoamSessionAffinityState(),
+          batchTags: const {},
+          nowMs: nowMs,
+        );
+        expect(fallbackPreferred, ['电子', '爵士']);
+
+        // Falls back to default ['华语', '粤语', '民谣'] when everything is empty
+        final fallbackDefault = RoamScorer.resolveExplorationTags(
+          coldStartTags: const [],
+          profile: const RoamProfileData(),
+          session: RoamSessionAffinityState(),
+          batchTags: const {},
+          nowMs: nowMs,
+        );
+        expect(fallbackDefault, ['华语', '粤语', '民谣']);
+      });
+
+      test('buildSeedSummary produces exact Chinese copy for seed, anchor, tag, and default modes', () {
+        final seedTrack = _track('wy_1', '晴天', '周杰伦');
+        final anchors = [
+          WeightedSeed(
+            track: _track('wy_1', '晴天', '周杰伦'),
+            fingerprint: '晴天|周杰伦',
+            artist: '周杰伦',
+            weight: 5.0,
+          ),
+          WeightedSeed(
+            track: _track('wy_2', '七里香', '周杰伦'),
+            fingerprint: '七里香|周杰伦',
+            artist: '周杰伦',
+            weight: 4.0,
+          ),
+        ];
+
+        expect(
+          RoamScorer.buildSeedSummary(
+            mode: RoamMode.seed,
+            seedTrack: seedTrack,
+            anchors: anchors,
+            tags: const ['华语'],
+          ),
+          '基于《晴天》开启单曲漫游',
+        );
+        expect(
+          RoamScorer.buildSeedSummary(
+            mode: RoamMode.defaultMode,
+            anchors: anchors,
+            tags: const ['华语'],
+          ),
+          '基于你的常听口味（《晴天》、《七里香》等）生成',
+        );
+        expect(
+          RoamScorer.buildSeedSummary(
+            mode: RoamMode.defaultMode,
+            anchors: const [],
+            tags: const ['民谣', '后摇', '摇滚'],
+          ),
+          '基于 民谣 · 后摇 风格为你开启漫游',
+        );
+        expect(
+          RoamScorer.buildSeedSummary(
+            mode: RoamMode.defaultMode,
+            anchors: const [],
+            tags: const [],
+          ),
+          '正在为你探索精选曲目',
+        );
+      });
+    });
+  });
+}
