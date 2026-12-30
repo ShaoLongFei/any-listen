@@ -76,6 +76,7 @@ export type PlaybackFsmEvent =
     }
   | { type: 'USER_PAUSE' }
   | { type: 'USER_STOP' }
+  | { type: 'QUEUE_ENDED' }
   | { type: 'TIMER_FIRED'; key: PlaybackTimerKey; trackId?: string | null }
 
 export type PlaybackFsmEffect =
@@ -570,6 +571,22 @@ export function transitionPlaybackFsm(
           { type: 'SET_ENGINE_PLAYING', value: false },
           { type: 'EMIT_PLAYER_STOP' },
           { type: 'SET_STATUS_KEY', key: 'player__stopped' },
+        ],
+      }
+    }
+
+    case 'QUEUE_ENDED': {
+      return {
+        state: {
+          ...state,
+          phase: 'idle',
+          traceId: null,
+          intentPlaying: false,
+          enginePlaying: false,
+        },
+        effects: [
+          { type: 'CANCEL_ALL_TIMERS' },
+          { type: 'SET_INTENT_PLAYING', value: false },
         ],
       }
     }

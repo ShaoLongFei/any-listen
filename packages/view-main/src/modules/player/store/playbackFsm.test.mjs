@@ -581,6 +581,36 @@ test('AUDIO_PLAYING leaving resolving cancels resolveLoad timer', () => {
   assert.ok(rPlaying.effects.some((e) => e.type === 'CANCEL_TIMER' && e.key === 'resolveLoad'))
 })
 
+test('QUEUE_ENDED clears intentPlaying and cancels timers without overwriting status text', () => {
+  const sAfterEnded = {
+    ...createInitialPlaybackFsmState(),
+    phase: 'idle',
+    trackId: 't1',
+    traceId: 'tr1',
+    intentPlaying: true,
+    enginePlaying: false,
+  }
+  const r = transitionPlaybackFsm(sAfterEnded, { type: 'QUEUE_ENDED' })
+  assert.equal(r.state.phase, 'idle')
+  assert.equal(r.state.traceId, null)
+  assert.equal(r.state.intentPlaying, false)
+  assert.equal(r.state.enginePlaying, false)
+  assert.ok(r.effects.some((e) => e.type === 'CANCEL_ALL_TIMERS'))
+  assert.ok(r.effects.some((e) => e.type === 'SET_INTENT_PLAYING' && e.value === false))
+  assert.ok(!r.effects.some((e) => e.type === 'SET_STATUS_KEY' || e.type === 'SET_STATUS_RAW'))
+  assert.ok(!r.effects.some((e) => e.type === 'ENGINE_PAUSE' || e.type === 'ENGINE_STOP' || e.type === 'EMIT_PLAYER_STOP'))
+
+  // Subsequent RESOLVE_REQUEST is ignored because intentPlaying is false
+  const rResolve = transitionPlaybackFsm(r.state, {
+    type: 'RESOLVE_REQUEST',
+    trackId: 't1',
+    traceId: 'tr2',
+    autoSkipOnError: true,
+  })
+  assert.equal(rResolve.state, r.state)
+  assert.deepEqual(rResolve.effects, [])
+})
+
 test('createTimerRegistry replaces duplicate keys, cancels individual keys, and cancelAll clears everything', () => {
   let nextId = 1
   const scheduled = new Map()

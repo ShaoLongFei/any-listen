@@ -1,5 +1,7 @@
 import { createAudio } from '@/plugins/player'
 
+import { playbackDriver } from '../store/playbackDriver'
+import { skipNext } from '../store/playerActions'
 import { initMediaDevice } from './mediaDevice'
 // import usePlayStatus from './usePlayStatus'
 import { initMediaSessionInfo } from './mediaSessionInfo'
@@ -18,6 +20,7 @@ import { initRoamPlayerBridge } from '@/modules/roam/index.svelte'
 
 export const initPlayer = () => {
   createAudio()
+  playbackDriver.setSkipNextHandler((isAuto) => skipNext(isAuto))
 
   initPlayerEvent()
   initSoundEffect()

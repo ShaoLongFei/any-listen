@@ -37,8 +37,15 @@ export type { OnlineListMetaInfo }
 export { checkCollectMusic, loadImageUrl, loadMusicLyric }
 
 const randomNextCache = createRandomNextCache()
+let skipNextRegistered = false
+const ensureSkipNextHandler = () => {
+  if (skipNextRegistered) return
+  skipNextRegistered = true
+  playbackDriver.setSkipNextHandler((isAuto) => skipNext(isAuto))
+}
 
 export const setMusicUrl = (musicInfo: AnyListen.Music.MusicInfo, isRefresh?: boolean) => {
+  ensureSkipNextHandler()
   playbackDriver.requestMusicUrl(musicInfo, isRefresh)
 }
 
@@ -88,6 +95,7 @@ export const resetRandomNextMusicInfo = () => {
 }
 
 const handlePlay = () => {
+  ensureSkipNextHandler()
   resetRandomNextMusicInfo()
   const playMusicInfo = playerState.playMusicInfo
   if (!playMusicInfo) return
@@ -140,7 +148,7 @@ const applyNavDecision = (decision: QueueNavDecision) => {
       handleToggleStop()
       break
     case 'idle_end':
-      if (!playerState.playerPlaying) commit.setPlaying(false)
+      if (!playerState.playerPlaying) playbackDriver.handleQueueEnded()
       break
     case 'noop':
       break
@@ -166,9 +174,8 @@ export const skipPrev = async (isAutoSkip = false): Promise<void> => {
   applyNavDecision(decision)
 }
 
-playbackDriver.setSkipNextHandler((isAuto) => skipNext(isAuto))
-
 export const play = () => {
+  ensureSkipNextHandler()
   playbackDriver.handlePlayCommand()
 }
 
@@ -228,6 +235,10 @@ export const setCollectStatus = (status: boolean) => {
 
 export const release = async () => {
   stop()
-  setPlayMusicInfo(null)
+  resetMetadataGeneration()
+  playbackDriver.handleTrackChanged(null)
+  commit.setPlayMusicInfo(null)
+  commit.setMusicInfo(null)
+  commit.updatePlayIndex(-1, -1, null)
   await releasePlayer()
 }

@@ -263,6 +263,10 @@ export function createPlaybackDriver() {
     dispatch({ type: 'USER_STOP' })
   }
 
+  const handleQueueEnded = () => {
+    dispatch({ type: 'QUEUE_ENDED' })
+  }
+
   const handleTrackChanged = (trackId: string | null) => {
     dispatch({ type: 'TRACK_CHANGED', trackId })
   }
@@ -281,6 +285,7 @@ export function createPlaybackDriver() {
     handlePlayCommand,
     handlePauseCommand,
     handleStopCommand,
+    handleQueueEnded,
     handleTrackChanged,
     setSkipNextHandler,
   }
