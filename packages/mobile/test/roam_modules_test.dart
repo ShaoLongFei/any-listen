@@ -1,7 +1,10 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:any_listen_mobile/core/catalog/catalog_engine.dart';
 import 'package:any_listen_mobile/core/models/music_models.dart';
+import 'package:any_listen_mobile/core/roam/roam_candidate_fetcher.dart';
+import 'package:any_listen_mobile/core/roam/roam_engine.dart';
 import 'package:any_listen_mobile/core/roam/roam_graph_cache.dart';
 import 'package:any_listen_mobile/core/roam/roam_models.dart';
 import 'package:any_listen_mobile/core/roam/roam_profile_store.dart';
@@ -1411,4 +1414,456 @@ void main() {
       expect(httpRequests, 0);
     });
   });
+
+  group('RoamCandidateFetcher & RoamEngine', () {
+    const nowMs = 1767000000000;
+
+    test('RoamCandidateFetcher sets degraded and handles hot-chart fallback errors gracefully',
+        () async {
+      final catalog = _FailingHotChartCatalog(shouldThrow: true);
+      final graphClient = _EmptyWyGraphClient(catalog: catalog);
+      final fetcher = RoamCandidateFetcher(graphClient: graphClient);
+
+      final result = await fetcher.fetchCandidates(
+        mode: RoamMode.defaultMode,
+        anchorSeeds: [
+          WeightedSeed(
+            track: _track('wy_1', '锚点曲', '锚点歌手', musicId: '1'),
+            fingerprint: RoamNormalize.trackFingerprint('锚点曲', '锚点歌手'),
+            artist: RoamNormalize.primaryArtist('锚点歌手'),
+            weight: 4.0,
+          ),
+        ],
+        weightedSeeds: const [],
+        libraryFingerprints: const {},
+        recentPlayedMap: const {},
+        profile: const RoamProfileData(),
+        session: RoamSessionAffinityState(),
+        coldStartTags: const ['民谣'],
+        batchSize: 14,
+        nowMs: nowMs,
+      );
+
+      expect(result.degraded, isTrue);
+      expect(result.candidates, isEmpty);
+      expect(catalog.topSongsCalls, 1);
+      expect(catalog.lastSource, 'wy');
+      expect(catalog.lastBoardId, '3778678');
+
+      // When hot-chart fallback succeeds, candidates are populated under coldStart while staying degraded
+      final okCatalog = _FailingHotChartCatalog(
+        shouldThrow: false,
+        fallbackTracks: [
+          _track('wy_h1', '热榜歌1', '热榜歌手1', musicId: 'h1'),
+          _track('wy_h2', '热榜歌2', '热榜歌手2', musicId: 'h2'),
+        ],
+      );
+      final okFetcher = RoamCandidateFetcher(
+        graphClient: _EmptyWyGraphClient(catalog: okCatalog),
+      );
+      final okResult = await okFetcher.fetchCandidates(
+        mode: RoamMode.defaultMode,
+        anchorSeeds: const [],
+        weightedSeeds: const [],
+        libraryFingerprints: const {},
+        recentPlayedMap: const {},
+        profile: const RoamProfileData(),
+        session: RoamSessionAffinityState(),
+        coldStartTags: const ['民谣'],
+        batchSize: 14,
+        nowMs: nowMs,
+      );
+
+      expect(okResult.degraded, isTrue);
+      expect(okResult.candidates.length, 2);
+      expect(okResult.candidates.every((c) => c.reason.route == RoamRouteKind.coldStart), isTrue);
+      expect(okResult.candidates.every((c) => c.reason.label == '热门精选'), isTrue);
+    });
+
+    test('concurrent feedback during suspended start() is preserved when learnedTags merge (Defect #1)',
+        () async {
+      final db = MobileDatabase.open(':memory:');
+      addTearDown(db.close);
+
+      for (var i = 1; i <= 3; i++) {
+        db.addTrackToPlaylist(
+          'love',
+          _track('wy_seed_$i', '喜欢种子$i', '种子歌手$i', musicId: '100$i'),
+        );
+      }
+
+      final catalog = CatalogEngine(bundleCode: 'globalThis.initOnlineMetadataProvider = () => {};');
+      final gate = Completer<void>();
+      final entered = Completer<void>();
+      final graphClient = _SuspendingWyGraphClient(
+        catalog: catalog,
+        simiPlaylistsGate: gate,
+        simiPlaylistsEntered: entered,
+        discoveredTags: const ['夜晚', '爵士'],
+      );
+      final engine = RoamEngine(
+        db: db,
+        graphClient: graphClient,
+        rng: Random(7),
+        nowMs: () => nowMs,
+      );
+
+      final startFuture = engine.start(mode: RoamMode.defaultMode);
+      await entered.future;
+
+      final likedTrack = _track('wy_fb_like', '并发喜欢曲', '喜欢歌手A', musicId: '8001');
+      final dislikedTrack = _track('wy_fb_dis', '并发屏蔽曲', '屏蔽歌手B', musicId: '8002');
+      engine.feedback(
+        sessionId: 'concurrent_sid',
+        track: likedTrack,
+        event: RoamFeedbackType.like,
+        tags: const ['民谣'],
+      );
+      engine.feedback(
+        sessionId: 'concurrent_sid',
+        track: dislikedTrack,
+        event: RoamFeedbackType.dislike,
+        tags: const ['摇滚'],
+      );
+
+      gate.complete();
+      final batch = await startFuture;
+      expect(batch.tracks, isNotEmpty);
+
+      final persisted = RoamProfileStore(db: db).loadProfile();
+      expect(
+        persisted.events.any(
+          (e) =>
+              e.event == RoamFeedbackType.like &&
+              e.fingerprint == RoamNormalize.trackFingerprint('并发喜欢曲', '喜欢歌手A'),
+        ),
+        isTrue,
+      );
+      expect(
+        persisted.events.any(
+          (e) =>
+              e.event == RoamFeedbackType.dislike &&
+              e.fingerprint == RoamNormalize.trackFingerprint('并发屏蔽曲', '屏蔽歌手B'),
+        ),
+        isTrue,
+      );
+      expect(
+        db.getDislikeList().any(
+          (r) => r.fingerprint == RoamNormalize.trackFingerprint('并发屏蔽曲', '屏蔽歌手B'),
+        ),
+        isTrue,
+      );
+      expect(persisted.tagWeights['民谣']?.score, greaterThan(0));
+      expect(persisted.tagWeights['摇滚']?.score, lessThan(0));
+      expect(persisted.tagWeights['夜晚']?.score, greaterThan(0));
+      expect(persisted.tagWeights['爵士']?.score, greaterThan(0));
+    });
+
+    test('nextBatch recovers unknown session preserving sessionId, excludes, batchSize, and max-8 cap (Defect #5)',
+        () async {
+      final db = MobileDatabase.open(':memory:');
+      addTearDown(db.close);
+
+      final catalog = CatalogEngine(bundleCode: 'globalThis.initOnlineMetadataProvider = () => {};');
+      final graphClient = _TagRichWyGraphClient(
+        catalog: catalog,
+        tracks: [
+          _track('wy_excl', '排除曲', '排除歌手', musicId: '9000'),
+          for (var i = 1; i <= 10; i++)
+            _track('wy_rec_$i', '恢复曲$i', '恢复歌手$i', musicId: '${9000 + i}'),
+        ],
+      );
+      final engine = RoamEngine(
+        db: db,
+        graphClient: graphClient,
+        rng: Random(13),
+        nowMs: () => nowMs,
+      );
+
+      final recovered = await engine.nextBatch(
+        sessionId: 'missing_sid',
+        excludeFingerprints: const ['排除曲|排除歌手'],
+        batchSize: 5,
+      );
+
+      expect(recovered.sessionId, 'missing_sid');
+      expect(recovered.tracks.length, lessThanOrEqualTo(5));
+      expect(recovered.tracks.length, 5);
+      expect(
+        recovered.tracks.any(
+          (item) => RoamNormalize.trackFingerprint(item.track.name, item.track.singer) == '排除曲|排除歌手',
+        ),
+        isFalse,
+      );
+
+      // Recovering 9 more distinct sessions enforces max-8 session eviction
+      for (var i = 0; i < 9; i++) {
+        final resp = await engine.nextBatch(sessionId: 'extra_sid_$i', batchSize: 2);
+        expect(resp.sessionId, 'extra_sid_$i');
+      }
+      expect(engine.debugSessionBatchMapCounts('missing_sid'), isNull);
+      expect(engine.debugSessionBatchMapCounts('extra_sid_0'), isNull);
+      expect(engine.debugSessionBatchMapCounts('extra_sid_1'), isNotNull);
+      expect(engine.debugSessionBatchMapCounts('extra_sid_8'), isNotNull);
+    });
+
+    test('feedback session hygiene: skipMid resets streak, playError skips SQLite, batch maps bounded <=200 trimmed to 150 (Defect #4)',
+        () async {
+      final db = MobileDatabase.open(':memory:');
+      addTearDown(db.close);
+
+      final catalog = CatalogEngine(bundleCode: 'globalThis.initOnlineMetadataProvider = () => {};');
+      final graphClient = _EmptyWyGraphClient(catalog: catalog);
+      final fetcher = _CountingCandidateFetcher(graphClient: graphClient);
+      final engine = RoamEngine(
+        db: db,
+        graphClient: graphClient,
+        candidateFetcher: fetcher,
+        rng: Random(19),
+        nowMs: () => nowMs,
+      );
+
+      final firstBatch = await engine.start(mode: RoamMode.defaultMode);
+      final sid = firstBatch.sessionId;
+      expect(firstBatch.tracks.length, 14);
+      final untouchedOldestTrack = firstBatch.tracks[5].track;
+      final untouchedOldestTag = firstBatch.tracks[5].reason.tags.first;
+
+      // skipEarly -> skipMid -> skipEarly must NOT pivot
+      final r1 = engine.feedback(
+        sessionId: sid,
+        track: firstBatch.tracks[0].track,
+        event: RoamFeedbackType.skipEarly,
+      );
+      expect(r1.shouldRefreshUpcoming, isFalse);
+      expect(r1.consecutiveEarlySkips, 1);
+
+      final r2 = engine.feedback(
+        sessionId: sid,
+        track: firstBatch.tracks[1].track,
+        event: RoamFeedbackType.skipMid,
+      );
+      expect(r2.shouldRefreshUpcoming, isFalse);
+      expect(r2.consecutiveEarlySkips, 0);
+
+      final r3 = engine.feedback(
+        sessionId: sid,
+        track: firstBatch.tracks[2].track,
+        event: RoamFeedbackType.skipEarly,
+      );
+      expect(r3.shouldRefreshUpcoming, isFalse);
+      expect(r3.consecutiveEarlySkips, 1);
+
+      // playError must not write to SQLite profile
+      final rawProfileBeforeError = db.getSetting('roam_profile_v1');
+      final rErr = engine.feedback(
+        sessionId: sid,
+        track: firstBatch.tracks[3].track,
+        event: RoamFeedbackType.playError,
+      );
+      expect(rErr.shouldRefreshUpcoming, isFalse);
+      expect(rErr.consecutiveEarlySkips, 1);
+      expect(db.getSetting('roam_profile_v1'), rawProfileBeforeError);
+
+      // Repeated batches keep lastBatchPlaylistIds & lastBatchTags bounded (<=200, trimmed to 150)
+      RoamBatchResponse latestBatch = firstBatch;
+      var sawTrimTo150 = false;
+      for (var i = 0; i < 12; i++) {
+        latestBatch = await engine.nextBatch(sessionId: sid, batchSize: 20);
+        final counts = engine.debugSessionBatchMapCounts(sid)!;
+        expect(counts.playlistIds, lessThanOrEqualTo(200));
+        expect(counts.tags, lessThanOrEqualTo(200));
+        if (counts.playlistIds == 150 && counts.tags == 150) {
+          sawTrimTo150 = true;
+        }
+      }
+      expect(sawTrimTo150, isTrue);
+
+      // Behavioral verification of map trimming: oldest track's cached tag was evicted, newest retained
+      final newestTrack = latestBatch.tracks.last.track;
+      final newestTag = latestBatch.tracks.last.reason.tags.first;
+      engine.feedback(sessionId: sid, track: untouchedOldestTrack, event: RoamFeedbackType.like);
+      engine.feedback(sessionId: sid, track: newestTrack, event: RoamFeedbackType.like);
+
+      final persisted = RoamProfileStore(db: db).loadProfile();
+      expect(persisted.tagWeights.containsKey(untouchedOldestTag), isFalse);
+      expect(persisted.tagWeights[newestTag]?.score, greaterThan(0));
+    });
+  });
+}
+
+class _FailingHotChartCatalog extends CatalogEngine {
+  _FailingHotChartCatalog({
+    required this.shouldThrow,
+    this.fallbackTracks = const [],
+  }) : super(bundleCode: 'globalThis.initOnlineMetadataProvider = () => {};');
+
+  final bool shouldThrow;
+  final List<MusicTrack> fallbackTracks;
+  int topSongsCalls = 0;
+  String? lastSource;
+  String? lastBoardId;
+
+  @override
+  Future<List<MusicTrack>> getTopSongsDetail({
+    required String source,
+    required String boardId,
+    int page = 1,
+    int limit = 50,
+    bool forceRefresh = false,
+  }) async {
+    topSongsCalls++;
+    lastSource = source;
+    lastBoardId = boardId;
+    if (shouldThrow) {
+      throw StateError('hot chart unavailable');
+    }
+    return fallbackTracks;
+  }
+}
+
+class _EmptyWyGraphClient extends WyGraphClient {
+  _EmptyWyGraphClient({required super.catalog});
+
+  @override
+  Future<({String wySongId, String? wyArtistId})?> resolveWySong(MusicTrack track) async => null;
+
+  @override
+  Future<List<({String id, String name, int trackCount})>> getSimiPlaylists(String wySongId) async =>
+      const [];
+
+  @override
+  Future<({String id, String name, List<String> trackIds, List<String> tags})?> getPlaylistTrackIds(
+    String playlistId,
+  ) async =>
+      null;
+
+  @override
+  Future<List<MusicTrack>> getSongsDetailBatch(List<String> wySongIds) async => const [];
+
+  @override
+  Future<List<MusicTrack>> getSimiSongs(String wySongId) async => const [];
+
+  @override
+  Future<List<MusicTrack>> getArtistTopSongs(String wyArtistId) async => const [];
+
+  @override
+  Future<({List<MusicTrack> tracks, String? playlistId})> getTagDiscoveryTracks(String tag) async =>
+      (tracks: const <MusicTrack>[], playlistId: null);
+}
+
+class _SuspendingWyGraphClient extends WyGraphClient {
+  _SuspendingWyGraphClient({
+    required super.catalog,
+    required this.simiPlaylistsGate,
+    required this.simiPlaylistsEntered,
+    required this.discoveredTags,
+  });
+
+  final Completer<void> simiPlaylistsGate;
+  final Completer<void> simiPlaylistsEntered;
+  final List<String> discoveredTags;
+
+  @override
+  Future<({String wySongId, String? wyArtistId})?> resolveWySong(MusicTrack track) async {
+    return (wySongId: track.musicId, wyArtistId: 'artist_1');
+  }
+
+  @override
+  Future<List<({String id, String name, int trackCount})>> getSimiPlaylists(String wySongId) async {
+    if (!simiPlaylistsEntered.isCompleted) {
+      simiPlaylistsEntered.complete();
+    }
+    await simiPlaylistsGate.future;
+    return const [
+      (id: 'pl_susp_1', name: '并发歌单1', trackCount: 20),
+      (id: 'pl_susp_2', name: '并发歌单2', trackCount: 20),
+    ];
+  }
+
+  @override
+  Future<({String id, String name, List<String> trackIds, List<String> tags})?> getPlaylistTrackIds(
+    String playlistId,
+  ) async {
+    return (
+      id: playlistId,
+      name: '并发歌单',
+      trackIds: const ['501', '502', '503', '504'],
+      tags: discoveredTags,
+    );
+  }
+
+  @override
+  Future<List<MusicTrack>> getSongsDetailBatch(List<String> wySongIds) async {
+    return wySongIds
+        .map((id) => _track('wy_$id', '发现曲$id', '发现歌手$id', musicId: id))
+        .toList();
+  }
+
+  @override
+  Future<List<MusicTrack>> getSimiSongs(String wySongId) async => const [];
+
+  @override
+  Future<List<MusicTrack>> getArtistTopSongs(String wyArtistId) async => const [];
+
+  @override
+  Future<({List<MusicTrack> tracks, String? playlistId})> getTagDiscoveryTracks(String tag) async =>
+      (tracks: const <MusicTrack>[], playlistId: null);
+}
+
+class _TagRichWyGraphClient extends _EmptyWyGraphClient {
+  _TagRichWyGraphClient({required super.catalog, required this.tracks});
+
+  final List<MusicTrack> tracks;
+
+  @override
+  Future<({List<MusicTrack> tracks, String? playlistId})> getTagDiscoveryTracks(String tag) async {
+    return (tracks: tracks, playlistId: 'wy:tag_$tag');
+  }
+}
+
+class _CountingCandidateFetcher extends RoamCandidateFetcher {
+  _CountingCandidateFetcher({required super.graphClient});
+
+  int _seq = 0;
+
+  @override
+  Future<RoamCandidateFetchResult> fetchCandidates({
+    required RoamMode mode,
+    required List<WeightedSeed> anchorSeeds,
+    required List<WeightedSeed> weightedSeeds,
+    required Set<String> libraryFingerprints,
+    required Map<String, int> recentPlayedMap,
+    required RoamProfileData profile,
+    required RoamSessionAffinityState session,
+    required List<String> coldStartTags,
+    required int batchSize,
+    required int nowMs,
+  }) async {
+    final candidates = <ScoredCandidate>[];
+    for (var i = 0; i < batchSize; i++) {
+      final idx = _seq++;
+      final t = _track('wy_cnt_$idx', '批次曲$idx', '批次歌手$idx', musicId: '${20000 + idx}');
+      candidates.add(
+        ScoredCandidate(
+          track: t,
+          fingerprint: RoamNormalize.trackFingerprint(t.name, t.singer),
+          artist: RoamNormalize.primaryArtist(t.singer),
+          baseScore: 6.0 - i * 0.01,
+          reason: RoamTrackReason(
+            route: RoamRouteKind.cooccur,
+            label: '同源歌单推荐',
+            sourcePlaylistId: 'pl_cnt_$idx',
+            tags: ['batch_tag_$idx'],
+          ),
+        ),
+      );
+    }
+    return RoamCandidateFetchResult(
+      candidates: candidates,
+      learnedTags: const {},
+      tagTargets: const ['民谣'],
+      degraded: false,
+    );
+  }
 }
