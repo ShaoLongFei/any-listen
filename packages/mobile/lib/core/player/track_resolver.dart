@@ -16,6 +16,7 @@ import '../storage/mobile_database.dart';
 import 'cross_platform_track_matcher.dart';
 import 'play_url_cache.dart';
 import 'prefetch_scheduler.dart';
+import 'source_preference_store.dart';
 import 'track_stream_racer.dart';
 import 'track_warmup_coordinator.dart';
 
@@ -50,8 +51,9 @@ class TrackResolver {
     this.downloadStore,
     this.commentAggregator,
     this.networkProbe,
+    SourcePreferenceStore? preferenceStore,
     this.onLog,
-  }) {
+  }) : preferenceStore = preferenceStore ?? SourcePreferenceStore(db: db) {
     _urlCache = PlayUrlCache(db: db);
     _matcher = CrossPlatformTrackMatcher(catalog: catalog, networkProbe: networkProbe);
     _streamRacer = TrackStreamRacer(
@@ -88,6 +90,7 @@ class TrackResolver {
   final DownloadStore? downloadStore;
   final CommentAggregator? commentAggregator;
   final NetworkProbeService? networkProbe;
+  final SourcePreferenceStore preferenceStore;
   final void Function(String level, String message)? onLog;
 
   late final PlayUrlCache _urlCache;
@@ -149,7 +152,51 @@ class TrackResolver {
 
   /// 4-tier waterfall: DownloadStore -> AudioCacheProxy -> in-flight join (700ms)
   /// / Tier-2 URL cache fast-open -> multi-wave hedged racing + cross-platform fallback.
+  /// Prioritizes any locally remembered per-track source preference unless [bypassPreference] is true.
   Future<ResolvedPlayableMedia> resolveForPlayback(
+    MusicTrack track, {
+    String? desiredQuality,
+    CancelToken? cancelToken,
+    bool allowNegativeCache = false,
+    bool bypassPreference = false,
+    void Function(String stage)? onStage,
+  }) async {
+    if (!bypassPreference) {
+      final savedPref = preferenceStore.getPreference(track);
+      final prefTrack = savedPref?.track;
+      if (prefTrack != null &&
+          (prefTrack.source != track.source || prefTrack.musicId != track.musicId)) {
+        try {
+          onLog?.call(
+            'info',
+            '[resolver] prioritizing saved source preference ${prefTrack.source}:${prefTrack.musicId} for ${track.name}',
+          );
+          return await _resolveSingleTrackForPlayback(
+            prefTrack,
+            desiredQuality: desiredQuality,
+            cancelToken: cancelToken,
+            allowNegativeCache: false,
+            onStage: onStage,
+          );
+        } catch (_) {
+          if (cancelToken?.isCancelled == true) rethrow;
+          onLog?.call(
+            'warn',
+            '[resolver] saved preferred source ${prefTrack.source} failed for ${track.name}, falling back to ${track.source}',
+          );
+        }
+      }
+    }
+    return _resolveSingleTrackForPlayback(
+      track,
+      desiredQuality: desiredQuality,
+      cancelToken: cancelToken,
+      allowNegativeCache: allowNegativeCache,
+      onStage: onStage,
+    );
+  }
+
+  Future<ResolvedPlayableMedia> _resolveSingleTrackForPlayback(
     MusicTrack track, {
     String? desiredQuality,
     CancelToken? cancelToken,

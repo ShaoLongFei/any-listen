@@ -9,6 +9,14 @@ export { hotSearch, tipSearch } from './searchMeta'
 export { getMusicLyric, getMusicLyricByExtensionSource, getLyric, lyricSearch } from './lyric'
 export { getMusicPic, getMusicPicByExtensionSource, musicPicSearch } from './musicPic'
 export { getMusicUrl, getMusicUrlByExtensionSource, prepareMusicUrl } from './musicUrl'
+export {
+  clearTrackSourcePreference,
+  getTrackSourcePreference,
+  initTrackSourcePreferences,
+  listTrackSourceCandidates,
+  normalizeTrackFingerprint,
+  saveTrackSourcePreference,
+} from './candidateSources'
 export { raceMusicUrls, validateMediaUrl } from './race'
 export { writeWinnerToCache } from './winnerCache'
 export { createAudioScheduler } from './prepare'

@@ -5,6 +5,7 @@
   import PlayBar from '@/components/layout/PlayBar/index.svelte'
   import PlayDetail from '@/components/layout/PlayDetail/index.svelte'
   import DownloadQualityModal from '@/components/common/DownloadQualityModal.svelte'
+  import SourceSwitcherPanel from '@/components/SourceSwitcher/SourceSwitcherPanel.svelte'
 </script>
 
 <div id="app-main">
@@ -17,6 +18,7 @@
 <PlayBar />
 <PlayDetail />
 <DownloadQualityModal />
+<SourceSwitcherPanel />
 
 <style lang="less">
   #app-main {

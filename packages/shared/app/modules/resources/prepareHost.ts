@@ -106,7 +106,8 @@ export const sessionMusicUrl = async (
         info.quality ?? settings['player.playQuality'],
         info.traceId,
         info.isRefresh,
-        onStage
+        onStage,
+        info.bypassPreference
       )
       recordPlaybackOutcome(true)
       return res
@@ -119,7 +120,8 @@ export const sessionMusicUrl = async (
           info.quality ?? settings['player.playQuality'],
           info.traceId,
           info.isRefresh,
-          onStage
+          onStage,
+          info.bypassPreference
         )
         recordPlaybackOutcome(true)
         return res

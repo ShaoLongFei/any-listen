@@ -21,6 +21,18 @@ export const createClientMusic = (channels: PreloadRemoteChannels) => {
     async getAudioPreparedUrl(musicInfo) {
       return remote.getAudioPreparedUrl(musicInfo)
     },
+    async listTrackSourceCandidates(musicInfo) {
+      return remote.listTrackSourceCandidates(musicInfo)
+    },
+    async getTrackSourcePreference(musicInfo) {
+      return remote.getTrackSourcePreference(musicInfo)
+    },
+    async saveTrackSourcePreference(params) {
+      return remote.saveTrackSourcePreference(params)
+    },
+    async clearTrackSourcePreference(musicInfo) {
+      return remote.clearTrackSourcePreference(musicInfo)
+    },
     async getMusicPic(info) {
       return remote.getMusicPic(info)
     },

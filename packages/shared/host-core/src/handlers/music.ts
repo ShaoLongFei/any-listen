@@ -1,4 +1,10 @@
 import {
+  clearTrackSourcePreference as defaultClearTrackSourcePreference,
+  getTrackSourcePreference as defaultGetTrackSourcePreference,
+  listTrackSourceCandidates as defaultListTrackSourceCandidates,
+  saveTrackSourcePreference as defaultSaveTrackSourcePreference,
+} from '@any-listen/app/modules/resources/candidateSources'
+import {
   clearPreparedAudio as defaultClearPreparedAudio,
   preparationSession as defaultPreparationSession,
   sessionMusicUrl as defaultSessionMusicUrl,
@@ -17,6 +23,10 @@ export interface MusicHandlerOptions {
   sessionPreparation?: typeof defaultSessionPreparation
   sessionPreparedUrl?: typeof defaultSessionPreparedUrl
   clearPreparedAudio?: typeof defaultClearPreparedAudio
+  listTrackSourceCandidates?: typeof defaultListTrackSourceCandidates
+  getTrackSourcePreference?: typeof defaultGetTrackSourcePreference
+  saveTrackSourcePreference?: typeof defaultSaveTrackSourcePreference
+  clearTrackSourcePreference?: typeof defaultClearTrackSourcePreference
 }
 
 export function createExposeMusic<TSession>(
@@ -30,6 +40,10 @@ export function createExposeMusic<TSession>(
   const sessionPreparationFn = options.sessionPreparation ?? defaultSessionPreparation
   const sessionPreparedUrlFn = options.sessionPreparedUrl ?? defaultSessionPreparedUrl
   const clearPreparedAudioFn = options.clearPreparedAudio ?? defaultClearPreparedAudio
+  const listTrackSourceCandidatesFn = options.listTrackSourceCandidates ?? defaultListTrackSourceCandidates
+  const getTrackSourcePreferenceFn = options.getTrackSourcePreference ?? defaultGetTrackSourcePreference
+  const saveTrackSourcePreferenceFn = options.saveTrackSourcePreference ?? defaultSaveTrackSourcePreference
+  const clearTrackSourcePreferenceFn = options.clearTrackSourcePreference ?? defaultClearTrackSourcePreference
 
   const getPrepSession = (session: TSession) =>
     preparationSessionFn(host.transport.getSessionKey(session), (release) => {
@@ -72,6 +86,18 @@ export function createExposeMusic<TSession>(
     },
     async getAudioPreparedUrl(session: TSession, musicInfo: AnyListen.Music.MusicInfo) {
       return sessionPreparedUrlFn(getPrepSession(session), musicInfo)
+    },
+    async listTrackSourceCandidates(_session: TSession, musicInfo: AnyListen.Music.MusicInfo) {
+      return listTrackSourceCandidatesFn(musicInfo)
+    },
+    async getTrackSourcePreference(_session: TSession, musicInfo: Pick<AnyListen.Music.MusicInfo, 'name' | 'singer'>) {
+      return getTrackSourcePreferenceFn(musicInfo)
+    },
+    async saveTrackSourcePreference(_session: TSession, params: AnyListen.IPCMusic.SaveTrackSourcePreferenceParams) {
+      return saveTrackSourcePreferenceFn(params)
+    },
+    async clearTrackSourcePreference(_session: TSession, musicInfo: Pick<AnyListen.Music.MusicInfo, 'name' | 'singer'>) {
+      return clearTrackSourcePreferenceFn(musicInfo)
     },
     async getMusicPic(_session: TSession, info: AnyListen.IPCMusic.GetMusicPicInfo) {
       return services.music.getMusicPic(info)
