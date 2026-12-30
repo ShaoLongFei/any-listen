@@ -7,9 +7,9 @@ import 'package:any_listen_mobile/core/download/download_enrichment_service.dart
 import 'package:any_listen_mobile/core/download/download_models.dart';
 import 'package:any_listen_mobile/core/download/download_playlist_sync.dart';
 import 'package:any_listen_mobile/core/download/download_scheduler.dart';
+import 'package:any_listen_mobile/core/download/download_service.dart';
 import 'package:any_listen_mobile/core/download/download_store.dart';
 import 'package:any_listen_mobile/core/download/download_task_executor.dart';
-import 'package:any_listen_mobile/core/download/download_types.dart';
 import 'package:any_listen_mobile/core/models/music_models.dart';
 import 'package:any_listen_mobile/core/net/network_probe.dart';
 import 'package:any_listen_mobile/core/storage/mobile_database.dart';
@@ -1504,6 +1504,295 @@ void main() {
       expect(siblingDispatched, isFalse);
       expect(store.getCollectionTracks('user:sync_col'), isEmpty);
       expect(store.listTasks(), isEmpty);
+    });
+  });
+
+  group('DownloadService removal & dispose race regressions', () {
+    List<FileSystemEntity> listPartFiles() {
+      if (!store.audioDir.existsSync()) return const [];
+      return store.audioDir
+          .listSync()
+          .where((entity) => entity.path.endsWith('.part'))
+          .toList();
+    }
+
+    Future<void> waitForPartFileBytes() async {
+      final deadline = DateTime.now().add(const Duration(seconds: 2));
+      while (DateTime.now().isBefore(deadline)) {
+        final parts = listPartFiles();
+        if (parts.isNotEmpty) {
+          final file = parts.first;
+          if (file is File && file.existsSync() && file.lengthSync() > 0) {
+            return;
+          }
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      fail('Timed out waiting for active .part file with written bytes');
+    }
+
+    Future<({DownloadService service, StreamController<List<int>> controller, List<String> resolvedIds})>
+        createStreamingService({
+      int maxConcurrent = 1,
+      Duration onCancelDelay = const Duration(milliseconds: 40),
+    }) async {
+      final resolvedIds = <String>[];
+      final activeController = StreamController<List<int>>(
+        onCancel: () async {
+          if (onCancelDelay > Duration.zero) {
+            await Future<void>.delayed(onCancelDelay);
+          }
+        },
+      );
+      final service = DownloadService(
+        store: store,
+        db: db,
+        networkProbe: networkProbe,
+        getFreeDiskBytes: () async => 10 * 1024 * 1024 * 1024,
+        maxConcurrent: maxConcurrent,
+        maxRetries: 0,
+        retryDelay: Duration.zero,
+        progressThrottle: const Duration(milliseconds: 10),
+        foregroundYieldDelay: const Duration(milliseconds: 10),
+        resolveAudioStream: (track, quality, token) async {
+          resolvedIds.add(track.id);
+          return ResolvedDownloadAudio(
+            stream: activeController.stream,
+            fileType: 'mp3',
+            actualQuality: quality,
+            contentLength: 4096,
+          );
+        },
+      );
+      await service.init();
+      return (
+        service: service,
+        controller: activeController,
+        resolvedIds: resolvedIds,
+      );
+    }
+
+    test('Review Focus #4: removeSingleTracks awaits active .part cleanup and ignores late chunks', () async {
+      final h = await createStreamingService();
+      addTearDown(() async {
+        await h.service.dispose();
+        if (!h.controller.isClosed) await h.controller.close();
+      });
+
+      final t1 = _track('rm_single');
+      final k1 = buildTrackKey(t1);
+      await h.service.enqueueTracks([t1], '320k');
+      h.controller.add(List<int>.filled(64, 0x11));
+      await waitForPartFileBytes();
+
+      await h.service.removeSingleTracks([k1]);
+      expect(listPartFiles(), isEmpty);
+      expect(store.getDownloadedTrack(k1), isNull);
+      expect(store.listTasks(), isEmpty);
+
+      if (!h.controller.isClosed) {
+        h.controller.add(List<int>.filled(64, 0x22));
+        await h.controller.close();
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      expect(listPartFiles(), isEmpty);
+      expect(store.getDownloadedTrack(k1), isNull);
+      expect(store.listTasks(), isEmpty);
+    });
+
+    test('Review Focus #4: removeCollection awaits active .part cleanup and ignores late chunks', () async {
+      final h = await createStreamingService();
+      addTearDown(() async {
+        await h.service.dispose();
+        if (!h.controller.isClosed) await h.controller.close();
+      });
+
+      final t1 = _track('rm_col');
+      final k1 = buildTrackKey(t1);
+      await h.service.enqueueCollection(
+        const DownloadCollectionMeta(
+          collectionId: 'online:wy:rm_col',
+          kind: 'online',
+          sourceListId: 'rm_col',
+          sourcePlatform: 'wy',
+          name: 'Remove Col',
+        ),
+        [t1],
+        '320k',
+      );
+      h.controller.add(List<int>.filled(64, 0x12));
+      await waitForPartFileBytes();
+
+      await h.service.removeCollection('online:wy:rm_col');
+      expect(listPartFiles(), isEmpty);
+      expect(store.getCollection('online:wy:rm_col'), isNull);
+      expect(store.getDownloadedTrack(k1), isNull);
+      expect(store.listTasks(), isEmpty);
+
+      if (!h.controller.isClosed) {
+        h.controller.add(List<int>.filled(64, 0x23));
+        await h.controller.close();
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      expect(listPartFiles(), isEmpty);
+      expect(store.getDownloadedTrack(k1), isNull);
+      expect(store.listTasks(), isEmpty);
+    });
+
+    test('Review Focus #4: detachTrackFromCollection awaits active .part cleanup and ignores late chunks', () async {
+      final h = await createStreamingService();
+      addTearDown(() async {
+        await h.service.dispose();
+        if (!h.controller.isClosed) await h.controller.close();
+      });
+
+      final t1 = _track('detach_col');
+      final k1 = buildTrackKey(t1);
+      await h.service.enqueueCollection(
+        const DownloadCollectionMeta(
+          collectionId: 'online:wy:detach_col',
+          kind: 'online',
+          sourceListId: 'detach_col',
+          sourcePlatform: 'wy',
+          name: 'Detach Col',
+        ),
+        [t1],
+        '320k',
+      );
+      h.controller.add(List<int>.filled(64, 0x13));
+      await waitForPartFileBytes();
+
+      await h.service.detachTrackFromCollection('online:wy:detach_col', k1);
+      expect(listPartFiles(), isEmpty);
+      expect(store.getCollectionTracks('online:wy:detach_col'), isEmpty);
+      expect(store.getDownloadedTrack(k1), isNull);
+      expect(store.listTasks(), isEmpty);
+
+      if (!h.controller.isClosed) {
+        h.controller.add(List<int>.filled(64, 0x24));
+        await h.controller.close();
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      expect(listPartFiles(), isEmpty);
+      expect(store.getDownloadedTrack(k1), isNull);
+      expect(store.listTasks(), isEmpty);
+    });
+
+    test('Review Focus #4: onUserPlaylistTracksRemoved awaits active .part cleanup and ignores late chunks', () async {
+      final h = await createStreamingService();
+      addTearDown(() async {
+        await h.service.dispose();
+        if (!h.controller.isClosed) await h.controller.close();
+      });
+
+      final t1 = _track('pl_rm');
+      final k1 = buildTrackKey(t1);
+      await h.service.enqueueCollection(
+        const DownloadCollectionMeta(
+          collectionId: 'user:fav_race',
+          kind: 'user',
+          sourceListId: 'fav_race',
+          name: 'Fav Race',
+        ),
+        [t1],
+        '320k',
+        autoSync: true,
+      );
+      h.controller.add(List<int>.filled(64, 0x14));
+      await waitForPartFileBytes();
+
+      await h.service.onUserPlaylistTracksRemoved('fav_race', [t1]);
+      expect(listPartFiles(), isEmpty);
+      expect(store.getCollectionTracks('user:fav_race'), isEmpty);
+      expect(store.getDownloadedTrack(k1), isNull);
+      expect(store.listTasks(), isEmpty);
+
+      if (!h.controller.isClosed) {
+        h.controller.add(List<int>.filled(64, 0x25));
+        await h.controller.close();
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      expect(listPartFiles(), isEmpty);
+      expect(store.getDownloadedTrack(k1), isNull);
+      expect(store.listTasks(), isEmpty);
+    });
+
+    test('Review Focus #5: mixed active + queued removeSingleTracks never dispatches queued sibling', () async {
+      final h = await createStreamingService(maxConcurrent: 1);
+      addTearDown(() async {
+        await h.service.dispose();
+        if (!h.controller.isClosed) await h.controller.close();
+      });
+
+      final t1 = _track('mix_s1');
+      final t2 = _track('mix_s2');
+      await h.service.enqueueTracks([t1, t2], '320k');
+      h.controller.add(List<int>.filled(64, 0x31));
+      await waitForPartFileBytes();
+
+      await h.service.removeSingleTracks([buildTrackKey(t1), buildTrackKey(t2)]);
+      expect(listPartFiles(), isEmpty);
+      expect(store.listTasks(), isEmpty);
+      expect(h.resolvedIds, [t1.id]);
+
+      await Future<void>.delayed(const Duration(milliseconds: 40));
+      expect(h.resolvedIds, [t1.id]);
+      expect(listPartFiles(), isEmpty);
+    });
+
+    test('Review Focus #5: mixed active + queued removeCollection never dispatches queued sibling', () async {
+      final h = await createStreamingService(maxConcurrent: 1);
+      addTearDown(() async {
+        await h.service.dispose();
+        if (!h.controller.isClosed) await h.controller.close();
+      });
+
+      final t1 = _track('mix_c1');
+      final t2 = _track('mix_c2');
+      await h.service.enqueueCollection(
+        const DownloadCollectionMeta(
+          collectionId: 'online:wy:mix_col',
+          kind: 'online',
+          sourceListId: 'mix_col',
+          sourcePlatform: 'wy',
+          name: 'Mix Col',
+        ),
+        [t1, t2],
+        '320k',
+      );
+      h.controller.add(List<int>.filled(64, 0x32));
+      await waitForPartFileBytes();
+
+      await h.service.removeCollection('online:wy:mix_col');
+      expect(listPartFiles(), isEmpty);
+      expect(store.getCollection('online:wy:mix_col'), isNull);
+      expect(store.listTasks(), isEmpty);
+      expect(h.resolvedIds, [t1.id]);
+
+      await Future<void>.delayed(const Duration(milliseconds: 40));
+      expect(h.resolvedIds, [t1.id]);
+      expect(listPartFiles(), isEmpty);
+    });
+
+    test('Review Focus #5: concurrent dispose during removeSingleTracks cleanup preserves SQLite deletion', () async {
+      final h = await createStreamingService(maxConcurrent: 1);
+      addTearDown(() async {
+        if (!h.controller.isClosed) await h.controller.close();
+      });
+
+      final t1 = _track('race_dispose');
+      final k1 = buildTrackKey(t1);
+      await h.service.enqueueTracks([t1], '320k');
+      h.controller.add(List<int>.filled(64, 0x41));
+      await waitForPartFileBytes();
+
+      final removeFuture = h.service.removeSingleTracks([k1]);
+      final disposeFuture = h.service.dispose();
+      await Future.wait([removeFuture, disposeFuture]);
+
+      expect(listPartFiles(), isEmpty);
+      expect(store.listTasks(), isEmpty);
+      expect(store.getDownloadedTrack(k1), isNull);
     });
   });
 }
