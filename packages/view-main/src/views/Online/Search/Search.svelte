@@ -7,8 +7,11 @@
   import { query } from '@/plugins/routes'
   import { getSourceId, type SourceType } from '../shared.svelte'
   import { searchCatalog, type SearchType } from '../catalog'
+  import AggregatedList from './Music/AggregatedList.svelte'
   import Music from './Music/List.svelte'
   import Songlist from './Songlist/List.svelte'
+
+  const AGGREGATED_SOURCE_ID = 'all'
 
   const providers = $derived.by(() => {
     const resources: Record<string, SourceType[]> = {}
@@ -18,16 +21,53 @@
     return searchCatalog(resources)
   })
   const sourceList = $derived(providers.map((p) => p.source))
+  const musicSources = $derived(providers.filter((p) => p.types.includes('music')).map((p) => p.source))
+  const isAggregated = $derived(
+    $query.s === AGGREGATED_SOURCE_ID &&
+      musicSources.length > 0 &&
+      (!$query.qt || $query.qt === 'music')
+  )
   const active = $derived(providers.find((p) => p.source.sId === $query.s) ?? providers[0])
-  const type = $derived(active?.types.find((type) => type === $query.qt) ?? active?.types[0])
+  const type = $derived<SearchType | undefined>(
+    isAggregated ? 'music' : (active?.types.find((tabType) => tabType === $query.qt) ?? active?.types[0])
+  )
   const keyword = $derived(($query.q || '').trim())
-  const tabs = $derived(active?.types.map((id) => ({ id, label: $t(`online__search_type_${id}`) })) ?? [])
+  const tabs = $derived.by(() => {
+    if (isAggregated) {
+      const unionTypes: SearchType[] = []
+      for (const provider of providers) {
+        for (const tabType of provider.types) {
+          if (!unionTypes.includes(tabType)) unionTypes.push(tabType)
+        }
+      }
+      return unionTypes.map((id) => ({ id, label: $t(`online__search_type_${id}`) }))
+    }
+    return active?.types.map((id) => ({ id, label: $t(`online__search_type_${id}`) })) ?? []
+  })
 
   function select(s: string, qt?: SearchType) {
     replaceRoute('/online', { t: 'search', s, qt, q: $query.q })
   }
 
+  function handleSelectType(tabId: SearchType) {
+    if (type === tabId) return
+    if (isAggregated) {
+      if (tabId === 'music') {
+        select(AGGREGATED_SOURCE_ID, 'music')
+        return
+      }
+      const targetProvider = providers.find((p) => p.types.includes(tabId))
+      if (targetProvider) select(targetProvider.source.sId, tabId)
+      return
+    }
+    if (active) select(active.source.sId, tabId)
+  }
+
   $effect(() => {
+    if (isAggregated) {
+      if ($query.qt !== 'music') select(AGGREGATED_SOURCE_ID, 'music')
+      return
+    }
     if (active && ($query.s !== active.source.sId || $query.qt !== type)) select(active.source.sId, type)
   })
 </script>
@@ -43,7 +83,7 @@
             class="type-btn"
             class:active={type === tab.id}
             aria-pressed={type === tab.id}
-            onclick={() => active && type !== tab.id && select(active.source.sId, tab.id)}
+            onclick={() => handleSelectType(tab.id)}
           >
             {tab.label}
           </button>
@@ -55,8 +95,16 @@
   {#if sourceList.length}
     <Source
       list={sourceList}
-      active={active?.source.sId}
+      active={isAggregated ? undefined : active?.source.sId}
       ariaLabel={$t('online.search.source')}
+      leadingAction={type === 'music' && musicSources.length > 0
+        ? {
+            id: AGGREGATED_SOURCE_ID,
+            label: $t('online.search.aggregated'),
+            active: isAggregated,
+            onclick: () => select(AGGREGATED_SOURCE_ID, 'music'),
+          }
+        : undefined}
       onchange={(source) => {
         const provider = providers.find((p) => p.source.sId === source.sId)
         if (provider) select(provider.source.sId, type && provider.types.includes(type) ? type : provider.types[0])
@@ -65,7 +113,13 @@
   {/if}
 
   <div class="result-body">
-    {#if !active || !type || type === 'album'}
+    {#if isAggregated}
+      {#if !keyword}
+        <ResultNotice state="idle" />
+      {:else}
+        <AggregatedList sources={musicSources} />
+      {/if}
+    {:else if !active || !type || type === 'album'}
       <p class="capability" role="status">
         {$t(type === 'album' ? 'online.catalog.client_unavailable' : 'online.catalog.no_capability')}
       </p>

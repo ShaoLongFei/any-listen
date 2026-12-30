@@ -2,20 +2,40 @@
   import { extT } from '@/modules/extension/i18n'
   import type { SourceType } from './shared.svelte'
 
+  export interface LeadingChipAction {
+    id: string
+    label: string
+    active: boolean
+    onclick: () => void
+  }
+
   let {
     list,
     active,
     ariaLabel = 'Platform',
+    leadingAction,
     onchange,
   }: {
     list: SourceType[]
     active?: string
     ariaLabel?: string
+    leadingAction?: LeadingChipAction
     onchange: (source: SourceType) => void
   } = $props()
 </script>
 
 <div class="source-bar" role="group" aria-label={ariaLabel}>
+  {#if leadingAction}
+    <button
+      type="button"
+      class="source-chip aggregated-chip"
+      class:active={leadingAction.active}
+      aria-pressed={leadingAction.active}
+      onclick={() => !leadingAction.active && leadingAction.onclick()}
+    >
+      {leadingAction.label}
+    </button>
+  {/if}
   {#each list as source (source.sId)}
     {@const isActive = source.sId === active}
     <button

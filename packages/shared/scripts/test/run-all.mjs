@@ -12,6 +12,7 @@ const tsxTests = [
   'packages/web-server/src/modules/ipc/auth.test.ts',
   'packages/web-server/src/modules/observability/observability.test.ts',
   'packages/shared/app/modules/catalog/catalog.test.ts',
+  'packages/shared/app/modules/catalog/searchAggregator.test.ts',
   'packages/shared/app/modules/sources/sources.test.ts',
   'packages/shared/app/modules/cache/trackCache.test.ts',
   'packages/shared/app/modules/download/downloadDb.test.ts',
