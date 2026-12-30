@@ -139,7 +139,7 @@ export const isLikelyGarbage = (str: string, options: GarbageOptions = {}): bool
 }
 
 export const cloneData = <T>(data: T) => {
-  return data === undefined
-    ? data
-    : ((import.meta.env.VITE_IS_WINDOWS_LEGACY ? JSON.parse(JSON.stringify(data)) : structuredClone(data)) as T)
+  if (data === undefined) return data
+  const isWindowsLegacy = typeof import.meta.env !== 'undefined' && Boolean(import.meta.env.VITE_IS_WINDOWS_LEGACY)
+  return (isWindowsLegacy ? JSON.parse(JSON.stringify(data)) : structuredClone(data)) as T
 }

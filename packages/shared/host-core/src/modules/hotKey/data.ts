@@ -1,15 +1,10 @@
 import { STORE_NAMES } from '@any-listen/common/constants'
-import { throttle } from '@any-listen/common/utils'
+import { cloneData, throttle } from '@any-listen/common/utils'
 
 import type { HostAdapter } from '../../adapter'
 
 const DEFAULT_ACCOUNT_KEY = '__default__'
 type HotKeyType = 'local' | 'global'
-
-const cloneValue = <T>(data: T): T => {
-  if (data === undefined) return data
-  return typeof structuredClone === 'function' ? structuredClone(data) : (JSON.parse(JSON.stringify(data)) as T)
-}
 
 export const createHotKeyDataModule = (host: HostAdapter, defaultHotKey: AnyListen.HotKey.HotKeyConfigAll) => {
   const getHotKeyConfig = async (): Promise<AnyListen.HotKey.HotKeyConfigAll> => {
@@ -20,8 +15,8 @@ export const createHotKeyDataModule = (host: HostAdapter, defaultHotKey: AnyList
     let globalConfig = storeHotKey.get<AnyListen.HotKey.HotKeyConfig>('global')
 
     if (!globalConfig || version == null) {
-      localConfig = cloneValue(defaultHotKey.local)
-      globalConfig = cloneValue(defaultHotKey.global)
+      localConfig = cloneData(defaultHotKey.local)
+      globalConfig = cloneData(defaultHotKey.global)
 
       storeHotKey.set('version', 1)
       storeHotKey.set('local', localConfig)
