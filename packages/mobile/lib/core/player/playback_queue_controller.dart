@@ -183,6 +183,7 @@ class PlaybackQueueController {
     if (nextQueue.isEmpty) {
       nextIdx = -1;
       becameEmpty = true;
+      _queueContextId = null;
       _shuffleOrder = <String>[];
     } else if (index < nextIdx) {
       nextIdx -= 1;

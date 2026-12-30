@@ -293,6 +293,63 @@ void main() {
       expect(fsm.state.phase, MobilePlaybackPhase.idle);
     });
 
+    test('autoSkipping ignores late non-error engine events and preserves consecutiveLoadErrors', () {
+      final fsm = MobilePlaybackFsm();
+      final gen = fsm.beginTrackSwitch();
+      final seq = fsm.nextSourceSeq();
+      fsm.markLoadingSource(generation: gen, sourceSeq: seq);
+      expect(fsm.recordLoadErrorAndShouldAutoSkip(), isTrue);
+      expect(fsm.recordLoadErrorAndShouldAutoSkip(), isTrue);
+      expect(fsm.state.consecutiveLoadErrors, 2);
+
+      fsm.markAutoSkipping();
+      expect(fsm.state.phase, MobilePlaybackPhase.autoSkipping);
+
+      for (final state in ['loading', 'buffering', 'ready', 'idle', 'completed']) {
+        fsm.onEngineState(processingState: state, playing: state == 'ready', sourceSeq: seq);
+        expect(fsm.state.phase, MobilePlaybackPhase.autoSkipping);
+        expect(fsm.state.isSwitchingTrack, isTrue);
+        expect(fsm.state.consecutiveLoadErrors, 2);
+      }
+
+      // Only cancelAutoSkip, beginTrackSwitch, or markStopped exits autoSkipping.
+      fsm.cancelAutoSkip(gen);
+      expect(fsm.state.phase, MobilePlaybackPhase.idle);
+      expect(fsm.state.consecutiveLoadErrors, 2);
+    });
+
+    test('buffering during loading preserves isSwitchingTrack for transient idle FGS protection', () {
+      final fsm = MobilePlaybackFsm();
+      final gen = fsm.beginTrackSwitch();
+      final seq = fsm.nextSourceSeq();
+      fsm.markLoadingSource(generation: gen, sourceSeq: seq);
+
+      // Buffering before ready must keep loading phase active so isSwitchingTrack stays true.
+      fsm.onEngineState(processingState: 'buffering', playing: false, sourceSeq: seq);
+      expect(fsm.state.phase, MobilePlaybackPhase.loading);
+      expect(fsm.state.isSwitchingTrack, isTrue);
+
+      // Subsequent transient idle still maps to AudioProcessingState.loading.
+      fsm.onEngineState(processingState: 'idle', playing: false, sourceSeq: seq);
+      expect(fsm.state.phase, MobilePlaybackPhase.loading);
+      expect(
+        MobilePlaybackFsm.mapProcessingStateForService(
+          'idle',
+          isSwitchingTrack: fsm.state.isSwitchingTrack,
+        ),
+        AudioProcessingState.loading,
+      );
+
+      // Once ready is reached, subsequent buffering transitions to buffering normally.
+      fsm.onEngineState(processingState: 'ready', playing: true, sourceSeq: seq);
+      expect(fsm.state.phase, MobilePlaybackPhase.readyPlaying);
+      expect(fsm.state.isSwitchingTrack, isFalse);
+
+      fsm.onEngineState(processingState: 'buffering', playing: true, sourceSeq: seq);
+      expect(fsm.state.phase, MobilePlaybackPhase.buffering);
+      expect(fsm.state.isSwitchingTrack, isFalse);
+    });
+
     test('mapProcessingStateForService protects idle during active track switches', () {
       expect(
         MobilePlaybackFsm.mapProcessingStateForService('idle', isSwitchingTrack: true),
@@ -419,7 +476,11 @@ void main() {
     });
 
     test('removeAt handles before, after, at current, out-of-bounds, and emptying', () {
-      queue.seedForTest([_track(1), _track(2), _track(3), _track(4)], currentIndex: 2);
+      queue.seedForTest(
+        [_track(1), _track(2), _track(3), _track(4)],
+        currentIndex: 2,
+        queueContextId: 'roam:seed_1',
+      );
 
       // Out of bounds.
       expect(queue.removeAt(-1).changed, isFalse);
@@ -445,12 +506,16 @@ void main() {
       expect(rAt.becameEmpty, isFalse);
       expect(queue.currentIndex, 0);
       expect(queue.currentTrack?.id, 'wy_2');
+      expect(queue.queueContextId, 'roam:seed_1');
 
-      // Removing final remaining item empties queue.
+      // Removing final remaining item empties queue and clears queueContextId.
       final rLast = queue.removeAt(0);
       expect(rLast.becameEmpty, isTrue);
       expect(rLast.shouldReloadCurrent, isFalse);
       expect(queue.currentIndex, -1);
+      expect(queue.queue, isEmpty);
+      expect(queue.queueContextId, isNull);
+      expect(queue.appendTracks([_track(9)], expectedContextId: 'roam:seed_1'), isFalse);
       expect(queue.queue, isEmpty);
       expect(db.getPlayQueue(), isEmpty);
     });

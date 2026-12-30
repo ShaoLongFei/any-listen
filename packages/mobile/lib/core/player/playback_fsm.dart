@@ -171,6 +171,7 @@ class MobilePlaybackFsm {
     required int sourceSeq,
   }) {
     if (!acceptEngineEvent(sourceSeq: sourceSeq)) return;
+    if (_state.phase == MobilePlaybackPhase.autoSkipping) return;
 
     final nextCompletedHandledSeq =
         processingState == 'completed' ? _state.completedHandledSeq : -1;
@@ -194,7 +195,9 @@ class MobilePlaybackFsm {
         break;
       case 'buffering':
         _state = _state.copyWith(
-          phase: MobilePlaybackPhase.buffering,
+          phase: _state.phase == MobilePlaybackPhase.loading
+              ? MobilePlaybackPhase.loading
+              : MobilePlaybackPhase.buffering,
           completedHandledSeq: nextCompletedHandledSeq,
         );
         break;

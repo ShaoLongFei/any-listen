@@ -181,6 +181,7 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
 
   Future<void> _init() async {
     final jdspOk = await _jdspAdapter.init();
+    if (!_disposed && !jdspOk) await _fallbackAdapter.init();
     if (_disposed) {
       await _jdspAdapter.dispose();
       await _fallbackAdapter.dispose();
@@ -192,7 +193,6 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
       soundEffects.attachJamesDspBridge(_jdspAdapter.bridge);
       await _fallbackAdapter.dispose();
     } else {
-      await _fallbackAdapter.init();
       _engine = _fallbackAdapter;
       soundEffects.attachFallbackPlayer(_fallbackAdapter.player);
       await _jdspAdapter.dispose();
