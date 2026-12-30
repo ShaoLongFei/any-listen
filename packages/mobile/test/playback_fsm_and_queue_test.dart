@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:any_listen_mobile/core/models/music_models.dart';
@@ -18,6 +19,83 @@ MusicTrack _track(int id) => MusicTrack(
       source: 'wy',
       musicId: '$id',
     );
+
+class _FakeAudioPlayer implements AudioPlayer {
+  final StreamController<PlaybackEvent> playbackEvents = StreamController<PlaybackEvent>.broadcast();
+  final StreamController<bool> playingEvents = StreamController<bool>.broadcast();
+  final StreamController<Duration> positionEvents = StreamController<Duration>.broadcast();
+  final StreamController<Duration> bufferedEvents = StreamController<Duration>.broadcast();
+  final StreamController<Duration?> durationEvents = StreamController<Duration?>.broadcast();
+  final StreamController<ProcessingState> stateEvents = StreamController<ProcessingState>.broadcast();
+
+  bool currentPlaying = false;
+  ProcessingState currentState = ProcessingState.idle;
+  Duration currentPosition = Duration.zero;
+  Duration currentBuffered = Duration.zero;
+  Duration? currentDuration;
+  Completer<Duration?>? pendingSetSource;
+  Duration? nextSetSourceDuration;
+
+  @override
+  Stream<PlaybackEvent> get playbackEventStream => playbackEvents.stream;
+
+  @override
+  Stream<bool> get playingStream => playingEvents.stream;
+
+  @override
+  Stream<Duration> get positionStream => positionEvents.stream;
+
+  @override
+  Stream<Duration> get bufferedPositionStream => bufferedEvents.stream;
+
+  @override
+  Stream<Duration?> get durationStream => durationEvents.stream;
+
+  @override
+  Stream<ProcessingState> get processingStateStream => stateEvents.stream;
+
+  @override
+  bool get playing => currentPlaying;
+
+  @override
+  ProcessingState get processingState => currentState;
+
+  @override
+  Duration get position => currentPosition;
+
+  @override
+  Duration get bufferedPosition => currentBuffered;
+
+  @override
+  Duration? get duration => currentDuration;
+
+  @override
+  Future<Duration?> setAudioSource(
+    AudioSource source, {
+    bool preload = true,
+    int? initialIndex,
+    Duration? initialPosition,
+  }) async {
+    final completer = pendingSetSource;
+    if (completer != null) {
+      return completer.future;
+    }
+    return nextSetSourceDuration;
+  }
+
+  @override
+  Future<void> dispose() async {
+    await playbackEvents.close();
+    await playingEvents.close();
+    await positionEvents.close();
+    await bufferedEvents.close();
+    await durationEvents.close();
+    await stateEvents.close();
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 void main() {
   group('MobilePlaybackFsm', () {
@@ -121,8 +199,49 @@ void main() {
       expect(fsm.recordLoadErrorAndShouldAutoSkip(), isTrue); // 1 again
     });
 
-    test('markAutoSkipping and markStopped update phase accurately', () {
+    test('resolving fences prior-track events and preserves completedHandledSeq until new source loads', () {
       final fsm = MobilePlaybackFsm();
+      fsm.setActiveSourceSeq(1);
+      fsm.onEngineState(processingState: 'ready', playing: true, sourceSeq: 1);
+      expect(fsm.markCompletedIfUnseen(1), isTrue);
+      expect(fsm.recordLoadErrorAndShouldAutoSkip(), isTrue);
+      expect(fsm.state.consecutiveLoadErrors, 1);
+
+      // Begin switching before calling nextSourceSeq() / markLoadingSource().
+      final gen = fsm.beginTrackSwitch();
+      expect(fsm.state.phase, MobilePlaybackPhase.resolving);
+      expect(fsm.state.isSwitchingTrack, isTrue);
+      expect(fsm.state.completedHandledSeq, 1);
+
+      // Old-track events with prior activeSourceSeq or 0 must be rejected.
+      expect(fsm.acceptEngineEvent(sourceSeq: 1), isFalse);
+      expect(fsm.acceptEngineEvent(sourceSeq: 0), isFalse);
+      fsm.onEngineState(processingState: 'ready', playing: true, sourceSeq: 1);
+      expect(fsm.state.phase, MobilePlaybackPhase.resolving);
+      expect(fsm.state.isSwitchingTrack, isTrue);
+      expect(fsm.state.consecutiveLoadErrors, 1);
+
+      expect(fsm.markCompletedIfUnseen(1), isFalse);
+      expect(fsm.markCompletedIfUnseen(0), isFalse);
+      expect(fsm.markCompletedIfUnseen(2), isFalse);
+      expect(fsm.state.phase, MobilePlaybackPhase.resolving);
+
+      // Cancelling the switch without loading a new source keeps old completedHandledSeq fenced.
+      fsm.finishTrackSwitch(gen, scheduledAutoSkip: false);
+      expect(fsm.state.phase, MobilePlaybackPhase.idle);
+      expect(fsm.markCompletedIfUnseen(1), isFalse);
+
+      // Starting a new switch and loading a new sourceSeq clears completedHandledSeq.
+      final gen2 = fsm.beginTrackSwitch();
+      final seq2 = fsm.nextSourceSeq();
+      fsm.markLoadingSource(generation: gen2, sourceSeq: seq2);
+      expect(fsm.state.activeSourceSeq, 2);
+      expect(fsm.state.completedHandledSeq, -1);
+    });
+
+    test('markAutoSkipping and markStopped update phase accurately and markStopped invalidates old switch', () {
+      final fsm = MobilePlaybackFsm();
+      final gen = fsm.beginTrackSwitch();
       fsm.markAutoSkipping();
       expect(fsm.state.phase, MobilePlaybackPhase.autoSkipping);
       expect(fsm.state.isSwitchingTrack, isTrue);
@@ -130,6 +249,12 @@ void main() {
       fsm.markStopped();
       expect(fsm.state.phase, MobilePlaybackPhase.stopped);
       expect(fsm.state.isSwitchingTrack, isFalse);
+
+      // Stale switch callbacks from before stop must not clobber stopped.
+      fsm.markLoadingSource(generation: gen, sourceSeq: 5);
+      expect(fsm.state.phase, MobilePlaybackPhase.stopped);
+      fsm.finishTrackSwitch(gen, scheduledAutoSkip: true);
+      expect(fsm.state.phase, MobilePlaybackPhase.stopped);
     });
 
     test('mapProcessingStateForService protects idle during active track switches', () {
@@ -500,6 +625,77 @@ void main() {
       expect(JustAudioEngineAdapter.mapJustAudioState(ProcessingState.buffering), 'buffering');
       expect(JustAudioEngineAdapter.mapJustAudioState(ProcessingState.ready), 'ready');
       expect(JustAudioEngineAdapter.mapJustAudioState(ProcessingState.completed), 'completed');
+    });
+
+    test('JustAudioEngineAdapter.setSource suppresses pre-switch events and stale completed', () async {
+      final fakePlayer = _FakeAudioPlayer();
+      final adapter = JustAudioEngineAdapter(player: fakePlayer);
+      addTearDown(adapter.dispose);
+      await adapter.init();
+
+      final events = <NormalizedEngineEvent>[];
+      final sub = adapter.eventStream.listen(events.add);
+      addTearDown(sub.cancel);
+
+      // Previous track (sourceSeq 1) reaches completed.
+      fakePlayer.currentState = ProcessingState.completed;
+      fakePlayer.currentPlaying = false;
+      fakePlayer.currentDuration = const Duration(minutes: 3);
+      fakePlayer.stateEvents.add(ProcessingState.completed);
+      await Future<void>.delayed(Duration.zero);
+      expect(events, hasLength(1));
+      expect(events.single.processingState, 'completed');
+      expect(events.single.sourceSeq, 0);
+
+      // Begin switching to sourceSeq 2 while setAudioSource is still pending.
+      final swapCompleter = Completer<Duration?>();
+      fakePlayer.pendingSetSource = swapCompleter;
+      final setSourceFuture = adapter.setSource(
+        url: 'https://example.com/track2.mp3',
+        sourceSeq: 2,
+      );
+
+      // Pre-switch stream ticks during the swap must NOT be stamped with sourceSeq 2.
+      fakePlayer.currentPlaying = true;
+      fakePlayer.playingEvents.add(true);
+      fakePlayer.currentPosition = const Duration(seconds: 179);
+      fakePlayer.positionEvents.add(const Duration(seconds: 179));
+      fakePlayer.currentBuffered = const Duration(seconds: 180);
+      fakePlayer.bufferedEvents.add(const Duration(seconds: 180));
+      fakePlayer.stateEvents.add(ProcessingState.completed);
+      await Future<void>.delayed(Duration.zero);
+      expect(events, hasLength(1));
+
+      // Complete setAudioSource while player is still momentarily reporting completed.
+      swapCompleter.complete(const Duration(minutes: 4));
+      await setSourceFuture;
+      await Future<void>.delayed(Duration.zero);
+      expect(events, hasLength(1));
+
+      // Stale completed after setAudioSource resolves is still suppressed until state leaves completed.
+      fakePlayer.stateEvents.add(ProcessingState.completed);
+      await Future<void>.delayed(Duration.zero);
+      expect(events, hasLength(1));
+
+      // Transition to ready lifts the guard and emits with sourceSeq 2.
+      fakePlayer.currentState = ProcessingState.ready;
+      fakePlayer.currentPlaying = true;
+      fakePlayer.currentPosition = Duration.zero;
+      fakePlayer.stateEvents.add(ProcessingState.ready);
+      await Future<void>.delayed(Duration.zero);
+      expect(events, hasLength(2));
+      expect(events.last.processingState, 'ready');
+      expect(events.last.sourceSeq, 2);
+      expect(events.last.duration, const Duration(minutes: 4));
+
+      // Subsequent genuine completion for sourceSeq 2 is emitted normally.
+      fakePlayer.currentState = ProcessingState.completed;
+      fakePlayer.currentPlaying = false;
+      fakePlayer.stateEvents.add(ProcessingState.completed);
+      await Future<void>.delayed(Duration.zero);
+      expect(events, hasLength(3));
+      expect(events.last.processingState, 'completed');
+      expect(events.last.sourceSeq, 2);
     });
   });
 }

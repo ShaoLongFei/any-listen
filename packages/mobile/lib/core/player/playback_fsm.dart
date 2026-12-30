@@ -63,13 +63,14 @@ class MobilePlaybackFsm {
 
   /// Begins a track switch and returns its unique generation token.
   /// Pass [resetErrors] as `true` for manual switches and `false` for auto-skips.
+  /// Does not reset `completedHandledSeq` so prior-track completions stay fenced
+  /// until a new `sourceSeq` is loaded via [nextSourceSeq] / [markLoadingSource].
   int beginTrackSwitch({bool resetErrors = false}) {
     final nextGen = _state.switchGeneration + 1;
     _state = _state.copyWith(
       phase: MobilePlaybackPhase.resolving,
       switchGeneration: nextGen,
       consecutiveLoadErrors: resetErrors ? 0 : _state.consecutiveLoadErrors,
-      completedHandledSeq: -1,
     );
     return nextGen;
   }
@@ -116,9 +117,15 @@ class MobilePlaybackFsm {
     }
   }
 
-  /// Returns `false` when an event carries a stale/mismatched `sourceSeq`.
-  /// Events with `sourceSeq == 0` (unsequenced engines) are allowed.
+  /// Returns `false` when an event carries a stale/mismatched `sourceSeq`, or when
+  /// a prior/unsequenced event (`sourceSeq <= activeSourceSeq`) arrives during
+  /// [MobilePlaybackPhase.resolving] before a new source is loaded.
+  /// Outside `resolving`, events with `sourceSeq == 0` (unsequenced engines) are allowed.
   bool acceptEngineEvent({required int sourceSeq}) {
+    if (_state.phase == MobilePlaybackPhase.resolving &&
+        sourceSeq <= _state.activeSourceSeq) {
+      return false;
+    }
     if (_state.activeSourceSeq > 0 && sourceSeq > 0 && sourceSeq != _state.activeSourceSeq) {
       return false;
     }
@@ -127,7 +134,9 @@ class MobilePlaybackFsm {
 
   /// Marks [sourceSeq] as completed and returns `true` only once until a
   /// non-completed engine state resets completion handling (e.g. single-loop replay).
+  /// Always rejects completions while [MobilePlaybackPhase.resolving].
   bool markCompletedIfUnseen(int sourceSeq) {
+    if (_state.phase == MobilePlaybackPhase.resolving) return false;
     if (!acceptEngineEvent(sourceSeq: sourceSeq)) return false;
     if (_state.completedHandledSeq == sourceSeq) return false;
     _state = _state.copyWith(
@@ -203,6 +212,7 @@ class MobilePlaybackFsm {
   void markStopped() {
     _state = _state.copyWith(
       phase: MobilePlaybackPhase.stopped,
+      switchGeneration: _state.switchGeneration + 1,
       completedHandledSeq: -1,
     );
   }

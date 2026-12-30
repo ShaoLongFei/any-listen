@@ -167,6 +167,9 @@ class JustAudioEngineAdapter implements PlaybackEngineAdapter {
 
   bool _initialized = false;
   bool _disposed = false;
+  bool _awaitingNewSource = false;
+  bool _suppressPreSwitchCompleted = false;
+  int _sourceSwapToken = 0;
   int _activeSourceSeq = 0;
   Duration _lastDuration = Duration.zero;
   NormalizedEngineEvent? _lastEvent;
@@ -194,6 +197,11 @@ class JustAudioEngineAdapter implements PlaybackEngineAdapter {
     String? errorMessage,
   }) {
     if (_disposed || _eventController.isClosed) return;
+    if (_awaitingNewSource) return;
+    if (_suppressPreSwitchCompleted) {
+      if (processingState == 'completed') return;
+      _suppressPreSwitchCompleted = false;
+    }
     final prev = _lastEvent;
     if (prev != null &&
         prev.playing == playing &&
@@ -302,14 +310,36 @@ class JustAudioEngineAdapter implements PlaybackEngineAdapter {
     required int sourceSeq,
     Duration? initialPosition,
   }) async {
-    _activeSourceSeq = sourceSeq;
-    _lastDuration = Duration.zero;
-    _lastEvent = null;
+    final swapToken = ++_sourceSwapToken;
+    _awaitingNewSource = true;
+    _suppressPreSwitchCompleted = true;
+
     final resolved = _resolveSourceLocation(url);
     final AudioSource source = resolved.isFile
         ? AudioSource.file(resolved.pathOrUrl)
         : AudioSource.uri(Uri.parse(resolved.pathOrUrl));
-    await _player.setAudioSource(source, initialPosition: initialPosition);
+    try {
+      final resolvedDuration = await _player.setAudioSource(
+        source,
+        initialPosition: initialPosition,
+      );
+      if (_disposed || swapToken != _sourceSwapToken) return;
+      _activeSourceSeq = sourceSeq;
+      _lastDuration = resolvedDuration ?? _player.duration ?? Duration.zero;
+      _lastEvent = null;
+      _awaitingNewSource = false;
+      _suppressPreSwitchCompleted = _player.processingState == ProcessingState.completed;
+      if (!_suppressPreSwitchCompleted &&
+          (_player.processingState != ProcessingState.idle || _lastDuration > Duration.zero)) {
+        _emitCurrent();
+      }
+    } catch (_) {
+      if (swapToken == _sourceSwapToken) {
+        _awaitingNewSource = false;
+        _suppressPreSwitchCompleted = false;
+      }
+      rethrow;
+    }
   }
 
   @override
