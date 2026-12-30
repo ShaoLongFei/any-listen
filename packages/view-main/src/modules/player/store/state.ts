@@ -5,6 +5,7 @@ export interface InitState {
   playInfo: AnyListen.Player.PlayInfo
   playerPlaying: boolean
   playing: boolean
+  activeQuality: string | null
   statusText: string
   title: string | null
   loadErrorPicUrl: string
@@ -52,6 +53,7 @@ export const playerState: InitState = {
   },
   playerPlaying: false,
   playing: false,
+  activeQuality: null,
   statusText: '',
   title: null,
   loadErrorPicUrl: '',

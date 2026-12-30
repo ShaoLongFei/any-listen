@@ -85,6 +85,13 @@ test('createSharedPreloadClient routes domain calls to dedicated queue/extension
   await client.getExtensionList()
   await client.executeCommand('ext.test', ['arg-1', 2])
   await client.getMusicUrl(getMusicUrlInfo)
+  await client.listTrackSourceCandidates(getMusicUrlInfo.musicInfo)
+  await client.getTrackSourcePreference(getMusicUrlInfo.musicInfo)
+  await client.saveTrackSourcePreference({
+    track: getMusicUrlInfo.musicInfo,
+    candidate: getMusicUrlInfo.musicInfo,
+  })
+  await client.clearTrackSourcePreference(getMusicUrlInfo.musicInfo)
   await client.getSourceDiagnostics()
   await client.getAppInfo()
 
@@ -97,6 +104,14 @@ test('createSharedPreloadClient routes domain calls to dedicated queue/extension
     { channel: 'extension', method: 'getExtensionList', args: [] },
     { channel: 'extension', method: 'executeCommand', args: ['ext.test', ['arg-1', 2]] },
     { channel: 'remote', method: 'getMusicUrl', args: [getMusicUrlInfo] },
+    { channel: 'remote', method: 'listTrackSourceCandidates', args: [getMusicUrlInfo.musicInfo] },
+    { channel: 'remote', method: 'getTrackSourcePreference', args: [getMusicUrlInfo.musicInfo] },
+    {
+      channel: 'remote',
+      method: 'saveTrackSourcePreference',
+      args: [{ track: getMusicUrlInfo.musicInfo, candidate: getMusicUrlInfo.musicInfo }],
+    },
+    { channel: 'remote', method: 'clearTrackSourcePreference', args: [getMusicUrlInfo.musicInfo] },
     { channel: 'remote', method: 'getSourceDiagnostics', args: [] },
     { channel: 'remote', method: 'getAppInfo', args: [] },
   ])

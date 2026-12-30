@@ -222,6 +222,57 @@ test('music.getMusicUrl binds preparationSession to transport session lifecycle 
   assert.equal(released, true)
 })
 
+test('music source switcher handlers delegate listTrackSourceCandidates and preference CRUD cleanly', async () => {
+  const harness = createMockHostAdapter<TestSession>()
+  const session: TestSession = { id: 'main' }
+  const calls: string[] = []
+  const track = {
+    id: 'wy_1',
+    name: '晴天',
+    singer: '周杰伦',
+    interval: '04:29',
+    meta: { source: 'wy', musicId: '1', albumName: '叶惠美', createTime: 0, updateTime: 0, posTime: 0 },
+  } as AnyListen.Music.MusicInfoOnline
+  const pref: AnyListen.IPCMusic.TrackSourcePreference = {
+    fingerprint: '晴天::周杰伦',
+    platform: 'tx',
+    musicId: 'tx_1',
+    name: '晴天',
+    singer: '周杰伦',
+    albumName: '叶惠美',
+    interval: '04:29',
+    updatedAt: 123,
+  }
+
+  const handlers = createSharedMainHandlers(harness.adapter, createStubServices(), {
+    music: {
+      listTrackSourceCandidates: async (m) => {
+        calls.push(`list:${m.id}`)
+        return { fingerprint: pref.fingerprint, candidates: [], preference: pref }
+      },
+      getTrackSourcePreference: async (m) => {
+        calls.push(`get:${m.name}`)
+        return pref
+      },
+      saveTrackSourcePreference: async (params) => {
+        calls.push(`save:${params.candidate.meta.source}`)
+        return pref
+      },
+      clearTrackSourcePreference: async (m) => {
+        calls.push(`clear:${m.name}`)
+        return true
+      },
+    },
+  })
+
+  const listed = await handlers.listTrackSourceCandidates(session, track)
+  assert.equal(listed.fingerprint, pref.fingerprint)
+  assert.equal((await handlers.getTrackSourcePreference(session, track))?.platform, 'tx')
+  assert.equal((await handlers.saveTrackSourcePreference(session, { track, candidate: track })).platform, 'tx')
+  assert.equal(await handlers.clearTrackSourcePreference(session, track), true)
+  assert.deepEqual(calls, ['list:wy_1', 'get:晴天', 'save:wy', 'clear:晴天'])
+})
+
 test('Drift #4: download handlers await waitForDownloadModuleReady before calling manager methods', async () => {
   let resolveReady!: (manager: Record<string, (...args: unknown[]) => unknown>) => void
   const calls: Array<{ method: string; args: unknown[] }> = []
@@ -530,7 +581,7 @@ test('default hotkeyConfigAction persists config/enable changes and emits hotKey
   ])
 })
 
-test('createSharedMainHandlers exposes all 110 shared IPC methods across 13 domains', () => {
+test('createSharedMainHandlers exposes all 114 shared IPC methods across 13 domains', () => {
   const harness = createMockHostAdapter<TestSession>()
   const handlers = createSharedMainHandlers(harness.adapter, createStubServices())
   const keys = Object.keys(handlers).sort()
@@ -610,9 +661,10 @@ test('createSharedMainHandlers exposes all 110 shared IPC methods across 13 doma
     'listAction',
     'saveListScrollPosition',
     'syncUserList',
-    // music (12)
+    // music (16)
     'clearMusicLyric',
     'clearMusicUrl',
+    'clearTrackSourcePreference',
     'getAudioPreparation',
     'getAudioPreparedUrl',
     'getMusicLyric',
@@ -620,7 +672,10 @@ test('createSharedMainHandlers exposes all 110 shared IPC methods across 13 doma
     'getMusicPic',
     'getMusicUrl',
     'getMusicUrlCount',
+    'getTrackSourcePreference',
+    'listTrackSourceCandidates',
     'removeMusicLyric',
+    'saveTrackSourcePreference',
     'setAudioPrefetch',
     'setMusicLyric',
     // player (10)
@@ -660,7 +715,7 @@ test('createSharedMainHandlers exposes all 110 shared IPC methods across 13 doma
     'getThemeSetting',
   ].sort()
 
-  assert.equal(expected.length, 110)
+  assert.equal(expected.length, 114)
   assert.deepEqual(keys, expected)
 })
 

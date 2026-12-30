@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SourceSwitcherBtn from '@/components/SourceSwitcher/SourceSwitcherBtn.svelte'
   import { musicInfo } from '@/modules/player/reactive.svelte'
   import { t } from '@/plugins/i18n'
 </script>
@@ -16,6 +17,11 @@
     <p class="track-album" title={$musicInfo.album}>
       <span class="meta-label">{$t('play_detail.music_album')}</span>{$musicInfo.album}
     </p>
+  {/if}
+  {#if $musicInfo.id}
+    <div class="source-row">
+      <SourceSwitcherBtn />
+    </div>
   {/if}
 </div>
 
@@ -63,5 +69,11 @@
 
   .meta-label {
     color: var(--journal-subtle);
+  }
+
+  .source-row {
+    margin-top: 6px;
+    display: flex;
+    align-items: center;
   }
 </style>

@@ -315,6 +315,33 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
     if (targetIdx >= 0) await _trackLoader.loadAndPlayIndex(targetIdx);
   }
 
+  /// Switches the active track to [candidate] seamlessly (preserving current playback
+  /// position) and optionally persists the local per-track source preference.
+  Future<void> switchCurrentTrackSource(
+    MusicTrack candidate, {
+    bool rememberPreference = true,
+  }) async {
+    final curIdx = _queueController.currentIndex;
+    final currentTrack = _queueController.currentTrack;
+    if (curIdx < 0 || currentTrack == null) return;
+    final resumePos = _snapshot.position > const Duration(seconds: 2)
+        ? _snapshot.position
+        : null;
+    if (rememberPreference) {
+      resolver.preferenceStore.savePreference(
+        originalTrack: currentTrack,
+        candidate: candidate,
+      );
+    }
+    _queueController.replaceTrackAt(curIdx, candidate);
+    _syncQueueToSnapshot();
+    await _trackLoader.loadAndPlayIndex(
+      curIdx,
+      resumePosition: resumePos,
+      bypassPreference: !rememberPreference,
+    );
+  }
+
   void addToQueueNext(MusicTrack track) {
     _queueController.addToQueueNext(track);
     _syncQueueToSnapshot();

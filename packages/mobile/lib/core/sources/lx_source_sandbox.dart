@@ -681,6 +681,22 @@ class LxSourcePool {
     return ids;
   }
 
+  Set<String> supportedQualitiesFor(String platform) {
+    final qualities = <String>{};
+    for (final entry in _sandboxes.entries) {
+      if (_disabledIds.contains(entry.key)) continue;
+      final quals = entry.value.sources?[platform];
+      if (quals != null) {
+        for (final q in quals) {
+          if (kQualityOrder.contains(q)) {
+            qualities.add(q);
+          }
+        }
+      }
+    }
+    return qualities;
+  }
+
   String resolveSupportedQuality(String sourceId, String platform, String desiredQuality) {
     final quals = _sandboxes[sourceId]?.sources?[platform];
     if (quals == null || quals.isEmpty) return desiredQuality;
