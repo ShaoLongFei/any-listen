@@ -2,7 +2,9 @@ import 'dart:math';
 
 import 'package:any_listen_mobile/core/models/music_models.dart';
 import 'package:any_listen_mobile/core/roam/roam_models.dart';
+import 'package:any_listen_mobile/core/roam/roam_profile_store.dart';
 import 'package:any_listen_mobile/core/roam/roam_scorer.dart';
+import 'package:any_listen_mobile/core/storage/mobile_database.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 MusicTrack _track(
@@ -767,6 +769,354 @@ void main() {
           '正在为你探索精选曲目',
         );
       });
+    });
+  });
+
+  group('RoamProfileStore', () {
+    const nowMs = 1767000000000;
+
+    test('recovers empty profile from corrupt or non-map JSON without throwing (Review Focus #1)', () {
+      final db = MobileDatabase.open(':memory:');
+      addTearDown(db.close);
+      final store = RoamProfileStore(db: db);
+
+      // Missing key -> empty profile
+      final initial = store.loadProfile();
+      expect(initial.events, isEmpty);
+      expect(initial.tagWeights, isEmpty);
+      expect(initial.artistAffinity, isEmpty);
+      expect(initial.recentPlayed, isEmpty);
+      expect(initial.preferredColdTags, isEmpty);
+
+      // Malformed JSON -> empty profile without throwing
+      db.setSetting('roam_profile_v1', 'not-valid-json');
+      final fromInvalid = store.loadProfile();
+      expect(fromInvalid.events, isEmpty);
+      expect(fromInvalid.tagWeights, isEmpty);
+
+      // Valid JSON but List instead of Map -> empty profile without throwing
+      db.setSetting('roam_profile_v1', '[1,2,3]');
+      final fromList = store.loadProfile();
+      expect(fromList.events, isEmpty);
+      expect(fromList.artistAffinity, isEmpty);
+    });
+
+    test('playError feedback does not write or pollute roam_profile_v1 (Defect #4a)', () {
+      final db = MobileDatabase.open(':memory:');
+      addTearDown(db.close);
+      final store = RoamProfileStore(db: db);
+
+      final track = _track('wy_err', '无法播放的歌', '歌手E');
+      store.recordFeedback(
+        track: track,
+        fingerprint: RoamNormalize.trackFingerprint(track.name, track.singer),
+        artist: RoamNormalize.primaryArtist(track.singer),
+        event: RoamFeedbackType.playError,
+        tags: const ['民谣'],
+        nowMs: nowMs,
+      );
+
+      expect(db.getSetting('roam_profile_v1'), isNull);
+      expect(db.getDislikeList(), isEmpty);
+
+      // Also verify an already-existing profile is completely untouched by playError
+      store.recordFeedback(
+        track: _track('wy_ok', '正常歌', '歌手A'),
+        fingerprint: '正常歌|歌手a',
+        artist: '歌手a',
+        event: RoamFeedbackType.complete,
+        tags: const ['华语'],
+        nowMs: nowMs,
+      );
+      final beforeRaw = db.getSetting('roam_profile_v1');
+      store.recordFeedback(
+        track: track,
+        fingerprint: RoamNormalize.trackFingerprint(track.name, track.singer),
+        artist: RoamNormalize.primaryArtist(track.singer),
+        event: RoamFeedbackType.playError,
+        tags: const ['民谣'],
+        nowMs: nowMs + 5000,
+      );
+      expect(db.getSetting('roam_profile_v1'), equals(beforeRaw));
+    });
+
+    test('dislike persists to dislike_list, updates clamped weights, and caps events & recentPlayed', () {
+      final db = MobileDatabase.open(':memory:');
+      addTearDown(db.close);
+      final store = RoamProfileStore(db: db);
+
+      final track = _track('wy_dis', '不喜欢的歌', '屏蔽歌手');
+      final fp = RoamNormalize.trackFingerprint(track.name, track.singer);
+      final artist = RoamNormalize.primaryArtist(track.singer);
+
+      store.recordFeedback(
+        track: track,
+        fingerprint: fp,
+        artist: artist,
+        event: RoamFeedbackType.dislike,
+        tags: const ['摇滚'],
+        nowMs: nowMs,
+      );
+
+      final dislikes = db.getDislikeList();
+      expect(dislikes.length, 1);
+      expect(dislikes.first.fingerprint, fp);
+      expect(dislikes.first.name, '不喜欢的歌');
+      expect(dislikes.first.singer, '屏蔽歌手');
+
+      final profile = store.loadProfile();
+      expect(profile.events.length, 1);
+      expect(profile.events.first.event, RoamFeedbackType.dislike);
+      expect(profile.artistAffinity[artist]?.score, closeTo(-3.5, 0.001));
+      expect(profile.tagWeights['摇滚']?.score, closeTo(-1.5, 0.001));
+      expect(profile.recentPlayed[fp], nowMs);
+
+      // Verify clamping: repeated dislikes clamp artistAffinity at -8.0 and tagWeights at -4.0
+      for (var i = 0; i < 4; i++) {
+        store.recordFeedback(
+          track: track,
+          fingerprint: fp,
+          artist: artist,
+          event: RoamFeedbackType.dislike,
+          tags: const ['摇滚'],
+          nowMs: nowMs + i + 1,
+        );
+      }
+      final clampedLow = store.loadProfile();
+      expect(clampedLow.artistAffinity[artist]?.score, closeTo(-8.0, 0.001));
+      expect(clampedLow.tagWeights['摇滚']?.score, closeTo(-4.0, 0.001));
+
+      // Verify other event deltas (like, complete, skipMid, skipEarly) & upper clamps
+      final likeTrack = _track('wy_like', '心头好', '宝藏歌手');
+      final likeArtist = RoamNormalize.primaryArtist(likeTrack.singer);
+      store.recordFeedback(
+        track: likeTrack,
+        fingerprint: '心头好|$likeArtist',
+        artist: likeArtist,
+        event: RoamFeedbackType.like,
+        tags: const ['爵士'],
+        nowMs: nowMs,
+      );
+      expect(store.loadProfile().artistAffinity[likeArtist]?.score, closeTo(2.2, 0.001));
+      expect(store.loadProfile().tagWeights['爵士']?.score, closeTo(1.5, 0.001));
+
+      store.recordFeedback(
+        track: likeTrack,
+        fingerprint: '心头好|$likeArtist',
+        artist: likeArtist,
+        event: RoamFeedbackType.skipMid,
+        tags: const ['爵士'],
+        nowMs: nowMs,
+      );
+      // skipMid: artist -0.25 (2.2 -> 1.95), tag delta 0 (stays 1.5)
+      expect(store.loadProfile().artistAffinity[likeArtist]?.score, closeTo(1.95, 0.001));
+      expect(store.loadProfile().tagWeights['爵士']?.score, closeTo(1.5, 0.001));
+
+      store.recordFeedback(
+        track: likeTrack,
+        fingerprint: '心头好|$likeArtist',
+        artist: likeArtist,
+        event: RoamFeedbackType.complete,
+        tags: const ['爵士'],
+        nowMs: nowMs,
+      );
+      // complete: artist +0.9 (1.95 -> 2.85), tag +0.6 (1.5 -> 2.1)
+      expect(store.loadProfile().artistAffinity[likeArtist]?.score, closeTo(2.85, 0.001));
+      expect(store.loadProfile().tagWeights['爵士']?.score, closeTo(2.1, 0.001));
+
+      store.recordFeedback(
+        track: likeTrack,
+        fingerprint: '心头好|$likeArtist',
+        artist: likeArtist,
+        event: RoamFeedbackType.skipEarly,
+        tags: const ['爵士'],
+        nowMs: nowMs,
+      );
+      // skipEarly: artist -1.2 (2.85 -> 1.65), tag -0.7 (2.1 -> 1.4)
+      expect(store.loadProfile().artistAffinity[likeArtist]?.score, closeTo(1.65, 0.001));
+      expect(store.loadProfile().tagWeights['爵士']?.score, closeTo(1.4, 0.001));
+
+      // Upper clamps: repeated likes clamp artistAffinity at 12.0 and tagWeights at 10.0
+      for (var i = 0; i < 8; i++) {
+        store.recordFeedback(
+          track: likeTrack,
+          fingerprint: '心头好|$likeArtist',
+          artist: likeArtist,
+          event: RoamFeedbackType.like,
+          tags: const ['爵士'],
+          nowMs: nowMs,
+        );
+      }
+      final clampedHigh = store.loadProfile();
+      expect(clampedHigh.artistAffinity[likeArtist]?.score, closeTo(12.0, 0.001));
+      expect(clampedHigh.tagWeights['爵士']?.score, closeTo(10.0, 0.001));
+
+      // Verify events capped at 500 and recentPlayed (> 400 -> 350 newest)
+      final seededEvents = [
+        for (var i = 0; i < 500; i++)
+          RoamEventRecord(
+            ts: nowMs + i,
+            fingerprint: 'old_$i|a',
+            artist: 'a',
+            event: RoamFeedbackType.complete,
+          ),
+      ];
+      final seededRecent = <String, int>{
+        for (var i = 0; i < 400; i++) 'recent_$i|a': nowMs + i,
+      };
+      store.saveProfile(
+        RoamProfileData(
+          events: seededEvents,
+          recentPlayed: seededRecent,
+        ),
+      );
+
+      final newestTrack = _track('wy_new', '最新曲', '新歌手');
+      store.recordFeedback(
+        track: newestTrack,
+        fingerprint: 'newest_fp|新歌手',
+        artist: '新歌手',
+        event: RoamFeedbackType.complete,
+        tags: const [],
+        nowMs: nowMs + 1000,
+      );
+
+      final capped = store.loadProfile();
+      expect(capped.events.length, 500);
+      expect(capped.events.first.fingerprint, 'old_1|a');
+      expect(capped.events.last.fingerprint, 'newest_fp|新歌手');
+
+      expect(capped.recentPlayed.length, 350);
+      expect(capped.recentPlayed.containsKey('newest_fp|新歌手'), isTrue);
+      // Oldest 51 entries (recent_0..recent_50) evicted; newest 349 (recent_51..recent_399) + newest_fp kept
+      expect(capped.recentPlayed.containsKey('recent_0|a'), isFalse);
+      expect(capped.recentPlayed.containsKey('recent_50|a'), isFalse);
+      expect(capped.recentPlayed.containsKey('recent_51|a'), isTrue);
+      expect(capped.recentPlayed.containsKey('recent_399|a'), isTrue);
+    });
+
+    test('mergeDiscoveredTags re-reads latest profile so concurrent feedback is never overwritten (Defect #1)', () {
+      final db = MobileDatabase.open(':memory:');
+      addTearDown(db.close);
+      final store = RoamProfileStore(db: db);
+
+      // 1. Load snapshot before simulated async network work
+      final staleSnapshot = store.loadProfile();
+      expect(staleSnapshot.events, isEmpty);
+
+      // 2. Concurrent feedback arrives while batch fetch is in flight
+      final likedTrack = _track('wy_liked', '心动曲', '喜欢的歌手');
+      final likedFp = RoamNormalize.trackFingerprint(likedTrack.name, likedTrack.singer);
+      final likedArtist = RoamNormalize.primaryArtist(likedTrack.singer);
+      store.recordFeedback(
+        track: likedTrack,
+        fingerprint: likedFp,
+        artist: likedArtist,
+        event: RoamFeedbackType.like,
+        tags: const ['独立'],
+        nowMs: nowMs + 100,
+      );
+
+      // 3. Async batch finishes and merges discovered tags
+      store.mergeDiscoveredTags(const {'民谣': 2}, nowMs + 200);
+
+      // 4. Both concurrent feedback AND newly merged tags must exist
+      final merged = store.loadProfile();
+      expect(merged.events.length, 1);
+      expect(merged.events.first.event, RoamFeedbackType.like);
+      expect(merged.events.first.fingerprint, likedFp);
+      expect(merged.artistAffinity[likedArtist]?.score, closeTo(2.2, 0.001));
+      expect(merged.recentPlayed[likedFp], nowMs + 100);
+      expect(merged.tagWeights['独立']?.score, closeTo(1.5, 0.001));
+      expect(merged.tagWeights['民谣']?.score, closeTo(0.5, 0.001));
+
+      // Verify per-batch increment cap at 1.0 (count * 0.25 capped at 1.0) and total cap at 8.0
+      store.mergeDiscoveredTags(const {'民谣': 10}, nowMs + 200);
+      expect(store.loadProfile().tagWeights['民谣']?.score, closeTo(1.5, 0.001));
+
+      for (var i = 0; i < 8; i++) {
+        store.mergeDiscoveredTags(const {'民谣': 4}, nowMs + 200);
+      }
+      expect(store.loadProfile().tagWeights['民谣']?.score, closeTo(8.0, 0.001));
+
+      // After 30 days (one half-life), 8.0 decays to 4.0, +0.25 -> 4.25
+      const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
+      store.mergeDiscoveredTags(const {'民谣': 1}, nowMs + 200 + thirtyDaysMs);
+      expect(store.loadProfile().tagWeights['民谣']?.score, closeTo(4.25, 0.001));
+    });
+
+    test('savePreferredColdTags updates preferredColdTags without clobbering existing profile data', () {
+      final db = MobileDatabase.open(':memory:');
+      addTearDown(db.close);
+      final store = RoamProfileStore(db: db);
+
+      final track = _track('wy_1', '晴天', '周杰伦');
+      final fp = RoamNormalize.trackFingerprint(track.name, track.singer);
+      final artist = RoamNormalize.primaryArtist(track.singer);
+      store.recordFeedback(
+        track: track,
+        fingerprint: fp,
+        artist: artist,
+        event: RoamFeedbackType.like,
+        tags: const ['华语'],
+        nowMs: nowMs,
+      );
+
+      store.savePreferredColdTags(const ['民谣', '后摇']);
+
+      final updated = store.loadProfile();
+      expect(updated.preferredColdTags, ['民谣', '后摇']);
+      expect(updated.events.length, 1);
+      expect(updated.artistAffinity[artist]?.score, closeTo(2.2, 0.001));
+      expect(updated.tagWeights['华语']?.score, closeTo(1.5, 0.001));
+      expect(updated.recentPlayed[fp], nowMs);
+    });
+
+    test('buildProfileSummary reflects loved tracks, custom playlists, and profile events accurately', () {
+      final db = MobileDatabase.open(':memory:');
+      addTearDown(db.close);
+      final store = RoamProfileStore(db: db);
+
+      for (var i = 1; i <= 3; i++) {
+        db.addTrackToPlaylist('love', _track('wy_love_$i', '收藏曲$i', '常听歌手$i'));
+      }
+      final customPl = db.createPlaylist('自定义歌单');
+      db.addTrackToPlaylist(customPl.id, _track('wy_custom_1', '歌单曲1', '常听歌手1'));
+      db.addTrackToPlaylist('last_played', _track('wy_recent_1', '最近听过', '常听歌手2'));
+
+      store.savePreferredColdTags(const ['民谣', '电子']);
+      store.recordFeedback(
+        track: _track('wy_love_1', '收藏曲1', '常听歌手1'),
+        fingerprint: RoamNormalize.trackFingerprint('收藏曲1', '常听歌手1'),
+        artist: RoamNormalize.primaryArtist('常听歌手1'),
+        event: RoamFeedbackType.like,
+        tags: const ['民谣'],
+        nowMs: nowMs,
+      );
+      store.recordFeedback(
+        track: _track('wy_love_2', '收藏曲2', '常听歌手2'),
+        fingerprint: RoamNormalize.trackFingerprint('收藏曲2', '常听歌手2'),
+        artist: RoamNormalize.primaryArtist('常听歌手2'),
+        event: RoamFeedbackType.complete,
+        tags: const ['摇滚'],
+        nowMs: nowMs,
+      );
+      store.recordFeedback(
+        track: _track('wy_love_3', '收藏曲3', '常听歌手3'),
+        fingerprint: RoamNormalize.trackFingerprint('收藏曲3', '常听歌手3'),
+        artist: RoamNormalize.primaryArtist('常听歌手3'),
+        event: RoamFeedbackType.skipEarly,
+        tags: const ['摇滚'],
+        nowMs: nowMs,
+      );
+
+      final summary = store.buildProfileSummary(nowMs: nowMs);
+      expect(summary.hasTasteHistory, isTrue);
+      expect(summary.libraryCount, 5);
+      expect(summary.roamListenCount, 2); // like + complete only (skipEarly excluded)
+      expect(summary.topTags, contains('民谣'));
+      expect(summary.topArtists, contains('常听歌手1'));
+      expect(summary.preferredColdTags, ['民谣', '电子']);
     });
   });
 }
