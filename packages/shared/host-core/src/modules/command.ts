@@ -38,11 +38,11 @@ export const createCommandModule = (hotKey: CommandHotKeySource, deps: CommandMo
       const dispatch = (config: unknown) => {
         const command = resolveGlobalCommand(config, key)
         if (!command) return
-        void executeCommand(command)
+        void Promise.resolve(executeCommand(command)).catch(() => {})
       }
       const maybeConfig = hotKey.getHotKeyConfig()
       if (isPromiseLike(maybeConfig)) {
-        void maybeConfig.then(dispatch)
+        void Promise.resolve(maybeConfig).then(dispatch).catch(() => {})
       } else {
         dispatch(maybeConfig)
       }

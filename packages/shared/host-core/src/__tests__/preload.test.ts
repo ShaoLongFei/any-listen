@@ -60,6 +60,22 @@ test('createSharedPreloadClient routes domain calls to dedicated queue/extension
   const playerEvent = { action: 'statusText', data: 'ok' } as unknown as AnyListen.IPCPlayer.PlayerEvent
   const listAction = { action: 'list_remove', data: ['id-1'] } as unknown as AnyListen.IPCList.ActionList
   const dislikeAction = { action: 'dislike_music_clear' } as unknown as AnyListen.IPCDislikeList.ActionList
+  const getMusicUrlInfo: AnyListen.IPCMusic.GetMusicUrlInfo = {
+    musicInfo: {
+      id: 'track-1',
+      name: 'Song track-1',
+      singer: 'Artist',
+      source: 'kw',
+      interval: '03:00',
+      meta: {
+        songId: 'track-1',
+        albumName: 'Album',
+        picUrl: '',
+        qualitys: [{ type: '128k', size: '3MB' }],
+        _qualitys: { '128k': { size: '3MB' } },
+      },
+    } as unknown as AnyListen.Music.MusicInfoOnline,
+  }
 
   await client.playerEvent(playerEvent)
   await client.getPlayInfo()
@@ -68,7 +84,7 @@ test('createSharedPreloadClient routes domain calls to dedicated queue/extension
   await client.downloadGetOverview()
   await client.getExtensionList()
   await client.executeCommand('ext.test', ['arg-1', 2])
-  await client.getMusicUrl('track-1')
+  await client.getMusicUrl(getMusicUrlInfo)
   await client.getSourceDiagnostics()
   await client.getAppInfo()
 
@@ -80,7 +96,7 @@ test('createSharedPreloadClient routes domain calls to dedicated queue/extension
     { channel: 'queueDownload', method: 'downloadGetOverview', args: [] },
     { channel: 'extension', method: 'getExtensionList', args: [] },
     { channel: 'extension', method: 'executeCommand', args: ['ext.test', ['arg-1', 2]] },
-    { channel: 'remote', method: 'getMusicUrl', args: ['track-1'] },
+    { channel: 'remote', method: 'getMusicUrl', args: [getMusicUrlInfo] },
     { channel: 'remote', method: 'getSourceDiagnostics', args: [] },
     { channel: 'remote', method: 'getAppInfo', args: [] },
   ])

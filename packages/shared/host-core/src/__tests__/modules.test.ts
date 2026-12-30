@@ -438,6 +438,73 @@ test('command module routes main, viewMain, and extension commands and listens t
   assert.equal(dispatched.length, 4)
 })
 
+test('command module handles async getHotKeyConfig resolution, rejection, and rejected command execution without unhandled rejections', async (t) => {
+  const unhandled: unknown[] = []
+  const onUnhandledRejection = (reason: unknown) => {
+    unhandled.push(reason)
+  }
+  process.on('unhandledRejection', onUnhandledRejection)
+  t.after(() => {
+    process.off('unhandledRejection', onUnhandledRejection)
+  })
+
+  const dispatched: Array<{ type: string; command: string; args: unknown[] }> = []
+  const fakeHotKeyEvent = new EventEmitter()
+  let shouldRejectCommand = false
+  const fakeCommandEvent = {
+    mainCommand: async (command: string, ...args: unknown[]) => {
+      dispatched.push({ type: 'main', command, args })
+    },
+    viewMainCommand: async (command: string, ...args: unknown[]) => {
+      if (shouldRejectCommand) throw new Error('command failed')
+      dispatched.push({ type: 'viewMain', command, args })
+    },
+    extensionCommand: async (command: string, args: unknown[]) => {
+      dispatched.push({ type: 'extension', command, args })
+    },
+  }
+
+  let shouldRejectConfig = false
+  const commandModule = createCommandModule(
+    {
+      getHotKeyConfig: () =>
+        shouldRejectConfig
+          ? Promise.reject(new Error('hotkey config failed'))
+          : Promise.resolve({
+              local: { enable: true, keys: {} },
+              global: { enable: true, keys: { 'mod+alt+f6': 'playToggle' } },
+            }),
+    },
+    {
+      commandEvent: fakeCommandEvent as unknown as NonNullable<Parameters<typeof createCommandModule>[1]>['commandEvent'],
+      hotKeyEvent: fakeHotKeyEvent as unknown as NonNullable<Parameters<typeof createCommandModule>[1]>['hotKeyEvent'],
+    }
+  )
+
+  const cleanup = await commandModule.initCommand()
+  t.after(cleanup)
+
+  // Async resolved config dispatches command cleanly
+  fakeHotKeyEvent.emit('hot_key_down', 'mod+alt+f6')
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  assert.deepEqual(dispatched, [{ type: 'viewMain', command: 'playToggle', args: [] }])
+
+  // Rejected async getHotKeyConfig must not trigger unhandledRejection
+  shouldRejectConfig = true
+  fakeHotKeyEvent.emit('hot_key_down', 'mod+alt+f6')
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  assert.equal(dispatched.length, 1)
+
+  // Rejected command execution must not trigger unhandledRejection
+  shouldRejectConfig = false
+  shouldRejectCommand = true
+  fakeHotKeyEvent.emit('hot_key_down', 'mod+alt+f6')
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  assert.equal(dispatched.length, 1)
+
+  assert.deepEqual(unhandled, [])
+})
+
 test('hotKey data module clones default config and isolates throttled saves by accountId', async () => {
   const defaultHotKey: AnyListen.HotKey.HotKeyConfigAll = {
     local: { enable: true, keys: { f1: 'focusSearchInput' } },

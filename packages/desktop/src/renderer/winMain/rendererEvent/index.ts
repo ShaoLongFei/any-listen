@@ -46,6 +46,7 @@ const _ipc = new Proxy(
   {},
   {
     get(_target, property) {
+      if (property === 'then') return undefined
       if (!ipc) {
         return () => Promise.resolve(undefined)
       }

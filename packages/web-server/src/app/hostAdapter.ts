@@ -209,7 +209,7 @@ export function createWebHostAdapter(): HostAdapter<ServerSocketWinMain> {
         async showInputBox(extId, options) {
           const opts = options as Omit<AnyListen.IPCCommon.InputDialogOptions, 'validateInput'>
           return boxTools.showBox('', extId, true, async (socket) => {
-            return socket.remote.showInputBox('', extId, opts)
+            return socket.remote.showInputBox('', extId, opts, undefined)
           })
         },
         async showInputBoxWithKey(key, extId, options, validateInput) {
