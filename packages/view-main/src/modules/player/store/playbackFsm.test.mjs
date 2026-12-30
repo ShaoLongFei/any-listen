@@ -305,12 +305,35 @@ test('AUDIO_LOADSTART arms 25s mediaLoad; first timeout refreshes URL, second on
   assert.equal(rTimeout1.state.mediaLoadTimedOutTrackId, 't1')
   assert.equal(rTimeout1.state.isRefresh, true)
   assert.ok(
-    rTimeout1.effects.some((e) => e.type === 'START_RESOLVE' && e.trackId === 't1' && e.isRefresh === true)
+    rTimeout1.effects.some((e) => e.type === 'REQUEST_RESOLVE' && e.trackId === 't1' && e.isRefresh === true)
   )
+  assert.ok(!rTimeout1.effects.some((e) => e.type === 'START_RESOLVE'))
   assert.ok(!rTimeout1.effects.some((e) => e.type === 'SKIP_NEXT'))
 
-  const rTimeout2 = transitionPlaybackFsm(rTimeout1.state, { type: 'TIMER_FIRED', key: 'mediaLoad' })
+  // Round-trip: driver handles REQUEST_RESOLVE by minting a fresh traceId and dispatching RESOLVE_REQUEST
+  const rRoundTrip = transitionPlaybackFsm(rTimeout1.state, {
+    type: 'RESOLVE_REQUEST',
+    trackId: 't1',
+    traceId: 'tr-media-timeout-refresh',
+    isRefresh: true,
+    autoSkipOnError: true,
+  })
+  assert.equal(rRoundTrip.state.phase, 'resolving')
+  assert.equal(rRoundTrip.state.mediaLoadTimedOutTrackId, 't1')
+  assert.ok(
+    rRoundTrip.effects.some(
+      (e) =>
+        e.type === 'START_RESOLVE' &&
+        e.trackId === 't1' &&
+        e.traceId === 'tr-media-timeout-refresh' &&
+        e.isRefresh === true
+    )
+  )
+  assert.ok(rRoundTrip.effects.some((e) => e.type === 'START_TIMER' && e.key === 'resolveLoad' && e.ms === 12000))
+
+  const rTimeout2 = transitionPlaybackFsm(rRoundTrip.state, { type: 'TIMER_FIRED', key: 'mediaLoad' })
   assert.equal(rTimeout2.state.mediaLoadTimedOutTrackId, null)
+  assert.equal(rTimeout2.state.phase, 'resolving')
   assert.ok(rTimeout2.effects.some((e) => e.type === 'SKIP_NEXT' && e.auto === true))
 })
 
@@ -349,19 +372,58 @@ test('AUDIO_ERROR ignores code 1 and !intentPlaying, refreshes twice, then skips
     documentHidden: false,
   })
   assert.equal(rRef1.state.errorRefreshCount, 1)
-  assert.ok(rRef1.effects.some((e) => e.type === 'START_RESOLVE' && e.trackId === 't1' && e.isRefresh === true))
+  assert.equal(rRef1.state.phase, 'loading')
+  assert.ok(rRef1.effects.some((e) => e.type === 'REQUEST_RESOLVE' && e.trackId === 't1' && e.isRefresh === true))
+  assert.ok(!rRef1.effects.some((e) => e.type === 'START_RESOLVE'))
   assert.ok(rRef1.effects.some((e) => e.type === 'SET_STATUS_KEY' && e.key === 'player__refresh_url'))
 
-  const rRef2 = transitionPlaybackFsm(rRef1.state, {
+  // Round-trip: driver handles REQUEST_RESOLVE with a fresh traceId and RESOLVE_REQUEST succeeds
+  const rRef1Req = transitionPlaybackFsm(rRef1.state, {
+    type: 'RESOLVE_REQUEST',
+    trackId: 't1',
+    traceId: 'tr-err-1',
+    isRefresh: true,
+    autoSkipOnError: true,
+  })
+  assert.equal(rRef1Req.state.phase, 'resolving')
+  assert.equal(rRef1Req.state.errorRefreshCount, 1)
+  assert.ok(
+    rRef1Req.effects.some(
+      (e) => e.type === 'START_RESOLVE' && e.trackId === 't1' && e.traceId === 'tr-err-1' && e.isRefresh === true
+    )
+  )
+  assert.ok(rRef1Req.effects.some((e) => e.type === 'START_TIMER' && e.key === 'resolveLoad' && e.ms === 12000))
+
+  // AUDIO_ERROR without traceId arriving while resolving must leave resolving so RESOLVE_REQUEST is not deduped
+  const rRef2 = transitionPlaybackFsm(rRef1Req.state, {
     type: 'AUDIO_ERROR',
     code: 3,
     autoSkipOnError: true,
     documentHidden: false,
   })
   assert.equal(rRef2.state.errorRefreshCount, 2)
-  assert.ok(rRef2.effects.some((e) => e.type === 'START_RESOLVE' && e.trackId === 't1' && e.isRefresh === true))
+  assert.equal(rRef2.state.phase, 'loading')
+  assert.equal(rRef2.state.traceId, null)
+  assert.ok(rRef2.effects.some((e) => e.type === 'CANCEL_TIMER' && e.key === 'resolveLoad'))
+  assert.ok(rRef2.effects.some((e) => e.type === 'REQUEST_RESOLVE' && e.trackId === 't1' && e.isRefresh === true))
+  assert.ok(!rRef2.effects.some((e) => e.type === 'START_RESOLVE'))
 
-  const rVisible = transitionPlaybackFsm(rRef2.state, {
+  const rRef2Req = transitionPlaybackFsm(rRef2.state, {
+    type: 'RESOLVE_REQUEST',
+    trackId: 't1',
+    traceId: 'tr-err-2',
+    isRefresh: true,
+    autoSkipOnError: true,
+  })
+  assert.equal(rRef2Req.state.phase, 'resolving')
+  assert.equal(rRef2Req.state.errorRefreshCount, 2)
+  assert.ok(
+    rRef2Req.effects.some(
+      (e) => e.type === 'START_RESOLVE' && e.trackId === 't1' && e.traceId === 'tr-err-2' && e.isRefresh === true
+    )
+  )
+
+  const rVisible = transitionPlaybackFsm(rRef2Req.state, {
     type: 'AUDIO_ERROR',
     code: 3,
     autoSkipOnError: true,
@@ -470,6 +532,53 @@ test('USER_PLAY cancels error skip timers and emits ENGINE_PLAY or START_RESOLVE
   assert.equal(rEmpty.state.traceId, 'tr-resume')
   assert.ok(rEmpty.effects.some((e) => e.type === 'START_RESOLVE' && e.trackId === 't1' && e.traceId === 'tr-resume'))
   assert.ok(rEmpty.effects.some((e) => e.type === 'START_TIMER' && e.key === 'resolveLoad' && e.ms === 12000))
+
+  // USER_PLAY without traceId after USER_PAUSE/USER_STOP emits REQUEST_RESOLVE and round-trips through RESOLVE_REQUEST
+  for (const initialPhase of ['paused', 'stopped']) {
+    const s = {
+      ...sPaused,
+      phase: initialPhase,
+      traceId: null,
+      intentPlaying: false,
+    }
+    const rReq = transitionPlaybackFsm(s, { type: 'USER_PLAY', isEngineEmpty: true })
+    assert.equal(rReq.state.intentPlaying, true)
+    assert.equal(rReq.state.phase, initialPhase)
+    assert.ok(rReq.effects.some((e) => e.type === 'REQUEST_RESOLVE' && e.trackId === 't1' && e.isRefresh === false))
+    assert.ok(!rReq.effects.some((e) => e.type === 'START_RESOLVE'))
+
+    const rStart = transitionPlaybackFsm(rReq.state, {
+      type: 'RESOLVE_REQUEST',
+      trackId: 't1',
+      traceId: `tr-${initialPhase}-resume`,
+      autoSkipOnError: true,
+    })
+    assert.equal(rStart.state.phase, 'resolving')
+    assert.ok(
+      rStart.effects.some(
+        (e) =>
+          e.type === 'START_RESOLVE' &&
+          e.trackId === 't1' &&
+          e.traceId === `tr-${initialPhase}-resume` &&
+          e.isRefresh === false
+      )
+    )
+    assert.ok(rStart.effects.some((e) => e.type === 'START_TIMER' && e.key === 'resolveLoad' && e.ms === 12000))
+  }
+})
+
+test('AUDIO_PLAYING leaving resolving cancels resolveLoad timer', () => {
+  const sResolving = transitionPlaybackFsm(createInitialPlaybackFsmState(), {
+    type: 'PLAY_TRACK',
+    trackId: 't1',
+    traceId: 'tr1',
+    autoSkipOnError: true,
+  }).state
+  const rPlaying = transitionPlaybackFsm(sResolving, { type: 'AUDIO_PLAYING' })
+  assert.equal(rPlaying.state.phase, 'playing')
+  assert.equal(rPlaying.state.enginePlaying, true)
+  assert.ok(rPlaying.effects.some((e) => e.type === 'CANCEL_TIMER' && e.key === 'mediaLoad'))
+  assert.ok(rPlaying.effects.some((e) => e.type === 'CANCEL_TIMER' && e.key === 'resolveLoad'))
 })
 
 test('createTimerRegistry replaces duplicate keys, cancels individual keys, and cancelAll clears everything', () => {

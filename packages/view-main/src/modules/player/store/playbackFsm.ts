@@ -83,7 +83,8 @@ export type PlaybackFsmEffect =
   | { type: 'SET_ENGINE_PLAYING'; value: boolean }
   | { type: 'SET_STATUS_KEY'; key: string }
   | { type: 'SET_STATUS_RAW'; text: string }
-  | { type: 'START_RESOLVE'; trackId: string; traceId: string | null; isRefresh: boolean }
+  | { type: 'START_RESOLVE'; trackId: string; traceId: string; isRefresh: boolean }
+  | { type: 'REQUEST_RESOLVE'; trackId: string; isRefresh: boolean }
   | { type: 'REFRESH_PREWARM_URL'; trackId: string; traceId: string }
   | { type: 'ATTACH_RESOURCE'; url: string }
   | { type: 'ENGINE_PLAY' }
@@ -324,13 +325,17 @@ export function transitionPlaybackFsm(
           ],
         }
       }
+      const effects: PlaybackFsmEffect[] = [{ type: 'CANCEL_TIMER', key: 'mediaLoad' }]
+      if (state.phase === 'resolving') {
+        effects.push({ type: 'CANCEL_TIMER', key: 'resolveLoad' })
+      }
+      effects.push(
+        { type: 'SET_ENGINE_PLAYING', value: true },
+        { type: 'SET_STATUS_KEY', key: 'player__playing' }
+      )
       return {
         state: { ...state, phase: 'playing', enginePlaying: true },
-        effects: [
-          { type: 'CANCEL_TIMER', key: 'mediaLoad' },
-          { type: 'SET_ENGINE_PLAYING', value: true },
-          { type: 'SET_STATUS_KEY', key: 'player__playing' },
-        ],
+        effects,
       }
     }
 
@@ -411,14 +416,19 @@ export function transitionPlaybackFsm(
             effects,
           }
         }
+        const leavingResolving = state.phase === 'resolving'
+        if (leavingResolving) {
+          effects.push({ type: 'CANCEL_TIMER', key: 'resolveLoad' })
+        }
         effects.push(
-          { type: 'START_RESOLVE', trackId: state.trackId, traceId: state.traceId, isRefresh: true },
+          { type: 'REQUEST_RESOLVE', trackId: state.trackId, isRefresh: true },
           { type: 'SET_STATUS_KEY', key: 'player__refresh_url' }
         )
         return {
           state: {
             ...state,
-            phase: state.phase === 'resolving' ? 'resolving' : 'loading',
+            phase: 'loading',
+            traceId: leavingResolving ? null : state.traceId,
             isRefresh: true,
             enginePlaying: false,
             errorRefreshCount: nextCount,
@@ -503,7 +513,7 @@ export function transitionPlaybackFsm(
             effects
           )
         }
-        effects.push({ type: 'START_RESOLVE', trackId: state.trackId, traceId: state.traceId, isRefresh: false })
+        effects.push({ type: 'REQUEST_RESOLVE', trackId: state.trackId, isRefresh: false })
         return { state: nextState, effects }
       }
       effects.push({ type: 'ENGINE_PLAY' })
@@ -586,9 +596,21 @@ export function transitionPlaybackFsm(
               effects: [{ type: 'SKIP_NEXT', auto: true }],
             }
           }
+          const leavingResolving = state.phase === 'resolving'
+          const effects: PlaybackFsmEffect[] = []
+          if (leavingResolving) {
+            effects.push({ type: 'CANCEL_TIMER', key: 'resolveLoad' })
+          }
+          effects.push({ type: 'REQUEST_RESOLVE', trackId: state.trackId, isRefresh: true })
           return {
-            state: { ...state, mediaLoadTimedOutTrackId: state.trackId, isRefresh: true },
-            effects: [{ type: 'START_RESOLVE', trackId: state.trackId, traceId: state.traceId, isRefresh: true }],
+            state: {
+              ...state,
+              phase: leavingResolving ? 'loading' : state.phase,
+              traceId: leavingResolving ? null : state.traceId,
+              mediaLoadTimedOutTrackId: state.trackId,
+              isRefresh: true,
+            },
+            effects,
           }
         }
         case 'mediaErrorSkip': {
