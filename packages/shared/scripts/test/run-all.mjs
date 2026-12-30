@@ -52,6 +52,7 @@ const nodeTests = [
   'packages/view-main/src/components/layout/PlayDetail/ambientWallMotion.test.mjs',
   'packages/view-main/src/modules/player/init/chartPreparation.test.mjs',
   'packages/view-main/src/modules/player/init/errorPolicy.test.mjs',
+  'packages/view-main/src/modules/player/store/playbackFsm.test.mjs',
   'packages/view-main/src/modules/player/store/successors.test.mjs',
   'packages/view-main/src/modules/player/trace.test.mjs',
   'packages/view-main/src/modules/resource/search/history.test.mjs',
