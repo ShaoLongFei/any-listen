@@ -162,6 +162,9 @@ declare global {
       /** 淡入淡出切歌时长（秒：0 关闭 / 2 / 4 / 6） */
       'player.crossfadeSeconds': 0 | 2 | 4 | 6
 
+      /** 统一响度均衡（-14 LUFS + 防削波限幅器） */
+      'player.loudnessNormalization': boolean
+
       /**
        * 定时暂停播放-是否等待歌曲播放完毕再暂停
        */

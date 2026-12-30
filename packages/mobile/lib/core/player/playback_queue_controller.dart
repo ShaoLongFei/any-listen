@@ -292,6 +292,28 @@ class PlaybackQueueController {
     }
   }
 
+  /// Non-mutating peek at the next track index for predictive prefetching.
+  /// Returns `-1` when queue has <= 1 track or when [PlaybackLoopMode.singleLoop] is active.
+  int peekNextIndex() {
+    final len = _queue.length;
+    if (len <= 1 || _currentIndex < 0 || _loopMode == PlaybackLoopMode.singleLoop) {
+      return -1;
+    }
+    if (_loopMode != PlaybackLoopMode.shuffle) {
+      return (_currentIndex + 1) % len;
+    }
+    if (_shuffleOrder.isEmpty) {
+      return (_currentIndex + 1) % len;
+    }
+    final curId = currentTrack?.id;
+    final pos = curId != null ? _shuffleOrder.indexOf(curId) : -1;
+    if (pos >= 0 && pos + 1 < _shuffleOrder.length) {
+      final idx = _queue.indexWhere((t) => t.id == _shuffleOrder[pos + 1]);
+      if (idx >= 0 && idx != _currentIndex) return idx;
+    }
+    return (_currentIndex + 1) % len;
+  }
+
   /// Computes the next track index according to the active loop mode and shuffle bag.
   int resolveNextIndex() {
     final len = _queue.length;

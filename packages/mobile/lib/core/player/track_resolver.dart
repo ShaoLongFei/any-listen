@@ -266,6 +266,10 @@ class TrackResolver {
   void prefetchUpcoming(List<MusicTrack> queue, int currentIndex) =>
       _warmup.prefetchUpcoming(queue, currentIndex);
 
+  void warmPredictiveNext(MusicTrack track) => _warmup.warmPredictiveNext(track);
+
+  void cancelPredictiveNext() => _warmup.cancelPredictiveNext();
+
   void claimPagePrefetch(String owner, List<MusicTrack> tracks, {int limit = 10}) =>
       _warmup.claimPagePrefetch(owner, tracks, limit: limit);
 

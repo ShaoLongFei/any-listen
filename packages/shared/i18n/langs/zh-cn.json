@@ -878,6 +878,8 @@
   "settings.player.crossfade_4s": "4 秒",
   "settings.player.crossfade_6s": "6 秒",
   "settings.player.crossfade_off": "关闭",
+  "settings.player.loudness_normalization": "统一响度均衡（-14 LUFS）",
+  "settings.player.loudness_normalization_desc": "自动将不同曲目平衡至 -14 LUFS，并启用 -1 dBFS 防削波限幅器",
   "settings.player.diagnostics_cache": "前台播放：冷 / 部分缓存 / 完整缓存",
   "settings.player.diagnostics_first_byte": "赢家首字节 p50 / p95",
   "settings.player.diagnostics_interrupted": "赢家流中断次数",

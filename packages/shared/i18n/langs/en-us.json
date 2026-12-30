@@ -878,6 +878,8 @@
   "settings.player.crossfade_4s": "4 s",
   "settings.player.crossfade_6s": "6 s",
   "settings.player.crossfade_off": "Off",
+  "settings.player.loudness_normalization": "Loudness normalization (-14 LUFS)",
+  "settings.player.loudness_normalization_desc": "Balance playback loudness across tracks to -14 LUFS with a -1 dBFS anti-clipping limiter",
   "settings.player.diagnostics_cache": "Foreground plays: cold / partially cached / fully cached",
   "settings.player.diagnostics_first_byte": "Winner first byte p50 / p95",
   "settings.player.diagnostics_interrupted": "Interrupted winner streams",

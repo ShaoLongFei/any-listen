@@ -10,6 +10,7 @@ import '../storage/mobile_database.dart';
 import 'audio_session_coordinator.dart';
 import 'background_keepalive.dart';
 import 'jamesdsp_player_bridge.dart';
+import 'loudness_normalizer.dart';
 import 'pause_keep_alive_controller.dart';
 import 'playback_engine_adapter.dart';
 import 'playback_fsm.dart';
@@ -63,7 +64,10 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
       isPlaying: () => _engine?.isPlaying ?? false,
       onPause: pause,
       onPlay: play,
-      onSetVolume: (vol) => unawaited(_engine?.setVolume(vol)),
+      onSetVolume: (vol) {
+        _sessionVolumeFactor = vol.clamp(0.0, 1.0);
+        unawaited(_applyNormalizedPlaybackVolume());
+      },
     );
     _trackLoader = TrackLoadCoordinator(
       db: db, resolver: resolver, fsm: _fsm,
@@ -95,8 +99,13 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
   late final TrackLoadCoordinator _trackLoader;
 
   StreamSubscription<NormalizedEngineEvent>? _engineSub;
+  StreamSubscription<SoundEffectState>? _fxSub;
   PlaybackEngineAdapter? _engine;
   PlayerSnapshot _snapshot = const PlayerSnapshot();
+  final LoudnessNormalizer _loudnessNormalizer = const LoudnessNormalizer();
+  LoudnessNormalizationResult _activeLoudnessResult = LoudnessNormalizationResult.unity;
+  double _sessionVolumeFactor = 1.0;
+  String? _predictivePrefetchedKey;
   bool _disposed = false;
 
   PlayerSnapshot get snapshot => _snapshot;
@@ -160,6 +169,54 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
     }
   }
 
+  void _resetPredictivePrefetch() {
+    _predictivePrefetchedKey = null;
+    resolver.cancelPredictiveNext();
+  }
+
+  void _maybeTriggerPredictiveNextPrefetch({
+    required Duration position,
+    required Duration duration,
+    required bool isPlaying,
+  }) {
+    if (_disposed || _fsm.state.isSwitchingTrack) return;
+    if (!shouldTriggerPredictivePrefetch(
+      position: position,
+      duration: duration,
+      isPlaying: isPlaying,
+    )) {
+      return;
+    }
+    final cur = _queueController.currentTrack;
+    final nextIdx = _queueController.peekNextIndex();
+    if (cur == null || nextIdx < 0 || nextIdx >= _queueController.queue.length) return;
+    final nextTrack = _queueController.queue[nextIdx];
+    if (nextTrack.id == cur.id) return;
+    final key = '${cur.id}->${nextTrack.id}';
+    if (_predictivePrefetchedKey == key) return;
+    _predictivePrefetchedKey = key;
+    resolver.warmPredictiveNext(nextTrack);
+  }
+
+  Future<void> _applyNormalizedPlaybackVolume({ReplayGainMetadata? replayGain}) async {
+    if (_disposed) return;
+    final enabled = soundEffects.state.loudnessNormalizationEnabled;
+    _activeLoudnessResult = _loudnessNormalizer.compute(
+      enabled: enabled,
+      replayGain: replayGain,
+    );
+    final isJdsp = _engine is JamesDspEngineAdapter;
+    await soundEffects.applyLoudnessNormalizationResult(_activeLoudnessResult);
+    final scaledVolume = _loudnessNormalizer.applyVolumeScale(
+      _sessionVolumeFactor,
+      _activeLoudnessResult,
+      jamesDspHandlesBoost: isJdsp,
+    );
+    try {
+      await _engine?.setVolume(scaledVolume);
+    } catch (_) {}
+  }
+
   Future<void> _onPauseKeepAliveExpired() async {
     if (_disposed || _fsm.state.isSwitchingTrack || (_engine?.isPlaying ?? false)) return;
     final currentTrack = _queueController.currentTrack;
@@ -210,6 +267,12 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
     await _sessionCoordinator.init();
     final eng = _engine;
     if (eng != null && !_disposed) _engineSub = eng.eventStream.listen(_onEngineEvent);
+    if (!_disposed) {
+      _fxSub = soundEffects.stream.listen((_) {
+        unawaited(_applyNormalizedPlaybackVolume());
+      });
+      unawaited(_applyNormalizedPlaybackVolume());
+    }
   }
 
   void _onEngineEvent(NormalizedEngineEvent event) {
@@ -241,8 +304,14 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
       if (cur != null) mediaItem.add(cur.copyWith(duration: event.duration));
     }
 
+    final effectiveDuration = event.duration > Duration.zero ? event.duration : prevDur;
     if (effectivePlaying) {
       _keepAliveController.cancel();
+      _maybeTriggerPredictiveNextPrefetch(
+        position: event.position,
+        duration: effectiveDuration,
+        isPlaying: true,
+      );
     } else if (!hasError && !_fsm.state.isSwitchingTrack &&
         event.processingState == 'ready' && !_keepAliveController.isActive) {
       _keepAliveController.arm();
@@ -277,6 +346,7 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
 
   Future<void> playTracks(List<MusicTrack> tracks,
       {int startIndex = 0, String? queueContextId, bool skipKnownUnplayable = false}) async {
+    _resetPredictivePrefetch();
     final idx = _queueController.playTracks(tracks,
         startIndex: startIndex,
         queueContextId: queueContextId,
@@ -285,6 +355,7 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
     if (idx < 0) return;
     _syncQueueToSnapshot(clearQueueContext: queueContextId == null);
     await _trackLoader.loadAndPlayIndex(idx, allowNegativeCache: skipKnownUnplayable);
+    unawaited(_applyNormalizedPlaybackVolume());
   }
 
   void appendTracksToQueue(List<MusicTrack> tracks, {String? expectedContextId}) {
@@ -295,11 +366,13 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
 
   void replaceUpcomingQueue(List<MusicTrack> freshTracks, {String? expectedContextId}) {
     if (!_queueController.replaceUpcoming(freshTracks, expectedContextId: expectedContextId)) return;
+    _resetPredictivePrefetch();
     _syncQueueToSnapshot();
     _prefetchIfActive();
   }
 
   Future<void> playSingleTrack(MusicTrack track) async {
+    _resetPredictivePrefetch();
     final cur = _queueController.queue;
     final existingIdx = cur.indexWhere((t) => t.id == track.id);
     final int targetIdx;
@@ -312,15 +385,20 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
       targetIdx = _queueController.playTracks(next, startIndex: insertAt);
     }
     _syncQueueToSnapshot(clearQueueContext: true);
-    if (targetIdx >= 0) await _trackLoader.loadAndPlayIndex(targetIdx);
+    if (targetIdx >= 0) {
+      await _trackLoader.loadAndPlayIndex(targetIdx);
+      unawaited(_applyNormalizedPlaybackVolume());
+    }
   }
 
   void addToQueueNext(MusicTrack track) {
+    _resetPredictivePrefetch();
     _queueController.addToQueueNext(track);
     _syncQueueToSnapshot();
   }
 
   void removeFromQueue(int index) {
+    _resetPredictivePrefetch();
     final res = _queueController.removeAt(index);
     if (!res.changed) return;
     if (res.becameEmpty) unawaited(stop());
@@ -329,11 +407,13 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
   }
 
   void reorderQueue(int oldIndex, int newIndex) {
+    _resetPredictivePrefetch();
     _queueController.reorder(oldIndex, newIndex);
     _syncQueueToSnapshot();
   }
 
   void clearQueue() {
+    _resetPredictivePrefetch();
     unawaited(stop());
     _queueController.clear();
     _emit(_snapshot.copyWith(
@@ -344,6 +424,7 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
   }
 
   void cycleLoopMode() {
+    _resetPredictivePrefetch();
     _queueController.cycleLoopMode();
     _emit(_snapshot.copyWith(loopMode: _queueController.loopMode));
   }
@@ -407,21 +488,34 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
 
   @override
   Future<void> skipToNext() async {
-    if (_queueController.queue.isNotEmpty) await _trackLoader.loadAndPlayIndex(_queueController.resolveNextIndex());
+    _resetPredictivePrefetch();
+    if (_queueController.queue.isNotEmpty) {
+      await _trackLoader.loadAndPlayIndex(_queueController.resolveNextIndex());
+      unawaited(_applyNormalizedPlaybackVolume());
+    }
   }
 
   @override
   Future<void> skipToPrevious() async {
-    if (_queueController.queue.isNotEmpty) await _trackLoader.loadAndPlayIndex(_queueController.resolvePreviousIndex());
+    _resetPredictivePrefetch();
+    if (_queueController.queue.isNotEmpty) {
+      await _trackLoader.loadAndPlayIndex(_queueController.resolvePreviousIndex());
+      unawaited(_applyNormalizedPlaybackVolume());
+    }
   }
 
   @override
   Future<void> skipToQueueItem(int index) async {
-    if (index >= 0 && index < _queueController.queue.length) await _trackLoader.loadAndPlayIndex(index);
+    _resetPredictivePrefetch();
+    if (index >= 0 && index < _queueController.queue.length) {
+      await _trackLoader.loadAndPlayIndex(index);
+      unawaited(_applyNormalizedPlaybackVolume());
+    }
   }
 
   @override
   Future<void> stop() async {
+    _resetPredictivePrefetch();
     _keepAliveController.cancel();
     _keepAliveController.clearPendingResume();
     _trackLoader.cancelActive('stopped');
@@ -434,10 +528,13 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
 
   Future<void> disposeHandler() async {
     _disposed = true;
+    _resetPredictivePrefetch();
     _keepAliveController.dispose();
     _trackLoader.cancelActive('disposed');
     await _engineSub?.cancel();
     _engineSub = null;
+    await _fxSub?.cancel();
+    _fxSub = null;
     await _sessionCoordinator.dispose();
     await _jdspAdapter.dispose();
     await _fallbackAdapter.dispose();

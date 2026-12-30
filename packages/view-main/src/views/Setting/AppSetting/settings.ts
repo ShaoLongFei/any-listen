@@ -147,6 +147,12 @@ export const settings: SettingListSection[] = [
         ] satisfies Array<{ value: AnyListen.AppSetting['player.crossfadeSeconds']; name: keyof Message }>,
       },
       {
+        field: 'player.loudnessNormalization',
+        name: 'settings.player.loudness_normalization',
+        description: 'settings.player.loudness_normalization_desc',
+        type: 'boolean',
+      },
+      {
         type: 'component',
         name: 'settings.player.playback_diagnostics',
         component: async () => import('./PlaybackDiagnostics.svelte'),
