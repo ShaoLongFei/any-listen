@@ -3,12 +3,15 @@ import 'dart:math';
 
 import 'package:any_listen_mobile/core/catalog/catalog_engine.dart';
 import 'package:any_listen_mobile/core/models/music_models.dart';
+import 'package:any_listen_mobile/core/player/player_snapshot.dart';
 import 'package:any_listen_mobile/core/roam/roam_candidate_fetcher.dart';
 import 'package:any_listen_mobile/core/roam/roam_engine.dart';
 import 'package:any_listen_mobile/core/roam/roam_graph_cache.dart';
 import 'package:any_listen_mobile/core/roam/roam_models.dart';
+import 'package:any_listen_mobile/core/roam/roam_prewarm_coordinator.dart';
 import 'package:any_listen_mobile/core/roam/roam_profile_store.dart';
 import 'package:any_listen_mobile/core/roam/roam_scorer.dart';
+import 'package:any_listen_mobile/core/roam/roam_telemetry_tracker.dart';
 import 'package:any_listen_mobile/core/roam/wy_graph_client.dart';
 import 'package:any_listen_mobile/core/storage/mobile_database.dart';
 import 'package:dio/dio.dart';
@@ -1688,6 +1691,688 @@ void main() {
       final persisted = RoamProfileStore(db: db).loadProfile();
       expect(persisted.tagWeights.containsKey(untouchedOldestTag), isFalse);
       expect(persisted.tagWeights[newestTag]?.score, greaterThan(0));
+    });
+  });
+
+  group('RoamTelemetryTracker', () {
+    PlayerSnapshot roamSnap(
+      MusicTrack? track, {
+      Duration position = Duration.zero,
+      Duration duration = Duration.zero,
+      bool isPlaying = true,
+      String? queueContextId = 'roam:default:sess1234',
+      PlaybackResolveStatus resolveStatus = const PlaybackResolveStatus(),
+    }) {
+      return PlayerSnapshot(
+        queue: track != null ? [track] : const [],
+        currentIndex: track != null ? 0 : -1,
+        queueContextId: queueContextId,
+        isPlaying: isPlaying,
+        position: position,
+        duration: duration,
+        resolveStatus: resolveStatus,
+      );
+    }
+
+    test('accumulates playing deltas (0 < delta < 3.0s), emits complete once at >= 80%, never double-reports', () {
+      final tracker = RoamTelemetryTracker();
+      final t1 = _track('t1', '晴天', '周杰伦');
+      const dur = Duration(seconds: 100);
+
+      expect(
+        tracker.onSnapshot(
+          roamSnap(t1, position: Duration.zero, duration: dur),
+          hasActiveSession: true,
+        ),
+        isEmpty,
+      );
+
+      // Paused movement must not accumulate listened time
+      expect(
+        tracker.onSnapshot(
+          roamSnap(t1, position: const Duration(seconds: 1), duration: dur, isPlaying: false),
+          hasActiveSession: true,
+        ),
+        isEmpty,
+      );
+
+      // Advance 79s of playing time in 1s increments (from 1s to 80s -> listened = 79s)
+      for (var sec = 2; sec <= 80; sec++) {
+        final events = tracker.onSnapshot(
+          roamSnap(t1, position: Duration(seconds: sec), duration: dur),
+          hasActiveSession: true,
+        );
+        expect(events, isEmpty, reason: 'should not complete at listened=${sec - 1}s');
+      }
+
+      // Reaching 80s listened (ratio == 0.80) emits complete once
+      final completed = tracker.onSnapshot(
+        roamSnap(t1, position: const Duration(seconds: 81), duration: dur),
+        hasActiveSession: true,
+      );
+      expect(completed.length, 1);
+      expect(completed.single.track.id, 't1');
+      expect(completed.single.event, RoamFeedbackType.complete);
+
+      // Further ticks and flushCurrent do not double-report
+      expect(
+        tracker.onSnapshot(
+          roamSnap(t1, position: const Duration(seconds: 82), duration: dur),
+          hasActiveSession: true,
+        ),
+        isEmpty,
+      );
+      expect(tracker.flushCurrent(), isNull);
+    });
+
+    test('guards against seek jumps >= 3.0s and handles unknown duration thresholds (Review Focus #2)', () {
+      // 1. Seek jump from 2s to 95s (delta == 93s >= 3.0s) must NOT add 93s
+      final tracker = RoamTelemetryTracker();
+      final tSeek = _track('t_seek', '稻香', '周杰伦');
+      const dur = Duration(seconds: 100);
+
+      expect(
+        tracker.onSnapshot(
+          roamSnap(tSeek, position: Duration.zero, duration: dur),
+          hasActiveSession: true,
+        ),
+        isEmpty,
+      );
+      for (var sec = 1; sec <= 2; sec++) {
+        expect(
+          tracker.onSnapshot(
+            roamSnap(tSeek, position: Duration(seconds: sec), duration: dur),
+            hasActiveSession: true,
+          ),
+          isEmpty,
+        );
+      }
+
+      // Seek jump 2s -> 95s (delta 93s >= 3.0s)
+      expect(
+        tracker.onSnapshot(
+          roamSnap(tSeek, position: const Duration(seconds: 95), duration: dur),
+          hasActiveSession: true,
+        ),
+        isEmpty,
+      );
+      // Boundary delta == 3.0s (95s -> 98s) must also be ignored
+      expect(
+        tracker.onSnapshot(
+          roamSnap(tSeek, position: const Duration(seconds: 98), duration: dur),
+          hasActiveSession: true,
+        ),
+        isEmpty,
+      );
+      final flushedSeek = tracker.flushCurrent();
+      expect(flushedSeek, isNotNull);
+      expect(flushedSeek!.track.id, 't_seek');
+      expect(flushedSeek.event, RoamFeedbackType.skipEarly);
+
+      // 2. Unknown duration (Duration.zero): steady 1s ticks complete at 90s
+      final unknownTracker = RoamTelemetryTracker();
+      final tUnknownComplete = _track('t_u1', '未知时长完播', '歌手A');
+      expect(
+        unknownTracker.onSnapshot(
+          roamSnap(tUnknownComplete, position: Duration.zero, duration: Duration.zero),
+          hasActiveSession: true,
+        ),
+        isEmpty,
+      );
+      for (var sec = 1; sec <= 89; sec++) {
+        expect(
+          unknownTracker.onSnapshot(
+            roamSnap(tUnknownComplete, position: Duration(seconds: sec), duration: Duration.zero),
+            hasActiveSession: true,
+          ),
+          isEmpty,
+        );
+      }
+      final uCompleted = unknownTracker.onSnapshot(
+        roamSnap(tUnknownComplete, position: const Duration(seconds: 90), duration: Duration.zero),
+        hasActiveSession: true,
+      );
+      expect(uCompleted.length, 1);
+      expect(uCompleted.single.track.id, 't_u1');
+      expect(uCompleted.single.event, RoamFeedbackType.complete);
+
+      // 3. Unknown duration: switching at 10s flushes skipEarly; switching at 20s flushes skipMid
+      final tEarly = _track('t_u2', '未知早切', '歌手B');
+      final tMid = _track('t_u3', '未知中切', '歌手C');
+      final tNext = _track('t_u4', '下一首', '歌手D');
+
+      expect(
+        unknownTracker.onSnapshot(
+          roamSnap(tEarly, position: Duration.zero, duration: Duration.zero),
+          hasActiveSession: true,
+        ),
+        isEmpty, // tUnknownComplete was already reported
+      );
+      for (var sec = 1; sec <= 10; sec++) {
+        expect(
+          unknownTracker.onSnapshot(
+            roamSnap(tEarly, position: Duration(seconds: sec), duration: Duration.zero),
+            hasActiveSession: true,
+          ),
+          isEmpty,
+        );
+      }
+      final switchedFromEarly = unknownTracker.onSnapshot(
+        roamSnap(tMid, position: Duration.zero, duration: Duration.zero),
+        hasActiveSession: true,
+      );
+      expect(switchedFromEarly.length, 1);
+      expect(switchedFromEarly.single.track.id, 't_u2');
+      expect(switchedFromEarly.single.event, RoamFeedbackType.skipEarly);
+
+      for (var sec = 1; sec <= 20; sec++) {
+        expect(
+          unknownTracker.onSnapshot(
+            roamSnap(tMid, position: Duration(seconds: sec), duration: Duration.zero),
+            hasActiveSession: true,
+          ),
+          isEmpty,
+        );
+      }
+      final switchedFromMid = unknownTracker.onSnapshot(
+        roamSnap(tNext, position: Duration.zero, duration: Duration.zero),
+        hasActiveSession: true,
+      );
+      expect(switchedFromMid.length, 1);
+      expect(switchedFromMid.single.track.id, 't_u3');
+      expect(switchedFromMid.single.event, RoamFeedbackType.skipMid);
+    });
+
+    test('emits playError once when resolveStatus.stage == error', () {
+      final tracker = RoamTelemetryTracker();
+      final tErr = _track('t_err', '无法解析的歌', '歌手E');
+
+      expect(
+        tracker.onSnapshot(
+          roamSnap(
+            tErr,
+            resolveStatus: const PlaybackResolveStatus(stage: 'resolving'),
+          ),
+          hasActiveSession: true,
+        ),
+        isEmpty,
+      );
+
+      final errEvents = tracker.onSnapshot(
+        roamSnap(
+          tErr,
+          resolveStatus: const PlaybackResolveStatus(stage: 'error', error: 'no source'),
+        ),
+        hasActiveSession: true,
+      );
+      expect(errEvents.length, 1);
+      expect(errEvents.single.track.id, 't_err');
+      expect(errEvents.single.event, RoamFeedbackType.playError);
+
+      // Repeated error snapshot or flush must not double-report
+      expect(
+        tracker.onSnapshot(
+          roamSnap(
+            tErr,
+            resolveStatus: const PlaybackResolveStatus(stage: 'error', error: 'no source'),
+          ),
+          hasActiveSession: true,
+        ),
+        isEmpty,
+      );
+      expect(tracker.flushCurrent(), isNull);
+    });
+
+    test('switching tracks flushes previous unreported track and resets counters for new track', () {
+      final tracker = RoamTelemetryTracker();
+      final t1 = _track('t_sw1', '早切曲', '歌手1');
+      final t2 = _track('t_sw2', '中切曲', '歌手2');
+      final t3 = _track('t_sw3', '短歌四分之一以上', '歌手3');
+      final t4 = _track('t_sw4', '新歌重置', '歌手4');
+
+      // t1: 10s of 200s (listened < 15 && ratio < 0.25) -> skipEarly
+      tracker.onSnapshot(
+        roamSnap(t1, position: Duration.zero, duration: const Duration(seconds: 200)),
+        hasActiveSession: true,
+      );
+      for (var sec = 1; sec <= 10; sec++) {
+        tracker.onSnapshot(
+          roamSnap(t1, position: Duration(seconds: sec), duration: const Duration(seconds: 200)),
+          hasActiveSession: true,
+        );
+      }
+
+      final flush1 = tracker.onSnapshot(
+        roamSnap(t2, position: Duration.zero, duration: const Duration(seconds: 200)),
+        hasActiveSession: true,
+      );
+      expect(flush1.length, 1);
+      expect(flush1.single.track.id, 't_sw1');
+      expect(flush1.single.event, RoamFeedbackType.skipEarly);
+
+      // t2: 20s of 200s (listened >= 15) -> skipMid
+      for (var sec = 1; sec <= 20; sec++) {
+        tracker.onSnapshot(
+          roamSnap(t2, position: Duration(seconds: sec), duration: const Duration(seconds: 200)),
+          hasActiveSession: true,
+        );
+      }
+      final flush2 = tracker.onSnapshot(
+        roamSnap(t3, position: Duration.zero, duration: const Duration(seconds: 40)),
+        hasActiveSession: true,
+      );
+      expect(flush2.length, 1);
+      expect(flush2.single.track.id, 't_sw2');
+      expect(flush2.single.event, RoamFeedbackType.skipMid);
+
+      // t3: 12s of 40s (listened < 15, but ratio == 0.30 >= 0.25) -> skipMid
+      for (var sec = 1; sec <= 12; sec++) {
+        tracker.onSnapshot(
+          roamSnap(t3, position: Duration(seconds: sec), duration: const Duration(seconds: 40)),
+          hasActiveSession: true,
+        );
+      }
+      final flush3 = tracker.onSnapshot(
+        roamSnap(t4, position: Duration.zero, duration: const Duration(seconds: 40)),
+        hasActiveSession: true,
+      );
+      expect(flush3.length, 1);
+      expect(flush3.single.track.id, 't_sw3');
+      expect(flush3.single.event, RoamFeedbackType.skipMid);
+
+      // t4 counter was reset to 0: only 1s listened -> skipEarly
+      tracker.onSnapshot(
+        roamSnap(t4, position: const Duration(seconds: 1), duration: const Duration(seconds: 40)),
+        hasActiveSession: true,
+      );
+      final flush4 = tracker.flushCurrent();
+      expect(flush4, isNotNull);
+      expect(flush4!.track.id, 't_sw4');
+      expect(flush4.event, RoamFeedbackType.skipEarly);
+    });
+
+    test('markReported prevents subsequent flushCurrent and track-switch flush from double-reporting', () {
+      final tracker = RoamTelemetryTracker();
+      final t1 = _track('t_mr1', '已喜欢曲', '歌手1');
+      final t2 = _track('t_mr2', '后续曲', '歌手2');
+
+      tracker.onSnapshot(
+        roamSnap(t1, position: Duration.zero, duration: const Duration(seconds: 100)),
+        hasActiveSession: true,
+      );
+      tracker.onSnapshot(
+        roamSnap(t1, position: const Duration(seconds: 2), duration: const Duration(seconds: 100)),
+        hasActiveSession: true,
+      );
+
+      tracker.markReported();
+      expect(tracker.flushCurrent(), isNull);
+
+      // Switching to t2 must not emit any flush for t1
+      expect(
+        tracker.onSnapshot(
+          roamSnap(t2, position: Duration.zero, duration: const Duration(seconds: 100)),
+          hasActiveSession: true,
+        ),
+        isEmpty,
+      );
+
+      // t2 itself is still tracked normally
+      tracker.onSnapshot(
+        roamSnap(t2, position: const Duration(seconds: 2), duration: const Duration(seconds: 100)),
+        hasActiveSession: true,
+      );
+      final t2Flush = tracker.flushCurrent();
+      expect(t2Flush, isNotNull);
+      expect(t2Flush!.track.id, 't_mr2');
+      expect(t2Flush.event, RoamFeedbackType.skipEarly);
+    });
+
+    test('resets and emits empty list when isRoamActive is false or hasActiveSession is false', () {
+      final tracker = RoamTelemetryTracker();
+      final t1 = _track('t_rst1', '切出漫游曲', '歌手1');
+
+      tracker.onSnapshot(
+        roamSnap(t1, position: Duration.zero, duration: const Duration(seconds: 100)),
+        hasActiveSession: true,
+      );
+      tracker.onSnapshot(
+        roamSnap(t1, position: const Duration(seconds: 2), duration: const Duration(seconds: 100)),
+        hasActiveSession: true,
+      );
+
+      // Non-roam context resets state and emits nothing
+      expect(
+        tracker.onSnapshot(
+          roamSnap(
+            t1,
+            position: const Duration(seconds: 3),
+            duration: const Duration(seconds: 100),
+            queueContextId: 'playlist:love',
+          ),
+          hasActiveSession: true,
+        ),
+        isEmpty,
+      );
+      expect(tracker.flushCurrent(), isNull);
+
+      // Re-track, then drop active session
+      tracker.onSnapshot(
+        roamSnap(t1, position: Duration.zero, duration: const Duration(seconds: 100)),
+        hasActiveSession: true,
+      );
+      tracker.onSnapshot(
+        roamSnap(t1, position: const Duration(seconds: 2), duration: const Duration(seconds: 100)),
+        hasActiveSession: true,
+      );
+      expect(
+        tracker.onSnapshot(
+          roamSnap(t1, position: const Duration(seconds: 3), duration: const Duration(seconds: 100)),
+          hasActiveSession: false,
+        ),
+        isEmpty,
+      );
+      expect(tracker.flushCurrent(), isNull);
+    });
+  });
+
+  group('RoamPrewarmCoordinator', () {
+    RoamBatchResponse makeBatch(String sessionId, RoamMode mode, List<MusicTrack> tracks) {
+      return RoamBatchResponse(
+        sessionId: sessionId,
+        mode: mode,
+        tracks: tracks
+            .map(
+              (t) => RoamTrackItem(
+                track: t,
+                reason: const RoamTrackReason(route: RoamRouteKind.cooccur, label: '共现推荐'),
+                score: 5.0,
+              ),
+            )
+            .toList(),
+        seedSummary: '测试摘要',
+      );
+    }
+
+    test('keyFor sorts tags canonically without mutating caller list', () {
+      final coordinator = RoamPrewarmCoordinator(
+        startBatch: (_, _) async => makeBatch('s0', RoamMode.defaultMode, const []),
+        prefetchTracks: (_) {},
+        canPrewarm: () => true,
+      );
+      addTearDown(coordinator.dispose);
+
+      final tagsA = ['民谣', '华语'];
+      final tagsB = ['华语', '民谣'];
+      expect(
+        coordinator.keyFor(RoamMode.defaultMode, tagsA),
+        equals(coordinator.keyFor(RoamMode.defaultMode, tagsB)),
+      );
+      expect(tagsA, equals(['民谣', '华语']));
+      expect(
+        coordinator.keyFor(RoamMode.explore, tagsA),
+        isNot(equals(coordinator.keyFor(RoamMode.defaultMode, tagsA))),
+      );
+    });
+
+    test('prewarmIfIdle caches batch, calls prefetchTracks, consumes once, and skips duplicate calls within TTL', () async {
+      var now = DateTime(2026, 12, 30, 12, 0);
+      var startCalls = 0;
+      final prefetched = <List<MusicTrack>>[];
+      var canPrewarmFlag = true;
+
+      final coordinator = RoamPrewarmCoordinator(
+        startBatch: (mode, tags) async {
+          startCalls++;
+          return makeBatch('sess_$startCalls', mode, [
+            _track('pw_1_$startCalls', '预热曲1', '歌手1'),
+            _track('pw_2_$startCalls', '预热曲2', '歌手2'),
+          ]);
+        },
+        prefetchTracks: prefetched.add,
+        canPrewarm: () => canPrewarmFlag,
+        now: () => now,
+      );
+      addTearDown(coordinator.dispose);
+
+      // Blocked when canPrewarm returns false
+      canPrewarmFlag = false;
+      await coordinator.prewarmIfIdle(mode: RoamMode.defaultMode, coldTags: const ['民谣', '华语']);
+      expect(startCalls, 0);
+      expect(prefetched, isEmpty);
+
+      // Active prewarm caches and prefetches
+      canPrewarmFlag = true;
+      await coordinator.prewarmIfIdle(mode: RoamMode.defaultMode, coldTags: const ['民谣', '华语']);
+      expect(startCalls, 1);
+      expect(prefetched.length, 1);
+      expect(prefetched.single.map((t) => t.id).toList(), ['pw_1_1', 'pw_2_1']);
+
+      // Re-invoking within 15-min TTL with equivalent tag set skips duplicate network call
+      now = now.add(const Duration(minutes: 10));
+      await coordinator.prewarmIfIdle(mode: RoamMode.defaultMode, coldTags: const ['华语', '民谣']);
+      expect(startCalls, 1);
+      expect(prefetched.length, 1);
+
+      // consumeIfFresh returns cached batch once and clears cache
+      final consumed = coordinator.consumeIfFresh(
+        mode: RoamMode.defaultMode,
+        coldTags: const ['华语', '民谣'],
+      );
+      expect(consumed, isNotNull);
+      expect(consumed!.sessionId, 'sess_1');
+      expect(
+        coordinator.consumeIfFresh(mode: RoamMode.defaultMode, coldTags: const ['华语', '民谣']),
+        isNull,
+      );
+
+      // After consume, prewarmIfIdle fetches again; invalidate clears cached batch
+      await coordinator.prewarmIfIdle(mode: RoamMode.defaultMode, coldTags: const ['华语', '民谣']);
+      expect(startCalls, 2);
+      coordinator.invalidate();
+      expect(
+        coordinator.consumeIfFresh(mode: RoamMode.defaultMode, coldTags: const ['华语', '民谣']),
+        isNull,
+      );
+    });
+
+    test('advancing clock past 15-minute TTL invalidates consumeIfFresh and triggers re-fetch', () async {
+      var now = DateTime(2026, 12, 30, 12, 0);
+      var startCalls = 0;
+
+      final coordinator = RoamPrewarmCoordinator(
+        startBatch: (mode, tags) async {
+          startCalls++;
+          return makeBatch('ttl_$startCalls', mode, [_track('ttl_t_$startCalls', '曲$startCalls', '歌手')]);
+        },
+        prefetchTracks: (_) {},
+        canPrewarm: () => true,
+        now: () => now,
+      );
+      addTearDown(coordinator.dispose);
+
+      await coordinator.prewarmIfIdle(mode: RoamMode.explore, coldTags: const ['摇滚']);
+      expect(startCalls, 1);
+
+      // Still fresh at 14m59s
+      now = now.add(const Duration(minutes: 14, seconds: 59));
+      await coordinator.prewarmIfIdle(mode: RoamMode.explore, coldTags: const ['摇滚']);
+      expect(startCalls, 1);
+
+      // Past 15m TTL: consumeIfFresh returns null and prewarmIfIdle re-fetches
+      now = now.add(const Duration(seconds: 2));
+      expect(
+        coordinator.consumeIfFresh(mode: RoamMode.explore, coldTags: const ['摇滚']),
+        isNull,
+      );
+
+      await coordinator.prewarmIfIdle(mode: RoamMode.explore, coldTags: const ['摇滚']);
+      expect(startCalls, 2);
+      final refreshed = coordinator.consumeIfFresh(mode: RoamMode.explore, coldTags: const ['摇滚']);
+      expect(refreshed, isNotNull);
+      expect(refreshed!.sessionId, 'ttl_2');
+    });
+
+    test('single-flight guard prevents overlapping startBatch calls when invoked concurrently', () async {
+      final gate = Completer<RoamBatchResponse>();
+      var startCalls = 0;
+      var prefetchCalls = 0;
+
+      final coordinator = RoamPrewarmCoordinator(
+        startBatch: (mode, tags) {
+          startCalls++;
+          return gate.future;
+        },
+        prefetchTracks: (_) => prefetchCalls++,
+        canPrewarm: () => true,
+      );
+      addTearDown(coordinator.dispose);
+
+      final f1 = coordinator.prewarmIfIdle(mode: RoamMode.defaultMode, coldTags: const ['华语']);
+      final f2 = coordinator.prewarmIfIdle(mode: RoamMode.defaultMode, coldTags: const ['华语']);
+
+      expect(startCalls, 1);
+
+      gate.complete(makeBatch('sf_1', RoamMode.defaultMode, [_track('sf_t1', '并发曲', '歌手')]));
+      await Future.wait([f1, f2]);
+
+      expect(startCalls, 1);
+      expect(prefetchCalls, 1);
+      expect(
+        coordinator.consumeIfFresh(mode: RoamMode.defaultMode, coldTags: const ['华语'])?.sessionId,
+        'sf_1',
+      );
+    });
+
+    test('dispose cancels pending scheduled Timer and drops late in-flight results without prefetchTracks (Review Focus #4)', () async {
+      // 1. Scheduled timer is cancelled on dispose()
+      var scheduledStartCalls = 0;
+      var scheduledPrefetchCalls = 0;
+      final timerCoordinator = RoamPrewarmCoordinator(
+        startBatch: (mode, tags) async {
+          scheduledStartCalls++;
+          return makeBatch('timer_1', mode, [_track('tm_1', '定时曲', '歌手')]);
+        },
+        prefetchTracks: (_) => scheduledPrefetchCalls++,
+        canPrewarm: () => true,
+      );
+
+      timerCoordinator.schedule(
+        delay: const Duration(milliseconds: 30),
+        getMode: () => RoamMode.defaultMode,
+        getColdTags: () => const ['民谣'],
+      );
+      timerCoordinator.dispose();
+
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+      expect(scheduledStartCalls, 0);
+      expect(scheduledPrefetchCalls, 0);
+
+      // 2. Late in-flight startBatch result is dropped after dispose() without calling prefetchTracks
+      final entered = Completer<void>();
+      final gate = Completer<RoamBatchResponse>();
+      var inFlightPrefetchCalls = 0;
+      final inFlightCoordinator = RoamPrewarmCoordinator(
+        startBatch: (mode, tags) {
+          if (!entered.isCompleted) entered.complete();
+          return gate.future;
+        },
+        prefetchTracks: (_) => inFlightPrefetchCalls++,
+        canPrewarm: () => true,
+      );
+
+      final pending = inFlightCoordinator.prewarmIfIdle(
+        mode: RoamMode.defaultMode,
+        coldTags: const ['民谣'],
+      );
+      await entered.future;
+
+      inFlightCoordinator.dispose();
+      gate.complete(makeBatch('late_1', RoamMode.defaultMode, [_track('lt_1', '迟到曲', '歌手')]));
+      await pending;
+
+      expect(inFlightPrefetchCalls, 0);
+      expect(
+        inFlightCoordinator.consumeIfFresh(mode: RoamMode.defaultMode, coldTags: const ['民谣']),
+        isNull,
+      );
+    });
+
+    test('schedule debounces, normalizes seed mode, recovers from errors, and drops invalidated in-flight batches', () async {
+      var startCalls = 0;
+      RoamMode? lastMode;
+      var failNext = true;
+      final coordinator = RoamPrewarmCoordinator(
+        startBatch: (mode, tags) async {
+          startCalls++;
+          lastMode = mode;
+          if (failNext) {
+            failNext = false;
+            throw StateError('transient failure');
+          }
+          return makeBatch('sched_$startCalls', mode, [_track('sc_$startCalls', '定时命中', '歌手')]);
+        },
+        prefetchTracks: (_) {},
+        canPrewarm: () => true,
+      );
+      addTearDown(coordinator.dispose);
+
+      // Error in startBatch is swallowed and single-flight lock resets cleanly
+      await coordinator.prewarmIfIdle(mode: RoamMode.seed, coldTags: const ['华语']);
+      expect(startCalls, 1);
+      expect(lastMode, RoamMode.defaultMode);
+      expect(
+        coordinator.consumeIfFresh(mode: RoamMode.defaultMode, coldTags: const ['华语']),
+        isNull,
+      );
+
+      // Two rapid schedule calls debounce so only the second timer fires
+      coordinator.schedule(
+        delay: const Duration(milliseconds: 25),
+        getMode: () => RoamMode.explore,
+        getColdTags: () => const ['摇滚'],
+      );
+      coordinator.schedule(
+        delay: const Duration(milliseconds: 25),
+        getMode: () => RoamMode.familiar,
+        getColdTags: () => const ['民谣'],
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 70));
+      expect(startCalls, 2);
+      expect(lastMode, RoamMode.familiar);
+      expect(
+        coordinator.consumeIfFresh(mode: RoamMode.familiar, coldTags: const ['民谣'])?.sessionId,
+        'sched_2',
+      );
+
+      // Calling invalidate() while startBatch is in flight drops the stale result
+      final invEntered = Completer<void>();
+      final invGate = Completer<RoamBatchResponse>();
+      var invPrefetchCalls = 0;
+      final invCoordinator = RoamPrewarmCoordinator(
+        startBatch: (mode, tags) {
+          if (!invEntered.isCompleted) invEntered.complete();
+          return invGate.future;
+        },
+        prefetchTracks: (_) => invPrefetchCalls++,
+        canPrewarm: () => true,
+      );
+      addTearDown(invCoordinator.dispose);
+
+      final invPending = invCoordinator.prewarmIfIdle(
+        mode: RoamMode.defaultMode,
+        coldTags: const ['民谣'],
+      );
+      await invEntered.future;
+      invCoordinator.invalidate();
+      invGate.complete(makeBatch('stale_inv', RoamMode.defaultMode, [_track('si_1', '过期曲', '歌手')]));
+      await invPending;
+
+      expect(invPrefetchCalls, 0);
+      expect(
+        invCoordinator.consumeIfFresh(mode: RoamMode.defaultMode, coldTags: const ['民谣']),
+        isNull,
+      );
     });
   });
 }
