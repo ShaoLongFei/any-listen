@@ -1,24 +1,23 @@
 import { winMainReadyEvent } from '@any-listen/app/common/event'
 import { commandEvent } from '@any-listen/app/modules/command/event'
-import { appLogEvent } from '@any-listen/app/modules/logs'
+import { bindSharedServerPush } from '@any-listen/host-core/handlers'
 
-// import { initMainWindowHandler as initMainWindowHandlerUserApi } from '@/modules/userApi'
-// import { initMainWindowHandler as initMainWindowHandlerSync } from '@/modules/sync'
 import { actions } from '@/actions'
-// import initUpdate from './autoUpdate'
-import { appEvent } from '@/app'
+import { appEvent, updateSetting } from '@/app'
 import { quit } from '@/app/actions'
-import { extensionEvent } from '@/modules/extension'
-import { hotKeyEvent } from '@/modules/hotKey'
-import { playerEvent } from '@/modules/player'
-import { initMainWindowHandler as initMainWindowHandlerTray } from '@/modules/tray'
+import { desktopHostAdapter } from '@/hostAdapter'
+import { registerDesktopHostBridge } from '@/hostBridge'
+import { boxTools } from '@/modules/extension/clientTools'
 import { refreshTheme } from '@/modules/theme'
+import { initMainWindowHandler as initMainWindowHandlerTray } from '@/modules/tray'
 import { exitApp } from '@/shared/electron'
 
 import { winMainEvent } from './event'
 import {
+  clearCache as clearAppCache,
   closeWindow,
   createWindow,
+  getCacheSize as getAppCacheSize,
   getWebContents,
   hideWindow,
   isExistWindow,
@@ -37,17 +36,22 @@ import { initThumbarButtons } from './thumbarButtons'
 import { getWindowSizeInfo } from './utils'
 
 export const initWinMain = () => {
+  registerDesktopHostBridge({
+    getWebContents,
+    getAppCacheSize,
+    clearAppCache,
+    updateSetting,
+    getRendererIPC: () => rendererIPC,
+    boxTools,
+  })
   initRendererEvent((name, data) => {
     getWebContents()?.send(name, data)
   })
+  bindSharedServerPush(desktopHostAdapter)
   // Auto-update disabled: updates are managed externally.
   initMainWindowHandlerTray(winMainEvent, isExistWindow, isShowWindow)
-  // initMainWindowHandlerUserApi(winMainEvent)
-  // initMainWindowHandlerSync(winMainEvent)
 
   appEvent.on('updated_config', (keys, setting) => {
-    void rendererIPC.settingChanged(keys, setting)
-
     if (keys.includes('theme.id')) {
       const nextTheme = refreshTheme(setting['theme.id'])
       setWindowBackgroundColor(nextTheme.colors['--color-primary-light-1000'] || '#faf6ed')
@@ -115,28 +119,6 @@ export const initWinMain = () => {
     toggleHide()
   })
 
-  hotKeyEvent.on('config_updated', (config) => {
-    void rendererIPC.hotKeyConfigUpdated(config)
-  })
-  hotKeyEvent.on('enable_chenged', (config) => {
-    void rendererIPC.hotKeyEnabled(config)
-  })
-  extensionEvent.on('extensionEvent', (event) => {
-    void rendererIPC.extensionEvent(event)
-  })
-  playerEvent.on('collectStatus', (status) => {
-    void rendererIPC.playerAction({ action: 'collectStatus', data: status })
-  })
-  appLogEvent.on('logOutput', (type, log) => {
-    void rendererIPC.appLog(type, log)
-  })
-
   initTaskProgress()
   initThumbarButtons()
-  // playerEvent.on('progress', (progress) => {
-
-  // })
-
-  // syncEvent.on('server_status_changed', sendServerStatus)
-  // syncEvent.on('client_status_changed', sendClientStatus)
 }

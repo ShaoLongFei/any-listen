@@ -5,7 +5,7 @@ import Store from '@any-listen/nodejs/Store'
 // import { writeFileSync } from 'atomically'
 import { app, dialog, shell } from 'electron'
 
-import { appState } from '@/app'
+import { appState } from '@/app/state'
 import { log } from '@/shared/log'
 
 const stores = new Map<string, Store>()

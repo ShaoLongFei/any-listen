@@ -42,4 +42,5 @@ export const handleHotkeyConfigAction = async (action: AnyListen.HotKey.HotKeyAc
 }
 
 export { hotKeyState, hotKeyEvent }
-export { getHotKeyConfig, getHotkeyStatus } from '@any-listen/app/modules/hotkey'
+export { getHotKeyConfig } from './data'
+export { getHotkeyStatus } from '@any-listen/app/modules/hotkey'

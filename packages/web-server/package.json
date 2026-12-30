@@ -12,6 +12,7 @@
   "dependencies": {
     "@any-listen/app": "workspace:@shared/app@*",
     "@any-listen/common": "workspace:@shared/common@*",
+    "@any-listen/host-core": "workspace:@shared/host-core@*",
     "@any-listen/i18n": "workspace:@shared/i18n@*",
     "@any-listen/nodejs": "workspace:@shared/nodejs@*",
     "@any-listen/theme": "workspace:@shared/theme@*",

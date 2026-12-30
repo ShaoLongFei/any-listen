@@ -1,0 +1,239 @@
+import { trackCacheStore as defaultTrackCacheStore } from '@any-listen/app/cache'
+import {
+  getMusicLyric as defaultGetMusicLyricResource,
+  getMusicLyricByExtensionSource as defaultGetMusicLyricByExtensionSource,
+  getMusicPic as defaultGetMusicPicResource,
+  getMusicPicByExtensionSource as defaultGetMusicPicByExtensionSource,
+  getMusicUrl as defaultGetMusicUrlResource,
+  getMusicUrlByExtensionSource as defaultGetMusicUrlByExtensionSource,
+} from '@any-listen/app/modules/resources'
+import { buildMusicCacheId, getFileType } from '@any-listen/common/tools'
+
+import type { HostAdapter } from '../../adapter'
+import type { createMusicShared } from './shared'
+
+export interface MusicTrackCacheStore {
+  recordPlayUrl(musicInfo: AnyListen.Music.MusicInfo, playUrlKey: string, quality?: string): unknown
+  recordCover(musicInfo: AnyListen.Music.MusicInfo, coverUrl: string): unknown
+  recordLyric(musicInfo: AnyListen.Music.MusicInfo): unknown
+  getCoverUrl(musicInfo: AnyListen.Music.MusicInfo): string | null
+}
+
+export interface MusicOnlineDeps {
+  getMusicUrlResource?: typeof defaultGetMusicUrlResource
+  getMusicUrlByExtensionSource?: typeof defaultGetMusicUrlByExtensionSource
+  getMusicPicResource?: typeof defaultGetMusicPicResource
+  getMusicPicByExtensionSource?: typeof defaultGetMusicPicByExtensionSource
+  getMusicLyricResource?: typeof defaultGetMusicLyricResource
+  getMusicLyricByExtensionSource?: typeof defaultGetMusicLyricByExtensionSource
+  trackCacheStore?: MusicTrackCacheStore
+}
+
+export const createMusicOnline = (
+  host: HostAdapter,
+  shared: ReturnType<typeof createMusicShared>,
+  deps: MusicOnlineDeps = {}
+) => {
+  const getMusicUrlResource = deps.getMusicUrlResource ?? defaultGetMusicUrlResource
+  const getMusicUrlByExtensionSource = deps.getMusicUrlByExtensionSource ?? defaultGetMusicUrlByExtensionSource
+  const getMusicPicResource = deps.getMusicPicResource ?? defaultGetMusicPicResource
+  const getMusicPicByExtensionSource = deps.getMusicPicByExtensionSource ?? defaultGetMusicPicByExtensionSource
+  const getMusicLyricResource = deps.getMusicLyricResource ?? defaultGetMusicLyricResource
+  const getMusicLyricByExtensionSource = deps.getMusicLyricByExtensionSource ?? defaultGetMusicLyricByExtensionSource
+  const cacheStore = deps.trackCacheStore ?? defaultTrackCacheStore
+
+  const getMusicUrlByExtSource = async ({
+    musicInfo,
+    quality,
+    isRefresh = false,
+    extensionId,
+    source,
+  }: {
+    musicInfo: AnyListen.Music.MusicInfoOnline
+    extensionId: string
+    source: string
+    isRefresh?: boolean
+    quality?: string
+  }): Promise<AnyListen.IPCMusic.MusicUrlInfo> => {
+    const targetQuality = quality ?? host.getSetting()['player.playQuality']
+    const cachedUrl = await host.workers.dbService.getMusicUrl(buildMusicCacheId(musicInfo, targetQuality))
+    if (cachedUrl && !isRefresh) return { isFromCache: true, quality: targetQuality, url: cachedUrl }
+    const info = await getMusicUrlByExtensionSource({
+      musicInfo,
+      quality: targetQuality,
+      type: getFileType(targetQuality),
+      extensionId,
+      source,
+    })
+    return {
+      quality: info.quality,
+      url: info.url,
+      isFromCache: false,
+    }
+  }
+
+  const getMusicUrl = async ({
+    musicInfo,
+    quality,
+    traceId,
+    isRefresh = false,
+  }: {
+    musicInfo: AnyListen.Music.MusicInfo
+    isRefresh?: boolean
+    quality?: string
+    traceId?: string
+  }): Promise<AnyListen.IPCMusic.MusicUrlInfo> => {
+    const targetQuality = quality ?? host.getSetting()['player.playQuality']
+    const id = buildMusicCacheId(musicInfo, targetQuality)
+    const cachedUrl = await host.workers.dbService.getMusicUrl(id)
+    if (cachedUrl && !isRefresh) {
+      return {
+        isFromCache: true,
+        quality: targetQuality,
+        url: cachedUrl,
+        ...(traceId !== undefined ? { traceId } : {}),
+      }
+    }
+    const info = await getMusicUrlResource({
+      musicInfo,
+      quality: targetQuality,
+      type: getFileType(targetQuality),
+    })
+    void host.workers.dbService.musicUrlSave([{ id, url: info.url }])
+    cacheStore.recordPlayUrl(musicInfo, id, targetQuality)
+    return {
+      quality: info.quality,
+      url: info.url,
+      isFromCache: false,
+      ...(traceId !== undefined ? { traceId } : {}),
+    }
+  }
+
+  const getMusicPicByExtSource = async ({
+    musicInfo,
+    isRefresh = false,
+    extensionId,
+    source,
+  }: {
+    musicInfo: AnyListen.Music.MusicInfoOnline
+    extensionId: string
+    source: string
+    isRefresh?: boolean
+    quality?: string
+  }): Promise<AnyListen.IPCMusic.MusicPicInfo> => {
+    if (musicInfo.meta.picUrl && !isRefresh) {
+      return {
+        isFromCache: true,
+        url: musicInfo.meta.picUrl,
+      }
+    }
+    const url = await getMusicPicByExtensionSource({
+      musicInfo,
+      extensionId,
+      source,
+    })
+    return {
+      url,
+      isFromCache: false,
+    }
+  }
+
+  const getMusicPicUrl = async ({
+    musicInfo,
+    isRefresh = false,
+  }: {
+    musicInfo: AnyListen.Music.MusicInfo
+    isRefresh?: boolean
+  }): Promise<AnyListen.IPCMusic.MusicPicInfo> => {
+    if (!isRefresh) {
+      if (musicInfo.meta.picUrl) {
+        cacheStore.recordCover(musicInfo, musicInfo.meta.picUrl)
+        return {
+          isFromCache: true,
+          url: musicInfo.meta.picUrl,
+        }
+      }
+      const cachedCover = cacheStore.getCoverUrl(musicInfo)
+      if (cachedCover) {
+        return {
+          isFromCache: true,
+          url: cachedCover,
+        }
+      }
+    }
+    const url = await getMusicPicResource({ musicInfo })
+    musicInfo.meta.picUrl = url
+    cacheStore.recordCover(musicInfo, url)
+    return {
+      url,
+      isFromCache: false,
+    }
+  }
+
+  const getLyricInfoByExtSource = async ({
+    musicInfo,
+    isRefresh = false,
+    extensionId,
+    source,
+  }: {
+    musicInfo: AnyListen.Music.MusicInfoOnline
+    extensionId: string
+    source: string
+    isRefresh?: boolean
+    quality?: string
+  }): Promise<AnyListen.IPCMusic.MusicLyricInfo> => {
+    if (!isRefresh) {
+      const lyricInfo = await shared.getCachedLyricInfo(musicInfo)
+      if (lyricInfo) return { info: lyricInfo, isFromCache: false }
+    }
+    const info = await getMusicLyricByExtensionSource({
+      musicInfo,
+      extensionId,
+      source,
+    })
+    void shared.saveLyricInfo(musicInfo, info)
+    return {
+      info,
+      isFromCache: false,
+    }
+  }
+
+  const getLyricInfo = async ({
+    musicInfo,
+    isRefresh = false,
+  }: {
+    musicInfo: AnyListen.Music.MusicInfo
+    listId?: string | null
+    isRefresh?: boolean
+  }): Promise<AnyListen.IPCMusic.MusicLyricInfo> => {
+    if (!isRefresh) {
+      const local = await shared.getCachedLyricInfo(musicInfo)
+      if (local) {
+        return { info: local, isFromCache: true }
+      }
+    }
+    const remote = await getMusicLyricResource({ musicInfo }).catch(() => null)
+    if (remote) {
+      void shared.saveLyricInfo(musicInfo, remote)
+      cacheStore.recordLyric(musicInfo)
+      return {
+        info: remote,
+        isFromCache: false,
+      }
+    }
+    const fallback = await shared.getCachedLyricInfo(musicInfo)
+    if (fallback) {
+      return { info: fallback, isFromCache: true }
+    }
+    throw new Error('get lyric info failed')
+  }
+
+  return {
+    getMusicUrlByExtSource,
+    getMusicUrl,
+    getMusicPicByExtSource,
+    getMusicPicUrl,
+    getLyricInfoByExtSource,
+    getLyricInfo,
+  }
+}

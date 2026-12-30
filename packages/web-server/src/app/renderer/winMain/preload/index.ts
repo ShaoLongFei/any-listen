@@ -1,20 +1,13 @@
+import {
+  createSharedPreloadClient,
+  createSharedPreloadExpose,
+  type PreloadExtensionChannel,
+} from '@any-listen/host-core/preload'
+
 import { createIPC } from '@/preload/ipc'
 import type { IPCSocket } from '@/preload/ws'
 
-import { createClientApp, createExposeApp } from './app'
-import { createClientData } from './data'
-import { createClientDiagnostics } from './diagnostics'
 import { createClientDesktopLyric } from './desktopLyric'
-import { createClientDislike, createExposeDislike } from './dislike'
-import { createClientDownload, createExposeDownload } from './download'
-import { createClientExtension, createExposeExtension } from './extension'
-import { createClientHotkey, createExposeHotkey } from './hotkey'
-import { createClientList, createExposeList } from './list'
-import { createClientMusic } from './music'
-import { createClientPlayer, createExposePlayer } from './player'
-import { createClientResource } from './resource'
-import { createClientSoundEffect } from './soundEffect'
-import { createClientTheme } from './theme'
 
 console.log('preload win main')
 
@@ -43,15 +36,7 @@ const connectIPCService: AnyListen.IPC.ConnectIPCSrivice = ({
   pwd,
   clientCall,
 }) => {
-  const exposeObj: ExposeFunctions = {
-    ...createExposeApp(clientCall),
-    ...createExposePlayer(clientCall),
-    ...createExposeHotkey(clientCall),
-    ...createExposeList(clientCall),
-    ...createExposeDislike(clientCall),
-    ...createExposeDownload(clientCall),
-    ...createExposeExtension(clientCall),
-  }
+  const exposeObj: ExposeFunctions = createSharedPreloadExpose(clientCall)
   createIPC({
     exposeObj,
     host,
@@ -61,22 +46,46 @@ const connectIPCService: AnyListen.IPC.ConnectIPCSrivice = ({
     onFailed,
     onLogout,
     onConnected(ipcSocket) {
-      const ipc: ExposeServerFunctions = {
-        ...createClientApp(ipcSocket),
-        ...createClientPlayer(ipcSocket),
-        ...createClientData(ipcSocket),
-        ...createClientDiagnostics(ipcSocket),
-        ...createClientHotkey(ipcSocket),
-        ...createClientList(ipcSocket),
-        ...createClientMusic(ipcSocket),
-        ...createClientResource(ipcSocket),
-        ...createClientDislike(ipcSocket),
-        ...createClientDownload(ipcSocket),
-        ...createClientTheme(ipcSocket),
-        ...createClientExtension(ipcSocket),
-        ...createClientSoundEffect(ipcSocket),
+      const ipc = {
+        ...createSharedPreloadClient({
+          remote: ipcSocket.remote as AnyListen.IPC.ServerIPC,
+          queuePlayer: ipcSocket.remoteQueuePlayer,
+          queueList: ipcSocket.remoteQueueList,
+          queueDislike: ipcSocket.remoteQueueDislike,
+          queueDownload: ipcSocket.remoteQueueDownload,
+          extension: ipcSocket.remoteExtension as PreloadExtensionChannel,
+        }),
+        async setSystemThemeMode(isDark) {
+          return ipcSocket.remote.setSystemThemeMode(isDark)
+        },
+        async closeWindow(isForce) {
+          await ipcSocket.logout()
+          if (isForce) window.close()
+        },
+        async openDirInExplorer(_path) {},
+        async clipboardReadText() {
+          return navigator.clipboard.readText()
+        },
+        async clipboardWriteText(text) {
+          await navigator.clipboard.writeText(text)
+        },
+        async fileSystemAction(action) {
+          return ipcSocket.remote.fileSystemAction(action)
+        },
+        async getLoginDevices() {
+          return ipcSocket.remote.getLoginDevices()
+        },
+        async removeLoginDevice(id) {
+          return ipcSocket.remote.removeLoginDevice(id)
+        },
+        async openUrl(url) {
+          window.open(url)
+        },
+        async getHotkeyStatus() {
+          return new Map()
+        },
         ...createClientDesktopLyric(ipcSocket),
-      }
+      } satisfies ExposeServerFunctions & Pick<AnyListen.IPC.ServerIPC, 'openDirInExplorer'>
       onConnected(ipc as AnyListen.IPC.ServerIPC)
     },
   })

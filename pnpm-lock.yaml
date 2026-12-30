@@ -37,6 +37,9 @@ importers:
       '@any-listen/common':
         specifier: workspace:@shared/common@*
         version: link:../shared/common
+      '@any-listen/host-core':
+        specifier: workspace:@shared/host-core@*
+        version: link:../shared/host-core
       '@any-listen/i18n':
         specifier: workspace:@shared/i18n@*
         version: link:../shared/i18n
@@ -215,6 +218,34 @@ importers:
       vite:
         specifier: ^8.4.1
         version: 8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1)(tsx@4.23.15)
+
+  packages/shared/host-core:
+    dependencies:
+      '@any-listen/app':
+        specifier: workspace:@shared/app@*
+        version: link:../app
+      '@any-listen/common':
+        specifier: workspace:@shared/common@*
+        version: link:../common
+      '@any-listen/i18n':
+        specifier: workspace:@shared/i18n@*
+        version: link:../i18n
+      '@any-listen/nodejs':
+        specifier: workspace:@shared/nodejs@*
+        version: link:../nodejs
+      '@any-listen/theme':
+        specifier: workspace:@shared/theme@*
+        version: link:../theme
+      message2call:
+        specifier: ^2.0.3
+        version: 2.0.3
+    devDependencies:
+      '@any-listen/eslint':
+        specifier: workspace:@shared/eslint@*
+        version: link:../eslint
+      '@any-listen/types':
+        specifier: workspace:@shared/types@*
+        version: link:../types
 
   packages/shared/i18n:
     devDependencies:
@@ -543,6 +574,9 @@ importers:
       '@any-listen/common':
         specifier: workspace:@shared/common@*
         version: link:../shared/common
+      '@any-listen/host-core':
+        specifier: workspace:@shared/host-core@*
+        version: link:../shared/host-core
       '@any-listen/i18n':
         specifier: workspace:@shared/i18n@*
         version: link:../shared/i18n

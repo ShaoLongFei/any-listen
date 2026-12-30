@@ -1,19 +1,10 @@
-import { clearCache, deleteResourceCacheItem, getCacheSize, getResourceCacheDetail } from '@any-listen/app/cache'
-import { logs } from '@any-listen/app/modules/logs'
-import { proxyServerState } from '@any-listen/app/modules/proxyServer/state'
-
-import { appState, updateSetting } from '@/app'
 import { quit } from '@/app/actions'
-import { executeCommand } from '@/modules/command'
 import { clipboardReadText, clipboardWriteText, exitApp, openDirInExplorer, openUrl } from '@/shared/electron'
 import { getFonts } from '@/shared/fontManage'
 
 import type { ExposeFunctions } from '.'
-import { winMainEvent } from '../event'
 import {
-  clearCache as clearAppCache,
   closeWindow,
-  getCacheSize as getAppCacheSize,
   minimize,
   setFullScreen,
   showOpenDialog,
@@ -21,94 +12,48 @@ import {
   toggleDevTools,
 } from '../main'
 
-// 暴露给前端的方法
+// 仅 Desktop 端暴露给前端的方法
 export const createExposeApp = () => {
   return {
-    async getAppInfo(event) {
-      return {
-        machineId: appState.machineId,
-        proxyServerHost: proxyServerState.proxyHost,
-      }
-    },
-    async getSetting(event) {
-      return appState.appSetting
-    },
-    async setSetting(event, setting) {
-      updateSetting(setting)
-    },
-    async inited() {
-      winMainEvent.inited()
-    },
     async minWindow() {
       minimize()
     },
-    async closeWindow(event, isForce) {
+    async closeWindow(_event, isForce) {
       if (isForce) {
         exitApp(0)
         return
       }
       closeWindow()
     },
-    async exitApp(event) {
+    async exitApp() {
       quit()
     },
-    async fullscreenWindow(event, isFull) {
+    async fullscreenWindow(_event, isFull) {
       setFullScreen(isFull)
     },
-
-    async showOpenDialog(event, opts) {
+    async showOpenDialog(_event, opts) {
       return showOpenDialog(opts)
     },
-    async showSaveDialog(event, opts) {
+    async showSaveDialog(_event, opts) {
       return showSaveDialog(opts)
     },
-    async openDirInExplorer(event, path) {
+    async openDirInExplorer(_event, path) {
       openDirInExplorer(path)
     },
     async clipboardReadText() {
       return clipboardReadText()
     },
-    async clipboardWriteText(event, text) {
+    async clipboardWriteText(_event, text) {
       clipboardWriteText(text)
     },
-    async openDevTools(event) {
+    async openDevTools() {
       toggleDevTools()
     },
-    async openUrl(event, url) {
+    async openUrl(_event, url) {
       return openUrl(url)
     },
-    async getCurrentVersionInfo() {
-      return appState.version
-    },
-    async getSystemFonts(event) {
+    async getSystemFonts() {
       return getFonts()
-    },
-    async getCacheSize() {
-      const sizes = await Promise.all([getAppCacheSize(), getCacheSize()])
-      return sizes.reduce((a, b) => a + b, 0)
-    },
-    async getResourceCacheDetail() {
-      const [browserSize, detail] = await Promise.all([getAppCacheSize(), getResourceCacheDetail()])
-      return {
-        ...detail,
-        totalSize: detail.totalSize + browserSize,
-        legacySize: detail.legacySize + browserSize,
-      }
-    },
-    async deleteResourceCacheItem(event, key) {
-      return deleteResourceCacheItem(key)
-    },
-    async clearCache() {
-      await Promise.all([clearAppCache(), clearCache()])
-    },
-    async getAppLogs(event, type) {
-      return logs[type].getLogs()
-    },
-    async clearAppLog(event, type) {
-      await logs[type].clearLog()
-    },
-    async executeCommand(event, commandName, args) {
-      return executeCommand(commandName, ...args)
     },
   } satisfies Partial<ExposeFunctions>
 }

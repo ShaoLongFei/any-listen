@@ -1,5 +1,6 @@
 {
   "name": "@shared/nodejs",
+  "type": "module",
   "dependencies": {
     "@any-listen/common": "workspace:@shared/common@*",
     "chokidar": "^6.0.0",

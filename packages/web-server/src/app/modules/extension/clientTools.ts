@@ -1,9 +1,15 @@
 import { extensionEvent } from '@any-listen/app/modules/extension'
 import { CANCELED_ERROR_MSG } from '@any-listen/common/constants'
 
-import { appEvent } from '@/app/app'
-import { rendererIPC } from '@/app/renderer/winMain/rendererEvent'
-import { getSockets, type ServerSocketWinMain } from '@/modules/ipc/websocket'
+import { appEvent } from '@/app/app/event'
+import { broadcastAll, getSockets, type ServerSocketWinMain } from '@/modules/ipc/websocket'
+
+const closeMessageBoxOnClients = (key: string) => {
+  broadcastAll((socket) => {
+    if (socket.winType !== 'main' || !socket.isInited) return
+    void socket.remote.closeMessageBox(key).catch(() => {})
+  })
+}
 
 export const getConnectedClients = () => {
   return getSockets().filter((s) => s.isInited)
@@ -109,7 +115,7 @@ export const boxTools = {
       this.datas.set(key, [extId, run, resolve as (result: unknown) => void, reject])
       this.next()
     }).finally(() => {
-      void rendererIPC.closeMessageBox(key)
+      closeMessageBoxOnClients(key)
     })
   },
   closeBox(key: string, message?: string) {
@@ -117,7 +123,7 @@ export const boxTools = {
     const [, , reject] = this.datas.get(key)!
     if (this.currentKey == key) {
       connectTools.stop((socket) => {}, message)
-      void rendererIPC.closeMessageBox(key)
+      closeMessageBoxOnClients(key)
     } else {
       reject(new Error(message ?? CANCELED_ERROR_MSG))
       this.datas.delete(key)

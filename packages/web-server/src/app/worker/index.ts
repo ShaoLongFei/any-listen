@@ -1,6 +1,6 @@
 import { workers } from '@any-listen/app/modules/worker'
 
-import { exposedFuncs } from '@/app/modules/extension/exposeFuncs'
+import { sharedHostModules } from '@/app/sharedHostModules'
 
 import { startDBServiceWorker } from './dbService'
 import { startExtensionServiceWorker as _startExtensionServiceWorker } from './extenstion'
@@ -11,7 +11,7 @@ export const startCommonWorkers = async (dataPath: string) => {
 }
 
 export const startExtensionServiceWorker = async () => {
-  await _startExtensionServiceWorker(exposedFuncs)
+  await _startExtensionServiceWorker(sharedHostModules.extension.createExtensionExposeFuncs())
 }
 
 export { startDBServiceWorker, startUtilServiceWorker, workers }
