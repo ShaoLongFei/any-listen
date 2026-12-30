@@ -5,11 +5,16 @@ import 'dart:typed_data';
 
 import 'package:any_listen_mobile/core/download/download_enrichment_service.dart';
 import 'package:any_listen_mobile/core/download/download_models.dart';
+import 'package:any_listen_mobile/core/download/download_playlist_sync.dart';
+import 'package:any_listen_mobile/core/download/download_scheduler.dart';
 import 'package:any_listen_mobile/core/download/download_store.dart';
+import 'package:any_listen_mobile/core/download/download_task_executor.dart';
 import 'package:any_listen_mobile/core/download/download_types.dart';
 import 'package:any_listen_mobile/core/models/music_models.dart';
 import 'package:any_listen_mobile/core/net/network_probe.dart';
 import 'package:any_listen_mobile/core/storage/mobile_database.dart';
+import 'package:crypto/crypto.dart' as crypto;
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
@@ -722,6 +727,783 @@ void main() {
       });
       disposed = true;
       expect(await enrichment.backfillMissingCovers(), 0);
+    });
+  });
+
+  group('DownloadScheduler', () {
+    DownloadScheduler createScheduler({
+      Future<int> Function()? getFreeDiskBytes,
+      Future<void> Function(DownloadTaskRecord task, CancelToken token)?
+          onExecuteTask,
+      int maxConcurrent = 2,
+      int maxRetries = 3,
+      Duration retryDelay = const Duration(seconds: 2),
+      int minFreeDiskBytes = 200 * 1024 * 1024,
+    }) {
+      return DownloadScheduler(
+        store: store,
+        networkProbe: networkProbe,
+        getFreeDiskBytes: getFreeDiskBytes ?? () async => 10 * 1024 * 1024 * 1024,
+        maxConcurrent: maxConcurrent,
+        maxRetries: maxRetries,
+        retryDelay: retryDelay,
+        minFreeDiskBytes: minFreeDiskBytes,
+        progressThrottle: const Duration(milliseconds: 20),
+        foregroundYieldDelay: const Duration(milliseconds: 20),
+        wifiOnlySettingKey: 'download_wifi_only',
+        onExecuteTask: onExecuteTask ?? (_, _) async {},
+      );
+    }
+
+    DownloadTaskRecord queuedTask(
+      MusicTrack track, {
+      String taskId = 't1',
+      String quality = '320k',
+      bool targetSingle = true,
+      List<String> targetCollections = const [],
+      DownloadTaskStatus status = DownloadTaskStatus.queued,
+      bool allowCellular = false,
+      int now = 1000,
+    }) {
+      return DownloadTaskRecord(
+        taskId: taskId,
+        trackKey: buildTrackKey(track),
+        musicId: track.musicId,
+        source: track.source,
+        name: track.name,
+        singer: track.singer,
+        trackJson: jsonEncode(track.toJson()),
+        requestedQuality: quality,
+        targetSingle: targetSingle,
+        targetCollections: targetCollections,
+        status: status,
+        allowCellular: allowCellular,
+        createdAt: now,
+        updatedAt: now,
+      );
+    }
+
+    test('computeRetryDelay doubles from 2s, caps at 60s, and returns zero for non-positive attempts', () {
+      final scheduler = createScheduler();
+      addTearDown(scheduler.dispose);
+
+      expect(scheduler.computeRetryDelay(0), Duration.zero);
+      expect(scheduler.computeRetryDelay(-3), Duration.zero);
+      expect(scheduler.computeRetryDelay(1), const Duration(seconds: 2));
+      expect(scheduler.computeRetryDelay(2), const Duration(seconds: 4));
+      expect(scheduler.computeRetryDelay(3), const Duration(seconds: 8));
+      expect(scheduler.computeRetryDelay(4), const Duration(seconds: 16));
+      expect(scheduler.computeRetryDelay(5), const Duration(seconds: 32));
+      expect(scheduler.computeRetryDelay(6), const Duration(seconds: 60));
+      expect(scheduler.computeRetryDelay(20), const Duration(seconds: 60));
+    });
+
+    test('low-disk guard pauses queued tasks without invoking executor', () async {
+      var executeCalls = 0;
+      final scheduler = createScheduler(
+        getFreeDiskBytes: () async => 50 * 1024 * 1024,
+        onExecuteTask: (_, _) async {
+          executeCalls++;
+        },
+      );
+      addTearDown(scheduler.dispose);
+
+      final t1 = _track('1');
+      store.upsertTask(queuedTask(t1, taskId: 'task_low_disk'));
+
+      scheduler.init();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      expect(executeCalls, 0);
+      final after = store.findTaskByTrackKey(buildTrackKey(t1))!;
+      expect(after.status, DownloadTaskStatus.paused);
+      expect(after.errorMessage, contains('200 MiB'));
+    });
+
+    test('wifiOnly transitions queued <-> waitingWifi and persists setting via store', () async {
+      final started = Completer<void>();
+      final executedIds = <String>[];
+      final scheduler = createScheduler(
+        onExecuteTask: (task, token) async {
+          executedIds.add(task.taskId);
+          if (!started.isCompleted) started.complete();
+        },
+      );
+      addTearDown(scheduler.dispose);
+      scheduler.init();
+
+      networkProbe.applyNativeStatus({
+        'transport': 'cellular',
+        'isMetered': true,
+        'hasInternet': true,
+      });
+
+      final t1 = _track('1');
+      store.upsertTask(queuedTask(t1, taskId: 'task_wifi_1'));
+
+      scheduler.setWifiOnly(true);
+      expect(scheduler.wifiOnlyEnabled, isTrue);
+      expect(store.getWifiOnlyEnabled(), isTrue);
+      expect(scheduler.shouldWaitForWifi(allowCellular: false), isTrue);
+      expect(scheduler.shouldWaitForWifi(allowCellular: true), isFalse);
+      expect(
+        scheduler.initialTaskStatus(allowCellular: false),
+        DownloadTaskStatus.waitingWifi,
+      );
+      expect(
+        store.findTaskByTrackKey(buildTrackKey(t1))!.status,
+        DownloadTaskStatus.waitingWifi,
+      );
+      expect(executedIds, isEmpty);
+
+      // Returning to Wi-Fi resumes waitingWifi tasks back to queued and pumps them.
+      networkProbe.applyNativeStatus({
+        'transport': 'wifi',
+        'isMetered': false,
+        'hasInternet': true,
+      });
+      await started.future.timeout(const Duration(seconds: 2));
+      expect(executedIds, ['task_wifi_1']);
+
+      // Disabling wifiOnly allows queued tasks on cellular immediately.
+      store.deleteTask('task_wifi_1');
+      scheduler.setWifiOnly(false);
+      expect(store.getWifiOnlyEnabled(), isFalse);
+      networkProbe.applyNativeStatus({
+        'transport': 'cellular',
+        'isMetered': true,
+        'hasInternet': true,
+      });
+      expect(
+        scheduler.initialTaskStatus(allowCellular: false),
+        DownloadTaskStatus.queued,
+      );
+    });
+
+    test('pauseTask, resumeTask, retryTask, and cancelTask manage task lifecycle and cleanup', () async {
+      final activeStarted = Completer<void>();
+      final cleanupDone = Completer<void>();
+      var cleanupFinishedBeforePauseReturned = false;
+      var resumeExecuteCalls = 0;
+
+      late final DownloadScheduler scheduler;
+      scheduler = createScheduler(
+        onExecuteTask: (task, token) async {
+          if (task.taskId == 'task_active') {
+            scheduler.registerPartCleanup(token, cleanupDone);
+            if (!activeStarted.isCompleted) activeStarted.complete();
+            await token.whenCancel;
+            await Future<void>.delayed(const Duration(milliseconds: 25));
+            scheduler.unregisterPartCleanup(token, cleanupDone);
+            if (!cleanupDone.isCompleted) cleanupDone.complete();
+            scheduler.finishTaskSlot(task.taskId, token);
+            return;
+          }
+          if (task.taskId == 'task_failed') {
+            resumeExecuteCalls++;
+            scheduler.finishTaskSlot(task.taskId, token);
+          }
+        },
+      );
+      addTearDown(scheduler.dispose);
+      scheduler.init();
+
+      final t1 = _track('1');
+      final t2 = _track('2');
+      store.upsertTask(queuedTask(t1, taskId: 'task_active'));
+      scheduler.pump();
+      await activeStarted.future.timeout(const Duration(seconds: 2));
+
+      final pauseFuture = scheduler.pauseTask('task_active').then((_) {
+        cleanupFinishedBeforePauseReturned = cleanupDone.isCompleted;
+      });
+      await pauseFuture;
+      expect(cleanupFinishedBeforePauseReturned, isTrue);
+      expect(
+        store.findTaskByTrackKey(buildTrackKey(t1))!.status,
+        DownloadTaskStatus.paused,
+      );
+
+      // Resume paused task under cellular with allowCellular: true.
+      networkProbe.applyNativeStatus({
+        'transport': 'cellular',
+        'isMetered': true,
+        'hasInternet': true,
+      });
+      scheduler.setWifiOnly(true);
+      await scheduler.resumeTask('task_active', allowCellular: true);
+      final resumed = store.findTaskByTrackKey(buildTrackKey(t1))!;
+      expect(resumed.allowCellular, isTrue);
+      expect(
+        resumed.status == DownloadTaskStatus.queued ||
+            resumed.status == DownloadTaskStatus.resolving,
+        isTrue,
+      );
+
+      // Retry failed task resets retryCount and dispatches once wifi is back.
+      store.upsertTask(
+        queuedTask(
+          t2,
+          taskId: 'task_failed',
+          status: DownloadTaskStatus.failed,
+        ),
+      );
+      store.updateTaskStatus(
+        'task_failed',
+        DownloadTaskStatus.failed,
+        retryCount: 3,
+        errorMessage: 'boom',
+      );
+      networkProbe.applyNativeStatus({
+        'transport': 'wifi',
+        'isMetered': false,
+        'hasInternet': true,
+      });
+      await scheduler.retryTask('task_failed');
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(resumeExecuteCalls, 1);
+
+      // Cancel removes task from store.
+      await scheduler.cancelTask('task_active');
+      expect(store.findTaskByTrackKey(buildTrackKey(t1)), isNull);
+    });
+  });
+
+  group('DownloadTaskExecutor', () {
+    final placeholderBytes = Uint8List.fromList(List<int>.filled(64, 0x42));
+    final placeholderSha = crypto.sha256.convert(placeholderBytes).toString();
+    final validBytes = Uint8List.fromList(List<int>.generate(128, (i) => i));
+
+    Future<({DownloadScheduler scheduler, DownloadTaskExecutor executor})>
+        createExecutor({
+      required DownloadAudioResolver resolveAudioStream,
+      int maxRetries = 0,
+      DownloadLyricResolver? resolveLyric,
+      DownloadCoverFetcher? fetchCoverBytes,
+    }) async {
+      late final DownloadTaskExecutor executor;
+      final scheduler = DownloadScheduler(
+        store: store,
+        networkProbe: networkProbe,
+        getFreeDiskBytes: () async => 10 * 1024 * 1024 * 1024,
+        maxConcurrent: 1,
+        maxRetries: maxRetries,
+        retryDelay: Duration.zero,
+        minFreeDiskBytes: 200 * 1024 * 1024,
+        progressThrottle: const Duration(milliseconds: 20),
+        foregroundYieldDelay: const Duration(milliseconds: 20),
+        wifiOnlySettingKey: 'download_wifi_only',
+        onExecuteTask: (task, token) => executor.executeTask(task, token),
+      );
+      final enrichment = DownloadEnrichmentService(
+        store: store,
+        networkProbe: networkProbe,
+        resolveLyric: resolveLyric,
+        fetchCoverBytes: fetchCoverBytes,
+        isDisposed: () => scheduler.isDisposed,
+        onSnapshotDirty: scheduler.emitNow,
+      );
+      executor = DownloadTaskExecutor(
+        store: store,
+        scheduler: scheduler,
+        enrichment: enrichment,
+        resolveAudioStream: resolveAudioStream,
+        placeholderAudioSha256: placeholderSha,
+        progressThrottle: const Duration(milliseconds: 20),
+      );
+      scheduler.init();
+      return (scheduler: scheduler, executor: executor);
+    }
+
+    test('rejects placeholder SHA-256 audio and removes .part file', () async {
+      final harness = await createExecutor(
+        resolveAudioStream: (_, _, _) async => ResolvedDownloadAudio(
+          stream: Stream<List<int>>.value(placeholderBytes),
+          fileType: 'mp3',
+          actualQuality: '320k',
+          contentLength: placeholderBytes.length,
+        ),
+      );
+      addTearDown(harness.scheduler.dispose);
+
+      final t1 = _track('ph');
+      store.upsertTask(
+        DownloadTaskRecord(
+          taskId: 'task_ph',
+          trackKey: buildTrackKey(t1),
+          musicId: t1.musicId,
+          source: t1.source,
+          name: t1.name,
+          singer: t1.singer,
+          trackJson: jsonEncode(t1.toJson()),
+          requestedQuality: '320k',
+          targetSingle: true,
+          targetCollections: const [],
+          status: DownloadTaskStatus.queued,
+          createdAt: 1000,
+          updatedAt: 1000,
+        ),
+      );
+
+      harness.scheduler.pump();
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+
+      expect(store.getDownloadedTrack(buildTrackKey(t1)), isNull);
+      final task = store.findTaskByTrackKey(buildTrackKey(t1))!;
+      expect(task.status, DownloadTaskStatus.failed);
+      expect(task.errorMessage, contains('占位音频'));
+      expect(
+        store.audioDir.listSync().where((e) => e.path.endsWith('.part')),
+        isEmpty,
+      );
+    });
+
+    test('rejects truncated contentLength stream and removes .part file', () async {
+      final harness = await createExecutor(
+        resolveAudioStream: (_, _, _) async => ResolvedDownloadAudio(
+          stream: Stream<List<int>>.value(validBytes.sublist(0, 40)),
+          fileType: 'mp3',
+          actualQuality: '320k',
+          contentLength: 100,
+        ),
+      );
+      addTearDown(harness.scheduler.dispose);
+
+      final t1 = _track('trunc');
+      store.upsertTask(
+        DownloadTaskRecord(
+          taskId: 'task_trunc',
+          trackKey: buildTrackKey(t1),
+          musicId: t1.musicId,
+          source: t1.source,
+          name: t1.name,
+          singer: t1.singer,
+          trackJson: jsonEncode(t1.toJson()),
+          requestedQuality: '320k',
+          targetSingle: true,
+          targetCollections: const [],
+          status: DownloadTaskStatus.queued,
+          createdAt: 1000,
+          updatedAt: 1000,
+        ),
+      );
+
+      harness.scheduler.pump();
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+
+      expect(store.getDownloadedTrack(buildTrackKey(t1)), isNull);
+      final task = store.findTaskByTrackKey(buildTrackKey(t1))!;
+      expect(task.status, DownloadTaskStatus.failed);
+      expect(task.errorMessage, contains('不完整'));
+      expect(
+        store.audioDir.listSync().where((e) => e.path.endsWith('.part')),
+        isEmpty,
+      );
+    });
+
+    test('rejects downgrade below existing quality without clobbering existing file', () async {
+      store.ensureDirectories();
+      final t1 = _track('dg');
+      final existingAudio = store.audioFileFor('existing_320k.mp3')
+        ..writeAsBytesSync(validBytes);
+      store.upsertDownloadedTrack(
+        _downloadedRecord(t1, audioFileKey: 'existing_320k.mp3'),
+      );
+
+      final harness = await createExecutor(
+        resolveAudioStream: (_, _, _) async => ResolvedDownloadAudio(
+          stream: Stream<List<int>>.value(validBytes.sublist(0, 32)),
+          fileType: 'mp3',
+          actualQuality: '128k',
+          contentLength: 32,
+        ),
+      );
+      addTearDown(harness.scheduler.dispose);
+
+      store.upsertTask(
+        DownloadTaskRecord(
+          taskId: 'task_dg',
+          trackKey: buildTrackKey(t1),
+          musicId: t1.musicId,
+          source: t1.source,
+          name: t1.name,
+          singer: t1.singer,
+          trackJson: jsonEncode(t1.toJson()),
+          requestedQuality: 'flac',
+          targetSingle: true,
+          targetCollections: const [],
+          status: DownloadTaskStatus.queued,
+          createdAt: 1000,
+          updatedAt: 1000,
+        ),
+      );
+
+      harness.scheduler.pump();
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+
+      final record = store.getDownloadedTrack(buildTrackKey(t1))!;
+      expect(record.audioFileKey, 'existing_320k.mp3');
+      expect(record.actualQuality, '320k');
+      expect(existingAudio.readAsBytesSync(), validBytes);
+
+      final task = store.findTaskByTrackKey(buildTrackKey(t1))!;
+      expect(task.status, DownloadTaskStatus.failed);
+      expect(task.errorMessage, contains('320k'));
+    });
+
+    test('preserves needsHigherUpgrade re-queue when a higher quality request arrives mid-download', () async {
+      final t1 = _track('upg');
+      final lyricGate = Completer<void>();
+      var resolveCalls = 0;
+
+      final harness = await createExecutor(
+        resolveAudioStream: (_, requestedQuality, _) async {
+          resolveCalls++;
+          if (resolveCalls == 1) {
+            return ResolvedDownloadAudio(
+              stream: Stream<List<int>>.value(validBytes),
+              fileType: 'mp3',
+              actualQuality: '320k',
+              contentLength: validBytes.length,
+            );
+          }
+          // Block the second (flac) pass so we can inspect the re-queued state cleanly.
+          await Completer<void>().future;
+          return null;
+        },
+        resolveLyric: (_) async {
+          // Simulate a higher-quality request merging into the task before commit.
+          store.upsertTask(
+            DownloadTaskRecord(
+              taskId: 'task_upg_new',
+              trackKey: buildTrackKey(t1),
+              musicId: t1.musicId,
+              source: t1.source,
+              name: t1.name,
+              singer: t1.singer,
+              trackJson: jsonEncode(t1.toJson()),
+              requestedQuality: 'flac',
+              targetSingle: true,
+              targetCollections: const [],
+              status: DownloadTaskStatus.queued,
+              createdAt: 2000,
+              updatedAt: 2000,
+            ),
+          );
+          lyricGate.complete();
+          return (lyric: '[00:00.00]Upgrade', tlyric: null, rlyric: null);
+        },
+      );
+      addTearDown(harness.scheduler.dispose);
+
+      store.upsertTask(
+        DownloadTaskRecord(
+          taskId: 'task_upg',
+          trackKey: buildTrackKey(t1),
+          musicId: t1.musicId,
+          source: t1.source,
+          name: t1.name,
+          singer: t1.singer,
+          trackJson: jsonEncode(t1.toJson()),
+          requestedQuality: '320k',
+          targetSingle: true,
+          targetCollections: const [],
+          status: DownloadTaskStatus.queued,
+          createdAt: 1000,
+          updatedAt: 1000,
+        ),
+      );
+
+      harness.scheduler.pump();
+      await lyricGate.future.timeout(const Duration(seconds: 2));
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+
+      final committed = store.getDownloadedTrack(buildTrackKey(t1))!;
+      expect(committed.actualQuality, '320k');
+      expect(store.audioFileExists(committed.audioFileKey), isTrue);
+
+      final requeued = store.findTaskByTrackKey(buildTrackKey(t1))!;
+      expect(requeued.taskId, 'task_upg');
+      expect(requeued.requestedQuality, 'flac');
+      expect(requeued.retryCount, 0);
+      expect(requeued.status, DownloadTaskStatus.resolving);
+      expect(resolveCalls, 2);
+    });
+  });
+
+  group('DownloadPlaylistSync', () {
+    test('ignores default and last_played playlists for all sync hooks', () async {
+      var enqueueCalls = 0;
+      var removeCalls = 0;
+      final scheduler = DownloadScheduler(
+        store: store,
+        networkProbe: networkProbe,
+        getFreeDiskBytes: () async => 10 * 1024 * 1024 * 1024,
+        maxConcurrent: 1,
+        maxRetries: 0,
+        retryDelay: Duration.zero,
+        minFreeDiskBytes: 200 * 1024 * 1024,
+        progressThrottle: const Duration(milliseconds: 20),
+        foregroundYieldDelay: const Duration(milliseconds: 20),
+        wifiOnlySettingKey: 'download_wifi_only',
+        onExecuteTask: (_, _) async {},
+      );
+      addTearDown(scheduler.dispose);
+      scheduler.init();
+
+      final sync = DownloadPlaylistSync(
+        store: store,
+        scheduler: scheduler,
+        enqueueOrBindTrack: ({
+          required track,
+          required requestedQuality,
+          required targetSingle,
+          required targetCollectionId,
+          required allowCellular,
+          required now,
+        }) {
+          enqueueCalls++;
+        },
+        removeCollection: (_) async {
+          removeCalls++;
+          return 0;
+        },
+      );
+
+      final t1 = _track('1');
+      for (final ignored in ['default', 'last_played']) {
+        store.upsertCollection(
+          DownloadCollectionRecord(
+            collectionId: 'user:$ignored',
+            kind: 'user',
+            sourceListId: ignored,
+            name: 'Ignored',
+            preferredQuality: '320k',
+            autoSync: true,
+            totalCount: 0,
+            createdAt: 1000,
+            updatedAt: 1000,
+          ),
+          const [],
+        );
+        await sync.onUserPlaylistTracksAdded(ignored, [t1]);
+        await sync.onUserPlaylistTracksRemoved(ignored, [t1]);
+        await sync.onUserPlaylistRenamed(ignored, 'Renamed');
+        await sync.onUserPlaylistDeleted(ignored);
+      }
+
+      expect(enqueueCalls, 0);
+      expect(removeCalls, 0);
+      expect(store.getCollection('user:default')!.name, 'Ignored');
+      expect(store.getCollection('user:last_played')!.name, 'Ignored');
+    });
+
+    test('syncs added, renamed, and deleted auto-sync playlists', () async {
+      final enqueued = <String>[];
+      final removedCols = <String>[];
+      final scheduler = DownloadScheduler(
+        store: store,
+        networkProbe: networkProbe,
+        getFreeDiskBytes: () async => 10 * 1024 * 1024 * 1024,
+        maxConcurrent: 1,
+        maxRetries: 0,
+        retryDelay: Duration.zero,
+        minFreeDiskBytes: 200 * 1024 * 1024,
+        progressThrottle: const Duration(milliseconds: 20),
+        foregroundYieldDelay: const Duration(milliseconds: 20),
+        wifiOnlySettingKey: 'download_wifi_only',
+        onExecuteTask: (_, _) async {},
+      );
+      addTearDown(scheduler.dispose);
+      scheduler.init();
+
+      store.upsertCollection(
+        const DownloadCollectionRecord(
+          collectionId: 'user:fav',
+          kind: 'user',
+          sourceListId: 'fav',
+          name: 'Favorites',
+          preferredQuality: 'flac',
+          autoSync: true,
+          totalCount: 0,
+          createdAt: 1000,
+          updatedAt: 1000,
+        ),
+        const [],
+      );
+
+      final sync = DownloadPlaylistSync(
+        store: store,
+        scheduler: scheduler,
+        enqueueOrBindTrack: ({
+          required track,
+          required requestedQuality,
+          required targetSingle,
+          required targetCollectionId,
+          required allowCellular,
+          required now,
+        }) {
+          enqueued.add('$targetCollectionId:${buildTrackKey(track)}:$requestedQuality');
+        },
+        removeCollection: (colId) async {
+          removedCols.add(colId);
+          return store.removeCollection(colId);
+        },
+      );
+
+      final t1 = _track('1');
+      final t2 = _track('2');
+      await sync.onUserPlaylistTracksAdded('fav', [t1, t2]);
+      expect(store.getCollectionTracks('user:fav').length, 2);
+      expect(store.getCollection('user:fav')!.totalCount, 2);
+      expect(enqueued, ['user:fav:wy:1:flac', 'user:fav:wy:2:flac']);
+
+      await sync.onUserPlaylistRenamed('fav', '  My Favs  ');
+      expect(store.getCollection('user:fav')!.name, 'My Favs');
+
+      await sync.onUserPlaylistDeleted('fav');
+      expect(removedCols, ['user:fav']);
+      expect(store.getCollection('user:fav'), isNull);
+    });
+
+    test('onUserPlaylistTracksRemoved detaches synchronously, awaits .part cleanup, and prevents queued sibling dispatch', () async {
+      store.ensureDirectories();
+      final t1 = _track('active');
+      final t2 = _track('queued');
+      final activePartFile = store.audioFileFor('active_test.mp3.part');
+      final activeStarted = Completer<void>();
+      final cleanupDone = Completer<void>();
+      var siblingDispatched = false;
+      var detachedBeforeCleanupFinished = false;
+      var partExistsOnReturn = true;
+
+      late final DownloadScheduler scheduler;
+      scheduler = DownloadScheduler(
+        store: store,
+        networkProbe: networkProbe,
+        getFreeDiskBytes: () async => 10 * 1024 * 1024 * 1024,
+        maxConcurrent: 1,
+        maxRetries: 0,
+        retryDelay: Duration.zero,
+        minFreeDiskBytes: 200 * 1024 * 1024,
+        progressThrottle: const Duration(milliseconds: 20),
+        foregroundYieldDelay: const Duration(milliseconds: 20),
+        wifiOnlySettingKey: 'download_wifi_only',
+        onExecuteTask: (task, token) async {
+          if (task.taskId == 'task_active') {
+            activePartFile.writeAsBytesSync([1, 2, 3, 4]);
+            scheduler.registerPartCleanup(token, cleanupDone);
+            if (!activeStarted.isCompleted) activeStarted.complete();
+            await token.whenCancel;
+            await Future<void>.delayed(const Duration(milliseconds: 30));
+            detachedBeforeCleanupFinished =
+                store.getCollectionTracks('user:sync_col').isEmpty;
+            store.deleteFileBestEffort(activePartFile);
+            scheduler.unregisterPartCleanup(token, cleanupDone);
+            if (!cleanupDone.isCompleted) cleanupDone.complete();
+            scheduler.finishTaskSlot(task.taskId, token);
+            return;
+          }
+          if (task.taskId == 'task_queued') {
+            siblingDispatched = true;
+            scheduler.finishTaskSlot(task.taskId, token);
+          }
+        },
+      );
+      addTearDown(scheduler.dispose);
+
+      store.upsertCollection(
+        const DownloadCollectionRecord(
+          collectionId: 'user:sync_col',
+          kind: 'user',
+          sourceListId: 'sync_col',
+          name: 'Sync Col',
+          preferredQuality: '320k',
+          autoSync: true,
+          totalCount: 2,
+          createdAt: 1000,
+          updatedAt: 1000,
+        ),
+        [
+          DownloadCollectionTrackRecord(
+            collectionId: 'user:sync_col',
+            trackKey: buildTrackKey(t1),
+            position: 0,
+            trackJson: jsonEncode(t1.toJson()),
+            status: DownloadTaskStatus.queued,
+            addedAt: 1000,
+          ),
+          DownloadCollectionTrackRecord(
+            collectionId: 'user:sync_col',
+            trackKey: buildTrackKey(t2),
+            position: 1,
+            trackJson: jsonEncode(t2.toJson()),
+            status: DownloadTaskStatus.queued,
+            addedAt: 1001,
+          ),
+        ],
+      );
+      store.upsertTask(
+        DownloadTaskRecord(
+          taskId: 'task_active',
+          trackKey: buildTrackKey(t1),
+          musicId: t1.musicId,
+          source: t1.source,
+          name: t1.name,
+          singer: t1.singer,
+          trackJson: jsonEncode(t1.toJson()),
+          requestedQuality: '320k',
+          targetSingle: false,
+          targetCollections: const ['user:sync_col'],
+          status: DownloadTaskStatus.queued,
+          createdAt: 1000,
+          updatedAt: 1000,
+        ),
+      );
+      store.upsertTask(
+        DownloadTaskRecord(
+          taskId: 'task_queued',
+          trackKey: buildTrackKey(t2),
+          musicId: t2.musicId,
+          source: t2.source,
+          name: t2.name,
+          singer: t2.singer,
+          trackJson: jsonEncode(t2.toJson()),
+          requestedQuality: '320k',
+          targetSingle: false,
+          targetCollections: const ['user:sync_col'],
+          status: DownloadTaskStatus.queued,
+          createdAt: 1001,
+          updatedAt: 1001,
+        ),
+      );
+
+      scheduler.init();
+      await activeStarted.future.timeout(const Duration(seconds: 2));
+
+      final sync = DownloadPlaylistSync(
+        store: store,
+        scheduler: scheduler,
+        enqueueOrBindTrack: ({
+          required track,
+          required requestedQuality,
+          required targetSingle,
+          required targetCollectionId,
+          required allowCellular,
+          required now,
+        }) {},
+        removeCollection: (colId) async => store.removeCollection(colId),
+      );
+
+      await sync.onUserPlaylistTracksRemoved('sync_col', [t1, t2]);
+      partExistsOnReturn = activePartFile.existsSync();
+
+      expect(detachedBeforeCleanupFinished, isTrue);
+      expect(cleanupDone.isCompleted, isTrue);
+      expect(partExistsOnReturn, isFalse);
+      expect(siblingDispatched, isFalse);
+      expect(store.getCollectionTracks('user:sync_col'), isEmpty);
+      expect(store.listTasks(), isEmpty);
     });
   });
 }
