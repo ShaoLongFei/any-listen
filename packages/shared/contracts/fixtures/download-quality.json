@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "domain": "download-quality",
+  "fallbackChain": {
+    "cases": [
+      { "name": "flac24bit full chain", "requested": "flac24bit", "expected": ["flac24bit", "flac", "320k", "128k"] },
+      { "name": "flac chain", "requested": "flac", "expected": ["flac", "320k", "128k"] },
+      { "name": "320k chain", "requested": "320k", "expected": ["320k", "128k"] },
+      { "name": "128k chain", "requested": "128k", "expected": ["128k"] },
+      { "name": "padded uppercase FLAC normalized", "requested": " FLAC ", "expected": ["flac", "320k", "128k"] },
+      { "name": "padded uppercase 320K normalized", "requested": " 320K ", "expected": ["320k", "128k"] },
+      { "name": "unknown quality falls back to 128k", "requested": "unknown", "expected": ["128k"] }
+    ]
+  },
+  "trackKey": {
+    "cases": [
+      { "name": "standard musicId", "source": "wy", "musicId": "123456", "id": "wy_123456", "expected": "wy:123456" },
+      { "name": "empty musicId falls back to id", "source": "tx", "musicId": "", "id": "abc_001", "expected": "tx:abc_001" },
+      { "name": "whitespace-padded musicId trimmed", "source": "tx", "musicId": "  123  ", "id": "  fallback  ", "expected": "tx:123" },
+      { "name": "whitespace-only musicId falls back to trimmed id", "source": "kg", "musicId": "   ", "id": "  kg_99  ", "expected": "kg:kg_99" }
+    ]
+  }
+}

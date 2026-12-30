@@ -1,0 +1,190 @@
+{
+  "schemaVersion": 1,
+  "domain": "audio-validation",
+  "detectMediaType": {
+    "cases": [
+      {
+        "name": "flac magic header",
+        "description": "FLAC signature fLaC + STREAMINFO block header (8 bytes)",
+        "base64": "ZkxhQwAAACI=",
+        "expected": "flac"
+      },
+      {
+        "name": "ogg magic header",
+        "description": "Ogg page capture pattern OggS + version/flags (8 bytes)",
+        "base64": "T2dnUwACAAA=",
+        "expected": "ogg"
+      },
+      {
+        "name": "m4a ftyp header",
+        "description": "ISO BMFF 24-byte ftyp box with major brand 'M4A '",
+        "base64": "AAAAGGZ0eXBNNEEgAAAAAE00QSBtcDQy",
+        "expected": "m4a"
+      },
+      {
+        "name": "wav riff wave header",
+        "description": "RIFF....WAVE header (12 bytes)",
+        "base64": "UklGRgAAAABXQVZF",
+        "expected": "wav"
+      },
+      {
+        "name": "mp3 id3v2 header",
+        "description": "ID3v2.3 10-byte tag header",
+        "base64": "SUQzAwAAAAAAAA==",
+        "expected": "mp3"
+      },
+      {
+        "name": "bare mp3 frame sync",
+        "description": "Bare MPEG-1 Layer III frame sync 0xFF 0xFB 0x90 0x00 (4 bytes)",
+        "base64": "//uQAA==",
+        "expected": "mp3"
+      },
+      {
+        "name": "html error page",
+        "description": "HTML error page prefix '<!DOCTYPE html>'",
+        "base64": "PCFET0NUWVBFIGh0bWw+",
+        "expected": null
+      },
+      {
+        "name": "json error payload",
+        "description": "JSON error payload '{\"code\":200}'",
+        "base64": "eyJjb2RlIjoyMDB9",
+        "expected": null
+      },
+      {
+        "name": "truncated 3-byte input",
+        "description": "3-byte truncated FLAC signature 'fLa'",
+        "base64": "Zkxh",
+        "expected": null
+      }
+    ]
+  },
+  "parseIntervalSeconds": {
+    "cases": [
+      { "name": "null interval", "input": null, "expected": 0 },
+      { "name": "empty interval", "input": "", "expected": 0 },
+      { "name": "mm:ss format", "input": "03:45", "expected": 225 },
+      { "name": "h:mm:ss format", "input": "1:02:03", "expected": 3723 },
+      { "name": "padded mm:ss", "input": " 04:09 ", "expected": 249 },
+      { "name": "boundary 00:45", "input": "00:45", "expected": 45 },
+      { "name": "negative minute rejected", "input": "-1:20", "expected": 0 },
+      { "name": "non-numeric rejected", "input": "abc", "expected": 0 },
+      { "name": "raw seconds without colon rejected", "input": "180", "expected": 0 }
+    ]
+  },
+  "minExpectedAudioBytes": {
+    "cases": [
+      { "name": "below 45s threshold", "interval": "00:44", "platform": "tx", "expected": 0 },
+      { "name": "boundary 45s tx", "interval": "00:45", "platform": "tx", "expected": 450000 },
+      { "name": "boundary 45s wy", "interval": "00:45", "platform": "wy", "expected": 292500 },
+      { "name": "04:00 tx", "interval": "04:00", "platform": "tx", "expected": 2400000 },
+      { "name": "04:00 kg", "interval": "04:00", "platform": "kg", "expected": 2280000 },
+      { "name": "04:00 kw", "interval": "04:00", "platform": "kw", "expected": 2280000 },
+      { "name": "04:00 mg", "interval": "04:00", "platform": "mg", "expected": 2040000 },
+      { "name": "04:00 wy", "interval": "04:00", "platform": "wy", "expected": 1560000 },
+      { "name": "04:00 uppercase TX", "interval": "04:00", "platform": "TX", "expected": 2400000 },
+      { "name": "04:00 unknown platform uses default", "interval": "04:00", "platform": "xx", "expected": 1560000 },
+      { "name": "04:00 null platform uses default", "interval": "04:00", "platform": null, "expected": 1560000 }
+    ]
+  },
+  "isAllowedMime": {
+    "cases": [
+      { "name": "null mime allowed", "input": null, "expected": true },
+      { "name": "empty mime allowed", "input": "", "expected": true },
+      { "name": "whitespace mime allowed", "input": "   ", "expected": true },
+      { "name": "audio/mpeg allowed", "input": "audio/mpeg", "expected": true },
+      { "name": "audio/flac with charset param allowed", "input": "audio/flac; charset=utf-8", "expected": true },
+      { "name": "uppercase AUDIO/MP4 with codecs allowed", "input": "AUDIO/MP4; codecs=\"mp4a.40.2\"", "expected": true },
+      { "name": "application/octet-stream allowed", "input": "application/octet-stream", "expected": true },
+      { "name": "application/ogg allowed", "input": "application/ogg", "expected": true },
+      { "name": "video/mp4 allowed", "input": "video/mp4", "expected": true },
+      { "name": "text/html rejected", "input": "text/html", "expected": false },
+      { "name": "application/json rejected", "input": "application/json", "expected": false },
+      { "name": "image/jpeg rejected", "input": "image/jpeg", "expected": false }
+    ]
+  },
+  "detectTailMoovRange": {
+    "cases": [
+      {
+        "name": "non-m4a flac returns null",
+        "description": "FLAC header (8 bytes) is not M4A",
+        "base64": "ZkxhQwAAACI=",
+        "totalBytes": 500000,
+        "maxTailBytes": null,
+        "expected": null
+      },
+      {
+        "name": "totalBytes at or below 64 returns null",
+        "description": "Valid 24-byte M4A ftyp box with totalBytes=64",
+        "base64": "AAAAGGZ0eXBNNEEgAAAAAE00QSBtcDQy",
+        "totalBytes": 64,
+        "maxTailBytes": null,
+        "expected": null
+      },
+      {
+        "name": "faststart m4a returns null",
+        "description": "ftyp (24B) + moov (16B, offset 24) + mdat header (8B, offset 40)",
+        "base64": "AAAAGGZ0eXBNNEEgAAAAAE00QSBtcDQyAAAAEG1vb3YAAAAAAAAAAAAAA+htZGF0",
+        "totalBytes": 2000,
+        "maxTailBytes": null,
+        "expected": null
+      },
+      {
+        "name": "standard tail-moov m4a",
+        "description": "ftyp (24B) + free (8B) + mdat header (offset 32, size=1000 -> mdatEnd=1032)",
+        "base64": "AAAAGGZ0eXBNNEEgAAAAAE00QSBtcDQyAAAACGZyZWUAAAPobWRhdA==",
+        "totalBytes": 2000,
+        "maxTailBytes": null,
+        "expected": [1032, 1999]
+      },
+      {
+        "name": "64-bit extended mdat tail-moov",
+        "description": "ftyp (24B) + 64-bit mdat header (offset 24, size=1, largesize=1000000 -> mdatEnd=1000024)",
+        "base64": "AAAAGGZ0eXBNNEEgAAAAAE00QSBtcDQyAAAAAW1kYXQAAAAAAA9CQA==",
+        "totalBytes": 1005000,
+        "maxTailBytes": null,
+        "expected": [1000024, 1004999]
+      },
+      {
+        "name": "oversize moov exceeding default maxTailBytes returns null",
+        "description": "ftyp (24B) + mdat header (offset 24, size=1000 -> mdatEnd=1024), tailLen=2097153 > 2097152",
+        "base64": "AAAAGGZ0eXBNNEEgAAAAAE00QSBtcDQyAAAD6G1kYXQ=",
+        "totalBytes": 2098177,
+        "maxTailBytes": null,
+        "expected": null
+      },
+      {
+        "name": "oversize moov exceeding explicit maxTailBytes returns null",
+        "description": "ftyp (24B) + mdat header (offset 24, size=1000 -> mdatEnd=1024), tailLen=976 > 512",
+        "base64": "AAAAGGZ0eXBNNEEgAAAAAE00QSBtcDQyAAAD6G1kYXQ=",
+        "totalBytes": 2000,
+        "maxTailBytes": 512,
+        "expected": null
+      },
+      {
+        "name": "ftyp and free without mdat uses default fallback tail window",
+        "description": "ftyp (24B) + free header (offset 24, size=2000 extending past 64B prefix) + 32B zeros",
+        "base64": "AAAAGGZ0eXBNNEEgAAAAAE00QSBtcDQyAAAH0GZyZWUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+        "totalBytes": 500000,
+        "maxTailBytes": null,
+        "expected": [237856, 499999]
+      },
+      {
+        "name": "ftyp and free fallback capped by explicit maxTailBytes",
+        "description": "ftyp (24B) + free header (offset 24, size=2000) with maxTailBytes=100000 < 262144",
+        "base64": "AAAAGGZ0eXBNNEEgAAAAAE00QSBtcDQyAAAH0GZyZWUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+        "totalBytes": 500000,
+        "maxTailBytes": 100000,
+        "expected": [400000, 499999]
+      },
+      {
+        "name": "ftyp and free without mdat skips fallback when totalBytes equals prefix + 1024",
+        "description": "64B prefix with totalBytes=1088 (not strictly greater than prefix.length + 1024)",
+        "base64": "AAAAGGZ0eXBNNEEgAAAAAE00QSBtcDQyAAAH0GZyZWUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+        "totalBytes": 1088,
+        "maxTailBytes": null,
+        "expected": null
+      }
+    ]
+  }
+}

@@ -1,0 +1,480 @@
+{
+  "schemaVersion": 1,
+  "domain": "source-scoring",
+  "backoffCooldown": {
+    "cases": [
+      { "name": "0 failures clamps to 1x base", "consecutiveFailures": 0, "baseCooldownMs": null, "maxCooldownMs": null, "expectedMs": 30000 },
+      { "name": "1 failure -> 30s", "consecutiveFailures": 1, "baseCooldownMs": null, "maxCooldownMs": null, "expectedMs": 30000 },
+      { "name": "2 failures -> 2m", "consecutiveFailures": 2, "baseCooldownMs": null, "maxCooldownMs": null, "expectedMs": 120000 },
+      { "name": "3 failures -> 10m", "consecutiveFailures": 3, "baseCooldownMs": null, "maxCooldownMs": null, "expectedMs": 600000 },
+      { "name": "4 failures -> 30m", "consecutiveFailures": 4, "baseCooldownMs": null, "maxCooldownMs": null, "expectedMs": 1800000 },
+      { "name": "5 failures -> 2h", "consecutiveFailures": 5, "baseCooldownMs": null, "maxCooldownMs": null, "expectedMs": 7200000 },
+      { "name": "8 failures caps at 2h", "consecutiveFailures": 8, "baseCooldownMs": null, "maxCooldownMs": null, "expectedMs": 7200000 },
+      { "name": "custom base and max uncapped", "consecutiveFailures": 2, "baseCooldownMs": 10000, "maxCooldownMs": 120000, "expectedMs": 40000 },
+      { "name": "custom base and max capped", "consecutiveFailures": 3, "baseCooldownMs": 10000, "maxCooldownMs": 120000, "expectedMs": 120000 }
+    ]
+  },
+  "scoreStats": {
+    "tolerance": 1e-6,
+    "cases": [
+      {
+        "name": "cold start null stats",
+        "nowMs": 1700000000000,
+        "stats": null,
+        "expectedScore": 0.189689451103
+      },
+      {
+        "name": "stable high-success low-latency source",
+        "nowMs": 1700000000000,
+        "stats": {
+          "attempts": 12,
+          "successes": 12,
+          "failures": 0,
+          "interruptions": 0,
+          "canceled": 1,
+          "consecutiveFailures": 0,
+          "recentAttempts": 0,
+          "recentSuccesses": 0,
+          "recentFailures": 0,
+          "recentInterruptions": 0,
+          "recentLastStatsAt": 0,
+          "latencySamples": 4,
+          "latencyTotalMs": 1200,
+          "latencySamplesMs": [250, 300, 320, 330],
+          "lastAttemptAt": 1699999990000,
+          "cooldownUntil": 0,
+          "lastStatsAt": 1699999990000
+        },
+        "expectedScore": 0.94131561397
+      },
+      {
+        "name": "7d slow half-life decay",
+        "nowMs": 1700000000000,
+        "stats": {
+          "attempts": 10,
+          "successes": 10,
+          "failures": 0,
+          "interruptions": 0,
+          "canceled": 0,
+          "consecutiveFailures": 0,
+          "recentAttempts": 0,
+          "recentSuccesses": 0,
+          "recentFailures": 0,
+          "recentInterruptions": 0,
+          "recentLastStatsAt": 0,
+          "latencySamples": 2,
+          "latencyTotalMs": 2000,
+          "latencySamplesMs": [],
+          "lastAttemptAt": 1699395200000,
+          "cooldownUntil": 0,
+          "lastStatsAt": 1699395200000
+        },
+        "expectedScore": 0.586553671725
+      },
+      {
+        "name": "30m sudden outage full fast blend",
+        "nowMs": 1700000000000,
+        "stats": {
+          "attempts": 12,
+          "successes": 12,
+          "failures": 0,
+          "interruptions": 0,
+          "canceled": 0,
+          "consecutiveFailures": 0,
+          "recentAttempts": 5,
+          "recentSuccesses": 1,
+          "recentFailures": 3,
+          "recentInterruptions": 1,
+          "recentLastStatsAt": 1699998200000,
+          "latencySamples": 1,
+          "latencyTotalMs": 500,
+          "latencySamplesMs": [500],
+          "lastAttemptAt": 1699998200000,
+          "cooldownUntil": 0,
+          "lastStatsAt": 1699998200000
+        },
+        "expectedScore": 0.732468509421
+      },
+      {
+        "name": "30m sudden outage partial fast blend",
+        "nowMs": 1700000000000,
+        "stats": {
+          "attempts": 10,
+          "successes": 10,
+          "failures": 0,
+          "interruptions": 0,
+          "canceled": 0,
+          "consecutiveFailures": 0,
+          "recentAttempts": 2,
+          "recentSuccesses": 0,
+          "recentFailures": 2,
+          "recentInterruptions": 0,
+          "recentLastStatsAt": 1699998200000,
+          "latencySamples": 1,
+          "latencyTotalMs": 500,
+          "latencySamplesMs": [500],
+          "lastAttemptAt": 1699998200000,
+          "cooldownUntil": 0,
+          "lastStatsAt": 1699998200000
+        },
+        "expectedScore": 0.817177227114
+      },
+      {
+        "name": "stale fast window below blend threshold ignored",
+        "nowMs": 1700000000000,
+        "stats": {
+          "attempts": 10,
+          "successes": 10,
+          "failures": 0,
+          "interruptions": 0,
+          "canceled": 0,
+          "consecutiveFailures": 0,
+          "recentAttempts": 1,
+          "recentSuccesses": 0,
+          "recentFailures": 1,
+          "recentInterruptions": 0,
+          "recentLastStatsAt": 1699991000000,
+          "latencySamples": 1,
+          "latencyTotalMs": 1000,
+          "latencySamplesMs": [],
+          "lastAttemptAt": 1699991000000,
+          "cooldownUntil": 0,
+          "lastStatsAt": 1699991000000
+        },
+        "expectedScore": 0.898219992572
+      },
+      {
+        "name": "consecutive failure penalty streak 1",
+        "nowMs": 1700000000000,
+        "stats": {
+          "attempts": 10,
+          "successes": 9,
+          "failures": 1,
+          "interruptions": 0,
+          "canceled": 0,
+          "consecutiveFailures": 1,
+          "recentAttempts": 0,
+          "recentSuccesses": 0,
+          "recentFailures": 0,
+          "recentInterruptions": 0,
+          "recentLastStatsAt": 0,
+          "latencySamples": 1,
+          "latencyTotalMs": 1000,
+          "latencySamplesMs": [],
+          "lastAttemptAt": 1700000000000,
+          "cooldownUntil": 0,
+          "lastStatsAt": 1700000000000
+        },
+        "expectedScore": 0.615371535554
+      },
+      {
+        "name": "consecutive failure penalty streak 3",
+        "nowMs": 1700000000000,
+        "stats": {
+          "attempts": 10,
+          "successes": 7,
+          "failures": 3,
+          "interruptions": 0,
+          "canceled": 0,
+          "consecutiveFailures": 3,
+          "recentAttempts": 0,
+          "recentSuccesses": 0,
+          "recentFailures": 0,
+          "recentInterruptions": 0,
+          "recentLastStatsAt": 0,
+          "latencySamples": 1,
+          "latencyTotalMs": 1000,
+          "latencySamplesMs": [],
+          "lastAttemptAt": 1700000000000,
+          "cooldownUntil": 0,
+          "lastStatsAt": 1700000000000
+        },
+        "expectedScore": 0.281683804031
+      },
+      {
+        "name": "consecutive failure penalty streak 5",
+        "nowMs": 1700000000000,
+        "stats": {
+          "attempts": 10,
+          "successes": 5,
+          "failures": 5,
+          "interruptions": 0,
+          "canceled": 0,
+          "consecutiveFailures": 5,
+          "recentAttempts": 0,
+          "recentSuccesses": 0,
+          "recentFailures": 0,
+          "recentInterruptions": 0,
+          "recentLastStatsAt": 0,
+          "latencySamples": 1,
+          "latencyTotalMs": 1000,
+          "latencySamplesMs": [],
+          "lastAttemptAt": 1700000000000,
+          "cooldownUntil": 0,
+          "lastStatsAt": 1700000000000
+        },
+        "expectedScore": 0.12667570769
+      },
+      {
+        "name": "consecutive failure penalty streak 9 capped at 5",
+        "nowMs": 1700000000000,
+        "stats": {
+          "attempts": 10,
+          "successes": 5,
+          "failures": 5,
+          "interruptions": 0,
+          "canceled": 0,
+          "consecutiveFailures": 9,
+          "recentAttempts": 0,
+          "recentSuccesses": 0,
+          "recentFailures": 0,
+          "recentInterruptions": 0,
+          "recentLastStatsAt": 0,
+          "latencySamples": 1,
+          "latencyTotalMs": 1000,
+          "latencySamplesMs": [],
+          "lastAttemptAt": 1700000000000,
+          "cooldownUntil": 0,
+          "lastStatsAt": 1700000000000
+        },
+        "expectedScore": 0.12667570769
+      },
+      {
+        "name": "p90 latency percentile overrides average",
+        "nowMs": 1700000000000,
+        "stats": {
+          "attempts": 10,
+          "successes": 10,
+          "failures": 0,
+          "interruptions": 0,
+          "canceled": 0,
+          "consecutiveFailures": 0,
+          "recentAttempts": 0,
+          "recentSuccesses": 0,
+          "recentFailures": 0,
+          "recentInterruptions": 0,
+          "recentLastStatsAt": 0,
+          "latencySamples": 5,
+          "latencyTotalMs": 15000,
+          "latencySamplesMs": [100, 200, 300, 400, 14000],
+          "lastAttemptAt": 1700000000000,
+          "cooldownUntil": 0,
+          "lastStatsAt": 1700000000000
+        },
+        "expectedScore": 0.745126105631
+      },
+      {
+        "name": "average latency fallback when latencySamplesMs empty",
+        "nowMs": 1700000000000,
+        "stats": {
+          "attempts": 10,
+          "successes": 10,
+          "failures": 0,
+          "interruptions": 0,
+          "canceled": 0,
+          "consecutiveFailures": 0,
+          "recentAttempts": 0,
+          "recentSuccesses": 0,
+          "recentFailures": 0,
+          "recentInterruptions": 0,
+          "recentLastStatsAt": 0,
+          "latencySamples": 5,
+          "latencyTotalMs": 15000,
+          "latencySamplesMs": [],
+          "lastAttemptAt": 1700000000000,
+          "cooldownUntil": 0,
+          "lastStatsAt": 1700000000000
+        },
+        "expectedScore": 0.837202909024
+      },
+      {
+        "name": "lastStatsAt 0 falls back to lastAttemptAt (drift #4 regression)",
+        "nowMs": 1700000000000,
+        "stats": {
+          "attempts": 5,
+          "successes": 5,
+          "failures": 0,
+          "interruptions": 0,
+          "canceled": 0,
+          "consecutiveFailures": 0,
+          "recentAttempts": 0,
+          "recentSuccesses": 0,
+          "recentFailures": 0,
+          "recentInterruptions": 0,
+          "recentLastStatsAt": 0,
+          "latencySamples": 0,
+          "latencyTotalMs": 0,
+          "latencySamplesMs": [],
+          "lastAttemptAt": 1699395200000,
+          "cooldownUntil": 0,
+          "lastStatsAt": 0
+        },
+        "expectedScore": 0.363176220067
+      },
+      {
+        "name": "minimum score floor 0.001",
+        "nowMs": 1700000000000,
+        "stats": {
+          "attempts": 1000,
+          "successes": 0,
+          "failures": 0,
+          "interruptions": 1000,
+          "canceled": 0,
+          "consecutiveFailures": 5,
+          "recentAttempts": 0,
+          "recentSuccesses": 0,
+          "recentFailures": 0,
+          "recentInterruptions": 0,
+          "recentLastStatsAt": 0,
+          "latencySamples": 1,
+          "latencyTotalMs": 1000000,
+          "latencySamplesMs": [1000000],
+          "lastAttemptAt": 1700000000000,
+          "cooldownUntil": 0,
+          "lastStatsAt": 1700000000000
+        },
+        "expectedScore": 0.001
+      }
+    ]
+  },
+  "candidateSelection": {
+    "cases": [
+      {
+        "name": "filters out cooled-down highest scorer",
+        "nowMs": 1700000000000,
+        "platform": "tx",
+        "quality": "320k",
+        "limit": 2,
+        "urgent": true,
+        "allowCooldownEscape": false,
+        "candidates": [
+          {
+            "id": "cand_a",
+            "stats": { "attempts": 10, "successes": 10, "failures": 0, "interruptions": 0, "canceled": 0, "consecutiveFailures": 0, "recentAttempts": 0, "recentSuccesses": 0, "recentFailures": 0, "recentInterruptions": 0, "recentLastStatsAt": 0, "latencySamples": 1, "latencyTotalMs": 200, "latencySamplesMs": [200], "lastAttemptAt": 1699999940000, "cooldownUntil": 1700000030000, "lastStatsAt": 1699999940000 }
+          },
+          {
+            "id": "cand_b",
+            "stats": { "attempts": 10, "successes": 8, "failures": 2, "interruptions": 0, "canceled": 0, "consecutiveFailures": 0, "recentAttempts": 0, "recentSuccesses": 0, "recentFailures": 0, "recentInterruptions": 0, "recentLastStatsAt": 0, "latencySamples": 1, "latencyTotalMs": 1000, "latencySamplesMs": [1000], "lastAttemptAt": 1699999940000, "cooldownUntil": 0, "lastStatsAt": 1699999940000 }
+          },
+          {
+            "id": "cand_c",
+            "stats": { "attempts": 10, "successes": 5, "failures": 5, "interruptions": 0, "canceled": 0, "consecutiveFailures": 0, "recentAttempts": 0, "recentSuccesses": 0, "recentFailures": 0, "recentInterruptions": 0, "recentLastStatsAt": 0, "latencySamples": 1, "latencyTotalMs": 3000, "latencySamplesMs": [3000], "lastAttemptAt": 1699999940000, "cooldownUntil": 0, "lastStatsAt": 1699999940000 }
+          }
+        ],
+        "expectedIds": ["cand_b", "cand_c"]
+      },
+      {
+        "name": "truncates to top 2 in descending score order",
+        "nowMs": 1700000000000,
+        "platform": "tx",
+        "quality": "320k",
+        "limit": 2,
+        "urgent": true,
+        "allowCooldownEscape": false,
+        "candidates": [
+          {
+            "id": "cand_a",
+            "stats": { "attempts": 10, "successes": 8, "failures": 2, "interruptions": 0, "canceled": 0, "consecutiveFailures": 0, "recentAttempts": 0, "recentSuccesses": 0, "recentFailures": 0, "recentInterruptions": 0, "recentLastStatsAt": 0, "latencySamples": 1, "latencyTotalMs": 1000, "latencySamplesMs": [1000], "lastAttemptAt": 1699999940000, "cooldownUntil": 0, "lastStatsAt": 1699999940000 }
+          },
+          {
+            "id": "cand_b",
+            "stats": { "attempts": 10, "successes": 5, "failures": 5, "interruptions": 0, "canceled": 0, "consecutiveFailures": 0, "recentAttempts": 0, "recentSuccesses": 0, "recentFailures": 0, "recentInterruptions": 0, "recentLastStatsAt": 0, "latencySamples": 1, "latencyTotalMs": 3000, "latencySamplesMs": [3000], "lastAttemptAt": 1699999940000, "cooldownUntil": 0, "lastStatsAt": 1699999940000 }
+          },
+          {
+            "id": "cand_c",
+            "stats": { "attempts": 10, "successes": 10, "failures": 0, "interruptions": 0, "canceled": 0, "consecutiveFailures": 0, "recentAttempts": 0, "recentSuccesses": 0, "recentFailures": 0, "recentInterruptions": 0, "recentLastStatsAt": 0, "latencySamples": 1, "latencyTotalMs": 200, "latencySamplesMs": [200], "lastAttemptAt": 1699999940000, "cooldownUntil": 0, "lastStatsAt": 1699999940000 }
+          }
+        ],
+        "expectedIds": ["cand_c", "cand_a"]
+      },
+      {
+        "name": "limit 1 locks single highest-scoring proven candidate",
+        "nowMs": 1700000000000,
+        "platform": "wy",
+        "quality": "flac",
+        "limit": 1,
+        "urgent": true,
+        "allowCooldownEscape": false,
+        "candidates": [
+          {
+            "id": "cand_a",
+            "stats": { "attempts": 10, "successes": 5, "failures": 5, "interruptions": 0, "canceled": 0, "consecutiveFailures": 0, "recentAttempts": 0, "recentSuccesses": 0, "recentFailures": 0, "recentInterruptions": 0, "recentLastStatsAt": 0, "latencySamples": 1, "latencyTotalMs": 3000, "latencySamplesMs": [3000], "lastAttemptAt": 1699999940000, "cooldownUntil": 0, "lastStatsAt": 1699999940000 }
+          },
+          {
+            "id": "cand_b",
+            "stats": { "attempts": 10, "successes": 10, "failures": 0, "interruptions": 0, "canceled": 0, "consecutiveFailures": 0, "recentAttempts": 0, "recentSuccesses": 0, "recentFailures": 0, "recentInterruptions": 0, "recentLastStatsAt": 0, "latencySamples": 1, "latencyTotalMs": 200, "latencySamplesMs": [200], "lastAttemptAt": 1699999940000, "cooldownUntil": 0, "lastStatsAt": 1699999940000 }
+          }
+        ],
+        "expectedIds": ["cand_b"]
+      },
+      {
+        "name": "all cooled down returns empty when escape disabled",
+        "nowMs": 1700000000000,
+        "platform": "tx",
+        "quality": "320k",
+        "limit": 2,
+        "urgent": true,
+        "allowCooldownEscape": false,
+        "candidates": [
+          {
+            "id": "cand_a",
+            "stats": { "attempts": 10, "successes": 10, "failures": 0, "interruptions": 0, "canceled": 0, "consecutiveFailures": 0, "recentAttempts": 0, "recentSuccesses": 0, "recentFailures": 0, "recentInterruptions": 0, "recentLastStatsAt": 0, "latencySamples": 1, "latencyTotalMs": 200, "latencySamplesMs": [200], "lastAttemptAt": 1699999940000, "cooldownUntil": 1700000005000, "lastStatsAt": 1699999940000 }
+          },
+          {
+            "id": "cand_b",
+            "stats": { "attempts": 10, "successes": 8, "failures": 2, "interruptions": 0, "canceled": 0, "consecutiveFailures": 0, "recentAttempts": 0, "recentSuccesses": 0, "recentFailures": 0, "recentInterruptions": 0, "recentLastStatsAt": 0, "latencySamples": 1, "latencyTotalMs": 1000, "latencySamplesMs": [1000], "lastAttemptAt": 1699999940000, "cooldownUntil": 1700000010000, "lastStatsAt": 1699999940000 }
+          }
+        ],
+        "expectedIds": []
+      },
+      {
+        "name": "cooldown escape rescues earliest cooldownUntil candidates",
+        "nowMs": 1700000000000,
+        "platform": "tx",
+        "quality": "320k",
+        "limit": 2,
+        "urgent": true,
+        "allowCooldownEscape": true,
+        "candidates": [
+          {
+            "id": "cand_c",
+            "stats": { "attempts": 10, "successes": 5, "failures": 5, "interruptions": 0, "canceled": 0, "consecutiveFailures": 0, "recentAttempts": 0, "recentSuccesses": 0, "recentFailures": 0, "recentInterruptions": 0, "recentLastStatsAt": 0, "latencySamples": 1, "latencyTotalMs": 3000, "latencySamplesMs": [3000], "lastAttemptAt": 1699999940000, "cooldownUntil": 1700000060000, "lastStatsAt": 1699999940000 }
+          },
+          {
+            "id": "cand_b",
+            "stats": { "attempts": 10, "successes": 8, "failures": 2, "interruptions": 0, "canceled": 0, "consecutiveFailures": 0, "recentAttempts": 0, "recentSuccesses": 0, "recentFailures": 0, "recentInterruptions": 0, "recentLastStatsAt": 0, "latencySamples": 1, "latencyTotalMs": 1000, "latencySamplesMs": [1000], "lastAttemptAt": 1699999940000, "cooldownUntil": 1700000010000, "lastStatsAt": 1699999940000 }
+          },
+          {
+            "id": "cand_a",
+            "stats": { "attempts": 10, "successes": 10, "failures": 0, "interruptions": 0, "canceled": 0, "consecutiveFailures": 0, "recentAttempts": 0, "recentSuccesses": 0, "recentFailures": 0, "recentInterruptions": 0, "recentLastStatsAt": 0, "latencySamples": 1, "latencyTotalMs": 200, "latencySamplesMs": [200], "lastAttemptAt": 1699999940000, "cooldownUntil": 1700000005000, "lastStatsAt": 1699999940000 }
+          }
+        ],
+        "expectedIds": ["cand_a", "cand_b"]
+      },
+      {
+        "name": "cooldown escape picks earliest expiring window even when latest has higher score",
+        "nowMs": 1700000000000,
+        "platform": "tx",
+        "quality": "320k",
+        "limit": 2,
+        "urgent": true,
+        "allowCooldownEscape": true,
+        "candidates": [
+          {
+            "id": "cand_c",
+            "stats": { "attempts": 10, "successes": 10, "failures": 0, "interruptions": 0, "canceled": 0, "consecutiveFailures": 0, "recentAttempts": 0, "recentSuccesses": 0, "recentFailures": 0, "recentInterruptions": 0, "recentLastStatsAt": 0, "latencySamples": 1, "latencyTotalMs": 200, "latencySamplesMs": [200], "lastAttemptAt": 1699999940000, "cooldownUntil": 1700000060000, "lastStatsAt": 1699999940000 }
+          },
+          {
+            "id": "cand_a",
+            "stats": { "attempts": 10, "successes": 8, "failures": 2, "interruptions": 0, "canceled": 0, "consecutiveFailures": 0, "recentAttempts": 0, "recentSuccesses": 0, "recentFailures": 0, "recentInterruptions": 0, "recentLastStatsAt": 0, "latencySamples": 1, "latencyTotalMs": 1000, "latencySamplesMs": [1000], "lastAttemptAt": 1699999940000, "cooldownUntil": 1700000005000, "lastStatsAt": 1699999940000 }
+          },
+          {
+            "id": "cand_b",
+            "stats": { "attempts": 10, "successes": 5, "failures": 5, "interruptions": 0, "canceled": 0, "consecutiveFailures": 0, "recentAttempts": 0, "recentSuccesses": 0, "recentFailures": 0, "recentInterruptions": 0, "recentLastStatsAt": 0, "latencySamples": 1, "latencyTotalMs": 3000, "latencySamplesMs": [3000], "lastAttemptAt": 1699999940000, "cooldownUntil": 1700000010000, "lastStatsAt": 1699999940000 }
+          }
+        ],
+        "expectedIds": ["cand_a", "cand_b"]
+      }
+    ]
+  }
+}

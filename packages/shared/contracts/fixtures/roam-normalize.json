@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 1,
+  "domain": "roam-normalize",
+  "normalizeText": {
+    "cases": [
+      { "name": "null input", "input": null, "expected": "" },
+      { "name": "empty string", "input": "", "expected": "" },
+      { "name": "punctuation and whitespace stripped", "input": "Hello, World! — (Test)…", "expected": "helloworld(test)" },
+      { "name": "fullwidth ASCII and digits folded (drift #3)", "input": "ＡＢＣ　ＤＪ　１２３…", "expected": "abcdj123" },
+      { "name": "CJK separators and quotes stripped", "input": "周杰伦·“七里香”！— 2004", "expected": "周杰伦七里香2004" },
+      { "name": "mixed case and slashes", "input": "Love / Hate & Peace?", "expected": "lovehatepeace" }
+    ]
+  },
+  "normalizeTitle": {
+    "cases": [
+      { "name": "null title", "input": null, "expected": "" },
+      { "name": "Chinese bracket Live suffix stripped", "input": "晴天（Live）", "expected": "晴天" },
+      { "name": "English feat bracket suffix stripped", "input": "My Song (feat. Jay)", "expected": "mysong" },
+      { "name": "fullwidth bracket suffix folded and stripped (drift #3)", "input": "夜曲（Ｌｉｖｅ）", "expected": "夜曲" },
+      { "name": "CJK square bracket suffix stripped", "input": "稻香【完整版】", "expected": "稻香" },
+      { "name": "dash DJ suffix stripped", "input": "告白气球 - DJ版", "expected": "告白气球" },
+      { "name": "ellipsis and 伴奏 suffix stripped (drift #3)", "input": "后来… (伴奏)", "expected": "后来" },
+      { "name": "only suffix falls back to normalized original", "input": "(Live)", "expected": "(live)" },
+      { "name": "only Chinese suffix falls back to normalized original", "input": "（伴奏）", "expected": "(伴奏)" },
+      { "name": "fullwidth digits preserved in title", "input": "第１２３夜…", "expected": "第123夜" }
+    ]
+  },
+  "splitArtists": {
+    "cases": [
+      { "name": "null input", "input": null, "expected": [] },
+      { "name": "empty input", "input": "", "expected": [] },
+      { "name": "Chinese comma separator", "input": "周杰伦、方文山", "expected": ["周杰伦", "方文山"] },
+      { "name": "slash and ampersand separators", "input": "Alice / Bob & Carol", "expected": ["Alice", "Bob", "Carol"] },
+      { "name": "comma and semicolon separators", "input": "A, B; C；D", "expected": ["A", "B", "C", "D"] },
+      { "name": "feat ft and x separators", "input": "Drake feat. Rihanna ft. Future x Metro", "expected": ["Drake", "Rihanna", "Future", "Metro"] },
+      { "name": "single artist trimmed", "input": "  林俊杰  ", "expected": ["林俊杰"] }
+    ]
+  },
+  "primaryArtist": {
+    "cases": [
+      { "name": "null input", "input": null, "expected": "" },
+      { "name": "multi-artist picks normalized first", "input": "Ａ·Ｂ / C & D", "expected": "ab" },
+      { "name": "single artist normalized", "input": "Jay. Chou…", "expected": "jaychou" }
+    ]
+  },
+  "trackFingerprint": {
+    "cases": [
+      { "name": "variant suffix matches base track", "trackName": "晴天（Live）", "singer": "周杰伦 / 梁心颐", "expected": "晴天|周杰伦" },
+      { "name": "fullwidth and ellipsis match normalized key (drift #3)", "trackName": "ＡＢＣ…（ＤＪ）", "singer": "ＤＪ　１２３ feat. Guest", "expected": "abc|dj123" }
+    ]
+  },
+  "isNoiseTrack": {
+    "cases": [
+      { "name": "null track is noise", "input": null, "seedNames": [], "expected": true },
+      { "name": "empty track is noise", "input": "", "seedNames": [], "expected": true },
+      { "name": "normal track allowed", "input": "七里香", "seedNames": [], "expected": false },
+      { "name": "accompaniment track flagged", "input": "晴天 (伴奏)", "seedNames": [], "expected": true },
+      { "name": "instrumental track flagged", "input": "Skyline Instrumental", "seedNames": [], "expected": true },
+      { "name": "DJ remix flagged", "input": "夜曲 DJ版", "seedNames": [], "expected": true },
+      { "name": "fullwidth DJ remix flagged (drift #3)", "input": "夜曲（ＤＪ版）", "seedNames": [], "expected": true },
+      { "name": "speed up 1.2x flagged", "input": "Fade 1.2x", "seedNames": [], "expected": true },
+      { "name": "sped up flagged", "input": "Starboy (Sped Up)", "seedNames": [], "expected": true },
+      { "name": "ringtone flagged", "input": "告白气球 铃声", "seedNames": [], "expected": true },
+      { "name": "cover track flagged", "input": "后来 (翻唱)", "seedNames": [], "expected": true },
+      { "name": "tutorial track flagged", "input": "稻香 吉他谱", "seedNames": [], "expected": true },
+      { "name": "DJ seed exempts DJ candidate", "input": "夜曲（ＤＪ版）", "seedNames": ["电音DJ串烧"], "expected": false },
+      { "name": "instrumental seed exempts accompaniment candidate", "input": "晴天 (伴奏)", "seedNames": ["Piano Instrumental"], "expected": false },
+      { "name": "DJ seed does not exempt accompaniment", "input": "晴天 (伴奏)", "seedNames": ["电音DJ串烧"], "expected": true }
+    ]
+  },
+  "decayWeight": {
+    "tolerance": 1e-6,
+    "cases": [
+      { "name": "zero timestamp returns fallback 0.35", "tsMs": 0, "nowMs": 1700000000000, "halfLifeDays": null, "expectedWeight": 0.35 },
+      { "name": "negative timestamp returns fallback 0.35", "tsMs": -1000, "nowMs": 1700000000000, "halfLifeDays": null, "expectedWeight": 0.35 },
+      { "name": "age 0d returns 1.0", "tsMs": 1700000000000, "nowMs": 1700000000000, "halfLifeDays": null, "expectedWeight": 1.0 },
+      { "name": "age 10d with default 30d half-life", "tsMs": 1699136000000, "nowMs": 1700000000000, "halfLifeDays": null, "expectedWeight": 0.793700525984 },
+      { "name": "age 30d returns 0.5", "tsMs": 1697408000000, "nowMs": 1700000000000, "halfLifeDays": null, "expectedWeight": 0.5 },
+      { "name": "age 60d returns 0.25", "tsMs": 1694816000000, "nowMs": 1700000000000, "halfLifeDays": null, "expectedWeight": 0.25 },
+      { "name": "future timestamp clamped to 1.0", "tsMs": 1700086400000, "nowMs": 1700000000000, "halfLifeDays": null, "expectedWeight": 1.0 },
+      { "name": "custom 15d half-life at 15d age returns 0.5", "tsMs": 1698704000000, "nowMs": 1700000000000, "halfLifeDays": 15, "expectedWeight": 0.5 }
+    ]
+  },
+  "routeQuotas": {
+    "expected": {
+      "default": { "cooccur": 0.45, "simi_song": 0.1, "familiar": 0.18, "artist_deep": 0.08, "tag_explore": 0.14, "cold_start": 0.05 },
+      "familiar": { "cooccur": 0.25, "simi_song": 0.05, "familiar": 0.48, "artist_deep": 0.17, "tag_explore": 0.05, "cold_start": 0.0 },
+      "explore": { "cooccur": 0.48, "simi_song": 0.12, "familiar": 0.0, "artist_deep": 0.08, "tag_explore": 0.27, "cold_start": 0.05 },
+      "seed": { "cooccur": 0.62, "simi_song": 0.18, "familiar": 0.0, "artist_deep": 0.12, "tag_explore": 0.08, "cold_start": 0.0 }
+    }
+  }
+}
