@@ -1,189 +1,34 @@
-import { commandEvent } from '@any-listen/app/modules/command/event'
-import { extensionEvent, extensionState, initExtensionModule } from '@any-listen/app/modules/extension'
-import { musicListEvent } from '@any-listen/app/modules/musicList'
-import { workers } from '@any-listen/app/modules/worker'
-import { DEFAULT_LANG, EXTENSION, STORE_NAMES } from '@any-listen/common/constants'
-import { checkAndCreateDir, joinPath, readFile } from '@any-listen/nodejs'
+import { extensionEvent, extensionState } from '@any-listen/host-core/modules'
 
-import { appEvent, appState } from '@/app'
-import { playerEvent } from '@/modules/player'
-import { startExtensionServiceWorker } from '@/worker'
+import { sharedHostModules } from '@/sharedHostModules'
 
-const setupExtension = async () => {
-  await workers.extensionService.setExtensionState({
-    locale: appState.appSetting['common.langId'] ?? DEFAULT_LANG,
-    'proxy.host': appState.proxy.host,
-    'proxy.port': appState.proxy.port,
-    clientType: 'desktop',
-    configFilePath: joinPath(extensionState.extensionDir, EXTENSION.configFileName),
-    extensionDir: joinPath(extensionState.extensionDir, EXTENSION.extDirName),
-    tempDir: joinPath(extensionState.extensionDir, EXTENSION.tempDirName),
-    dataDir: joinPath(extensionState.extensionDir, EXTENSION.dataDirName),
-    preloadScript: (await readFile(joinPath(__dirname, '../extension-preload.js'))).toString(),
-    onlineExtensionHost: appState.appSetting['extension.onlineExtensionHost'],
-    gHMirrorHosts: appState.appSetting['extension.ghMirrorHosts'],
-    enableDebug: appState.appSetting['common.enableDebug'],
-  })
-  await initExtensionModule()
-  await workers.extensionService.loadLocalExtensions()
-  await workers.extensionService.startExtensions()
-  extensionEvent.setup(workers.extensionService)
-}
-export const initExtension = async () => {
-  extensionState.extensionDir = joinPath(appState.dataPath, STORE_NAMES.EXTENSION)
-  await checkAndCreateDir(extensionState.extensionDir)
-  await setupExtension()
-
-  appEvent.on('updated_config', (keys, setting) => {
-    if (keys.includes('extension.onlineExtensionHost')) {
-      try {
-        void workers.extensionService.updateOnlineExtensionListHost(setting['extension.onlineExtensionHost']!)
-      } catch {}
-    }
-    if (keys.includes('extension.ghMirrorHosts')) {
-      try {
-        void workers.extensionService.updateGHMirrorHosts(setting['extension.ghMirrorHosts']!)
-      } catch {}
-    }
-    if (keys.includes('common.enableDebug')) {
-      try {
-        void workers.extensionService.updateEnableDebug(setting['common.enableDebug']!)
-      } catch {}
-    }
-  })
-  appEvent.on('locale_change', (locale) => {
-    try {
-      void workers.extensionService.updateLocale(locale)
-    } catch {}
-  })
-  appEvent.on('proxy_changed', (host, port) => {
-    try {
-      void workers.extensionService.updateProxy(host, port)
-    } catch {}
-  })
-  playerEvent.on('playerEvent', (event) => {
-    try {
-      void workers.extensionService.playerEvent(event)
-    } catch {}
-  })
-  playerEvent.on('playListAction', async (action) => {
-    try {
-      void workers.extensionService.playListAction(action)
-    } catch {}
-  })
-  playerEvent.on('playHistoryListAction', async (action) => {
-    try {
-      void workers.extensionService.playHistoryListAction(action)
-    } catch {}
-  })
-  musicListEvent.on('listAction', async (action) => {
-    try {
-      void workers.extensionService.musicListAction(action)
-    } catch {}
-  })
-  commandEvent.register('extensionCommand', async (command, ...args) => {
-    return workers.extensionService.executeCommand(command, args)
-  })
-}
-
-export const loadLocalExtensions = async () => {
-  return workers.extensionService.loadLocalExtensions()
-}
-
-export const startExtensions = async () => {
-  return workers.extensionService.startExtensions()
-}
-
-export const downloadAndParseExtension = async (
-  url: string,
-  manifest?: AnyListen.IPCExtension.RemoteOnlineListItem | AnyListen.IPCExtension.RemoteOnlineDetail
-) => {
-  return workers.extensionService.downloadAndParseExtension(url, manifest)
-}
-
-export const installExtension = async (tempExtension: AnyListen.Extension.Extension) => {
-  return workers.extensionService.installExtension(tempExtension)
-}
-
-export const updateExtension = async (extension: AnyListen.Extension.Extension) => {
-  return workers.extensionService.updateExtension(extension)
-}
-
-export const startExtension = async (id: string) => {
-  return workers.extensionService.startExtension(id)
-}
-
-export const enableExtension = async (id: string) => {
-  return workers.extensionService.enableExtension(id)
-}
-
-export const disableExtension = async (id: string) => {
-  return workers.extensionService.disableExtension(id)
-}
-
-export const restartExtension = async (id: string) => {
-  return workers.extensionService.restartExtension(id)
-}
-
-export const uninstallExtension = async (id: string) => {
-  return workers.extensionService.uninstallExtension(id)
-}
-
-export const getOnlineExtensionList = async (filter: AnyListen.IPCExtension.OnlineListFilterOptions) => {
-  return workers.extensionService.getOnlineExtensionList(filter)
-}
-
-export const getOnlineCategories = async () => {
-  return workers.extensionService.getOnlineCategories()
-}
-
-export const getOnlineTags = async () => {
-  return workers.extensionService.getOnlineTags()
-}
-
-export const getOnlineExtensionDetail = async (id: string) => {
-  return workers.extensionService.getOnlineExtensionDetail(id)
-}
-
-export const getLocalExtensionList = async () => {
-  return workers.extensionService.getLocalExtensionList()
-}
-
-export const restartExtensionHost = async () => {
-  await startExtensionServiceWorker()
-  await setupExtension()
-}
-
-export const getExtensionErrorMessage = async () => {
-  return extensionState.crashMessage
-}
-
-export const getResourceList = async () => {
-  return workers.extensionService.getResourceList()
-}
-
-export const getNewVersionInfo = async () => {
-  return workers.extensionService.getNewVersionInfo()
-}
-
-export const getExtensionLastLogs = async (id?: string) => {
-  return workers.extensionService.getExtensionLastLogs(id)
-}
-
-export const clearExtensionLogs = async (id?: string) => {
-  return workers.extensionService.clearExtensionLogs(id)
-}
-
-export const getAllExtensionSettings = async () => {
-  return workers.extensionService.getAllExtensionSettings()
-}
-
-export const getExtensionConfigValues = async (extId: string, fields: string[]) => {
-  return workers.extensionService.getExtensionConfigValues(extId, fields)
-}
-
-export const updateExtensionSettings = async (extId: string, config: Record<string, unknown>) => {
-  return workers.extensionService.updateExtensionSettings(extId, config)
-}
+export const {
+  initExtension,
+  createExtensionExposeFuncs,
+  loadLocalExtensions,
+  startExtensions,
+  downloadAndParseExtension,
+  installExtension,
+  updateExtension,
+  startExtension,
+  enableExtension,
+  disableExtension,
+  restartExtension,
+  uninstallExtension,
+  getOnlineExtensionList,
+  getOnlineExtensionDetail,
+  getOnlineCategories,
+  getOnlineTags,
+  getExtensionList: getLocalExtensionList,
+  restartExtensionHost,
+  getExtensionErrorMessage,
+  getResourceList,
+  getNewVersionInfo,
+  getExtensionLastLogs,
+  clearExtensionLogs,
+  getAllExtensionSettings,
+  getExtensionConfigValues,
+  updateExtensionSettings,
+} = sharedHostModules.extension
 
 export { extensionEvent, extensionState }

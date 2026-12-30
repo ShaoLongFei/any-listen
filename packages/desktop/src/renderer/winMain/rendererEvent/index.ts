@@ -1,24 +1,13 @@
-import { onDislikeAction } from '@any-listen/app/modules/dislikeList'
-import { onDownloadStateChanged } from '@any-listen/app/modules/download'
-import { onMusicListAction } from '@any-listen/app/modules/musicList'
-import { onPlayHistoryListAction, onPlayListAction } from '@any-listen/app/modules/player'
+import { createSharedMainHandlers } from '@any-listen/host-core/handlers'
 
+import { desktopHostAdapter } from '@/hostAdapter'
+import { handleHotkeyConfigAction } from '@/modules/hotKey'
 import { createRendererCall } from '@/shared/ipc/main'
 import { IPC_NAMES } from '@/shared/ipc/names'
+import { sharedHostModules } from '@/sharedHostModules'
 
 import { createExposeApp } from './app'
-import { createExposeData } from './data'
-import { createExposeDiagnostics } from './diagnostics'
-import { createExposeDislike } from './dislike'
-import { createExposeDownload } from './download'
-import { createExposeExtension } from './extension'
 import { createExposeHotkey } from './hotKey'
-import { createExposeList } from './list'
-import { createExposeMusic } from './music'
-import { createExposePlayer } from './player'
-import { createExposeResource } from './resource'
-import { createExposeSoundEffect } from './soundEffect'
-import { createExposeTheme } from './theme'
 
 export type ExposeFunctions = Omit<
   AnyListen.IPC.ServerIPCActions<Electron.IpcMainEvent>,
@@ -33,44 +22,33 @@ export type ExposeFunctions = Omit<
 >
 
 let isInitialized = false
-let ipc: AnyListen.IPC.ClientIPC
+let ipc: AnyListen.IPC.ClientIPC | undefined
 export const init = (sendEvent: (channelName: string, data: unknown) => void) => {
   if (isInitialized) return
   isInitialized = true
 
   const exposeObj: ExposeFunctions = {
+    ...createSharedMainHandlers(desktopHostAdapter, sharedHostModules, {
+      hotkey: {
+        handleHotkeyConfigAction,
+      },
+    }),
     ...createExposeApp(),
-    ...createExposePlayer(),
-    ...createExposeData(),
-    ...createExposeDiagnostics(),
     ...createExposeHotkey(),
-    ...createExposeList(),
-    ...createExposeMusic(),
-    ...createExposeResource(),
-    ...createExposeDislike(),
-    ...createExposeDownload(),
-    ...createExposeTheme(),
-    ...createExposeExtension(),
-    ...createExposeSoundEffect(),
   }
 
   const rendererCallUtil = createRendererCall<AnyListen.IPC.ClientIPC>(IPC_NAMES.VIEW_MAIN, exposeObj, sendEvent)
 
   ipc = rendererCallUtil.remote
-
-  onPlayListAction(ipc.playListAction)
-  onPlayHistoryListAction(ipc.playHistoryListAction)
-  onDislikeAction(ipc.dislikeAction)
-  onDownloadStateChanged((_scope, overview) => {
-    void ipc.downloadStateChanged(overview).catch(() => {})
-  })
-  onMusicListAction(ipc.listAction)
 }
 
 const _ipc = new Proxy(
   {},
   {
-    get(target, property, receiver) {
+    get(_target, property) {
+      if (!ipc) {
+        return () => Promise.resolve(undefined)
+      }
       return ipc[property as keyof AnyListen.IPC.ClientIPC]
     },
   }

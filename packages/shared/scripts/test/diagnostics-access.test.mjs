@@ -6,18 +6,13 @@ import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 
 const root = fileURLToPath(new URL('../../../../', import.meta.url))
-const desktop = './packages/desktop/src/renderer/winMain'
 const { outputFiles } = await build({
   absWorkingDir: root, stdin: { resolveDir: root, contents: `
     export { createExposeDiagnostics } from './packages/shared/host-core/src/handlers/diagnostics'
     export { assertWebMainSession } from './packages/web-server/src/app/assertWebMainSession'
-    export { createExposeDiagnostics as desktop } from '${desktop}/rendererEvent/diagnostics'
+    export { assertDesktopMainSession } from './packages/desktop/src/assertDesktopMainSession'
     export { createClientDiagnostics } from './packages/shared/host-core/src/preload'
   ` }, bundle: true, format: 'esm', platform: 'node', write: false,
-  plugins: [{ name: 'electron-window', setup(b) {
-    b.onResolve({ filter: /^\.\.\/main$/ }, () => ({ path: 'window', namespace: 'fixture' }))
-    b.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({ contents: 'export const getWebContents = () => globalThis.mainContents' }))
-  } }],
 })
 const handlers = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`)
 
@@ -32,13 +27,23 @@ test('web diagnostics require authenticated main-window IPC; no writes exposed',
 })
 
 test('desktop diagnostics accept only the main window main frame', async () => {
-  const server = handlers.desktop(), main = globalThis.mainContents = {mainFrame:{}}
+  let main = { mainFrame: {} }
+  const server = handlers.createExposeDiagnostics({
+    transport: {
+      assertMainSession: (event) => handlers.assertDesktopMainSession(event, () => main),
+    },
+  })
   await assert.rejects(server.getSourceDiagnostics({ sender: {}, senderFrame: main.mainFrame }), /Forbidden/)
   await assert.rejects(server.getSourceDiagnostics({ sender: main, senderFrame: {} }), /Forbidden/)
-  const client = handlers.createClientDiagnostics({ remote: { getSourceDiagnostics: () => server.getSourceDiagnostics({sender:main,senderFrame:main.mainFrame}) } })
+  const client = handlers.createClientDiagnostics({
+    remote: {
+      getSourceDiagnostics: () => server.getSourceDiagnostics({ sender: main, senderFrame: main.mainFrame }),
+    },
+  })
   assert.deepEqual(Object.keys(client), ['getSourceDiagnostics'])
   assert.equal((await client.getSourceDiagnostics()).cache.requests, 0)
-  delete globalThis.mainContents
+  main = undefined
+  await assert.rejects(server.getSourceDiagnostics({ sender: {}, senderFrame: {} }), /Forbidden/)
 })
 
 test('public HTTP router has no diagnostics endpoint', async (t) => {

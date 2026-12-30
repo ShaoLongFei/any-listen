@@ -4,35 +4,28 @@ import { initAppLog, logs } from '@any-listen/app/modules/logs'
 import { joinPath } from '@any-listen/nodejs'
 
 import { appState } from '@/app'
-// import { initMusicList } from './musicList'
+import { sharedHostModules } from '@/sharedHostModules'
 import { workers } from '@/worker'
 
 import { initAppMenu } from './appMenu'
-import { initCommand } from './command'
-import { initExtension } from './extension'
-// import { initDielikeList } from './dislikeList'
 import { initHotKey } from './hotKey'
-import { initMusicList } from './musicList'
-// import { initUserApi } from './userApi'
-import { initPlayer } from './player'
 import { initProxyServer } from './proxyServer'
-import { initResources } from './resources'
 import { initTheme } from './theme'
 import { initTray } from './tray'
 
 export const initModules = async () => {
   await Promise.all([
     initHotKey(),
-    initPlayer(),
+    sharedHostModules.player.initPlayer(),
     initTheme(),
     initDislikeList(workers.dbService),
-    initMusicList(),
+    sharedHostModules.musicList.initMusicList(),
     initAppMenu(),
     initTray(),
-    initExtension(),
-    initResources(),
+    sharedHostModules.extension.initExtension(),
+    sharedHostModules.resources.initResources(),
     initProxyServer(),
-    initCommand(),
+    sharedHostModules.command.initCommand(),
     initAppLog(appState.dataPath),
   ])
   await initDownloadModule({
@@ -43,7 +36,4 @@ export const initModules = async () => {
       logs.App.logcat.error('Download playlist sync error', err)
     },
   })
-  // initMusicList()
-  // initDielikeList()
-  // initUserApi()
 }
