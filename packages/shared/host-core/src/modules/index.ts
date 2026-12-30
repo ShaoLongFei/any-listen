@@ -27,6 +27,11 @@ export interface SharedHostModulesOptions {
 }
 
 export const createSharedHostModules = (host: HostAdapter, options: SharedHostModulesOptions) => {
+  if (!host) {
+    throw new TypeError(
+      'createSharedHostModules: host adapter is required (received undefined/null; check for circular module initialization)'
+    )
+  }
   const music = createMusicModule(host, options.music)
   const player = createPlayerModule(host, options.player)
   const musicList = createMusicListModule(host, music, options.musicList)

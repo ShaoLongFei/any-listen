@@ -28,6 +28,11 @@ export function createSharedMainHandlers<TSession>(
   services: SharedHostModules,
   options: SharedHandlersOptions = {}
 ) {
+  if (!host) {
+    throw new TypeError(
+      'createSharedMainHandlers: host adapter is required (received undefined/null; check for circular module initialization)'
+    )
+  }
   return {
     ...createExposeApp(host, services, options.app),
     ...createExposePlayer(host, services),

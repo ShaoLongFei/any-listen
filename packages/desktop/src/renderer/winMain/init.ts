@@ -3,17 +3,21 @@ import { commandEvent } from '@any-listen/app/modules/command/event'
 import { bindSharedServerPush } from '@any-listen/host-core/handlers'
 
 import { actions } from '@/actions'
-import { appEvent } from '@/app'
+import { appEvent, updateSetting } from '@/app'
 import { quit } from '@/app/actions'
 import { desktopHostAdapter } from '@/hostAdapter'
+import { registerDesktopHostBridge } from '@/hostBridge'
+import { boxTools } from '@/modules/extension/clientTools'
 import { refreshTheme } from '@/modules/theme'
 import { initMainWindowHandler as initMainWindowHandlerTray } from '@/modules/tray'
 import { exitApp } from '@/shared/electron'
 
 import { winMainEvent } from './event'
 import {
+  clearCache as clearAppCache,
   closeWindow,
   createWindow,
+  getCacheSize as getAppCacheSize,
   getWebContents,
   hideWindow,
   isExistWindow,
@@ -32,6 +36,14 @@ import { initThumbarButtons } from './thumbarButtons'
 import { getWindowSizeInfo } from './utils'
 
 export const initWinMain = () => {
+  registerDesktopHostBridge({
+    getWebContents,
+    getAppCacheSize,
+    clearAppCache,
+    updateSetting,
+    getRendererIPC: () => rendererIPC,
+    boxTools,
+  })
   initRendererEvent((name, data) => {
     getWebContents()?.send(name, data)
   })

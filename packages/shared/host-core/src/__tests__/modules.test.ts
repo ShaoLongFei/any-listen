@@ -6,6 +6,7 @@ import type { DBSeriveTypes, ExtensionSeriveTypes } from '@any-listen/app/module
 import { LIST_IDS, STORE_NAMES } from '@any-listen/common/constants'
 
 import { createMockHostAdapter } from '../adapter/mockAdapter'
+import { createSharedMainHandlers } from '../handlers'
 import {
   createCommandModule,
   createExtensionExposeFuncs,
@@ -1069,4 +1070,23 @@ test('createSharedHostModules composes all seven shared host modules', async () 
     command: 'ext.ping',
     args: [1],
   })
+})
+
+test('createSharedHostModules and createSharedMainHandlers fail fast when host is missing', () => {
+  const defaultHotKey = {
+    local: { enable: true, keys: {} },
+    global: { enable: false, keys: {} },
+  }
+  assert.throws(
+    () => createSharedHostModules(undefined as unknown as Parameters<typeof createSharedHostModules>[0], { defaultHotKey }),
+    /host adapter is required/
+  )
+  assert.throws(
+    () =>
+      createSharedMainHandlers(
+        undefined as unknown as Parameters<typeof createSharedMainHandlers>[0],
+        {} as Parameters<typeof createSharedMainHandlers>[1]
+      ),
+    /host adapter is required/
+  )
 })

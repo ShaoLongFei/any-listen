@@ -4,26 +4,23 @@ import { workers } from '@any-listen/app/modules/worker'
 import type { HostAdapter } from '@any-listen/host-core/adapter'
 import { joinPath } from '@any-listen/nodejs'
 
-import { appEvent, appState, updateSetting as updateSettingRaw } from '@/app'
-import { boxTools } from '@/modules/extension/clientTools'
+import { appEvent } from '@/app/event'
+import { appState } from '@/app/state'
 import { winMainEvent } from '@/renderer/winMain/event'
-import {
-  clearCache as clearAppCache,
-  getCacheSize as getAppCacheSize,
-  getWebContents,
-} from '@/renderer/winMain/main'
-import { rendererIPC } from '@/renderer/winMain/rendererEvent'
 import { log } from '@/shared/log'
 import { getStore } from '@/shared/store'
 import { startExtensionServiceWorker } from '@/worker/extenstion'
 
 import { assertDesktopMainSession } from './assertDesktopMainSession'
+import { getDesktopHostBridge } from './hostBridge'
 
 export { assertDesktopMainSession }
 
 const safeInvoke = (invoke: (client: AnyListen.IPC.ClientIPC) => Promise<unknown> | void) => {
+  const ipc = getDesktopHostBridge().getRendererIPC()
+  if (!ipc) return
   try {
-    void Promise.resolve(invoke(rendererIPC)).catch(() => {})
+    void Promise.resolve(invoke(ipc)).catch(() => {})
   } catch {}
 }
 
@@ -42,7 +39,7 @@ export function createDesktopHostAdapter(): HostAdapter<Electron.IpcMainEvent> {
     }),
     getSetting: () => appState.appSetting,
     async updateSetting(setting) {
-      updateSettingRaw(setting)
+      getDesktopHostBridge().updateSetting(setting)
       return setting
     },
     workers: {
@@ -65,14 +62,16 @@ export function createDesktopHostAdapter(): HostAdapter<Electron.IpcMainEvent> {
         event.sender.once('destroyed', cleanup)
       },
       assertMainSession(event) {
-        assertDesktopMainSession(event, getWebContents)
+        assertDesktopMainSession(event, () => getDesktopHostBridge().getWebContents())
       },
       onSessionInited() {
         winMainEvent.inited()
       },
       async sendCommandToSession(_event, command, args) {
+        const ipc = getDesktopHostBridge().getRendererIPC()
+        if (!ipc) return
         try {
-          await Promise.resolve(rendererIPC.executeCommand(command, args)).catch(() => {})
+          await Promise.resolve(ipc.executeCommand(command, args)).catch(() => {})
         } catch {}
       },
       broadcastToAccount(_channel, invoke) {
@@ -127,63 +126,87 @@ export function createDesktopHostAdapter(): HostAdapter<Electron.IpcMainEvent> {
       },
       ui: {
         async showMessageBox(extId, options) {
+          const { boxTools, getRendererIPC } = getDesktopHostBridge()
+          const ipc = getRendererIPC()
+          if (!ipc) throw new Error('Desktop renderer IPC not initialized')
           const opts = options as AnyListen.IPCCommon.MessageDialogOptions
           if (opts.modal) {
             return boxTools.showBox('', extId, async () => {
-              return rendererIPC.showMessageBox('', extId, opts)
+              return ipc.showMessageBox('', extId, opts)
             })
           }
-          return rendererIPC.showMessageBox('', extId, opts)
+          return ipc.showMessageBox('', extId, opts)
         },
         async showMessageBoxWithKey(key, extId, options) {
+          const { boxTools, getRendererIPC } = getDesktopHostBridge()
+          const ipc = getRendererIPC()
+          if (!ipc) throw new Error('Desktop renderer IPC not initialized')
           if (options.modal) {
             return boxTools.showBox(key, extId, async () => {
-              return rendererIPC.showMessageBox(key, extId, options)
+              return ipc.showMessageBox(key, extId, options)
             })
           }
-          return rendererIPC.showMessageBox(key, extId, options)
+          return ipc.showMessageBox(key, extId, options)
         },
         closeMessageBox(key) {
-          boxTools.closeBox(key)
+          getDesktopHostBridge().boxTools.closeBox(key)
         },
         async showInputBox(extId, options) {
+          const { boxTools, getRendererIPC } = getDesktopHostBridge()
+          const ipc = getRendererIPC()
+          if (!ipc) throw new Error('Desktop renderer IPC not initialized')
           const opts = options as Omit<AnyListen.IPCCommon.InputDialogOptions, 'validateInput'>
           return boxTools.showBox('', extId, async () => {
-            return rendererIPC.showInputBox('', extId, opts, undefined)
+            return ipc.showInputBox('', extId, opts, undefined)
           })
         },
         async showInputBoxWithKey(key, extId, options, validateInput) {
+          const { boxTools, getRendererIPC } = getDesktopHostBridge()
+          const ipc = getRendererIPC()
+          if (!ipc) throw new Error('Desktop renderer IPC not initialized')
           return boxTools.showBox(key, extId, async () => {
-            return rendererIPC.showInputBox(key, extId, options, validateInput)
+            return ipc.showInputBox(key, extId, options, validateInput)
           })
         },
         async showOpenBox(extId, options) {
+          const { boxTools, getRendererIPC } = getDesktopHostBridge()
+          const ipc = getRendererIPC()
+          if (!ipc) throw new Error('Desktop renderer IPC not initialized')
           const opts = options as AnyListen.IPCCommon.OpenDialogOptions
           return boxTools.showBox('', extId, async () => {
-            return rendererIPC.showOpenBox('', extId, opts)
+            return ipc.showOpenBox('', extId, opts)
           })
         },
         async showOpenBoxWithKey(key, extId, options) {
+          const { boxTools, getRendererIPC } = getDesktopHostBridge()
+          const ipc = getRendererIPC()
+          if (!ipc) throw new Error('Desktop renderer IPC not initialized')
           return boxTools.showBox(key, extId, async () => {
-            return rendererIPC.showOpenBox(key, extId, options)
+            return ipc.showOpenBox(key, extId, options)
           })
         },
         async showSaveBox(extId, options) {
+          const { boxTools, getRendererIPC } = getDesktopHostBridge()
+          const ipc = getRendererIPC()
+          if (!ipc) throw new Error('Desktop renderer IPC not initialized')
           const opts = options as AnyListen.IPCCommon.SaveDialogOptions
           return boxTools.showBox('', extId, async () => {
-            return rendererIPC.showSaveBox('', extId, opts)
+            return ipc.showSaveBox('', extId, opts)
           })
         },
         async showSaveBoxWithKey(key, extId, options) {
+          const { boxTools, getRendererIPC } = getDesktopHostBridge()
+          const ipc = getRendererIPC()
+          if (!ipc) throw new Error('Desktop renderer IPC not initialized')
           return boxTools.showBox(key, extId, async () => {
-            return rendererIPC.showSaveBox(key, extId, options)
+            return ipc.showSaveBox(key, extId, options)
           })
         },
       },
     },
     cacheExtras: {
-      getExtraCacheSize: getAppCacheSize,
-      clearExtraCache: clearAppCache,
+      getExtraCacheSize: () => getDesktopHostBridge().getAppCacheSize(),
+      clearExtraCache: () => getDesktopHostBridge().clearAppCache(),
     },
     logger: {
       info(...args) {
