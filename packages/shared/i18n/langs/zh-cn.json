@@ -161,6 +161,7 @@
   "download.queue.status_paused": "已暂停",
   "download.queue.status_queued": "排队中",
   "download.queue.status_resolving": "解析音源",
+  "download.queue.status_retrying": "等待重试 ({attempt}/{max})",
   "download.queue.status_waiting_wifi": "等待 Wi-Fi",
   "download.queued_batch": "已加入下载队列（{count} 首）",
   "download.queued_collection": "已开始离线下载「{name}」",

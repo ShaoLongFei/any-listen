@@ -8,12 +8,25 @@ import { clearDownloadTrackMissing, isDownloadTrackMissing } from './playbackAss
 import { buildAudioFileKey, buildCoverFileKey, buildDownloadTrackKey, qualityFallbackChain, qualityRank } from './quality'
 import type { DownloadDependencies, DownloadStateListener, FetchedCover, ResolvedAudioStream } from './types'
 
-const DEFAULT_MAX_CONCURRENT = 3
-const DEFAULT_RETRY_DELAY_MS = 1500
+export const DEFAULT_MAX_CONCURRENT = 5
+export const DEFAULT_RETRY_DELAY_MS = 2000
+const MAX_RETRY_DELAY_MS = 60_000
 const DEFAULT_EMIT_THROTTLE_MS = 250
 const DEFAULT_MIN_FREE_DISK_BYTES = 200 * 1024 * 1024
 const DEFAULT_FOREGROUND_DEFER_MAX_MS = 5000
-const MAX_AUTO_RETRIES = 1
+export const MAX_AUTO_RETRIES = 3
+
+/**
+ * Exponential backoff delay for a 1-indexed retry attempt:
+ * `baseDelayMs * 2^(retryAttempt - 1)`, capped at `max(baseDelayMs, 60s)`.
+ * With the default 2s base: 2s -> 4s -> 8s.
+ */
+export const computeRetryDelayMs = (baseDelayMs: number, retryAttempt: number): number => {
+  if (baseDelayMs <= 0 || retryAttempt <= 0) return 0
+  const shift = Math.min(retryAttempt - 1, 10)
+  const scaled = baseDelayMs * (1 << shift)
+  return Math.min(scaled, Math.max(baseDelayMs, MAX_RETRY_DELAY_MS))
+}
 
 export const DISK_LOW_ERROR_MESSAGE = '存储空间不足，已暂停下载'
 const UNAVAILABLE_ERROR_MESSAGE = '暂无可用音源，请稍后重试'
@@ -1426,6 +1439,7 @@ export class DownloadManager {
   ): Promise<void> {
     const message = toFriendlyErrorMessage(err)
     let scheduledRetryTaskId: string | null = null
+    let scheduledRetryAttempt = 0
 
     await this.withScopeMutationLock(scope, async () => {
       const latestTask = (await this.deps.db.dlListTasks()).find((t) => t.taskId === task.taskId)
@@ -1437,13 +1451,15 @@ export class DownloadManager {
         : false
 
       if (latestTask.retryCount < MAX_AUTO_RETRIES) {
+        const nextRetry = latestTask.retryCount + 1
         await this.deps.db.dlUpdateTaskStatus(latestTask.taskId, {
           status: 'queued',
           errorMessage: message,
-          retryCount: latestTask.retryCount + 1,
+          retryCount: nextRetry,
           progressBytes: 0,
         })
         scheduledRetryTaskId = latestTask.taskId
+        scheduledRetryAttempt = nextRetry
       } else {
         await this.deps.db.dlUpdateTaskStatus(latestTask.taskId, {
           status: 'failed',
@@ -1461,10 +1477,11 @@ export class DownloadManager {
     if (scheduledRetryTaskId && !this.disposed) {
       const key = workerKey(scope, scheduledRetryTaskId)
       this.clearRetryTimer(scope, scheduledRetryTaskId)
+      const delayMs = computeRetryDelayMs(this.retryDelayMs, scheduledRetryAttempt)
       const timer = setTimeout(() => {
         this.retryTimers.delete(key)
         void this.pump()
-      }, this.retryDelayMs)
+      }, delayMs)
       timer.unref?.()
       this.retryTimers.set(key, timer)
     }

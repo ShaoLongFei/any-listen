@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/app_providers.dart';
 import '../../core/download/download_models.dart';
+import '../../core/download/download_service.dart';
 import '../../core/net/network_probe.dart';
 import '../../theme/app_skin.dart';
 import '../../theme/journal_theme.dart';
@@ -945,6 +946,13 @@ class _TaskCard extends StatelessWidget {
           fg: cs.onPrimaryContainer,
         );
       case DownloadTaskStatus.queued:
+        if (task.retryCount > 0) {
+          return (
+            label: '等待重试 (${task.retryCount}/${DownloadService.defaultMaxRetries})',
+            bg: cs.tertiaryContainer,
+            fg: cs.onTertiaryContainer,
+          );
+        }
         return (
           label: '排队中',
           bg: cs.secondaryContainer,

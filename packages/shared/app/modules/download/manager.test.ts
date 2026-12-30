@@ -10,7 +10,7 @@ import { LIST_IDS } from '@any-listen/common/constants'
 
 import { KNOWN_ERROR_AUDIO_HASHES } from '../proxyServer/cache'
 import { GlobalDownloadFilePool } from './filePool'
-import { DownloadManager } from './manager'
+import { computeRetryDelayMs, DEFAULT_MAX_CONCURRENT, DEFAULT_RETRY_DELAY_MS, DownloadManager, MAX_AUTO_RETRIES } from './manager'
 import { buildAudioFileKey, buildDownloadTrackKey, maxQuality, qualityRank } from './quality'
 import type { DownloadDbAdapter, DownloadDependencies, ResolvedAudioStream } from './types'
 
@@ -497,7 +497,7 @@ test('task dedup merges single + playlist targets, auto-fallback quality, and Re
   assert.equal(ovPlaceholder.singles[0].actualQuality, '128k')
   assert.deepEqual(await fs.readFile(original128Path), t1Bytes128)
   assert.ok(t1UpgradeCalls.includes('flac'))
-  assert.equal(ovPlaceholder.tasks[0].retryCount, 1)
+  assert.equal(ovPlaceholder.tasks[0].retryCount, 3)
 
   // 2b. Review Focus #2: upgrade to 'flac' rejecting also fails & preserves 128k file
   t1Mode = 'reject'
@@ -1512,4 +1512,88 @@ test('enqueueCollection (merge:false) syncs totalCount to actual row count and h
   const colTracks = await manager.getCollectionTracks('default', 'online:tx:cnt')
   assert.equal(colTracks.find((ct) => ct.trackKey === 'tx:cnt1')?.status, 'completed')
   assert.ok(await store.runInScope('default', () => store.db.dlGetTrack('tx:cnt1')))
+})
+
+test('defaults to 5 concurrent workers and retries failed tasks up to 3 times with exponential backoff', async (t) => {
+  assert.equal(DEFAULT_MAX_CONCURRENT, 5)
+  assert.equal(MAX_AUTO_RETRIES, 3)
+  assert.equal(DEFAULT_RETRY_DELAY_MS, 2000)
+  assert.equal(computeRetryDelayMs(2000, 1), 2000)
+  assert.equal(computeRetryDelayMs(2000, 2), 4000)
+  assert.equal(computeRetryDelayMs(2000, 3), 8000)
+
+  // Part A: default maxConcurrent = 5 dispatches 5 workers concurrently out of 6 queued tracks
+  let inFlight = 0
+  let maxObserved = 0
+  const releaseGates: Array<() => void> = []
+  const tracks = Array.from({ length: 6 }, (_, i) => makeTrack('tx', `c5_${i}`))
+
+  const fxConc = await createFixture(t, {
+    resolveAudioStream: async (track, quality) => {
+      inFlight++
+      maxObserved = Math.max(maxObserved, inFlight)
+      await new Promise<void>((resolve) => {
+        releaseGates.push(resolve)
+      })
+      inFlight--
+      const buf = Buffer.from(`conc-${track.meta.musicId}`)
+      return { stream: bufferStream(buf), ext: 'mp3', actualQuality: quality, totalBytes: buf.byteLength }
+    },
+  })
+
+  await fxConc.manager.enqueueTracks('default', { tracks, quality: '128k', asSingle: true })
+  await waitFor(() => inFlight === 5, 4000, '5 workers active concurrently')
+  assert.equal(maxObserved, 5)
+  while (releaseGates.length > 0 || (await fxConc.manager.getOverview('default')).tasks.length > 0) {
+    const fn = releaseGates.shift()
+    if (fn) fn()
+    else await new Promise((r) => setTimeout(r, 10))
+  }
+  assert.equal(maxObserved, 5)
+
+  // Part B: exponential backoff retries up to 3 times (4 total attempts)
+  const tRecover = makeTrack('wy', 'exp_ok')
+  const tFail = makeTrack('wy', 'exp_fail')
+  const okTimes: number[] = []
+  const failTimes: number[] = []
+
+  const fxRetry = await createFixture(t, {
+    retryDelayMs: 30,
+    resolveAudioStream: async (track, quality) => {
+      const now = Date.now()
+      if (track.meta.musicId === 'exp_ok') {
+        okTimes.push(now)
+        if (okTimes.length <= 3) throw new Error(`transient #${okTimes.length}`)
+        const buf = Buffer.from('recovered-after-3-retries')
+        return { stream: bufferStream(buf), ext: 'mp3', actualQuality: quality, totalBytes: buf.byteLength }
+      }
+      failTimes.push(now)
+      throw new Error(`permanent #${failTimes.length}`)
+    },
+  })
+
+  await fxRetry.manager.enqueueTracks('default', { tracks: [tRecover, tFail], quality: '128k', asSingle: true })
+  await waitFor(async () => {
+    const ov = await fxRetry.manager.getOverview('default')
+    return (
+      ov.singles.some((s) => s.trackKey === 'wy:exp_ok') &&
+      ov.tasks.some((task) => task.trackKey === 'wy:exp_fail' && task.status === 'failed')
+    )
+  }, 5000, 'retry recovery + permanent failure')
+
+  assert.equal(okTimes.length, 4)
+  const gap1 = okTimes[1] - okTimes[0]
+  const gap2 = okTimes[2] - okTimes[1]
+  const gap3 = okTimes[3] - okTimes[2]
+  // Expected: 30ms -> 60ms -> 120ms
+  assert.ok(gap1 >= 20, `expected gap1 >= 20ms, got ${gap1}ms`)
+  assert.ok(gap2 >= 45, `expected gap2 >= 45ms, got ${gap2}ms`)
+  assert.ok(gap3 >= 95, `expected gap3 >= 95ms, got ${gap3}ms`)
+  assert.ok(gap3 > gap1, `expected gap3 (${gap3}ms) > gap1 (${gap1}ms)`)
+
+  assert.equal(failTimes.length, 4)
+  const ovFinal = await fxRetry.manager.getOverview('default')
+  const failedTask = ovFinal.tasks.find((task) => task.trackKey === 'wy:exp_fail')
+  assert.equal(failedTask?.status, 'failed')
+  assert.equal(failedTask?.retryCount, 3)
 })

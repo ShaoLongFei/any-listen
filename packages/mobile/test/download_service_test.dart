@@ -274,7 +274,7 @@ void main() {
       expect(fallbackRec.requestedQuality, 'flac');
       expect(fallbackRec.actualQuality, '320k');
 
-      // 3. Upgrade failure (with 1 auto-retry) preserves existing 320k file & record
+      // 3. Upgrade failure (with 3 auto-retries) preserves existing 320k file & record
       resolveCalls.clear();
       await service.enqueueTracks([t1], 'flac');
       await _waitUntil(
@@ -282,7 +282,7 @@ void main() {
           (t) => t.trackKey == 'wy:1' && t.status == DownloadTaskStatus.failed,
         ),
       );
-      expect(resolveCalls.where((c) => c == 'wy_1:flac').length, 2); // 1 initial + 1 retry
+      expect(resolveCalls.where((c) => c == 'wy_1:flac').length, 4); // 1 initial + 3 retries
       expect(store.getDownloadedTrack('wy:1')!.audioFileKey, originalKey);
       expect(store.getDownloadedTrack('wy:1')!.actualQuality, '320k');
       expect(originalFile.readAsBytesSync(), cachedBytes);
@@ -756,10 +756,10 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 60));
       expect(maxObservedInFlight, 0);
 
-      // Release foreground -> max 2 concurrent workers pump all 4 tracks
+      // Release foreground -> default max 3 concurrent workers pump all 4 tracks
       foregroundBusy = false;
-      await _waitUntil(() => inFlight == 2);
-      expect(maxObservedInFlight, 2);
+      await _waitUntil(() => inFlight == 3);
+      expect(maxObservedInFlight, 3);
       expect(notifier.updates, isNotEmpty);
 
       // Complete all gates
@@ -767,7 +767,7 @@ void main() {
         gates.putIfAbsent(id, () => Completer<void>()).complete();
       }
       await _waitUntil(() => service.snapshot.tasks.isEmpty);
-      expect(maxObservedInFlight, 2);
+      expect(maxObservedInFlight, 3);
       expect(notifier.stopCount, greaterThanOrEqualTo(1));
       expect(store.getDownloadedTrack('wy:41')!.actualQuality, '320k');
       expect(store.getDownloadedTrack('wy:41')!.isSingle, isTrue);
@@ -1184,4 +1184,87 @@ void main() {
     final coverFilesAfterC = coversDir.existsSync() ? coversDir.listSync() : const <FileSystemEntity>[];
     expect(coverFilesAfterC, isEmpty);
   });
+
+  test(
+    'defaults to 3 concurrent workers and retries failed tasks up to 3 times with exponential backoff',
+    () async {
+      final defaultService = DownloadService(
+        store: store,
+        db: db,
+        networkProbe: networkProbe,
+        resolveAudioStream: (_, __, ___) async => null,
+      );
+      expect(defaultService.maxConcurrent, 3);
+      expect(defaultService.maxRetries, 3);
+      expect(defaultService.computeRetryDelay(1), const Duration(seconds: 2));
+      expect(defaultService.computeRetryDelay(2), const Duration(seconds: 4));
+      expect(defaultService.computeRetryDelay(3), const Duration(seconds: 8));
+      defaultService.dispose();
+
+      // 1. Fails 3 times, succeeds on 4th attempt (3rd retry) with exponentially increasing backoff
+      final tRecover = _track('91');
+      final recoverAttemptTimes = <int>[];
+      final tAlwaysFail = _track('92');
+      final failAttemptTimes = <int>[];
+
+      final service = DownloadService(
+        store: store,
+        db: db,
+        networkProbe: networkProbe,
+        retryDelay: const Duration(milliseconds: 30),
+        getFreeDiskBytes: () async => 5 * 1024 * 1024 * 1024,
+        resolveAudioStream: (track, requestedQuality, cancelToken) async {
+          final nowMs = DateTime.now().millisecondsSinceEpoch;
+          if (track.id == tRecover.id) {
+            recoverAttemptTimes.add(nowMs);
+            if (recoverAttemptTimes.length <= 3) {
+              throw StateError('transient failure #${recoverAttemptTimes.length}');
+            }
+            final bytes = _mp3Bytes(91, length: 80);
+            return ResolvedDownloadAudio(
+              stream: Stream.value(bytes),
+              fileType: 'mp3',
+              actualQuality: requestedQuality,
+              contentLength: bytes.length,
+              cancelToken: cancelToken,
+            );
+          }
+          failAttemptTimes.add(nowMs);
+          throw StateError('permanent failure #${failAttemptTimes.length}');
+        },
+      );
+      await service.init();
+      addTearDown(service.dispose);
+
+      await service.enqueueTracks([tRecover, tAlwaysFail], '128k');
+      await _waitUntil(
+        () =>
+            service.snapshot.singles.any((s) => s.trackKey == 'wy:91') &&
+            service.snapshot.tasks.any(
+              (t) =>
+                  t.trackKey == 'wy:92' &&
+                  t.status == DownloadTaskStatus.failed,
+            ),
+        timeout: const Duration(seconds: 6),
+      );
+
+      // tRecover: 1 initial + 3 retries = 4 total attempts, then completed
+      expect(recoverAttemptTimes.length, 4);
+      final gap1 = recoverAttemptTimes[1] - recoverAttemptTimes[0];
+      final gap2 = recoverAttemptTimes[2] - recoverAttemptTimes[1];
+      final gap3 = recoverAttemptTimes[3] - recoverAttemptTimes[2];
+      // Expected backoff: 30ms -> 60ms -> 120ms (allow timer scheduling tolerance)
+      expect(gap1, greaterThanOrEqualTo(20));
+      expect(gap2, greaterThanOrEqualTo(45));
+      expect(gap3, greaterThanOrEqualTo(95));
+      expect(gap3, greaterThan(gap1));
+
+      // tAlwaysFail: 1 initial + 3 retries = 4 total attempts, then failed with retryCount = 3
+      expect(failAttemptTimes.length, 4);
+      final failedTask =
+          service.snapshot.tasks.firstWhere((t) => t.trackKey == 'wy:92');
+      expect(failedTask.status, DownloadTaskStatus.failed);
+      expect(failedTask.retryCount, 3);
+    },
+  );
 }

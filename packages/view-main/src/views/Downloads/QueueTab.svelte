@@ -183,7 +183,11 @@
                       <span class="task-singer" title={task.singer}>{task.singer}</span>
                     {/if}
                     <span class="quality-badge">{formatDownloadQualityBadge(task.requestedQuality)}</span>
-                    <span class={`status-badge status-${task.status}`}>{$t(STATUS_LABEL_KEY[task.status])}</span>
+                    {#if task.status === 'queued' && task.retryCount > 0}
+                      <span class="status-badge status-retrying">{$t('download.queue.status_retrying', { attempt: task.retryCount, max: 3 })}</span>
+                    {:else}
+                      <span class={`status-badge status-${task.status}`}>{$t(STATUS_LABEL_KEY[task.status])}</span>
+                    {/if}
                   </div>
 
                   <div class="progress-row">
@@ -409,6 +413,12 @@
       color: var(--journal-accent);
       background: var(--journal-wash);
       border-color: color-mix(in srgb, var(--journal-accent) 32%, var(--journal-line));
+    }
+
+    &.status-retrying {
+      color: var(--journal-warning, #b7791f);
+      background: color-mix(in srgb, var(--journal-warning, #b7791f) 10%, var(--journal-surface));
+      border-color: color-mix(in srgb, var(--journal-warning, #b7791f) 36%, var(--journal-line));
     }
 
     &.status-failed {

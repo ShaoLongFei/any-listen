@@ -159,9 +159,9 @@ class DownloadService {
     this._isForegroundBusy,
     this._getFreeDiskBytes,
     this.foregroundNotifier,
-    this.maxConcurrent = 2,
-    this.maxRetries = 1,
-    this.retryDelay = const Duration(milliseconds: 1500),
+    this.maxConcurrent = defaultMaxConcurrent,
+    this.maxRetries = defaultMaxRetries,
+    this.retryDelay = defaultRetryDelay,
     this.minFreeDiskBytes = defaultMinFreeDiskBytes,
     this.progressThrottle = const Duration(milliseconds: 250),
     this.foregroundYieldDelay = const Duration(milliseconds: 250),
@@ -169,6 +169,10 @@ class DownloadService {
   })  : _wifiOnlyEnabled = db.getSetting(wifiOnlySettingKey) == 'true',
         _snapshot = store.getOverview();
 
+  static const int defaultMaxConcurrent = 3;
+  static const int defaultMaxRetries = 3;
+  static const Duration defaultRetryDelay = Duration(seconds: 2);
+  static const Duration defaultMaxRetryDelay = Duration(seconds: 60);
   static const String wifiOnlySettingKey = 'download_wifi_only';
   static const int defaultMinFreeDiskBytes = 200 * 1024 * 1024;
   static const String kPlaceholderAudioSha256 =
@@ -1657,12 +1661,29 @@ class DownloadService {
     _batchCompletedCount++;
   }
 
+  /// Computes exponential backoff delay for a 1-indexed [retryAttempt]:
+  /// `retryDelay * 2^(retryAttempt - 1)`, capped at [defaultMaxRetryDelay] (or
+  /// [retryDelay] if larger). With default `2s` base: `2s -> 4s -> 8s`.
+  Duration computeRetryDelay(int retryAttempt) {
+    if (retryDelay <= Duration.zero || retryAttempt <= 0) {
+      return Duration.zero;
+    }
+    final shift = math.min(retryAttempt - 1, 10);
+    final scaledUs = retryDelay.inMicroseconds * (1 << shift);
+    final capUs = math.max(
+      retryDelay.inMicroseconds,
+      defaultMaxRetryDelay.inMicroseconds,
+    );
+    return Duration(microseconds: math.min(scaledUs, capUs));
+  }
+
   void _handleTaskFailure(DownloadTaskRecord task, String rawError) {
     final current = _findTaskByTrackKey(task.trackKey);
     if (current == null || current.taskId != task.taskId) return;
 
     if (current.retryCount < maxRetries) {
       final nextRetry = current.retryCount + 1;
+      final delay = computeRetryDelay(nextRetry);
       store.updateTaskStatus(
         task.taskId,
         DownloadTaskStatus.queued,
@@ -1671,9 +1692,13 @@ class DownloadService {
       );
       _syncCollectionStatusesForTask(current, DownloadTaskStatus.queued);
 
-      if (retryDelay > Duration.zero) {
+      if (delay > Duration.zero) {
+        _log(
+          'info',
+          '[download] task ${task.taskId} (${task.name}) retry $nextRetry/$maxRetries scheduled in ${delay.inMilliseconds}ms',
+        );
         _retryDelayedTaskIds.add(task.taskId);
-        _retryTimers[task.taskId] = Timer(retryDelay, () {
+        _retryTimers[task.taskId] = Timer(delay, () {
           _retryTimers.remove(task.taskId);
           _retryDelayedTaskIds.remove(task.taskId);
           _pump();

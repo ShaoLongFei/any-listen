@@ -161,6 +161,7 @@
   "download.queue.status_paused": "Paused",
   "download.queue.status_queued": "Queued",
   "download.queue.status_resolving": "Resolving",
+  "download.queue.status_retrying": "Retrying ({attempt}/{max})",
   "download.queue.status_waiting_wifi": "Waiting for Wi-Fi",
   "download.queued_batch": "Added {count} tracks to download queue",
   "download.queued_collection": "Started offline download for “{name}”",
