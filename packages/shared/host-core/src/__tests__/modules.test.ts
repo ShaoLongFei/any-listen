@@ -8,11 +8,14 @@ import { LIST_IDS, STORE_NAMES } from '@any-listen/common/constants'
 import { createMockHostAdapter } from '../adapter/mockAdapter'
 import {
   createCommandModule,
+  createExtensionExposeFuncs,
+  createExtensionModule,
   createHotKeyDataModule,
   createMusicListModule,
   createMusicModule,
   createPlayerModule,
   createResourcesModule,
+  createSharedHostModules,
   migrateCommonSetting,
 } from '../modules'
 
@@ -537,4 +540,465 @@ test('migrateCommonSetting preserves Web 1.0.1 defaults and Desktop 1.0.2 deskto
   assert.equal(v100['playDetail.style.align'], 'left')
   assert.equal(v100['player.isPlayAwlrc'], true)
   assert.equal(v100['player.isSavePlayTime'], true)
+})
+
+test('createExtensionModule forwards config/locale/proxy/player/list events to extensionService and honors ghMirrorHosts update only when allowed', async (t) => {
+  const calls: Array<{ method: string; args: unknown[] }> = []
+  const logsOut: AnyListen.Extension.LogInfo[] = []
+  let allowRuntimeMirrorUpdate = false
+  let registeredCommandHandler: ((command: string, ...args: unknown[]) => unknown) | undefined
+  let unregistered = false
+
+  const fakePlayerEvent = Object.assign(new EventEmitter(), {
+    playerAction: () => {},
+    playListAction: async () => {},
+    playHistoryListAction: async () => {},
+  })
+  const fakeMusicListEvent = new EventEmitter()
+  const fakeExtensionEvent = Object.assign(new EventEmitter(), {
+    setup: (service: unknown) => {
+      calls.push({ method: 'extensionEvent.setup', args: [service] })
+    },
+    extensionEvent: () => {},
+  })
+  const fakeExtensionState = {
+    extensionDir: '',
+    crashMessage: 'boom' as string | null,
+    resources: { resources: {}, listProvider: [], commands: [] },
+  }
+  const fakeCommandEvent = {
+    register: (_name: string, handler: (command: string, ...args: unknown[]) => unknown) => {
+      registeredCommandHandler = handler
+      return () => {
+        unregistered = true
+      }
+    },
+  }
+
+  const fakeExtensionService = {
+    setExtensionState: async (state: unknown) => {
+      calls.push({ method: 'setExtensionState', args: [state] })
+    },
+    loadLocalExtensions: async () => {
+      calls.push({ method: 'loadLocalExtensions', args: [] })
+    },
+    startExtensions: async () => {
+      calls.push({ method: 'startExtensions', args: [] })
+    },
+    updateOnlineExtensionListHost: async (host: string) => {
+      calls.push({ method: 'updateOnlineExtensionListHost', args: [host] })
+    },
+    updateGHMirrorHosts: async (host: string) => {
+      calls.push({ method: 'updateGHMirrorHosts', args: [host] })
+    },
+    updateEnableDebug: async (enable: boolean) => {
+      calls.push({ method: 'updateEnableDebug', args: [enable] })
+    },
+    updateLocale: async (locale: AnyListen.Locale) => {
+      calls.push({ method: 'updateLocale', args: [locale] })
+    },
+    updateProxy: async (host: string, port: string) => {
+      calls.push({ method: 'updateProxy', args: [host, port] })
+    },
+    playerEvent: async (event: unknown) => {
+      calls.push({ method: 'playerEvent', args: [event] })
+    },
+    playListAction: async (action: unknown) => {
+      calls.push({ method: 'playListAction', args: [action] })
+    },
+    playHistoryListAction: async (action: unknown) => {
+      calls.push({ method: 'playHistoryListAction', args: [action] })
+    },
+    musicListAction: async (action: unknown) => {
+      calls.push({ method: 'musicListAction', args: [action] })
+    },
+    executeCommand: async (command: string, args: unknown[]) => {
+      calls.push({ method: 'executeCommand', args: [command, args] })
+      return 'cmd-result'
+    },
+    getLocalExtensionList: async () => [{ id: 'ext-1' }],
+    getResourceList: async () => ({ resources: {}, listProvider: [], commands: [] }),
+    getNewVersionInfo: async () => [],
+    getExtensionLastLogs: async (id?: string) => (id ? `logs:${id}` : 'logs:all'),
+    clearExtensionLogs: async (id?: string) => {
+      calls.push({ method: 'clearExtensionLogs', args: [id] })
+    },
+    getAllExtensionSettings: async () => ({}),
+    getExtensionConfigValues: async (extId: string, fields: string[]) => ({ extId, fields }),
+    updateExtensionSettings: async (extId: string, config: Record<string, unknown>) => {
+      calls.push({ method: 'updateExtensionSettings', args: [extId, config] })
+    },
+    downloadAndParseExtension: async (url: string, manifest?: unknown) => ({ url, manifest }),
+    installExtension: async (ext: unknown) => ext,
+    updateExtension: async (ext: unknown) => ext,
+    startExtension: async (id: string) => {
+      calls.push({ method: 'startExtension', args: [id] })
+    },
+    enableExtension: async (id: string) => {
+      calls.push({ method: 'enableExtension', args: [id] })
+    },
+    disableExtension: async (id: string) => {
+      calls.push({ method: 'disableExtension', args: [id] })
+    },
+    restartExtension: async (id: string) => {
+      calls.push({ method: 'restartExtension', args: [id] })
+    },
+    uninstallExtension: async (id: string) => {
+      calls.push({ method: 'uninstallExtension', args: [id] })
+    },
+    getOnlineExtensionList: async (filter: unknown) => filter,
+    getOnlineExtensionDetail: async (id: string) => id,
+    getOnlineCategories: async () => ['music'],
+    getOnlineTags: async () => ['tag'],
+  } as unknown as ExtensionSeriveTypes
+
+  const harness = createMockHostAdapter({
+    kind: 'web',
+    dataPath: '/mock/ext-data',
+    setting: {
+      'common.langId': 'zh-cn',
+      'common.enableDebug': false,
+      'extension.onlineExtensionHost': 'https://ext.example.com',
+      'extension.ghMirrorHosts': 'https://setting-mirror.example',
+    } as Partial<AnyListen.AppSetting>,
+    workers: {
+      extensionService: fakeExtensionService,
+    },
+    extension: {
+      getSetupConfig: () => ({
+        preloadPath: '/mock/preload.js',
+        proxy: { host: '127.0.0.1', port: '8888' },
+        ghMirrorHosts: ['https://m1.example', 'https://m2.example'],
+        allowRuntimeMirrorUpdate,
+      }),
+      onLogOutput: (info) => {
+        logsOut.push(info)
+      },
+    },
+  })
+
+  const ext = createExtensionModule(harness.adapter, {
+    playerEvent: fakePlayerEvent as unknown as Parameters<typeof createExtensionModule>[1]['playerEvent'],
+    musicListEvent: fakeMusicListEvent as unknown as Parameters<typeof createExtensionModule>[1]['musicListEvent'],
+    commandEvent: fakeCommandEvent as unknown as Parameters<typeof createExtensionModule>[1]['commandEvent'],
+    extensionEvent: fakeExtensionEvent as unknown as Parameters<typeof createExtensionModule>[1]['extensionEvent'],
+    extensionState: fakeExtensionState as unknown as Parameters<typeof createExtensionModule>[1]['extensionState'],
+    initExtensionModule: async () => {
+      calls.push({ method: 'initExtensionModule', args: [] })
+    },
+    checkAndCreateDir: async (dir: string) => {
+      calls.push({ method: 'checkAndCreateDir', args: [dir] })
+      return undefined
+    },
+    readFile: async (filePath: string) => {
+      assert.equal(filePath, '/mock/preload.js')
+      return Buffer.from('// preload script')
+    },
+  })
+
+  const cleanup = await ext.initExtension()
+  t.after(cleanup)
+
+  assert.equal(fakeExtensionState.extensionDir, '/mock/ext-data/extension')
+  assert.deepEqual(calls.slice(0, 6).map((c) => c.method), [
+    'checkAndCreateDir',
+    'setExtensionState',
+    'initExtensionModule',
+    'loadLocalExtensions',
+    'startExtensions',
+    'extensionEvent.setup',
+  ])
+  const setupState = calls[1].args[0] as Record<string, unknown>
+  assert.equal(setupState.clientType, 'web')
+  assert.equal(setupState.locale, 'zh-cn')
+  assert.equal(setupState['proxy.host'], '127.0.0.1')
+  assert.equal(setupState['proxy.port'], '8888')
+  assert.equal(setupState.preloadScript, '// preload script')
+  assert.equal(setupState.onlineExtensionHost, 'https://ext.example.com')
+  assert.equal(setupState.gHMirrorHosts, 'https://m1.example\nhttps://m2.example')
+  assert.equal(setupState.enableDebug, false)
+
+  calls.length = 0
+
+  // Disallowed ghMirrorHosts update must NOT reach extensionService
+  harness.emitConfigUpdated(
+    ['extension.onlineExtensionHost', 'common.enableDebug', 'extension.ghMirrorHosts'],
+    {
+      'extension.onlineExtensionHost': 'https://new-ext.example.com',
+      'common.enableDebug': true,
+      'extension.ghMirrorHosts': 'https://blocked.example',
+    } as Partial<AnyListen.AppSetting>
+  )
+  harness.emitLocaleChanged('en-us')
+  harness.emitProxyChanged({ host: '127.0.0.1', port: '7890' })
+  fakePlayerEvent.emit('playerEvent', { action: 'play' })
+  fakePlayerEvent.emit('playListAction', { action: 'unplayedAll' })
+  fakePlayerEvent.emit('playHistoryListAction', { action: 'setList', data: [] })
+  fakeMusicListEvent.emit('listAction', { action: 'list_remove', data: ['l1'] })
+  fakeExtensionEvent.emit('extensionEvent', {
+    action: 'logOutput',
+    data: { id: 'ext-1', type: 'info', message: 'hello' },
+  })
+  assert.ok(registeredCommandHandler)
+  assert.equal(await registeredCommandHandler('ext.demo.run', 'a', 1), 'cmd-result')
+
+  assert.deepEqual(calls, [
+    { method: 'updateOnlineExtensionListHost', args: ['https://new-ext.example.com'] },
+    { method: 'updateEnableDebug', args: [true] },
+    { method: 'updateLocale', args: ['en-us'] },
+    { method: 'updateProxy', args: ['127.0.0.1', '7890'] },
+    { method: 'playerEvent', args: [{ action: 'play' }] },
+    { method: 'playListAction', args: [{ action: 'unplayedAll' }] },
+    { method: 'playHistoryListAction', args: [{ action: 'setList', data: [] }] },
+    { method: 'musicListAction', args: [{ action: 'list_remove', data: ['l1'] }] },
+    { method: 'executeCommand', args: ['ext.demo.run', ['a', 1]] },
+  ])
+  assert.deepEqual(logsOut, [{ id: 'ext-1', type: 'info', message: 'hello' }])
+
+  // Now enable allowRuntimeMirrorUpdate (Desktop behavior) -> ghMirrorHosts MUST forward
+  calls.length = 0
+  allowRuntimeMirrorUpdate = true
+  harness.emitConfigUpdated(['extension.ghMirrorHosts'], {
+    'extension.ghMirrorHosts': 'https://allowed.example',
+  } as Partial<AnyListen.AppSetting>)
+  assert.deepEqual(calls, [{ method: 'updateGHMirrorHosts', args: ['https://allowed.example'] }])
+
+  // Management helpers & error message
+  assert.equal(await ext.getExtensionErrorMessage(), 'boom')
+  assert.deepEqual(await ext.getExtensionList(), [{ id: 'ext-1' }])
+  assert.equal(await ext.getExtensionLastLogs('ext-1'), 'logs:ext-1')
+  assert.equal(await ext.executeCommand('ext.direct', [42]), 'cmd-result')
+
+  cleanup()
+  assert.equal(unregistered, true)
+})
+
+test('createExtensionModule.restartExtensionHost delegates to host.extension.restartExtensionWorker with exposedFuncs and re-runs setupExtension', async () => {
+  const sequence: string[] = []
+  let capturedExposed: AnyListen.IPCExtension.MainIPCActions | undefined
+  let capturedSetupState: Record<string, unknown> | undefined
+
+  const fakePlayerEvent = Object.assign(new EventEmitter(), {
+    playerAction: () => {},
+    playListAction: async () => {},
+    playHistoryListAction: async () => {},
+  })
+  const fakeExtensionEvent = Object.assign(new EventEmitter(), {
+    setup: () => {
+      sequence.push('extensionEvent.setup')
+    },
+    extensionEvent: () => {},
+  })
+  const fakeExtensionState = {
+    extensionDir: '/desktop/ext',
+    crashMessage: null,
+    resources: { resources: {}, listProvider: [], commands: [] },
+  }
+
+  const harness = createMockHostAdapter({
+    kind: 'desktop',
+    setting: {
+      'common.langId': 'en-us',
+      'common.enableDebug': true,
+      'extension.onlineExtensionHost': 'https://desktop-ext.example',
+      'extension.ghMirrorHosts': 'https://desktop-mirror.example',
+    } as Partial<AnyListen.AppSetting>,
+    workers: {
+      extensionService: {
+        setExtensionState: async (state: Record<string, unknown>) => {
+          sequence.push('setExtensionState')
+          capturedSetupState = state
+        },
+        loadLocalExtensions: async () => {
+          sequence.push('loadLocalExtensions')
+        },
+        startExtensions: async () => {
+          sequence.push('startExtensions')
+        },
+      } as unknown as ExtensionSeriveTypes,
+    },
+    extension: {
+      getSetupConfig: () => ({
+        preloadPath: '/desktop/extension-preload.js',
+        proxy: { host: '', port: '' },
+        allowRuntimeMirrorUpdate: true,
+      }),
+      restartExtensionWorker: async (exposedFuncs: unknown) => {
+        sequence.push('restartExtensionWorker')
+        capturedExposed = exposedFuncs as AnyListen.IPCExtension.MainIPCActions
+      },
+    },
+  })
+
+  const ext = createExtensionModule(harness.adapter, {
+    playerEvent: fakePlayerEvent as unknown as Parameters<typeof createExtensionModule>[1]['playerEvent'],
+    getPlayInfo: async () => ({ isCollect: true }) as unknown as AnyListen.IPCPlayer.PlayInfo,
+    extensionEvent: fakeExtensionEvent as unknown as Parameters<typeof createExtensionModule>[1]['extensionEvent'],
+    extensionState: fakeExtensionState as unknown as Parameters<typeof createExtensionModule>[1]['extensionState'],
+    initExtensionModule: async () => {
+      sequence.push('initExtensionModule')
+    },
+    readFile: async () => Buffer.from('// desktop preload'),
+  })
+
+  await ext.restartExtensionHost()
+
+  assert.deepEqual(sequence, [
+    'restartExtensionWorker',
+    'setExtensionState',
+    'initExtensionModule',
+    'loadLocalExtensions',
+    'startExtensions',
+    'extensionEvent.setup',
+  ])
+  assert.ok(capturedExposed)
+  assert.equal(typeof capturedExposed.showMessageBox, 'function')
+  assert.equal(typeof capturedExposed.showInputBox, 'function')
+  assert.equal(typeof capturedExposed.onExtensionEvent, 'function')
+  assert.deepEqual(await capturedExposed.getPlayInfo(), { isCollect: true })
+  assert.equal(capturedSetupState?.clientType, 'desktop')
+  assert.equal(capturedSetupState?.gHMirrorHosts, 'https://desktop-mirror.example')
+})
+
+test('createExtensionExposeFuncs delegates UI dialogs, validates input proxy lifecycle, and handles icon paths', async () => {
+  const uiCalls: Array<{ method: string; args: unknown[] }> = []
+  let releasedCount = 0
+  let shouldReject = false
+
+  const harness = createMockHostAdapter({
+    kind: 'web',
+    extension: {
+      createIconPublicPath: async (extDir, filePath) => `public://${extDir}/${filePath}`,
+      removeIconPublicPath: async (filePath) => {
+        uiCalls.push({ method: 'removeIconPublicPath', args: [filePath] })
+      },
+      ui: {
+        showMessageBox: async () => 99,
+        showInputBox: async () => 'fallback',
+        showOpenBox: async () => ['fallback-open'],
+        showSaveBox: async () => 'fallback-save',
+        closeMessageBox: (key) => {
+          uiCalls.push({ method: 'closeMessageBox', args: [key] })
+        },
+        showMessageBoxWithKey: async (key, extId, options) => {
+          uiCalls.push({ method: 'showMessageBoxWithKey', args: [key, extId, options] })
+          return 1
+        },
+        showInputBoxWithKey: async (key, extId, options, validateInput) => {
+          uiCalls.push({ method: 'showInputBoxWithKey', args: [key, extId, options, typeof validateInput] })
+          if (shouldReject) throw new Error('cancelled')
+          const err = validateInput ? await validateInput('bad') : null
+          return err ?? 'ok'
+        },
+        showOpenBoxWithKey: async (key, extId, options) => {
+          uiCalls.push({ method: 'showOpenBoxWithKey', args: [key, extId, options] })
+          return ['/a/b']
+        },
+        showSaveBoxWithKey: async (key, extId, options) => {
+          uiCalls.push({ method: 'showSaveBoxWithKey', args: [key, extId, options] })
+          return '/a/c'
+        },
+      },
+    },
+  })
+
+  const fakePlayerEvent = {
+    playerAction: () => {},
+    playListAction: async () => {},
+    playHistoryListAction: async () => {},
+  }
+  const exposed = createExtensionExposeFuncs(harness.adapter, {
+    getPlayInfo: async () => ({ isCollect: false }) as unknown as AnyListen.IPCPlayer.PlayInfo,
+    playerEvent: fakePlayerEvent,
+    createProxyCallback: ((fn: (...args: unknown[]) => unknown) => {
+      const wrapped = Object.assign((...args: unknown[]) => fn(...args), {
+        releaseProxy: () => {
+          releasedCount += 1
+        },
+      })
+      return wrapped
+    }) as typeof import('message2call').createProxyCallback,
+  })
+
+  assert.equal(await exposed.createExtensionIconPublicPath('/exts', 'icon.png'), 'public:///exts/icon.png')
+  await exposed.removeExtensionIconPublicPath('icon.png')
+  assert.equal(await exposed.showMessageBox('k1', 'ext-1', { title: 'Hi', modal: true }), 1)
+  assert.equal(
+    await exposed.showInputBox('k2', 'ext-1', { title: 'Name' }, async (v) => (v === 'bad' ? 'invalid' : null)),
+    'invalid'
+  )
+  assert.equal(releasedCount, 1)
+
+  shouldReject = true
+  await assert.rejects(
+    exposed.showInputBox('k3', 'ext-1', { title: 'Name' }, async () => null),
+    /cancelled/
+  )
+  assert.equal(releasedCount, 2)
+
+  assert.deepEqual(await exposed.showOpenBox('k4', 'ext-1', { title: 'Open' }), ['/a/b'])
+  assert.equal(await exposed.showSaveBox('k5', 'ext-1', { title: 'Save' }), '/a/c')
+  await exposed.closeMessageBox('k1')
+
+  assert.deepEqual(uiCalls, [
+    { method: 'removeIconPublicPath', args: ['icon.png'] },
+    { method: 'showMessageBoxWithKey', args: ['k1', 'ext-1', { title: 'Hi', modal: true }] },
+    { method: 'showInputBoxWithKey', args: ['k2', 'ext-1', { title: 'Name' }, 'function'] },
+    { method: 'showInputBoxWithKey', args: ['k3', 'ext-1', { title: 'Name' }, 'function'] },
+    { method: 'showOpenBoxWithKey', args: ['k4', 'ext-1', { title: 'Open' }] },
+    { method: 'showSaveBoxWithKey', args: ['k5', 'ext-1', { title: 'Save' }] },
+    { method: 'closeMessageBox', args: ['k1'] },
+  ])
+
+  // Desktop default icon path passthrough when createIconPublicPath / removeIconPublicPath omitted
+  const desktopHarness = createMockHostAdapter({ kind: 'desktop' })
+  const desktopExposed = createExtensionExposeFuncs(desktopHarness.adapter, {
+    getPlayInfo: async () => ({ isCollect: false }) as unknown as AnyListen.IPCPlayer.PlayInfo,
+    playerEvent: fakePlayerEvent,
+  })
+  assert.equal(await desktopExposed.createExtensionIconPublicPath('/exts', '/exts/a.png'), '/exts/a.png')
+  await desktopExposed.removeExtensionIconPublicPath('/exts/a.png')
+  assert.equal(await desktopExposed.showMessageBox('k-d', 'ext-d', { title: 'Fallback' }), 0)
+  assert.equal(await desktopExposed.showInputBox('k-d2', 'ext-d', { title: 'Fallback' }, undefined), '')
+  assert.deepEqual(await desktopExposed.showOpenBox('k-d3', 'ext-d', { title: 'Fallback' }), [])
+  assert.equal(await desktopExposed.showSaveBox('k-d4', 'ext-d', { title: 'Fallback' }), '')
+})
+
+test('createSharedHostModules composes all seven shared host modules', async () => {
+  const harness = createMockHostAdapter({
+    workers: {
+      dbService: {
+        getPlayList: async () => [],
+        queryMetadataPlayListInfo: async () => ({ listId: LIST_IDS.DEFAULT, source: null }),
+        queryMetadataPlayHistoryList: async () => [],
+      } as unknown as DBSeriveTypes,
+      extensionService: {
+        executeCommand: async (command: string, args: unknown[]) => ({ command, args }),
+      } as unknown as ExtensionSeriveTypes,
+    },
+  })
+
+  const modules = createSharedHostModules(harness.adapter, {
+    defaultHotKey: {
+      local: { enable: true, keys: {} },
+      global: { enable: false, keys: {} },
+    },
+    player: {
+      getPlayInfo: async () => ({ index: 0, time: 0, maxTime: 0, historyIndex: -1, lastTrackId: null, isLinkedList: false }),
+    },
+  })
+
+  assert.deepEqual(
+    Object.keys(modules).sort(),
+    ['command', 'extension', 'hotKeyData', 'music', 'musicList', 'player', 'resources']
+  )
+
+  const exposed = modules.extension.createExtensionExposeFuncs()
+  const playInfo = await exposed.getPlayInfo()
+  assert.equal(playInfo.listId, LIST_IDS.DEFAULT)
+  assert.equal(playInfo.isCollect, false)
+  assert.deepEqual(await modules.extension.executeCommand('ext.ping', [1]), {
+    command: 'ext.ping',
+    args: [1],
+  })
 })

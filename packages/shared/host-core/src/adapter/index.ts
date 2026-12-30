@@ -112,6 +112,16 @@ export interface HostExtensionAdapter {
     showInputBox(extId: string, options: unknown): Promise<unknown>
     showOpenBox(extId: string, options: unknown): Promise<unknown>
     showSaveBox(extId: string, options: unknown): Promise<unknown>
+    /** Optional keyed UI dialog methods preserving MainIPCActions key & validateInput proxy-callback semantics */
+    showMessageBoxWithKey?(key: string, extId: string, options: AnyListen.IPCCommon.MessageDialogOptions): Promise<number>
+    showInputBoxWithKey?(
+      key: string,
+      extId: string,
+      options: Omit<AnyListen.IPCCommon.InputDialogOptions, 'validateInput'>,
+      validateInput: AnyListen.IPCCommon.InputDialogOptions['validateInput']
+    ): Promise<string>
+    showOpenBoxWithKey?(key: string, extId: string, options: AnyListen.IPCCommon.OpenDialogOptions): Promise<string[]>
+    showSaveBoxWithKey?(key: string, extId: string, options: AnyListen.IPCCommon.SaveDialogOptions): Promise<string>
   }
   /** 仅 Web 端提供虚拟文件系统扩展桥接；Desktop 可省略（走原生文件对话框/FS） */
   fileSystem?: {
