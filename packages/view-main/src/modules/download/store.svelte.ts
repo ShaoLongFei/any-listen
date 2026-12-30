@@ -43,11 +43,7 @@ const collectionsById = $derived(new Map(overview.collections.map((collection) =
 const tasksByTrackKey = $derived(new Map(overview.tasks.map((task) => [task.trackKey, task])))
 const activeTaskCount = $derived(overview.tasks.filter((task) => ACTIVE_TASK_STATUSES.has(task.status)).length)
 
-export const buildTrackKey = (musicInfo: AnyListen.Music.MusicInfo): string => {
-  const source = musicInfo.meta.source
-  const musicId = musicInfo.meta.musicId || musicInfo.id
-  return `${source}:${musicId}`
-}
+export { buildTrackKey } from './trackKey'
 
 export const resolveDownloadCoverUrl = (coverFileKey?: string | null, fallbackUrl?: string | null): string => {
   const key = coverFileKey?.trim()

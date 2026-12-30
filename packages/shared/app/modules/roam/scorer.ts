@@ -1,3 +1,4 @@
+import { CONTRACT_CONSTANTS } from '../../contracts/generatedConstants'
 import {
   decayWeight,
   isNoiseTrack,
@@ -42,40 +43,7 @@ export interface SessionAffinityState {
   excludedClusterArtists: Set<string>
 }
 
-export const ROUTE_QUOTAS: Record<RoamMode, Record<RoamRouteKind, number>> = {
-  default: {
-    cooccur: 0.45,
-    simi_song: 0.1,
-    familiar: 0.18,
-    artist_deep: 0.08,
-    tag_explore: 0.14,
-    cold_start: 0.05,
-  },
-  familiar: {
-    cooccur: 0.25,
-    simi_song: 0.05,
-    familiar: 0.48,
-    artist_deep: 0.17,
-    tag_explore: 0.05,
-    cold_start: 0,
-  },
-  explore: {
-    cooccur: 0.48,
-    simi_song: 0.12,
-    familiar: 0,
-    artist_deep: 0.08,
-    tag_explore: 0.27,
-    cold_start: 0.05,
-  },
-  seed: {
-    cooccur: 0.62,
-    simi_song: 0.18,
-    familiar: 0,
-    artist_deep: 0.12,
-    tag_explore: 0.08,
-    cold_start: 0,
-  },
-}
+export const ROUTE_QUOTAS: Record<RoamMode, Record<RoamRouteKind, number>> = CONTRACT_CONSTANTS.roam.routeQuotas
 
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000
 const FOURTEEN_DAYS_MS = 14 * 24 * 60 * 60 * 1000

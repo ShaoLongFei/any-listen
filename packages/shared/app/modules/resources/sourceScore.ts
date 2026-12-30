@@ -1,3 +1,5 @@
+import { CONTRACT_CONSTANTS } from '../../contracts/generatedConstants'
+
 export type SourceStats = {
   attempts: number
   successes: number
@@ -50,18 +52,18 @@ export type ScoreConfig = {
 }
 
 const DEFAULT_CONFIG: Required<ScoreConfig> = {
-  halfLifeMs: 7 * 24 * 60 * 60 * 1000,
-  recentHalfLifeMs: 30 * 60 * 1000,
-  explorationWeight: 0.18,
-  explorationSampleLimit: 3,
-  cooldownMs: 30 * 1000,
-  maxCooldownMs: 2 * 60 * 60 * 1000,
-  latencyTargetMs: 5000,
-  latencyPercentile: 0.9,
+  halfLifeMs: CONTRACT_CONSTANTS.sourceScoring.halfLifeMs,
+  recentHalfLifeMs: CONTRACT_CONSTANTS.sourceScoring.recentHalfLifeMs,
+  explorationWeight: CONTRACT_CONSTANTS.sourceScoring.explorationWeight,
+  explorationSampleLimit: CONTRACT_CONSTANTS.sourceScoring.explorationSampleLimit,
+  cooldownMs: CONTRACT_CONSTANTS.sourceScoring.baseCooldownMs,
+  maxCooldownMs: CONTRACT_CONSTANTS.sourceScoring.maxCooldownMs,
+  latencyTargetMs: CONTRACT_CONSTANTS.sourceScoring.latencyTargetMs,
+  latencyPercentile: CONTRACT_CONSTANTS.sourceScoring.latencyPercentile,
 }
 
 /** Backoff multipliers for consecutive failures: 30s -> 2m -> 10m -> 30m -> 2h (cap). */
-const BACKOFF_MULTIPLIERS = [1, 4, 20, 60, 240]
+const BACKOFF_MULTIPLIERS = CONTRACT_CONSTANTS.sourceScoring.backoffMultipliers
 
 export const computeBackoffCooldownMs = (consecutiveFailures: number, baseCooldownMs = DEFAULT_CONFIG.cooldownMs, maxCooldownMs = DEFAULT_CONFIG.maxCooldownMs): number => {
   const n = Math.max(1, Math.floor(consecutiveFailures))
@@ -130,9 +132,8 @@ export const scoreSource = (
   const latencyScore = Math.exp(-Math.max(0, latency) / config.latencyTargetMs)
 
   // 1. Long-term slow memory (7-day half-life)
-  const slowAgeMs = (current.lastStatsAt ?? current.lastAttemptAt)
-    ? Math.max(0, now - (current.lastStatsAt ?? current.lastAttemptAt))
-    : 0
+  const slowAnchor = current.lastStatsAt || current.lastAttemptAt
+  const slowAgeMs = slowAnchor ? Math.max(0, now - slowAnchor) : 0
   const slowAttempts = weightedCount(current.attempts, slowAgeMs, config.halfLifeMs)
   const slowSuccesses = weightedCount(current.successes, slowAgeMs, config.halfLifeMs)
   const slowFailures = weightedCount(current.failures, slowAgeMs, config.halfLifeMs)
@@ -144,13 +145,16 @@ export const scoreSource = (
   if (recentAttemptsRaw > 0 && current.recentLastStatsAt) {
     const fastAgeMs = Math.max(0, now - current.recentLastStatsAt)
     const fastAttempts = weightedCount(recentAttemptsRaw, fastAgeMs, config.recentHalfLifeMs)
-    if (fastAttempts >= 0.25) {
+    if (fastAttempts >= CONTRACT_CONSTANTS.sourceScoring.fastBlendMinAttempts) {
       const fastSuccesses = weightedCount(current.recentSuccesses ?? 0, fastAgeMs, config.recentHalfLifeMs)
       const fastFailures = weightedCount(current.recentFailures ?? 0, fastAgeMs, config.recentHalfLifeMs)
       const fastInterruptions = weightedCount(current.recentInterruptions ?? 0, fastAgeMs, config.recentHalfLifeMs)
       const fastScore = scoreWindow(fastAttempts, fastSuccesses, fastFailures, fastInterruptions, latencyScore, 3)
       // Blend up to 45% fast health weight once we have ~2 recent samples
-      const fastWeight = Math.min(0.45, (fastAttempts / 2.5) * 0.45)
+      const fastWeight = Math.min(
+        CONTRACT_CONSTANTS.sourceScoring.fastBlendMaxWeight,
+        (fastAttempts / CONTRACT_CONSTANTS.sourceScoring.fastBlendFullAttempts) * CONTRACT_CONSTANTS.sourceScoring.fastBlendMaxWeight
+      )
       baseScore = baseScore * (1 - fastWeight) + fastScore * fastWeight
     }
   }
@@ -158,7 +162,10 @@ export const scoreSource = (
   // 3. Consecutive-failure penalty: gently suppress flapping sources even right after cooldown expires
   const streak = current.consecutiveFailures ?? 0
   if (streak > 0) {
-    baseScore *= Math.pow(0.72, Math.min(streak, 5))
+    baseScore *= Math.pow(
+      CONTRACT_CONSTANTS.sourceScoring.consecutiveFailureDecay,
+      Math.min(streak, CONTRACT_CONSTANTS.sourceScoring.consecutiveFailureCap)
+    )
   }
 
   // 4. Hierarchical cross-quality platform prior for cold quality dimensions (< 3 effective samples)

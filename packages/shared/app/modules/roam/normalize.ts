@@ -1,3 +1,4 @@
+import { CONTRACT_CONSTANTS } from '../../contracts/generatedConstants'
 import type { RoamDislikeRule } from './types'
 
 const BRACKET_SUFFIX_RE =
@@ -88,8 +89,12 @@ export const matchesDislikeRule = (
   return false
 }
 
-export const decayWeight = (ts: number, now: number, halfLifeDays = 30): number => {
-  if (!Number.isFinite(ts) || ts <= 0) return 0.35
+export const decayWeight = (
+  ts: number,
+  now: number,
+  halfLifeDays = CONTRACT_CONSTANTS.roam.decayDefaultHalfLifeDays
+): number => {
+  if (!Number.isFinite(ts) || ts <= 0) return CONTRACT_CONSTANTS.roam.decayFallbackWeight
   const ageDays = Math.max(0, (now - ts) / (24 * 60 * 60 * 1000))
   return Math.exp((-Math.LN2 * ageDays) / halfLifeDays)
 }

@@ -1,6 +1,8 @@
-export const PER_PLATFORM_HOT_LIMIT = 20
-export const AGGREGATED_HOT_LIMIT = 50
-export const PLATFORM_COMMENT_TIMEOUT_MS = 6000
+import { CONTRACT_CONSTANTS } from '../../contracts/generatedConstants'
+
+export const PER_PLATFORM_HOT_LIMIT = CONTRACT_CONSTANTS.commentAggregation.perPlatformHotLimit
+export const AGGREGATED_HOT_LIMIT = CONTRACT_CONSTANTS.commentAggregation.aggregatedHotLimit
+export const PLATFORM_COMMENT_TIMEOUT_MS = CONTRACT_CONSTANTS.commentAggregation.platformCommentTimeoutMs
 
 export interface CommentPlatformDescriptor {
   extensionId: string

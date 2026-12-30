@@ -1,5 +1,7 @@
 import fs from 'node:fs/promises'
 
+import { CONTRACT_CONSTANTS } from '../../contracts/generatedConstants'
+
 export interface ProbedAudio {
   fileType?: 'flac' | 'ogg' | 'm4a' | 'wav' | 'mp3'
   durationSec?: number
@@ -347,8 +349,8 @@ const probeM4aBuffer = (bytes: Uint8Array): ProbedAudio => {
   return { fileType: 'm4a' }
 }
 
-const DEFAULT_FALLBACK_TAIL_BYTES = 256 * 1024
-const DEFAULT_MAX_TAIL_MOOV_BYTES = 2 * 1024 * 1024
+const DEFAULT_FALLBACK_TAIL_BYTES = CONTRACT_CONSTANTS.audioValidation.fallbackTailMoovBytes
+const DEFAULT_MAX_TAIL_MOOV_BYTES = CONTRACT_CONSTANTS.audioValidation.maxTailMoovBytes
 
 /**
  * Inspect an M4A/MP4 prefix together with known total byte size.

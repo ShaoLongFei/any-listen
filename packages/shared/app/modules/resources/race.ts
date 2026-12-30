@@ -1,3 +1,4 @@
+import { CONTRACT_CONSTANTS } from '../../contracts/generatedConstants'
 import { detectAudioType, detectTailMoovRange, getId3v2Size, probeAudioBuffer, probeMoovFromTailSlice, validateProbedAudio } from './audioProbe'
 
 export type RaceStream = ReadableStream<Uint8Array>
@@ -31,18 +32,19 @@ export const parseIntervalSeconds = (interval?: string | null): number => {
  * Derived from production cache audit to reject 30s/45s/60s/120s VIP trial clips
  * without false-positiving legitimate 64kbps NetEase podcasts or 96kbps Migu live cuts.
  */
-const PLATFORM_MIN_BYTES_PER_SEC: Record<string, number> = {
-  tx: 10_000, // 80 kbps effective: rejects 60s (938KB) and 120s (1.88MB) QQ VIP previews
-  kg: 9_500, // 76 kbps effective
-  kw: 9_500, // 76 kbps effective (lowest legit kw track observed: 10,445 B/s)
-  mg: 8_500, // 68 kbps effective: rejects 38–42s Migu previews while allowing 96k AAC live cuts
-  wy: 6_500, // 52 kbps effective: safely below 64 kbps podcasts (8,000 B/s)
+const PLATFORM_MIN_BYTES_PER_SEC: Record<string, number> = CONTRACT_CONSTANTS.audioValidation.platformMinBytesPerSec
+const DEFAULT_MIN_BYTES_PER_SEC = CONTRACT_CONSTANTS.audioValidation.defaultMinBytesPerSec
+const ALLOWED_EXACT_MIMES: ReadonlySet<string> = new Set(CONTRACT_CONSTANTS.audioValidation.allowedExactMimes)
+
+export const isAllowedMime = (rawContentType?: string | null): boolean => {
+  const mime = (rawContentType ?? '').split(';')[0].trim().toLowerCase()
+  if (!mime) return true
+  return mime.startsWith('audio/') || ALLOWED_EXACT_MIMES.has(mime)
 }
-const DEFAULT_MIN_BYTES_PER_SEC = 6_500
 
 export const minExpectedAudioBytes = (interval?: string | null, options?: AudioFloorOptions): number => {
   const seconds = parseIntervalSeconds(interval)
-  if (seconds < 45) return 0
+  if (seconds < CONTRACT_CONSTANTS.audioValidation.minTrackDurationSec) return 0
   const platform = (options?.platform ?? '').toLowerCase()
   const bytesPerSec = PLATFORM_MIN_BYTES_PER_SEC[platform] ?? DEFAULT_MIN_BYTES_PER_SEC
   return Math.floor(seconds * bytesPerSec)
@@ -51,7 +53,7 @@ export const minExpectedAudioBytes = (interval?: string | null, options?: AudioF
 async function openMedia(url: string, signal: AbortSignal, fetcher = fetch, minBytes = 0) {
   if (!/^https?:\/\//i.test(url)) throw new Error('Candidate requires a host media adapter')
   const response = await fetcher(url, { signal })
-  const mime = (response.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase()
+  const rawContentType = response.headers.get('content-type')
   const contentEncoding = (response.headers.get('content-encoding') ?? '').trim().toLowerCase()
   const rawLength = Number(response.headers.get('content-length') ?? 0)
   const validLength =
@@ -64,7 +66,7 @@ async function openMedia(url: string, signal: AbortSignal, fetcher = fetch, minB
   if (
     response.status !== 200 ||
     !response.body ||
-    (mime && !mime.startsWith('audio/') && !['application/octet-stream', 'application/ogg', 'video/mp4'].includes(mime)) ||
+    !isAllowedMime(rawContentType) ||
     (minBytes > 0 && validLength !== undefined && validLength < minBytes)
   ) {
     await response.body?.cancel()
@@ -82,7 +84,7 @@ async function openMedia(url: string, signal: AbortSignal, fetcher = fetch, minB
 }
 
 const MAX_PREFIX_PROBE_BYTES = 64 * 1024
-const TAIL_MOOV_MAX_BYTES = 2 * 1024 * 1024
+const TAIL_MOOV_MAX_BYTES = CONTRACT_CONSTANTS.audioValidation.maxTailMoovBytes
 const TAIL_MOOV_PROBE_WAIT_MS = 1_500
 const TAIL_MOOV_FETCH_TIMEOUT_MS = 4_000
 

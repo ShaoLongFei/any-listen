@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto'
 
-export const DOWNLOAD_QUALITIES = ['128k', '320k', 'flac', 'flac24bit'] as const
+import { CONTRACT_CONSTANTS } from '../../contracts/generatedConstants'
+
+export const DOWNLOAD_QUALITIES = CONTRACT_CONSTANTS.downloadQuality.downloadableQualities
 
 const QUALITY_RANK = new Map<string, number>([
   ['128k', 1],
@@ -46,7 +48,7 @@ export const isSafeAssetFileKey = (fileKey: string): boolean => SAFE_ASSET_FILE_
 
 export const buildDownloadTrackKey = (musicInfo: AnyListen.Music.MusicInfo): string => {
   const source = musicInfo.meta.source
-  const musicId = musicInfo.meta.musicId || musicInfo.id
+  const musicId = (musicInfo.meta.musicId ?? '').trim() || (musicInfo.id ?? '').trim()
   return `${source}:${musicId}`
 }
 

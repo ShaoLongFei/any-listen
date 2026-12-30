@@ -6,6 +6,10 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 import { checkGeneratedConstants, renderDartConstants, renderTsConstants, syncGeneratedConstants } from './sync-constants.mjs'
+import { emptySourceStats, scoreSource } from '../app/modules/resources/sourceScore.ts'
+import { isAllowedMime, parseIntervalSeconds } from '../app/modules/resources/race.ts'
+import { buildDownloadTrackKey } from '../app/modules/download/quality.ts'
+import { buildTrackKey } from '../../view-main/src/modules/download/trackKey.ts'
 
 const contractsDir = path.dirname(fileURLToPath(import.meta.url))
 const constantsPath = path.join(contractsDir, 'constants.json')
@@ -51,5 +55,54 @@ test('renderTsConstants and renderDartConstants reflect tampered values so --che
     assert.deepEqual(bothStale.stale, [tsGeneratedRel, dartGeneratedRel])
   } finally {
     fs.rmSync(tempRoot, { recursive: true, force: true })
+  }
+})
+
+// Pre-fixture focused tests for P2.3 Task 2 TS drifts & exports
+test('scoreSource falls back to lastAttemptAt when lastStatsAt is 0', () => {
+  const now = 30 * 24 * 60 * 60 * 1000
+  const sevenDaysMs = 7 * 24 * 60 * 60 * 1000
+  const statsMissingLastStats = {
+    ...emptySourceStats(),
+    attempts: 5,
+    successes: 5,
+    lastStatsAt: 0,
+    lastAttemptAt: now - sevenDaysMs,
+  }
+  const statsExplicitLastStats = {
+    ...statsMissingLastStats,
+    lastStatsAt: now - sevenDaysMs,
+  }
+  const freshStats = {
+    ...statsMissingLastStats,
+    lastStatsAt: now,
+    lastAttemptAt: now,
+  }
+
+  assert.equal(scoreSource(statsMissingLastStats, now), scoreSource(statsExplicitLastStats, now))
+  assert.ok(scoreSource(statsMissingLastStats, now) < scoreSource(freshStats, now))
+})
+
+test('race exports parseIntervalSeconds and isAllowedMime', () => {
+  assert.equal(parseIntervalSeconds('03:45'), 225)
+  assert.equal(isAllowedMime('audio/flac; charset=utf-8'), true)
+  assert.equal(isAllowedMime('application/octet-stream'), true)
+  assert.equal(isAllowedMime('application/ogg'), true)
+  assert.equal(isAllowedMime('video/mp4'), true)
+  assert.equal(isAllowedMime(''), true)
+  assert.equal(isAllowedMime(null), true)
+  assert.equal(isAllowedMime('text/html'), false)
+})
+
+test('buildDownloadTrackKey and view-main buildTrackKey trim musicId and fall back to trimmed id', () => {
+  const makeTrack = (source: string, musicId: string, id: string) =>
+    ({
+      id,
+      meta: { source, musicId },
+    }) as AnyListen.Music.MusicInfo
+
+  for (const fn of [buildDownloadTrackKey, buildTrackKey]) {
+    assert.equal(fn(makeTrack('tx', '  123  ', '  fallback  ')), 'tx:123')
+    assert.equal(fn(makeTrack('tx', '   ', '  fallback  ')), 'tx:fallback')
   }
 })
