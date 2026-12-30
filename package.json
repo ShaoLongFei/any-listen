@@ -16,6 +16,8 @@
     "check:types": "pnpm -F view-main check --threshold error && pnpm -F view-lyric check --threshold error",
     "ckdep": "pnpm -F @shared/deps-update check",
     "cldep": "rm -rf node_modules && pnpm -r exec rm -rf node_modules",
+    "contracts:check": "node packages/shared/contracts/sync-constants.mjs --check",
+    "contracts:sync": "node packages/shared/contracts/sync-constants.mjs",
     "dev": "pnpm dev:desktop",
     "dev:desktop": "pnpm -F @shared/scripts dev:desktop",
     "dev:web": "pnpm -F @shared/scripts dev:web",
