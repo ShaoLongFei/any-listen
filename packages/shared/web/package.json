@@ -1,5 +1,6 @@
 {
   "name": "@shared/web",
+  "type": "module",
   "dependencies": {
     "@any-listen/common": "workspace:@shared/common@*",
     "@simonwep/pickr": "^1.10.3",
