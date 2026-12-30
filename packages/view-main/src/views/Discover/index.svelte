@@ -742,7 +742,7 @@
     }
   }
 
-  @media (max-width: 760px) {
+  @media (max-width: 768px) {
     .page {
       padding: 14px 16px 28px;
     }
@@ -764,6 +764,24 @@
     .shelf {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 12px;
+    }
+  }
+
+  @media (max-width: 480px) {
+    .page {
+      padding: 12px 12px 24px;
+    }
+    .hero {
+      grid-template-columns: 1fr;
+      gap: 14px;
+    }
+    .jacket {
+      max-width: 100%;
+      justify-self: stretch;
+      height: 168px;
+    }
+    .actions {
+      gap: 10px;
     }
   }
 </style>

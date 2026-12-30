@@ -17,3 +17,14 @@ for (const [page, bridge] of [['index.html', 'view-main'], ['lyric/index.html', 
     }
   })
 }
+
+test('web output ships PWA manifest, service worker, and icons', async () => {
+  const manifestRaw = await readFile(new URL('manifest.webmanifest', publicDir), 'utf8')
+  const manifest = JSON.parse(manifestRaw)
+  assert.equal(manifest.name, 'Any Listen')
+  assert.equal(manifest.display, 'standalone')
+  assert.ok((await stat(new URL('sw.js', publicDir))).size > 0)
+  assert.ok((await stat(new URL('icons/icon.svg', publicDir))).size > 0)
+  assert.ok((await stat(new URL('icons/icon-192.png', publicDir))).size > 0)
+  assert.ok((await stat(new URL('icons/icon-512.png', publicDir))).size > 0)
+})

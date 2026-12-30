@@ -95,13 +95,17 @@
     }
   }
 
-  @media (max-width: 650px) {
+  @media (max-width: 768px) {
     .container {
       gap: 4px;
     }
-    .toggle {
+    .step {
       width: 36px;
       height: 36px;
+    }
+    .toggle {
+      width: 40px;
+      height: 40px;
     }
   }
 

@@ -19,6 +19,7 @@ interface Options {
   public: boolean
   hidden: boolean
   root?: string
+  contentType?: string
   // setHeaders: <T>(ctx: T, filepath: string) => void
   // root: string
 }
@@ -52,9 +53,11 @@ const parseRange = (range: string, total: number): Range | null => {
 
 const headRequest = (ctx: AnyListen.RequestContext, filepath: string, stats: fs.Stats, options: Options) => {
   ctx.set('Content-Length', String(stats.size))
-  ctx.set('Content-Type', getMimeType(filepath))
+  ctx.set('Content-Type', options.contentType ?? getMimeType(filepath))
   ctx.set('Accept-Ranges', 'bytes')
-  if (!options.noCache) {
+  if (options.noCache) {
+    ctx.set('Cache-Control', 'no-cache')
+  } else {
     ctx.set('Last-Modified', stats.mtime.toUTCString())
   }
   ctx.status = 200
@@ -67,7 +70,7 @@ const endRequest = (ctx: AnyListen.RequestContext, size: number) => {
 }
 
 const sendFile = (ctx: AnyListen.RequestContext, filepath: string, stats: fs.Stats, options: Options) => {
-  ctx.set('Content-Type', getMimeType(filepath))
+  ctx.set('Content-Type', options.contentType ?? getMimeType(filepath))
   ctx.set('Content-Length', String(stats.size))
   ctx.set('Accept-Ranges', 'bytes')
 
@@ -113,7 +116,7 @@ const streamRange = (
 
 const handleFileStream = (ctx: AnyListen.RequestContext, range: Range, filepath: string, stat: fs.Stats, options: Options) => {
   let stream = fs.createReadStream(filepath, { start: range.start, end: range.end })
-  let contentType = getMimeType(filepath)
+  let contentType = options.contentType ?? getMimeType(filepath)
   streamRange(ctx, stream, range, contentType, stat, options)
 }
 
@@ -175,5 +178,6 @@ export const sendFileStream = async (ctx: AnyListen.RequestContext, filepath: st
     public: options.public ?? false,
     maxAge: options.maxAge ?? 0,
     noCache: options.noCache ?? false,
+    contentType: options.contentType,
   })
 }

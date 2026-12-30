@@ -33,9 +33,9 @@
     width: 48px;
     height: 48px;
 
-    @media (max-width: 650px) {
-      width: 38px;
-      height: 38px;
+    @media (max-width: 768px) {
+      width: 40px;
+      height: 40px;
     }
   }
 

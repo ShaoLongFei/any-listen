@@ -299,4 +299,23 @@
     min-height: 0;
     overflow: hidden;
   }
+
+  @media (max-width: 768px) {
+    .page-header {
+      gap: 10px;
+      padding: 12px 12px 0;
+    }
+
+    .tabs {
+      scrollbar-width: none;
+      &::-webkit-scrollbar {
+        display: none;
+      }
+    }
+
+    .tab-btn {
+      padding: 9px 11px 10px;
+      min-height: 40px;
+    }
+  }
 </style>

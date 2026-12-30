@@ -38,6 +38,10 @@ const assetsAll = {
   web: {
     dev: [
       [
+        path.join(rootPath, 'packages/view-main/public/*'),
+        path.join(rootPath, 'packages/web-server/server/public'),
+      ],
+      [
         path.join(rootPath, 'packages/shared/app/modules/worker/extensionService/internalExtension/extensions/lxSource'),
         path.join(rootPath, 'packages/web-server/server/public/extensions/lxSource'),
       ],
@@ -47,6 +51,7 @@ const assetsAll = {
       ],
     ],
     prod: [
+      [path.join(rootPath, 'packages/view-main/public/*'), path.join(rootPath, 'build/public')],
       [
         path.join(rootPath, 'packages/shared/app/modules/worker/extensionService/internalExtension/extensions/lxSource'),
         path.join(rootPath, 'build/public/extensions/lxSource'),

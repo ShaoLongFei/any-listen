@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Any Listen">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fffbf4" />
+      <stop offset="100%" stop-color="#f1eadf" />
+    </linearGradient>
+    <linearGradient id="disc" x1="0.15" y1="0.1" x2="0.85" y2="0.9">
+      <stop offset="0%" stop-color="#3c3631" />
+      <stop offset="55%" stop-color="#2b2623" />
+      <stop offset="100%" stop-color="#1e1a18" />
+    </linearGradient>
+    <linearGradient id="label" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#9e3f57" />
+      <stop offset="100%" stop-color="#73293c" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)" />
+  <rect x="14" y="14" width="484" height="484" rx="100" fill="none" stroke="#d9cfc1" stroke-width="6" />
+  <circle cx="256" cy="256" r="184" fill="url(#disc)" />
+  <circle cx="256" cy="256" r="160" fill="none" stroke="#faf6ed" stroke-opacity="0.12" stroke-width="3" />
+  <circle cx="256" cy="256" r="136" fill="none" stroke="#faf6ed" stroke-opacity="0.1" stroke-width="2.5" />
+  <circle cx="256" cy="256" r="112" fill="none" stroke="#faf6ed" stroke-opacity="0.12" stroke-width="2.5" />
+  <path d="M142 178 A138 138 0 0 1 206 128" fill="none" stroke="#faf6ed" stroke-opacity="0.34" stroke-width="10" stroke-linecap="round" />
+  <path d="M370 334 A138 138 0 0 1 306 384" fill="none" stroke="#faf6ed" stroke-opacity="0.22" stroke-width="10" stroke-linecap="round" />
+  <circle cx="256" cy="256" r="76" fill="url(#label)" />
+  <circle cx="256" cy="256" r="64" fill="none" stroke="#faf6ed" stroke-opacity="0.35" stroke-width="3" />
+  <circle cx="256" cy="256" r="18" fill="#faf6ed" />
+</svg>

@@ -37,6 +37,8 @@ const tsxTests = [
   'packages/shared/host-core/src/__tests__/handlers.test.ts',
   'packages/shared/host-core/src/__tests__/modules.test.ts',
   'packages/shared/host-core/src/__tests__/preload.test.ts',
+  'packages/view-main/src/components/CommandPalette/commandPalette.test.ts',
+  'packages/view-main/src/utils/pwa.test.ts',
   'packages/view-main/src/modules/player/store/queueNavigation.test.mjs',
 ]
 

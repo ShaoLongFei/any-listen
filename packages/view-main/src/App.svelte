@@ -4,12 +4,17 @@
   import Loading from '@/components/layout/Loading.svelte'
   import { useAppAeady } from '@/modules/app/reactive.svelte'
   import { skinState } from '@/modules/theme/skinController.svelte'
+  import { initPwa } from '@/utils/pwa'
   import { onMount } from 'svelte'
 
   const appReady = useAppAeady()
 
   onMount(() => {
     document.getElementById('root')!.style.display = 'block'
+    if (import.meta.env.VITE_IS_WEB && !import.meta.env.VITE_IS_DESKTOP) {
+      return initPwa()
+    }
+    return undefined
   })
 </script>
 

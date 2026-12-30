@@ -74,14 +74,16 @@
 
   .compact {
     grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-rows: minmax(44px, 1fr) 24px 40px;
+    grid-template-rows: minmax(44px, 1fr) 24px 42px;
     gap: 0 8px;
     padding: 4px 12px 4px;
+    overflow: hidden;
   }
 
   .compact .track {
     grid-row: 1;
     gap: 10px;
+    min-width: 0;
   }
 
   .compact .transport {
@@ -110,7 +112,7 @@
   }
 
   .compact .tools > :global(.container) :global(button) {
-    min-width: 36px;
-    min-height: 36px;
+    min-width: 40px;
+    min-height: 40px;
   }
 </style>

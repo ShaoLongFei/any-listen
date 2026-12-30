@@ -202,7 +202,7 @@
     }
   }
 
-  @media (max-width: 650px) {
+  @media (max-width: 768px) {
     .aside {
       position: absolute;
       inset: 0;
@@ -219,7 +219,7 @@
 
     .mobile-menu {
       position: absolute;
-      top: 7px;
+      top: calc(7px + env(safe-area-inset-top, 0px));
       left: 6px;
       z-index: 24;
       display: inline-grid;
@@ -269,12 +269,19 @@
       z-index: 22;
       display: flex;
       pointer-events: auto;
-      width: min(276px, 84vw);
-      padding-top: 4px;
+      width: min(284px, 84vw);
+      padding-top: max(4px, env(safe-area-inset-top, 0px));
+      padding-bottom: env(safe-area-inset-bottom, 0px);
       background: var(--journal-side);
       border-right: 1px solid var(--journal-line);
       box-shadow: var(--journal-shadow-lg);
       overflow: hidden;
+      animation: drawer-slide-in 0.16s ease-out;
+    }
+
+    .panel.expanded :global(.nav-row),
+    .panel.expanded .nav-link {
+      min-height: 40px;
     }
 
     .drawer-brand {
@@ -282,6 +289,17 @@
       padding-left: 38px;
       border-bottom: 1px solid var(--journal-line);
       margin-bottom: 6px;
+    }
+  }
+
+  @keyframes drawer-slide-in {
+    from {
+      transform: translateX(-16px);
+      opacity: 0.6;
+    }
+    to {
+      transform: translateX(0);
+      opacity: 1;
     }
   }
 

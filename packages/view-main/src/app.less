@@ -58,6 +58,9 @@ html {
   &.web {
     min-width: 0;
     min-height: 400px;
+    height: 100vh;
+    height: 100dvh;
+    overscroll-behavior-y: none;
     background-color: var(--journal-paper) !important;
   }
 
@@ -83,8 +86,8 @@ body {
     outline-color: var(--journal-accent);
   }
 }
-@media (max-width: 650px) {
-  #app-right > .toolbar { padding-left:46px; }
+@media (max-width: 768px) {
+  #app-right > .toolbar { padding-left: 52px; }
 }
 
 #root {

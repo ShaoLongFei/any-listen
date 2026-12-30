@@ -5,4 +5,4 @@
 </script>
 
 <svelte:window bind:innerWidth={width} />
-<CenterBar compact={width <= 650} />
+<CenterBar compact={width <= 768} />

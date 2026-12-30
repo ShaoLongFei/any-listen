@@ -14,6 +14,7 @@ import Koa from 'koa'
 
 import { SlidingWindowRateLimiter } from './rateLimiter'
 import { registerSecurityMiddleware } from './security'
+import { createStaticFileMiddleware } from './static-file'
 import {
   assertSafeProxyUrl,
   type DnsResolver,
@@ -534,7 +535,9 @@ test('registerSecurityMiddleware sets CSP/security headers, enforces per-route 4
   assert.match(csp, /img-src[^;]*data:/)
   assert.match(csp, /img-src[^;]*blob:/)
   assert.match(csp, /media-src[^;]*blob:/)
+  assert.match(csp, /worker-src[^;]*'self'/)
   assert.match(csp, /worker-src[^;]*blob:/)
+  assert.match(csp, /manifest-src[^;]*'self'/)
   assert.match(csp, /connect-src[^;]*ws:/)
   assert.match(csp, /connect-src[^;]*wss:/)
 
@@ -628,4 +631,36 @@ test('deploy-web-release.sh syntax check and smoke probe helpers verify /healthz
   healthStatus = 'degraded'
   const degradedProbe = await runBashProbe('source "$1"; probe_healthz "$2"')
   assert.notEqual(degradedProbe.status, 0, 'probe_healthz must fail when /healthz is degraded')
+})
+
+test('static-file middleware serves manifest.webmanifest (application/manifest+json) and sw.js (application/javascript, Cache-Control: no-cache)', async (t) => {
+  const pwaPublicDir = path.resolve(__dirname, '../../../view-main/public')
+  const app = new Koa()
+  app.use(createStaticFileMiddleware({ publicDir: pwaPublicDir }))
+
+  const server = app.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => new Promise<void>((resolve) => server.close(() => resolve())))
+  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+
+  const manifestRes = await fetch(`${origin}/manifest.webmanifest`)
+  assert.equal(manifestRes.status, 200)
+  assert.match(manifestRes.headers.get('content-type') ?? '', /^application\/manifest\+json\b/i)
+  assert.equal(manifestRes.headers.get('cache-control'), 'no-cache')
+  const manifestJson = (await manifestRes.json()) as { name?: string; display?: string; icons?: unknown[] }
+  assert.equal(manifestJson.name, 'Any Listen')
+  assert.equal(manifestJson.display, 'standalone')
+  assert.ok(Array.isArray(manifestJson.icons) && manifestJson.icons.length >= 2)
+
+  const swRes = await fetch(`${origin}/sw.js`)
+  assert.equal(swRes.status, 200)
+  assert.match(swRes.headers.get('content-type') ?? '', /^application\/javascript\b/i)
+  assert.equal(swRes.headers.get('cache-control'), 'no-cache')
+  const swText = await swRes.text()
+  assert.match(swText, /shouldBypassServiceWorker/)
+
+  const swHead = await fetch(`${origin}/sw.js`, { method: 'HEAD' })
+  assert.equal(swHead.status, 200)
+  assert.match(swHead.headers.get('content-type') ?? '', /^application\/javascript\b/i)
+  assert.equal(swHead.headers.get('cache-control'), 'no-cache')
 })

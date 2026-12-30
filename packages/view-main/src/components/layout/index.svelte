@@ -5,6 +5,8 @@
   import PlayBar from '@/components/layout/PlayBar/index.svelte'
   import PlayDetail from '@/components/layout/PlayDetail/index.svelte'
   import DownloadQualityModal from '@/components/common/DownloadQualityModal.svelte'
+  import CommandPalette from '@/components/CommandPalette/CommandPalette.svelte'
+  import PwaStatusBanner from '@/components/common/PwaStatusBanner.svelte'
 </script>
 
 <div id="app-main">
@@ -17,6 +19,10 @@
 <PlayBar />
 <PlayDetail />
 <DownloadQualityModal />
+<CommandPalette />
+{#if import.meta.env.VITE_IS_WEB}
+  <PwaStatusBanner />
+{/if}
 
 <style lang="less">
   #app-main {
@@ -57,5 +63,12 @@
     //   // z-index: -1;
     // }
   }
-  @media(max-width:650px){#app-main {flex-direction:column;}#app-right {min-height:0;}}
+  @media (max-width: 768px) {
+    #app-main {
+      flex-direction: column;
+    }
+    #app-right {
+      min-height: 0;
+    }
+  }
 </style>

@@ -28,8 +28,9 @@
     color: var(--journal-ink);
     contain: size layout style;
 
-    @media (max-width: 650px) {
-      height: 118px;
+    @media (max-width: 768px) {
+      height: calc(118px + env(safe-area-inset-bottom, 0px));
+      padding-bottom: env(safe-area-inset-bottom, 0px);
     }
   }
 
