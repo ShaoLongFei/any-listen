@@ -80,7 +80,7 @@ class TrackLoadCoordinator {
           _fsm.state.switchGeneration == generation) {
         unawaited(loadAndPlayIndex(nextIdx, isAutoSkip: true));
       } else {
-        _fsm.finishTrackSwitch(generation, scheduledAutoSkip: false);
+        _fsm.cancelAutoSkip(generation);
       }
     }));
   }
@@ -101,6 +101,7 @@ class TrackLoadCoordinator {
     final gen = _fsm.beginTrackSwitch(resetErrors: !isAutoSkip);
     _queueController.setCurrentIndex(index);
     var scheduledAutoSkip = false;
+    var sourceStarted = false;
     final track = queue[index];
     final resumePos =
         (resumePosition != null && resumePosition > Duration.zero) ? resumePosition : null;
@@ -172,6 +173,7 @@ class TrackLoadCoordinator {
         sourceSeq: seq,
         initialPosition: resumePos,
       );
+      sourceStarted = true;
       if (cancelToken.isCancelled) return;
       _emitSnapshot(_getSnapshot().copyWith(
         resolveStatus: PlaybackResolveStatus(
@@ -184,6 +186,7 @@ class TrackLoadCoordinator {
       await eng.play();
       _resolver.prefetchUpcoming(_queueController.queue, index);
     } catch (e) {
+      sourceStarted = false;
       if (cancelToken.isCancelled) return;
       CrashDiagnosticsService.instance.recordBreadcrumb(
         'player',
@@ -216,7 +219,11 @@ class TrackLoadCoordinator {
         }
       }
     } finally {
-      _fsm.finishTrackSwitch(gen, scheduledAutoSkip: scheduledAutoSkip);
+      _fsm.finishTrackSwitch(
+        gen,
+        scheduledAutoSkip: scheduledAutoSkip,
+        keepLoading: sourceStarted,
+      );
     }
   }
 

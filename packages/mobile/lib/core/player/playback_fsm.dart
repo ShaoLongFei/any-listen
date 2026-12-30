@@ -104,15 +104,33 @@ class MobilePlaybackFsm {
   }
 
   /// Completes a track switch when [generation] matches the active switch.
-  /// When [scheduledAutoSkip] is `true`, keeps `phase == autoSkipping` so OS
-  /// media state stays protected until the delayed skip starts.
-  void finishTrackSwitch(int generation, {required bool scheduledAutoSkip}) {
+  /// Never clobbers [MobilePlaybackPhase.autoSkipping] back to `idle`.
+  /// When [keepLoading] is `true` and the phase is `loading`, preserves `loading`
+  /// so a subsequent `play()` does not restart the active source load.
+  void finishTrackSwitch(
+    int generation, {
+    required bool scheduledAutoSkip,
+    bool keepLoading = false,
+  }) {
     if (generation != _state.switchGeneration) return;
-    if (scheduledAutoSkip) {
+    if (scheduledAutoSkip || _state.phase == MobilePlaybackPhase.autoSkipping) {
       _state = _state.copyWith(phase: MobilePlaybackPhase.autoSkipping);
       return;
     }
-    if (_state.isSwitchingTrack) {
+    if (keepLoading && _state.phase == MobilePlaybackPhase.loading) {
+      return;
+    }
+    if (_state.phase == MobilePlaybackPhase.resolving ||
+        _state.phase == MobilePlaybackPhase.loading) {
+      _state = _state.copyWith(phase: MobilePlaybackPhase.idle);
+    }
+  }
+
+  /// Clears [MobilePlaybackPhase.autoSkipping] back to `idle` when a scheduled
+  /// delayed skip for [generation] is aborted without starting a new switch.
+  void cancelAutoSkip(int generation) {
+    if (generation != _state.switchGeneration) return;
+    if (_state.phase == MobilePlaybackPhase.autoSkipping) {
       _state = _state.copyWith(phase: MobilePlaybackPhase.idle);
     }
   }

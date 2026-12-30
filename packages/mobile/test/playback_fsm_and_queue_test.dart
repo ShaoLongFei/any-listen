@@ -1,12 +1,20 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math';
 
+import 'package:any_listen_mobile/core/cache/audio_cache_proxy.dart';
+import 'package:any_listen_mobile/core/catalog/catalog_engine.dart';
 import 'package:any_listen_mobile/core/models/music_models.dart';
+import 'package:any_listen_mobile/core/player/any_listen_audio_handler.dart';
 import 'package:any_listen_mobile/core/player/jamesdsp_player_bridge.dart';
 import 'package:any_listen_mobile/core/player/pause_keep_alive_controller.dart';
 import 'package:any_listen_mobile/core/player/playback_engine_adapter.dart';
 import 'package:any_listen_mobile/core/player/playback_fsm.dart';
 import 'package:any_listen_mobile/core/player/playback_queue_controller.dart';
+import 'package:any_listen_mobile/core/player/track_resolver.dart';
+import 'package:any_listen_mobile/core/sources/lx_source_sandbox.dart';
+import 'package:any_listen_mobile/core/sources/source_racer.dart';
+import 'package:any_listen_mobile/core/sources/source_scorer.dart';
 import 'package:any_listen_mobile/core/storage/mobile_database.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -98,6 +106,8 @@ class _FakeAudioPlayer implements AudioPlayer {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   group('MobilePlaybackFsm', () {
     test('switch generation fencing and autoSkipping keep isSwitchingTrack accurate', () {
       final fsm = MobilePlaybackFsm();
@@ -255,6 +265,32 @@ void main() {
       expect(fsm.state.phase, MobilePlaybackPhase.stopped);
       fsm.finishTrackSwitch(gen, scheduledAutoSkip: true);
       expect(fsm.state.phase, MobilePlaybackPhase.stopped);
+    });
+
+    test('finishTrackSwitch preserves autoSkipping and loading when requested, and cancelAutoSkip clears autoSkipping', () {
+      final fsm = MobilePlaybackFsm();
+      final gen1 = fsm.beginTrackSwitch();
+      final seq1 = fsm.nextSourceSeq();
+      fsm.markLoadingSource(generation: gen1, sourceSeq: seq1);
+
+      // Engine error enters autoSkipping while loadAndPlayIndex is still running.
+      fsm.markAutoSkipping();
+      fsm.finishTrackSwitch(gen1, scheduledAutoSkip: false);
+      expect(fsm.state.phase, MobilePlaybackPhase.autoSkipping);
+
+      // Aborted delayed skip clears autoSkipping for matching generation.
+      fsm.cancelAutoSkip(gen1);
+      expect(fsm.state.phase, MobilePlaybackPhase.idle);
+
+      // keepLoading: true preserves engine loading state; keepLoading: false returns to idle.
+      final gen2 = fsm.beginTrackSwitch();
+      final seq2 = fsm.nextSourceSeq();
+      fsm.markLoadingSource(generation: gen2, sourceSeq: seq2);
+      fsm.finishTrackSwitch(gen2, scheduledAutoSkip: false, keepLoading: true);
+      expect(fsm.state.phase, MobilePlaybackPhase.loading);
+
+      fsm.finishTrackSwitch(gen2, scheduledAutoSkip: false, keepLoading: false);
+      expect(fsm.state.phase, MobilePlaybackPhase.idle);
     });
 
     test('mapProcessingStateForService protects idle during active track switches', () {
@@ -605,6 +641,34 @@ void main() {
       controller.recordPendingResume('wy_300', const Duration(seconds: 12));
       controller.clearPendingResume();
       expect(controller.consumePendingResumeFor('wy_300'), Duration.zero);
+    });
+
+    test('AnyListenAudioHandler.pause at Duration.zero preserves existing pending resume position', () async {
+      final tmpDir = Directory.systemTemp.createTempSync('any_listen_pause_zero_');
+      final db = MobileDatabase.open(':memory:');
+      addTearDown(() {
+        db.close();
+        if (tmpDir.existsSync()) tmpDir.deleteSync(recursive: true);
+      });
+      final catalog = CatalogEngine(bundleCode: 'globalThis.initOnlineMetadataProvider = () => {};');
+      final resolver = TrackResolver(
+        db: db,
+        catalog: catalog,
+        sourcePool: LxSourcePool(loadAsset: (_) async => ''),
+        scorer: SourceScorer(db: db),
+        racer: SourceRacer(),
+        cacheProxy: AudioCacheProxy(cacheDirPath: tmpDir.path),
+      );
+      final handler = AnyListenAudioHandler(db: db, resolver: resolver);
+      addTearDown(handler.disposeHandler);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+
+      handler.seedQueueForTest([_track(1)], currentIndex: 0);
+      handler.setPendingResumeForTest('wy_1', const Duration(minutes: 1, seconds: 45));
+      try {
+        await handler.pause();
+      } catch (_) {}
+      expect(handler.pendingResumePositionForTest, const Duration(minutes: 1, seconds: 45));
     });
   });
 

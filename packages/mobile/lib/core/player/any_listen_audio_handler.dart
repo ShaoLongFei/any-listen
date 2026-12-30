@@ -383,7 +383,10 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
     final eng = _engine;
     if (eng == null) return;
     final pos = eng.position;
-    _keepAliveController.recordPendingResume(_queueController.currentTrack?.id, pos);
+    final curTrack = _queueController.currentTrack;
+    if (pos > Duration.zero && curTrack != null) {
+      _keepAliveController.recordPendingResume(curTrack.id, pos);
+    }
     db.setSetting('queue_position_ms', pos.inMilliseconds.toString());
     await eng.pause();
   }
