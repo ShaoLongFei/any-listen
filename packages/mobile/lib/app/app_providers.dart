@@ -367,7 +367,7 @@ class MobileAppServices {
       unawaited(sourcePool.init());
     });
 
-    final wyGraphClient = WyGraphClient(catalog: catalog);
+    final wyGraphClient = WyGraphClient(catalog: catalog, db: db);
     final roamEngine = RoamEngine(db: db, graphClient: wyGraphClient);
 
     await downloadService.init();

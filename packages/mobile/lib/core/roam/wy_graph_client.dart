@@ -7,6 +7,8 @@ import 'package:dio/dio.dart';
 import '../catalog/catalog_engine.dart';
 import '../js_runtime/host_crypto.dart';
 import '../models/music_models.dart';
+import '../storage/mobile_database.dart';
+import 'roam_graph_cache.dart';
 import 'roam_models.dart';
 
 /// Direct NetEase music graph client ported from
@@ -15,14 +17,19 @@ class WyGraphClient {
   WyGraphClient({
     required this.catalog,
     Dio? dio,
-  }) : _dio = dio ??
+    RoamGraphCache? cache,
+    MobileDatabase? db,
+    Random? rng,
+  })  : _dio = dio ??
             Dio(
               BaseOptions(
                 connectTimeout: const Duration(milliseconds: 6500),
                 receiveTimeout: const Duration(milliseconds: 6500),
                 validateStatus: (_) => true,
               ),
-            );
+            ),
+        cache = cache ?? RoamGraphCache(db: db),
+        _rng = rng ?? Random.secure();
 
   static const String _weapiPresetKey = '0CoJUm6Qyw8W8jud';
   static const String _weapiIv = '0102030405060708';
@@ -34,15 +41,8 @@ MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDgtQn2JZ34ZC28NWYpAUd98iZ37BUrX/aKzmFbt7cl
 
   final CatalogEngine catalog;
   final Dio _dio;
-  final Random _rng = Random.secure();
-
-  // Lightweight in-memory TTL caches
-  final Map<String, ({String wySongId, String? wyArtistId})> _wyMappingCache = {};
-  final Map<String, List<({String id, String name, int trackCount})>> _simiPlaylistCache = {};
-  final Map<String, ({String id, String name, List<String> trackIds, List<String> tags})>
-      _playlistIdsCache = {};
-  final Map<String, List<MusicTrack>> _simiSongsCache = {};
-  final Map<String, List<MusicTrack>> _artistTopCache = {};
+  final RoamGraphCache cache;
+  final Random _rng;
 
   String encryptWeapiPayload(Map<String, dynamic> payload) {
     final text = jsonEncode(payload);
@@ -137,7 +137,7 @@ MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDgtQn2JZ34ZC28NWYpAUd98iZ37BUrX/aKzmFbt7cl
       picUrl: pic,
       qualitys: qualitys,
       extraMeta: {
-        if (firstArtistId != null) 'wyArtistId': firstArtistId,
+        'wyArtistId': ?firstArtistId,
       },
     );
   }
@@ -149,7 +149,7 @@ MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDgtQn2JZ34ZC28NWYpAUd98iZ37BUrX/aKzmFbt7cl
     }
 
     final fp = RoamNormalize.trackFingerprint(track.name, track.singer);
-    final cached = _wyMappingCache[fp];
+    final cached = cache.getWyMapping(fp);
     if (cached != null) return cached;
 
     final keyword = '${track.name} ${track.singer}'.trim();
@@ -171,7 +171,7 @@ MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDgtQn2JZ34ZC28NWYpAUd98iZ37BUrX/aKzmFbt7cl
         wySongId: match.musicId,
         wyArtistId: match.extraMeta['wyArtistId']?.toString(),
       );
-      _wyMappingCache[fp] = resolved;
+      cache.setWyMapping(fp, resolved);
       return resolved;
     } catch (_) {
       return null;
@@ -179,7 +179,7 @@ MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDgtQn2JZ34ZC28NWYpAUd98iZ37BUrX/aKzmFbt7cl
   }
 
   Future<List<({String id, String name, int trackCount})>> getSimiPlaylists(String wySongId) async {
-    final cached = _simiPlaylistCache[wySongId];
+    final cached = cache.getSimiPlaylists(wySongId);
     if (cached != null) return cached;
 
     final body = await postWeapi('/weapi/discovery/simiPlaylist', {
@@ -199,13 +199,13 @@ MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDgtQn2JZ34ZC28NWYpAUd98iZ37BUrX/aKzmFbt7cl
           ),
         )
         .toList();
-    if (list.isNotEmpty) _simiPlaylistCache[wySongId] = list;
+    if (list.isNotEmpty) cache.setSimiPlaylists(wySongId, list);
     return list;
   }
 
   Future<({String id, String name, List<String> trackIds, List<String> tags})?>
       getPlaylistTrackIds(String playlistId) async {
-    final cached = _playlistIdsCache[playlistId];
+    final cached = cache.getPlaylistTrackIds(playlistId);
     if (cached != null) return cached;
 
     final body = await postWeapi('/weapi/v3/playlist/detail', {
@@ -232,7 +232,7 @@ MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDgtQn2JZ34ZC28NWYpAUd98iZ37BUrX/aKzmFbt7cl
       trackIds: trackIds,
       tags: tags,
     );
-    if (trackIds.isNotEmpty) _playlistIdsCache[playlistId] = result;
+    if (trackIds.isNotEmpty) cache.setPlaylistTrackIds(playlistId, result);
     return result;
   }
 
@@ -267,7 +267,7 @@ MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDgtQn2JZ34ZC28NWYpAUd98iZ37BUrX/aKzmFbt7cl
   }
 
   Future<List<MusicTrack>> getSimiSongs(String wySongId) async {
-    final cached = _simiSongsCache[wySongId];
+    final cached = cache.getSimiSongs(wySongId);
     if (cached != null) return cached;
 
     final body = await postWeapi('/weapi/v1/discovery/simiSong', {
@@ -281,12 +281,12 @@ MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDgtQn2JZ34ZC28NWYpAUd98iZ37BUrX/aKzmFbt7cl
         .map((m) => normalizeWySong(Map<String, dynamic>.from(m)))
         .whereType<MusicTrack>()
         .toList();
-    if (list.isNotEmpty) _simiSongsCache[wySongId] = list;
+    if (list.isNotEmpty) cache.setSimiSongs(wySongId, list);
     return list;
   }
 
   Future<List<MusicTrack>> getArtistTopSongs(String wyArtistId) async {
-    final cached = _artistTopCache[wyArtistId];
+    final cached = cache.getArtistTop(wyArtistId);
     if (cached != null) return cached;
 
     final body = await postWeapi('/weapi/v1/artist/${Uri.encodeComponent(wyArtistId)}', {});
@@ -302,7 +302,7 @@ MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDgtQn2JZ34ZC28NWYpAUd98iZ37BUrX/aKzmFbt7cl
         })
         .whereType<MusicTrack>()
         .toList();
-    if (list.isNotEmpty) _artistTopCache[wyArtistId] = list;
+    if (list.isNotEmpty) cache.setArtistTop(wyArtistId, list);
     return list;
   }
 

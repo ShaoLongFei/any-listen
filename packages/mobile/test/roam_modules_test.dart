@@ -1,10 +1,14 @@
 import 'dart:math';
 
+import 'package:any_listen_mobile/core/catalog/catalog_engine.dart';
 import 'package:any_listen_mobile/core/models/music_models.dart';
+import 'package:any_listen_mobile/core/roam/roam_graph_cache.dart';
 import 'package:any_listen_mobile/core/roam/roam_models.dart';
 import 'package:any_listen_mobile/core/roam/roam_profile_store.dart';
 import 'package:any_listen_mobile/core/roam/roam_scorer.dart';
+import 'package:any_listen_mobile/core/roam/wy_graph_client.dart';
 import 'package:any_listen_mobile/core/storage/mobile_database.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 MusicTrack _track(
@@ -1117,6 +1121,294 @@ void main() {
       expect(summary.topTags, contains('民谣'));
       expect(summary.topArtists, contains('常听歌手1'));
       expect(summary.preferredColdTags, ['民谣', '电子']);
+    });
+  });
+
+  group('RoamGraphCache & WyGraphClient', () {
+    const baseNowMs = 1767000000000;
+    const fourteenDaysMs = 14 * 24 * 60 * 60 * 1000;
+    const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
+
+    MusicTrack richWyTrack(String musicId, String name, String singer, String wyArtistId) {
+      return MusicTrack(
+        id: 'wy_$musicId',
+        name: name,
+        singer: singer,
+        source: 'wy',
+        musicId: musicId,
+        interval: '04:29',
+        albumName: '专辑_$musicId',
+        albumId: 'alb_$musicId',
+        picUrl: 'https://p1.music.126.net/$musicId.jpg',
+        qualitys: const {
+          '128k': {'size': '4.2MB'},
+          '320k': {},
+          'flac': {},
+        },
+        extraMeta: {'wyArtistId': wyArtistId},
+      );
+    }
+
+    test('persists all 5 bucket types across fresh RoamGraphCache instances via SQLite', () {
+      final db = MobileDatabase.open(':memory:');
+      addTearDown(db.close);
+
+      var now = baseNowMs;
+      final cache1 = RoamGraphCache(db: db, nowMs: () => now);
+
+      final fp = RoamNormalize.trackFingerprint('晴天', '周杰伦');
+      final simiPlaylists = [
+        (id: 'pl_1', name: '华语精选', trackCount: 50),
+        (id: 'pl_2', name: '深夜民谣', trackCount: 32),
+      ];
+      final playlistDetail = (
+        id: 'pl_1',
+        name: '华语精选',
+        trackIds: ['101', '102', '103'],
+        tags: ['华语', '民谣'],
+      );
+      final simiSongs = [
+        richWyTrack('201', '七里香', '周杰伦', '6452'),
+        richWyTrack('202', '夜曲', '周杰伦', '6452'),
+      ];
+      final artistTop = [
+        richWyTrack('301', '稻香', '周杰伦', '6452'),
+      ];
+
+      cache1.setWyMapping(fp, (wySongId: '186016', wyArtistId: '6452'));
+      cache1.setSimiPlaylists('186016', simiPlaylists);
+      cache1.setPlaylistTrackIds('pl_1', playlistDetail);
+      cache1.setSimiSongs('186016', simiSongs);
+      cache1.setArtistTop('6452', artistTop);
+
+      // Fresh instance with empty L1 must hydrate exact data from SQLite L2
+      final cache2 = RoamGraphCache(db: db, nowMs: () => now);
+
+      final mapping = cache2.getWyMapping(fp);
+      expect(mapping, isNotNull);
+      expect(mapping!.wySongId, '186016');
+      expect(mapping.wyArtistId, '6452');
+
+      final gotPlaylists = cache2.getSimiPlaylists('186016');
+      expect(gotPlaylists, equals(simiPlaylists));
+
+      final gotPlaylistDetail = cache2.getPlaylistTrackIds('pl_1');
+      expect(gotPlaylistDetail, isNotNull);
+      expect(gotPlaylistDetail!.id, 'pl_1');
+      expect(gotPlaylistDetail.name, '华语精选');
+      expect(gotPlaylistDetail.trackIds, ['101', '102', '103']);
+      expect(gotPlaylistDetail.tags, ['华语', '民谣']);
+
+      final gotSimiSongs = cache2.getSimiSongs('186016');
+      expect(gotSimiSongs, isNotNull);
+      expect(gotSimiSongs!.length, 2);
+      expect(gotSimiSongs.first.id, 'wy_201');
+      expect(gotSimiSongs.first.name, '七里香');
+      expect(gotSimiSongs.first.singer, '周杰伦');
+      expect(gotSimiSongs.first.interval, '04:29');
+      expect(gotSimiSongs.first.picUrl, 'https://p1.music.126.net/201.jpg');
+      expect(gotSimiSongs.first.extraMeta['wyArtistId'], '6452');
+      expect(gotSimiSongs.first.qualitys.keys, containsAll(['128k', '320k', 'flac']));
+      expect(gotSimiSongs.first.qualitys['128k']?['size'], '4.2MB');
+
+      final gotArtistTop = cache2.getArtistTop('6452');
+      expect(gotArtistTop, isNotNull);
+      expect(gotArtistTop!.length, 1);
+      expect(gotArtistTop.first.id, 'wy_301');
+      expect(gotArtistTop.first.extraMeta['wyArtistId'], '6452');
+      expect(gotArtistTop.first.interval, '04:29');
+      expect(gotArtistTop.first.picUrl, 'https://p1.music.126.net/301.jpg');
+      expect(gotArtistTop.first.qualitys.keys, containsAll(['128k', '320k', 'flac']));
+    });
+
+    test('expires graph buckets at 14d and wy_mapping at 30d while deleting stale SQLite rows', () {
+      final db = MobileDatabase.open(':memory:');
+      addTearDown(db.close);
+
+      var now = baseNowMs;
+      final cache = RoamGraphCache(db: db, nowMs: () => now);
+
+      cache.setWyMapping('fp_1', (wySongId: '100', wyArtistId: 'a_1'));
+      cache.setSimiPlaylists('100', const [(id: 'p1', name: '歌单1', trackCount: 10)]);
+      cache.setPlaylistTrackIds(
+        'p1',
+        const (id: 'p1', name: '歌单1', trackIds: ['1'], tags: ['华语']),
+      );
+      cache.setSimiSongs('100', [richWyTrack('101', '歌1', '手1', 'a_1')]);
+      cache.setArtistTop('a_1', [richWyTrack('102', '歌2', '手1', 'a_1')]);
+
+      // Just before 14 days: everything valid
+      now = baseNowMs + fourteenDaysMs - 1;
+      expect(cache.getWyMapping('fp_1'), isNotNull);
+      expect(cache.getSimiPlaylists('100'), isNotNull);
+      expect(cache.getPlaylistTrackIds('p1'), isNotNull);
+      expect(cache.getSimiSongs('100'), isNotNull);
+      expect(cache.getArtistTop('a_1'), isNotNull);
+
+      // At 14 days: 4 graph buckets expire and stale SQLite rows are deleted; wy_mapping still valid
+      now = baseNowMs + fourteenDaysMs;
+      expect(cache.getSimiPlaylists('100'), isNull);
+      expect(cache.getPlaylistTrackIds('p1'), isNull);
+      expect(cache.getSimiSongs('100'), isNull);
+      expect(cache.getArtistTop('a_1'), isNull);
+      expect(db.getRoamGraphCacheEntry('simi_playlists', '100'), isNull);
+      expect(db.getRoamGraphCacheEntry('playlist_ids', 'p1'), isNull);
+      expect(db.getRoamGraphCacheEntry('simi_songs', '100'), isNull);
+      expect(db.getRoamGraphCacheEntry('artist_top', 'a_1'), isNull);
+
+      // wy_mapping stays valid until 30 days
+      now = baseNowMs + thirtyDaysMs - 1;
+      expect(cache.getWyMapping('fp_1')?.wySongId, '100');
+      expect(db.getRoamGraphCacheEntry('wy_mapping', 'fp_1'), isNotNull);
+
+      // At 30 days: wy_mapping expires and SQLite row is deleted
+      now = baseNowMs + thirtyDaysMs;
+      expect(cache.getWyMapping('fp_1'), isNull);
+      expect(db.getRoamGraphCacheEntry('wy_mapping', 'fp_1'), isNull);
+
+      // Direct SQLite bulk pruning respects 14d graph TTL vs 30d mapping TTL
+      db.putRoamGraphCacheEntry('simi_songs', 'bulk_s1', '[]', baseNowMs, maxEntries: 300);
+      db.putRoamGraphCacheEntry('wy_mapping', 'bulk_m1', '{"wySongId":"1"}', baseNowMs, maxEntries: 600);
+      db.pruneRoamGraphCache(
+        nowMs: baseNowMs + fourteenDaysMs,
+        mappingTtlMs: thirtyDaysMs,
+        graphTtlMs: fourteenDaysMs,
+      );
+      expect(db.getRoamGraphCacheEntry('simi_songs', 'bulk_s1'), isNull);
+      expect(db.getRoamGraphCacheEntry('wy_mapping', 'bulk_m1'), isNotNull);
+
+      db.pruneRoamGraphCache(
+        nowMs: baseNowMs + thirtyDaysMs,
+        mappingTtlMs: thirtyDaysMs,
+        graphTtlMs: fourteenDaysMs,
+      );
+      expect(db.getRoamGraphCacheEntry('wy_mapping', 'bulk_m1'), isNull);
+    });
+
+    test('enforces artist_top 200-entry bucket cap in both L1 memory and SQLite L2', () {
+      final db = MobileDatabase.open(':memory:');
+      addTearDown(db.close);
+
+      var now = baseNowMs;
+      final cache = RoamGraphCache(db: db, nowMs: () => now);
+
+      for (var i = 0; i < 205; i++) {
+        now = baseNowMs + i * 1000;
+        cache.setArtistTop('artist_$i', [richWyTrack('s_$i', '歌$i', '歌手$i', 'artist_$i')]);
+      }
+
+      // Oldest 5 evicted from both L1 and SQLite L2
+      for (var i = 0; i < 5; i++) {
+        expect(cache.getArtistTop('artist_$i'), isNull);
+        expect(db.getRoamGraphCacheEntry('artist_top', 'artist_$i'), isNull);
+      }
+
+      // Newest 200 retained in both L1 and fresh L2-backed instance
+      final freshCache = RoamGraphCache(db: db, nowMs: () => now);
+      for (var i = 5; i < 205; i++) {
+        expect(cache.getArtistTop('artist_$i'), isNotNull);
+        expect(db.getRoamGraphCacheEntry('artist_top', 'artist_$i'), isNotNull);
+        expect(freshCache.getArtistTop('artist_$i')?.first.musicId, 's_$i');
+      }
+    });
+
+    test('self-heals corrupt JSON in SQLite by returning null and deleting corrupt row (Review Focus #1)', () {
+      final db = MobileDatabase.open(':memory:');
+      addTearDown(db.close);
+
+      db.putRoamGraphCacheEntry(
+        'simi_songs',
+        'bad_song_id',
+        '<<<corrupt>>>',
+        baseNowMs,
+        maxEntries: 300,
+      );
+      expect(db.getRoamGraphCacheEntry('simi_songs', 'bad_song_id'), isNotNull);
+
+      final cache = RoamGraphCache(db: db, nowMs: () => baseNowMs + 1000);
+      expect(cache.getSimiSongs('bad_song_id'), isNull);
+      expect(db.getRoamGraphCacheEntry('simi_songs', 'bad_song_id'), isNull);
+    });
+
+    test('works as pure in-memory fallback with TTL and cap enforcement and zero pending timers', () {
+      var now = baseNowMs;
+      final cache = RoamGraphCache(nowMs: () => now);
+
+      for (var i = 0; i < 205; i++) {
+        now = baseNowMs + i * 1000;
+        cache.setArtistTop('mem_artist_$i', [richWyTrack('ms_$i', '内存歌$i', '歌手$i', 'mem_artist_$i')]);
+      }
+
+      expect(cache.getArtistTop('mem_artist_0'), isNull);
+      expect(cache.getArtistTop('mem_artist_4'), isNull);
+      expect(cache.getArtistTop('mem_artist_5')?.first.musicId, 'ms_5');
+      expect(cache.getArtistTop('mem_artist_204')?.first.musicId, 'ms_204');
+
+      // Advance past 14d from last write -> expires cleanly
+      now = baseNowMs + 204 * 1000 + fourteenDaysMs;
+      expect(cache.getArtistTop('mem_artist_204'), isNull);
+    });
+
+    test('WyGraphClient serves all 5 cached operations without issuing any Dio HTTP requests', () async {
+      final db = MobileDatabase.open(':memory:');
+      addTearDown(db.close);
+
+      final preCache = RoamGraphCache(db: db);
+      final txTrack = _track('tx_99', '晴天', '周杰伦', source: 'tx', musicId: 'tx_99');
+      final fp = RoamNormalize.trackFingerprint(txTrack.name, txTrack.singer);
+
+      preCache.setWyMapping(fp, (wySongId: '186016', wyArtistId: '6452'));
+      preCache.setSimiPlaylists(
+        '186016',
+        const [(id: 'pl_9', name: '缓存歌单', trackCount: 25)],
+      );
+      preCache.setPlaylistTrackIds(
+        'pl_9',
+        const (id: 'pl_9', name: '缓存歌单', trackIds: ['11', '22'], tags: ['华语']),
+      );
+      preCache.setSimiSongs('186016', [richWyTrack('211', '缓存相似曲', '周杰伦', '6452')]);
+      preCache.setArtistTop('6452', [richWyTrack('311', '缓存热门曲', '周杰伦', '6452')]);
+
+      var httpRequests = 0;
+      final guardedDio = Dio()
+        ..interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (options, handler) {
+              httpRequests++;
+              throw StateError('Unexpected HTTP request to ${options.uri}');
+            },
+          ),
+        );
+
+      final catalog = CatalogEngine(bundleCode: 'globalThis.initOnlineMetadataProvider = () => {};');
+      final client = WyGraphClient(catalog: catalog, dio: guardedDio, db: db);
+
+      final resolved = await client.resolveWySong(txTrack);
+      expect(resolved, isNotNull);
+      expect(resolved!.wySongId, '186016');
+      expect(resolved.wyArtistId, '6452');
+
+      final simiPlaylists = await client.getSimiPlaylists('186016');
+      expect(simiPlaylists.length, 1);
+      expect(simiPlaylists.first.id, 'pl_9');
+      expect(simiPlaylists.first.name, '缓存歌单');
+
+      final playlistIds = await client.getPlaylistTrackIds('pl_9');
+      expect(playlistIds, isNotNull);
+      expect(playlistIds!.trackIds, ['11', '22']);
+      expect(playlistIds.tags, ['华语']);
+
+      final simiSongs = await client.getSimiSongs('186016');
+      expect(simiSongs.length, 1);
+      expect(simiSongs.first.musicId, '211');
+      expect(simiSongs.first.extraMeta['wyArtistId'], '6452');
+
+      final artistTop = await client.getArtistTopSongs('6452');
+      expect(artistTop.length, 1);
+      expect(artistTop.first.musicId, '311');
+      expect(artistTop.first.extraMeta['wyArtistId'], '6452');
+
+      expect(httpRequests, 0);
     });
   });
 }

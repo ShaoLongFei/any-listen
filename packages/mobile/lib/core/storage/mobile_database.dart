@@ -217,6 +217,15 @@ class MobileDatabase {
         updated_at         INTEGER NOT NULL
       );
       CREATE INDEX IF NOT EXISTS idx_dl_tasks_status ON download_tasks(status, created_at ASC);
+
+      CREATE TABLE IF NOT EXISTS roam_graph_cache (
+        bucket TEXT NOT NULL,
+        entry_key TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY (bucket, entry_key)
+      );
+      CREATE INDEX IF NOT EXISTS idx_roam_graph_bucket_updated ON roam_graph_cache(bucket, updated_at DESC);
     ''');
 
     final now = DateTime.now().millisecondsSinceEpoch;
@@ -259,6 +268,11 @@ class MobileDatabase {
     _db.execute('DELETE FROM music_url WHERE time < ?', [now - 30 * 60 * 1000]);
     _db.execute("DELETE FROM lyric WHERE type = 'raw' AND time < ?", [cutoff]);
     _db.execute('DELETE FROM catalog_snapshot WHERE updated_at < ?', [now - 24 * 60 * 60 * 1000]);
+    pruneRoamGraphCache(
+      nowMs: now,
+      mappingTtlMs: 30 * 24 * 60 * 60 * 1000,
+      graphTtlMs: 14 * 24 * 60 * 60 * 1000,
+    );
   }
 
   // ---- Short-Lived Resolved Playable URL Cache (Tier-2 Light Pre-resolve) ----
@@ -775,6 +789,83 @@ class MobileDatabase {
       [limit],
     );
     return rows.map((r) => MusicTrack.fromDbRow(r)).toList();
+  }
+
+  // ---- Roam Graph Cache ----
+
+  ({String payloadJson, int updatedAt})? getRoamGraphCacheEntry(
+    String bucket,
+    String entryKey,
+  ) {
+    final rows = _db.select(
+      'SELECT payload_json, updated_at FROM roam_graph_cache WHERE bucket = ? AND entry_key = ? LIMIT 1',
+      [bucket, entryKey],
+    );
+    if (rows.isEmpty) return null;
+    return (
+      payloadJson: rows.first['payload_json'].toString(),
+      updatedAt: (rows.first['updated_at'] as num).toInt(),
+    );
+  }
+
+  void putRoamGraphCacheEntry(
+    String bucket,
+    String entryKey,
+    String payloadJson,
+    int updatedAt, {
+    required int maxEntries,
+  }) {
+    _db.execute(
+      '''
+      INSERT OR REPLACE INTO roam_graph_cache (bucket, entry_key, payload_json, updated_at)
+      VALUES (?, ?, ?, ?)
+      ''',
+      [bucket, entryKey, payloadJson, updatedAt],
+    );
+    if (maxEntries >= 0) {
+      final countRows = _db.select(
+        'SELECT COUNT(*) AS c FROM roam_graph_cache WHERE bucket = ?',
+        [bucket],
+      );
+      final count = (countRows.first['c'] as num).toInt();
+      if (count > maxEntries) {
+        _db.execute(
+          '''
+          DELETE FROM roam_graph_cache
+          WHERE bucket = ?
+            AND entry_key NOT IN (
+              SELECT entry_key FROM roam_graph_cache
+              WHERE bucket = ?
+              ORDER BY updated_at DESC, entry_key DESC
+              LIMIT ?
+            )
+          ''',
+          [bucket, bucket, maxEntries],
+        );
+      }
+    }
+  }
+
+  void deleteRoamGraphCacheEntry(String bucket, String entryKey) {
+    _db.execute(
+      'DELETE FROM roam_graph_cache WHERE bucket = ? AND entry_key = ?',
+      [bucket, entryKey],
+    );
+  }
+
+  void pruneRoamGraphCache({
+    required int nowMs,
+    required int mappingTtlMs,
+    required int graphTtlMs,
+  }) {
+    _db.execute(
+      "DELETE FROM roam_graph_cache WHERE bucket = 'wy_mapping' AND updated_at <= ?",
+      [nowMs - mappingTtlMs],
+    );
+    _db.execute(
+      "DELETE FROM roam_graph_cache WHERE bucket != 'wy_mapping' AND updated_at <= ?",
+      [nowMs - graphTtlMs],
+    );
   }
 
   // ---- Diagnostic Logs ----
