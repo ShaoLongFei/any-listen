@@ -4,6 +4,7 @@ import { DOWNLOAD_ASSET_PATH, PROXY_SERVER_PATH, PROXY_URL_PATH, PROXY_URL_KEY_C
 import type Router from '@koa/router'
 
 import { authConnect } from './ipc/auth'
+import { playbackSloTracker } from './observability/playbackSloTracker'
 
 const DOWNLOAD_ASSET_PATH_PREFIX = `${DOWNLOAD_ASSET_PATH}/`
 
@@ -43,6 +44,11 @@ export const registerProxyRouter = (router: Router<unknown, AnyListen.RequestCon
   })
   router.get(`${PROXY_SERVER_PATH}/:name`, async (ctx, next) => {
     const result = await proxyRequest(ctx.params.name, ctx.headers)
+    if (result?.cacheStatus === 'legacy') {
+      playbackSloTracker.recordCacheAccess(true)
+    } else if (result?.cacheStatus === 'upstream') {
+      playbackSloTracker.recordCacheAccess(false)
+    }
     sendKoaProxyResult(ctx, result)
   })
   router.get('/proxyUrlToken', async (ctx, next) => {

@@ -180,6 +180,12 @@ export const init = async (
 
 // 获取当前上下文数据库实例（桌面端或未绑定账号时回退共享库）
 export const getDB = (): Database.Database => dbContext.getStore() ?? db
+
+export const ping = (): boolean => {
+  if (!db) throw new Error('Database not initialized')
+  const row = db.prepare<[], { ok: number }>('SELECT 1 AS ok').get()
+  return row?.ok === 1
+}
 // 获取绑定在当前数据库实例上的隔离状态，避免多账号切库时串用内存缓存
 export const getDbScopedState = <T>(key: symbol, initState: () => T): T => {
   const database = getDB()

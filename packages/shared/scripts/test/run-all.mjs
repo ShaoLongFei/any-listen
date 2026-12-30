@@ -9,6 +9,7 @@ const tsxBin = path.join(rootDir, 'packages/shared/scripts/node_modules/.bin/tsx
 const tsxTests = [
   'packages/web-server/src/middleware/shared/stream-file.test.ts',
   'packages/web-server/src/modules/ipc/auth.test.ts',
+  'packages/web-server/src/modules/observability/observability.test.ts',
   'packages/shared/app/modules/catalog/catalog.test.ts',
   'packages/shared/app/modules/sources/sources.test.ts',
   'packages/shared/app/modules/cache/trackCache.test.ts',

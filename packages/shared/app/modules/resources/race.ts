@@ -343,10 +343,19 @@ export async function validateMediaUrl(url: string, options: { fetch?: typeof fe
   } catch { return false } finally { clearTimeout(timer); controller.abort() }
 }
 
+const PREVIEW_REJECTION_RE =
+  /preview|fragment|trial clip|anti-hotlink|placeholder|shorter than expected|too short for track duration/i
+
+const isPreviewRejectionError = (error: unknown): boolean => {
+  const message = error instanceof Error ? error.message : typeof error === 'string' ? error : ''
+  return message.length > 0 && PREVIEW_REJECTION_RE.test(message)
+}
+
 export type RaceAttempt = {
   candidateId: string
   stage: 'request' | 'first-byte' | 'success' | 'failure' | 'interrupted' | 'canceled'
   firstByteMs?: number
+  previewIntercepted?: boolean
   meta?: Record<string, unknown>
 }
 
@@ -371,10 +380,16 @@ export async function raceMusicUrls<T extends { url: string }>(candidates: RaceC
   options.signal?.throwIfAborted()
   const started = Date.now()
   const finished = new Set<number>()
-  const report = (i: number, stage: RaceAttempt['stage'], firstByteMs?: number) => {
+  const report = (i: number, stage: RaceAttempt['stage'], firstByteMs?: number, previewIntercepted?: boolean) => {
     if (finished.has(i)) return
     if (stage !== 'request' && stage !== 'first-byte') finished.add(i)
-    options.onAttempt?.({ candidateId: pool[i].id, stage, firstByteMs, meta: pool[i].meta })
+    options.onAttempt?.({
+      candidateId: pool[i].id,
+      stage,
+      firstByteMs,
+      ...(previewIntercepted ? { previewIntercepted: true } : {}),
+      meta: pool[i].meta,
+    })
   }
   const wakeDelayed: Array<() => void> = []
   const wakeAllDelayed = () => {
@@ -451,7 +466,8 @@ export async function raceMusicUrls<T extends { url: string }>(candidates: RaceC
         })
         return { i, result, stream, fileType, contentLength, acceptRanges, tailRange, firstByteMs: Date.now() - attemptStarted }
       } catch (error) {
-        report(i, signal.aborted ? 'canceled' : 'failure')
+        const previewIntercepted = !signal.aborted && isPreviewRejectionError(error)
+        report(i, signal.aborted ? 'canceled' : 'failure', undefined, previewIntercepted)
         if (!(candidate.delayMs && candidate.delayMs > 0)) {
           immediateFailed++
           if (immediateFailed >= immediateCount) wakeAllDelayed()
@@ -482,7 +498,10 @@ export async function raceMusicUrls<T extends { url: string }>(candidates: RaceC
     })
     const completed = (prepared as T & { completed?: Promise<unknown> }).completed
     if (completed) {
-      void completed.then(() => report(winner, 'success', first.firstByteMs), () => report(winner, 'interrupted', first.firstByteMs))
+      void completed.then(
+        () => report(winner, 'success', first.firstByteMs),
+        (err) => report(winner, 'interrupted', first.firstByteMs, isPreviewRejectionError(err))
+      )
     } else report(winner, 'success', first.firstByteMs)
     if (completed && options.signal) {
       retainAbortListener = true

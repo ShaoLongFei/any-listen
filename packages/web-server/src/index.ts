@@ -11,6 +11,7 @@ import { ENV_PARAMS } from '@/shared/constants'
 
 import { printLogo } from './app/shared/utils'
 import { destroySockets, onUpgrade } from './modules/ipc/websocket'
+import { registerObservabilityRoutes } from './modules/observability/routes'
 import { createServerApp } from './server'
 import { initServerData } from './shared/data'
 import defaultConfig from './shared/defaultConfig'
@@ -169,6 +170,7 @@ const bindIP = envParams.BIND_IP ?? global.anylisten.config.bindIp
 startupLog.info(`starting web server in ${process.env.NODE_ENV == 'production' ? 'production' : 'development'}`)
 
 const koaApp = createServerApp(global.anylisten.config)
+registerObservabilityRoutes(koaApp)
 const server = http.createServer(koaApp.callback())
 
 /**

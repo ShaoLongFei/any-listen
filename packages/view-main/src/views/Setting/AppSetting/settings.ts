@@ -341,6 +341,18 @@ export const settings: SettingListSection[] = [
     ],
   },
   {
+    id: 'sourceHealth',
+    name: 'settings.source_health',
+    list: [
+      {
+        id: 'sourceHealth.diagnostics',
+        name: 'settings.source_health',
+        type: 'component',
+        component: async () => import('./SourceHealthDiagnostics.svelte'),
+      },
+    ],
+  },
+  {
     id: 'about',
     name: 'settings__about',
     list: [

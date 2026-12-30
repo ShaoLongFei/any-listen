@@ -12,6 +12,7 @@ import { appLog } from '@/shared/log4js'
 import { authConnect } from './auth'
 import { socketEvent } from './event'
 import { decryptMsg, encryptMsg } from './tools'
+import { playbackSloTracker } from '../observability/playbackSloTracker'
 
 export interface KeyInfo {
   clientId: string
@@ -119,6 +120,7 @@ const handleConnection = async (socket: ServerSocket, request: IncomingMessage) 
 function noop() {}
 
 wss.on('connection', (socket, request) => {
+  playbackSloTracker.recordWsConnect(socket.keyInfo?.clientId)
   socket.isReady = false
   socket.aliveTime = performance.now()
   socket.on('pong', () => {
@@ -152,6 +154,7 @@ wss.on('connection', (socket, request) => {
       })
   })
   socket.addEventListener('close', (event) => {
+    playbackSloTracker.recordWsDisconnect(socket.keyInfo?.clientId)
     if (event.code == IPC_CLOSE_CODE.logout) {
       socketEvent.remove_session(socket.keyInfo.clientId)
     }
