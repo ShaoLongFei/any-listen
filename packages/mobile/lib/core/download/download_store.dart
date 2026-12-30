@@ -42,6 +42,110 @@ class DownloadStore {
     return File(p.join(coversDir.path, fileKey));
   }
 
+  // ---- Settings & Lyrics Boundary ----
+
+  bool getWifiOnlyEnabled({String settingKey = 'download_wifi_only'}) {
+    return db.getSetting(settingKey) == 'true';
+  }
+
+  void setWifiOnlyEnabled(
+    bool enabled, {
+    String settingKey = 'download_wifi_only',
+  }) {
+    db.setSetting(settingKey, enabled ? 'true' : 'false');
+  }
+
+  bool hasDownloadedLyric(String trackId) {
+    return db.getDownloadedLyric(trackId) != null;
+  }
+
+  void saveDownloadedLyric(
+    String trackId, {
+    required String name,
+    required String singer,
+    String? interval,
+    required String lyric,
+    String? tlyric,
+    String? rlyric,
+  }) {
+    db.saveDownloadedLyric(
+      trackId,
+      name: name,
+      singer: singer,
+      interval: interval,
+      lyric: lyric,
+      tlyric: tlyric,
+      rlyric: rlyric,
+    );
+  }
+
+  void deleteDownloadedLyric(String trackId) {
+    db.deleteDownloadedLyric(trackId);
+  }
+
+  // ---- Directories & File Boundary ----
+
+  void ensureDirectories() {
+    if (!audioDir.existsSync()) {
+      audioDir.createSync(recursive: true);
+    }
+    if (!coversDir.existsSync()) {
+      coversDir.createSync(recursive: true);
+    }
+  }
+
+  void cleanupPartFiles() {
+    _cleanupPartFilesInDir(audioDir);
+    _cleanupPartFilesInDir(coversDir);
+  }
+
+  void _cleanupPartFilesInDir(Directory dir) {
+    if (!dir.existsSync()) return;
+    try {
+      for (final entity in dir.listSync()) {
+        if (entity is File && entity.path.endsWith('.part')) {
+          deleteFileBestEffort(entity);
+        }
+      }
+    } catch (_) {}
+  }
+
+  bool audioFileExists(String audioFileKey) {
+    if (audioFileKey.isEmpty) return false;
+    try {
+      final file = audioFileFor(audioFileKey);
+      return file.existsSync() && file.lengthSync() > 0;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  bool coverFileExists(String coverFileKey) {
+    if (coverFileKey.isEmpty) return false;
+    try {
+      final file = coverFileFor(coverFileKey);
+      return file.existsSync() && file.lengthSync() > 0;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  void deleteFileBestEffort(File? file) {
+    if (file == null) return;
+    try {
+      if (file.existsSync()) file.deleteSync();
+    } catch (_) {}
+  }
+
+  void deleteUnreferencedCoverBestEffort(String? coverFileKey) {
+    if (coverFileKey == null || coverFileKey.isEmpty) return;
+    try {
+      if (!isCoverKeyReferenced(coverFileKey)) {
+        deleteFileBestEffort(coverFileFor(coverFileKey));
+      }
+    } catch (_) {}
+  }
+
   T _runInTransaction<T>(T Function() action) {
     _sql.execute('BEGIN TRANSACTION');
     try {
@@ -950,6 +1054,15 @@ class DownloadStore {
 
   void deleteTask(String taskId) {
     _sql.execute('DELETE FROM download_tasks WHERE task_id = ?', [taskId]);
+  }
+
+  DownloadTaskRecord? findTaskByTrackKey(String trackKey) {
+    final rows = _sql.select(
+      'SELECT * FROM download_tasks WHERE track_key = ? LIMIT 1',
+      [trackKey],
+    );
+    if (rows.isEmpty) return null;
+    return DownloadTaskRecord.fromDbRow(rows.first);
   }
 
   List<DownloadTaskRecord> listTasks() {
