@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
@@ -13,6 +12,10 @@ import '../models/music_models.dart';
 import '../storage/mobile_database.dart';
 import 'background_keepalive.dart';
 import 'jamesdsp_player_bridge.dart';
+import 'pause_keep_alive_controller.dart';
+import 'playback_engine_adapter.dart';
+import 'playback_fsm.dart';
+import 'playback_queue_controller.dart';
 import 'sound_effect_controller.dart';
 import 'track_resolver.dart';
 
@@ -43,9 +46,7 @@ class PlayerSnapshot {
 
   MusicTrack? get currentTrack =>
       (currentIndex >= 0 && currentIndex < queue.length) ? queue[currentIndex] : null;
-
-  bool get isRoamActive =>
-      queueContextId != null && queueContextId!.startsWith('roam:');
+  bool get isRoamActive => queueContextId != null && queueContextId!.startsWith('roam:');
 
   PlayerSnapshot copyWith({
     List<MusicTrack>? queue,
@@ -76,8 +77,8 @@ class PlayerSnapshot {
   }
 }
 
-/// Native OS media-service audio handler backed by `just_audio`
-/// (Media3/ExoPlayer on Android, AVPlayer on iOS) + `audio_session` focus management.
+/// Thin OS media-service facade delegating lifecycle fencing, queue ordering,
+/// pause keep-alive, and playback backend normalization to cohesive controllers.
 class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   static const Duration defaultPauseKeepAliveDuration = Duration(minutes: 30);
 
@@ -95,7 +96,7 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
       db: db,
       resolver: resolver,
       soundEffects: fx,
-      player: audioPlayer,
+      fallbackAdapter: JustAudioEngineAdapter(player: audioPlayer),
       pauseKeepAliveDuration: pauseKeepAliveDuration,
       keepAlive: keepAlive ?? BackgroundKeepAliveService.instance,
     );
@@ -105,812 +106,429 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
     required this.db,
     required this.resolver,
     required this.soundEffects,
-    required AudioPlayer player,
+    required this._fallbackAdapter,
     required this.pauseKeepAliveDuration,
-    required BackgroundKeepAliveService keepAlive,
-  })  : _player = player,
-        _keepAlive = keepAlive {
+    required this._keepAlive,
+  }) : _queueController = PlaybackQueueController(db: db) {
+    _keepAliveController = PauseKeepAliveController(
+      duration: pauseKeepAliveDuration,
+      onExpired: _onPauseKeepAliveExpired,
+    );
     _init();
   }
 
   final MobileDatabase db;
   final TrackResolver resolver;
   final SoundEffectController soundEffects;
-  final AudioPlayer _player;
-  final BackgroundKeepAliveService _keepAlive;
   final Duration pauseKeepAliveDuration;
-  final JamesDspPlayerBridge _jdspBridge = JamesDspPlayerBridge();
+  final BackgroundKeepAliveService _keepAlive;
+  final MobilePlaybackFsm _fsm = MobilePlaybackFsm();
+  final PlaybackQueueController _queueController;
+  late final PauseKeepAliveController _keepAliveController;
+  final JamesDspEngineAdapter _jdspAdapter = JamesDspEngineAdapter();
+  final JustAudioEngineAdapter _fallbackAdapter;
   final Completer<void> _engineReady = Completer<void>();
-  bool _useJamesDsp = false;
-  String _jdspLastState = 'idle';
-  bool _jdspCompletedHandled = false;
-  int _jdspSourceSeq = 0;
-  bool _isSwitchingTrack = false;
-  Timer? _pauseKeepAliveTimer;
-  String? _pendingResumeTrackId;
-  Duration _pendingResumePosition = Duration.zero;
-
   final StreamController<PlayerSnapshot> _stateController =
       StreamController<PlayerSnapshot>.broadcast();
+  final List<StreamSubscription<dynamic>> _subs = [];
+
+  PlaybackEngineAdapter? _engine;
   PlayerSnapshot _snapshot = const PlayerSnapshot();
   CancelToken? _activeResolveCancel;
   bool _resumeAfterTransientInterruption = false;
-  int _consecutiveLoadErrors = 0;
-  final Random _rng = Random();
-  List<String> _shuffleOrder = <String>[];
-  final List<StreamSubscription<dynamic>> _subs = [];
   bool _disposed = false;
+  String? _lastPbState;
+  bool? _lastPbPlaying;
+  Duration? _lastPbBuffered;
+  Duration _lastPbPosition = Duration.zero;
+  String? _lastPbError;
 
   PlayerSnapshot get snapshot => _snapshot;
   Stream<PlayerSnapshot> get snapshotStream => _stateController.stream;
-  bool get hasActivePauseKeepAliveTimer => _pauseKeepAliveTimer?.isActive == true;
+  bool get hasActivePauseKeepAliveTimer => _keepAliveController.isActive;
 
   @visibleForTesting
-  void armPauseKeepAliveTimerForTest() => _armPauseKeepAliveTimer();
-
+  void armPauseKeepAliveTimerForTest() => _keepAliveController.arm();
   @visibleForTesting
-  void cancelPauseKeepAliveTimerForTest() => _cancelPauseKeepAliveTimer();
-
+  void cancelPauseKeepAliveTimerForTest() => _keepAliveController.cancel();
   @visibleForTesting
-  void setPendingResumeForTest(String trackId, Duration position) {
-    _pendingResumeTrackId = trackId;
-    _pendingResumePosition = position;
+  void setPendingResumeForTest(String trackId, Duration position) =>
+      _keepAliveController.recordPendingResume(trackId, position);
+  @visibleForTesting
+  Duration get pendingResumePositionForTest => _keepAliveController.pendingResumePosition;
+  @visibleForTesting
+  void seedQueueForTest(List<MusicTrack> tracks,
+      {int currentIndex = 0, PlaybackLoopMode loopMode = PlaybackLoopMode.listLoop}) {
+    _queueController.seedForTest(tracks, currentIndex: currentIndex, loopMode: loopMode);
+    _syncQueueToSnapshot();
   }
-
-  @visibleForTesting
-  Duration get pendingResumePositionForTest => _pendingResumePosition;
-
-  @visibleForTesting
-  void seedQueueForTest(
-    List<MusicTrack> tracks, {
-    int currentIndex = 0,
-    PlaybackLoopMode loopMode = PlaybackLoopMode.listLoop,
-  }) {
-    final safeIdx = tracks.isEmpty ? -1 : currentIndex.clamp(0, tracks.length - 1);
-    _shuffleOrder = <String>[];
-    _emit(
-      _snapshot.copyWith(
-        queue: List<MusicTrack>.from(tracks),
-        currentIndex: safeIdx,
-        loopMode: loopMode,
-      ),
-    );
-    if (loopMode == PlaybackLoopMode.shuffle) {
-      _rebuildShuffleOrder(anchorTrackId: _snapshot.currentTrack?.id);
-    }
-  }
-
   @visibleForTesting
   void setCurrentIndexForTest(int index) {
-    if (index < 0 || index >= _snapshot.queue.length) return;
-    _emit(_snapshot.copyWith(currentIndex: index));
+    if (_queueController.setCurrentIndex(index, persist: false)) {
+      _emit(_snapshot.copyWith(currentIndex: _queueController.currentIndex));
+    }
   }
-
   @visibleForTesting
-  int computeNextIndexForTest() => _resolveNextIndex();
-
+  int computeNextIndexForTest() => _queueController.resolveNextIndex();
   @visibleForTesting
-  int computePreviousIndexForTest() => _resolvePreviousIndex();
-
+  int computePreviousIndexForTest() => _queueController.resolvePreviousIndex();
   @visibleForTesting
-  void setActiveJdspSourceSeqForTest(int seq) {
-    _jdspSourceSeq = seq;
-  }
-
+  void setActiveJdspSourceSeqForTest(int seq) => _fsm.setActiveSourceSeq(seq);
   @visibleForTesting
-  void handleJamesDspEventForTest(JamesDspPlaybackEvent evt) => _handleJamesDspEvent(evt);
+  void handleJamesDspEventForTest(JamesDspPlaybackEvent evt) =>
+      _onEngineEvent(JamesDspEngineAdapter.normalizeEvent(evt));
 
-  /// Fisher-Yates shuffle that places [anchorTrackId] at position 0 (when provided)
-  /// or avoids placing [avoidFirstTrackId] at position 0 when wrapping into a new cycle.
-  void _rebuildShuffleOrder({String? anchorTrackId, String? avoidFirstTrackId}) {
-    final ids = _snapshot.queue.map((t) => t.id).toList();
-    if (ids.length <= 1) {
-      _shuffleOrder = ids;
-      return;
-    }
-    if (anchorTrackId != null && ids.contains(anchorTrackId)) {
-      final rest = ids.where((id) => id != anchorTrackId).toList();
-      _fisherYates(rest);
-      _shuffleOrder = <String>[anchorTrackId, ...rest];
-      return;
-    }
-    _fisherYates(ids);
-    if (avoidFirstTrackId != null && ids.first == avoidFirstTrackId) {
-      final swapIdx = 1 + _rng.nextInt(ids.length - 1);
-      final tmp = ids[0];
-      ids[0] = ids[swapIdx];
-      ids[swapIdx] = tmp;
-    }
-    _shuffleOrder = ids;
+  static AudioProcessingState mapProcessingStateForService(String state,
+          {required bool isSwitchingTrack}) =>
+      MobilePlaybackFsm.mapProcessingStateForService(state, isSwitchingTrack: isSwitchingTrack);
+
+  void _emit(PlayerSnapshot next) {
+    _snapshot = next;
+    if (!_stateController.isClosed) _stateController.add(next);
   }
 
-  void _fisherYates(List<String> list) {
-    for (var i = list.length - 1; i > 0; i--) {
-      final j = _rng.nextInt(i + 1);
-      final tmp = list[i];
-      list[i] = list[j];
-      list[j] = tmp;
-    }
-  }
-
-  void _syncShuffleOrderWithQueue() {
-    final queueIds = _snapshot.queue.map((t) => t.id).toList();
-    if (queueIds.length <= 1) {
-      _shuffleOrder = queueIds;
-      return;
-    }
-    if (_shuffleOrder.isEmpty) {
-      _rebuildShuffleOrder(anchorTrackId: _snapshot.currentTrack?.id);
-      return;
-    }
-    final queueSet = queueIds.toSet();
-    final kept = _shuffleOrder.where(queueSet.contains).toList();
-    final keptSet = kept.toSet();
-    final added = queueIds.where((id) => !keptSet.contains(id)).toList();
-    if (added.isNotEmpty) {
-      _fisherYates(added);
-      kept.addAll(added);
-    }
-    _shuffleOrder = kept;
-  }
-
-  int _resolveNextIndex() {
-    final len = _snapshot.queue.length;
-    if (len <= 1) return 0;
-    if (_snapshot.loopMode != PlaybackLoopMode.shuffle) {
-      return (_snapshot.currentIndex + 1) % len;
-    }
-    _syncShuffleOrderWithQueue();
-    final curId = _snapshot.currentTrack?.id;
-    final pos = curId != null ? _shuffleOrder.indexOf(curId) : -1;
-    String nextId;
-    if (pos >= 0 && pos + 1 < _shuffleOrder.length) {
-      nextId = _shuffleOrder[pos + 1];
-    } else {
-      // Completed a full shuffle cycle: build a fresh bag whose first track is never curId.
-      _rebuildShuffleOrder(avoidFirstTrackId: curId);
-      nextId = _shuffleOrder.first;
-    }
-    final idx = _snapshot.queue.indexWhere((t) => t.id == nextId);
-    if (idx >= 0 && idx != _snapshot.currentIndex) return idx;
-    return (_snapshot.currentIndex + 1) % len;
-  }
-
-  int _resolvePreviousIndex() {
-    final len = _snapshot.queue.length;
-    if (len <= 1) return 0;
-    if (_snapshot.loopMode != PlaybackLoopMode.shuffle) {
-      return (_snapshot.currentIndex - 1 + len) % len;
-    }
-    _syncShuffleOrderWithQueue();
-    final curId = _snapshot.currentTrack?.id;
-    final pos = curId != null ? _shuffleOrder.indexOf(curId) : -1;
-    String prevId;
-    if (pos > 0) {
-      prevId = _shuffleOrder[pos - 1];
-    } else {
-      prevId = _shuffleOrder.last;
-    }
-    final idx = _snapshot.queue.indexWhere((t) => t.id == prevId);
-    if (idx >= 0 && idx != _snapshot.currentIndex) return idx;
-    return (_snapshot.currentIndex - 1 + len) % len;
-  }
-
-  void _clearPendingResume() {
-    _pendingResumeTrackId = null;
-    _pendingResumePosition = Duration.zero;
-  }
-
-  static AudioProcessingState mapProcessingStateForService(
-    String state, {
-    required bool isSwitchingTrack,
-  }) {
-    return switch (state) {
-      'idle' => isSwitchingTrack ? AudioProcessingState.loading : AudioProcessingState.idle,
-      'loading' => AudioProcessingState.loading,
-      'buffering' => AudioProcessingState.buffering,
-      'ready' => AudioProcessingState.ready,
-      'completed' => AudioProcessingState.completed,
-      _ => isSwitchingTrack ? AudioProcessingState.loading : AudioProcessingState.idle,
-    };
-  }
-
-  void _armPauseKeepAliveTimer() {
-    _pauseKeepAliveTimer?.cancel();
-    if (_disposed || pauseKeepAliveDuration <= Duration.zero) return;
-    _pauseKeepAliveTimer = Timer(pauseKeepAliveDuration, () {
-      unawaited(_onPauseKeepAliveExpired());
-    });
-  }
-
-  void _cancelPauseKeepAliveTimer() {
-    _pauseKeepAliveTimer?.cancel();
-    _pauseKeepAliveTimer = null;
+  void _syncQueueToSnapshot({bool clearQueueContext = false}) {
+    final ctx = _queueController.queueContextId;
+    _emit(_snapshot.copyWith(
+      queue: _queueController.queue,
+      currentIndex: _queueController.currentIndex,
+      loopMode: _queueController.loopMode,
+      queueContextId: ctx,
+      clearQueueContext: clearQueueContext || ctx == null,
+    ));
   }
 
   Future<void> _onPauseKeepAliveExpired() async {
-    _pauseKeepAliveTimer = null;
-    if (_disposed || _isSwitchingTrack || _isPlayerPlaying) return;
-    final currentTrack = _snapshot.currentTrack;
+    if (_disposed || _fsm.state.isSwitchingTrack || (_engine?.isPlaying ?? false)) return;
+    final currentTrack = _queueController.currentTrack;
     if (currentTrack != null && _snapshot.position > Duration.zero) {
-      _pendingResumeTrackId = currentTrack.id;
-      _pendingResumePosition = _snapshot.position;
+      _keepAliveController.recordPendingResume(currentTrack.id, _snapshot.position);
       db.setSetting('queue_position_ms', _snapshot.position.inMilliseconds.toString());
     }
     CrashDiagnosticsService.instance.recordBreadcrumb(
       'player',
       'pause keep-alive expired (${pauseKeepAliveDuration.inMinutes}m); releasing FGS',
     );
-    try {
-      if (_useJamesDsp) {
-        await _jdspBridge.stop();
-      } else {
-        await _player.stop();
-      }
-    } catch (_) {}
-    _jdspLastState = 'idle';
+    _fsm.markStopped();
+    try { await _engine?.stop(); } catch (_) {}
     _emit(_snapshot.copyWith(isPlaying: false));
-    playbackState.add(
-      playbackState.value.copyWith(
-        playing: false,
-        processingState: AudioProcessingState.idle,
-      ),
-    );
-    try {
-      await super.stop();
-    } catch (_) {}
+    _lastPbState = 'idle';
+    _lastPbPlaying = false;
+    playbackState.add(playbackState.value
+        .copyWith(playing: false, processingState: AudioProcessingState.idle));
+    try { await super.stop(); } catch (_) {}
     await _keepAlive.releaseForegroundService();
   }
 
-  void _emit(PlayerSnapshot next) {
-    _snapshot = next;
-    if (!_stateController.isClosed) {
-      _stateController.add(next);
-    }
-  }
-
   Future<void> _init() async {
-    // 0. Prefer native Android Media3 ExoPlayer + libjamesdsp JNI AudioProcessor;
-    //    automatically fall back to just_audio + AndroidEqualizer (Scheme A) if unavailable.
-    final jdspOk = await _jdspBridge.init();
-    _useJamesDsp = jdspOk;
-    if (_useJamesDsp) {
-      soundEffects.attachJamesDspBridge(_jdspBridge);
+    final jdspOk = await _jdspAdapter.init();
+    if (_disposed) {
+      await _jdspAdapter.dispose();
+      await _fallbackAdapter.dispose();
+      if (!_engineReady.isCompleted) _engineReady.complete();
+      return;
+    }
+    if (jdspOk) {
+      _engine = _jdspAdapter;
+      soundEffects.attachJamesDspBridge(_jdspAdapter.bridge);
+      await _fallbackAdapter.dispose();
     } else {
-      soundEffects.attachFallbackPlayer(_player);
+      await _fallbackAdapter.init();
+      _engine = _fallbackAdapter;
+      soundEffects.attachFallbackPlayer(_fallbackAdapter.player);
+      await _jdspAdapter.dispose();
     }
-    if (!_engineReady.isCompleted) {
-      _engineReady.complete();
+    if (!_engineReady.isCompleted) _engineReady.complete();
+
+    _queueController.restoreFromDb();
+    _syncQueueToSnapshot();
+    final cur = _queueController.currentTrack;
+    if (cur != null) {
+      unawaited(_loadMetadataAsync(cur, _queueController.currentIndex));
+      resolver.claimPagePrefetch('restored_head', [cur], limit: 1);
     }
 
-    // 1. Restore saved queue and loop mode from SQLite
-    final savedQueue = db.getPlayQueue();
-    final savedIndex = int.tryParse(db.getSetting('queue_current_index') ?? '') ?? 0;
-    final savedLoop = db.getSetting('loop_mode') ?? 'listLoop';
-    final loopMode = PlaybackLoopMode.values.firstWhere(
-      (m) => m.name == savedLoop,
-      orElse: () => PlaybackLoopMode.listLoop,
-    );
-    final safeIdx = savedQueue.isEmpty ? -1 : savedIndex.clamp(0, savedQueue.length - 1);
-    _emit(
-      _snapshot.copyWith(
-        queue: savedQueue,
-        currentIndex: safeIdx,
-        loopMode: loopMode,
-      ),
-    );
-    if (savedQueue.isNotEmpty && safeIdx >= 0) {
-      // Only warm the restored current track's metadata + audio head at low priority so
-      // an idle old queue never hijacks priority-0 prefetch slots from Home Discover playlists!
-      // Full 15-track queue prefetch kicks in immediately if the user resumes playback.
-      unawaited(_loadMetadataAsync(savedQueue[safeIdx], safeIdx));
-      resolver.claimPagePrefetch('restored_head', [savedQueue[safeIdx]], limit: 1);
-    }
-
-    // 2. Configure OS AudioSession (audio focus, ducking, headphone unplug pause)
     try {
       final session = await AudioSession.instance;
       await session.configure(const AudioSessionConfiguration.music());
-      _subs.add(
-        session.interruptionEventStream.listen((event) {
-          if (_disposed) return;
-          if (event.begin) {
-            switch (event.type) {
-              case AudioInterruptionType.duck:
-                _setPlayerVolume(0.35);
-                break;
-              case AudioInterruptionType.pause:
-              case AudioInterruptionType.unknown:
-                _resumeAfterTransientInterruption = _isPlayerPlaying;
-                pause();
-                break;
-            }
+      _subs.add(session.interruptionEventStream.listen((event) {
+        if (_disposed) return;
+        if (event.begin) {
+          if (event.type == AudioInterruptionType.duck) {
+            unawaited(_engine?.setVolume(0.35));
           } else {
-            switch (event.type) {
-              case AudioInterruptionType.duck:
-                _setPlayerVolume(1.0);
-                break;
-              case AudioInterruptionType.pause:
-                if (_resumeAfterTransientInterruption) {
-                  _resumeAfterTransientInterruption = false;
-                  play();
-                }
-                break;
-              case AudioInterruptionType.unknown:
-                _resumeAfterTransientInterruption = false;
-                break;
-            }
+            _resumeAfterTransientInterruption = _engine?.isPlaying ?? false;
+            pause();
           }
-        }),
-      );
-      _subs.add(
-        session.becomingNoisyEventStream.listen((_) {
-          if (!_disposed) pause();
-        }),
-      );
-    } catch (_) {
-      // Safe fallback in unit tests without platform audio session plugin
-    }
+        } else if (event.type == AudioInterruptionType.duck) {
+          unawaited(_engine?.setVolume(1.0));
+        } else if (event.type == AudioInterruptionType.pause && _resumeAfterTransientInterruption) {
+          _resumeAfterTransientInterruption = false;
+          play();
+        } else if (event.type == AudioInterruptionType.unknown) {
+          _resumeAfterTransientInterruption = false;
+        }
+      }));
+      _subs.add(session.becomingNoisyEventStream.listen((_) {
+        if (!_disposed) pause();
+      }));
+    } catch (_) {}
 
-    // 3. Mirror active playback engine streams into OS MediaSession & app snapshot
-    if (_useJamesDsp) {
-      _subs.add(_jdspBridge.eventStream.listen(_handleJamesDspEvent));
-    } else {
-      _subs.add(_player.playbackEventStream.listen(_broadcastPlaybackState));
-      _subs.add(
-        _player.playingStream.listen((playing) {
-          _emit(_snapshot.copyWith(isPlaying: playing));
-        }),
-      );
-      _subs.add(
-        _player.positionStream.listen((pos) {
-          _emit(_snapshot.copyWith(position: pos));
-        }),
-      );
-      _subs.add(
-        _player.bufferedPositionStream.listen((buf) {
-          _emit(_snapshot.copyWith(bufferedPosition: buf));
-        }),
-      );
-      _subs.add(
-        _player.durationStream.listen((dur) {
-          if (dur != null) {
-            _emit(_snapshot.copyWith(duration: dur));
-            final cur = mediaItem.value;
-            if (cur != null) {
-              mediaItem.add(cur.copyWith(duration: dur));
-            }
-          }
-        }),
-      );
-      _subs.add(
-        _player.processingStateStream.listen((state) {
-          if (state == ProcessingState.completed && !_isSwitchingTrack) {
-            unawaited(_handleTrackCompleted());
-          }
-        }),
-      );
-    }
+    final eng = _engine;
+    if (eng != null && !_disposed) _subs.add(eng.eventStream.listen(_onEngineEvent));
   }
 
-  bool get _isPlayerPlaying =>
-      _useJamesDsp ? _jdspBridge.lastEvent.playing : _player.playing;
-
-  void _setPlayerVolume(double vol) {
-    if (_useJamesDsp) {
-      unawaited(_jdspBridge.setVolume(vol));
-    } else {
-      unawaited(_player.setVolume(vol));
-    }
-  }
-
-  void _handleJamesDspEvent(JamesDspPlaybackEvent evt) {
-    // Drop stale events emitted by ExoPlayer for a previously loaded track (prevents late
-    // STATE_ENDED from skipping the newly loaded track or corrupting playback order).
-    if (_jdspSourceSeq > 0 && evt.sourceSeq > 0 && evt.sourceSeq != _jdspSourceSeq) {
-      return;
-    }
-    _jdspLastState = evt.processingState;
-    if (evt.processingState != 'completed') {
-      _jdspCompletedHandled = false;
-    }
-
-    final prevDur = _snapshot.duration;
-    _emit(
-      _snapshot.copyWith(
-        isPlaying: evt.playing,
-        position: evt.position,
-        bufferedPosition: evt.bufferedPosition,
-        duration: evt.duration > Duration.zero ? evt.duration : prevDur,
-      ),
-    );
-    if (evt.duration > Duration.zero && evt.duration != prevDur) {
-      final cur = mediaItem.value;
-      if (cur != null) {
-        mediaItem.add(cur.copyWith(duration: evt.duration));
+  void _onEngineEvent(NormalizedEngineEvent event) {
+    if (_disposed || !_fsm.acceptEngineEvent(sourceSeq: event.sourceSeq)) return;
+    final hasError = event.errorMessage != null && event.errorMessage!.isNotEmpty;
+    final failedIdx = _queueController.currentIndex;
+    var willAutoSkip = false;
+    var nextIdxOnError = failedIdx;
+    if (hasError) {
+      if (_fsm.recordLoadErrorAndShouldAutoSkip() &&
+          failedIdx >= 0 &&
+          _queueController.queue.length > 1) {
+        nextIdxOnError = _queueController.resolveNextIndex();
+        willAutoSkip = nextIdxOnError != failedIdx;
+        if (willAutoSkip) _fsm.markAutoSkipping();
       }
+    } else {
+      _fsm.onEngineState(
+        processingState: event.processingState,
+        playing: event.playing,
+        sourceSeq: event.sourceSeq,
+      );
     }
 
-    final hasError = evt.error != null && evt.error!.isNotEmpty;
-    final failedIdx = _snapshot.currentIndex;
-    final nextIdxOnError = hasError && failedIdx >= 0 && _snapshot.queue.length > 1
-        ? _resolveNextIndex()
-        : failedIdx;
-    final willAutoSkip = hasError &&
-        failedIdx >= 0 &&
-        _snapshot.queue.length > 1 &&
-        (_consecutiveLoadErrors + 1) < 4 &&
-        nextIdxOnError != failedIdx;
-    if (willAutoSkip) {
-      _isSwitchingTrack = true;
-    }
-
-    if (evt.playing) {
-      _cancelPauseKeepAliveTimer();
-    } else if (!_isSwitchingTrack &&
-        evt.processingState == 'ready' &&
-        !hasActivePauseKeepAliveTimer) {
-      _armPauseKeepAliveTimer();
-    }
-
-    playbackState.add(
-      playbackState.value.copyWith(
-        controls: [
-          MediaControl.skipToPrevious,
-          if (evt.playing) MediaControl.pause else MediaControl.play,
-          MediaControl.skipToNext,
-        ],
-        systemActions: const {
-          MediaAction.seek,
-          MediaAction.seekForward,
-          MediaAction.seekBackward,
-        },
-        androidCompactActionIndices: const [0, 1, 2],
-        processingState: mapProcessingStateForService(
-          evt.processingState,
-          isSwitchingTrack: _isSwitchingTrack,
-        ),
-        playing: evt.playing,
-        updatePosition: evt.position,
-        bufferedPosition: evt.bufferedPosition,
-        speed: soundEffects.state.speed,
-      ),
-    );
-
+    final effectivePlaying = hasError ? false : event.playing;
+    final prevDur = _snapshot.duration;
+    final nextDur = event.duration > Duration.zero ? event.duration : prevDur;
+    String? friendlyErr;
     if (hasError) {
       CrashDiagnosticsService.instance.recordBreadcrumb(
         'player',
-        'jdsp error: ${evt.error}',
+        'engine error: ${event.errorMessage}',
       );
-      final friendlyErr = FriendlyError.report(
-        evt.error,
-        scope: 'player.jdsp',
+      friendlyErr = FriendlyError.report(
+        event.errorMessage,
+        scope: 'player.engine',
         db: db,
         fallback: '音频播放失败，请稍后重试',
       );
-      _consecutiveLoadErrors += 1;
-      _emit(
-        _snapshot.copyWith(
-          isPlaying: false,
-          resolveStatus: PlaybackResolveStatus(
-            stage: 'error',
-            error: friendlyErr,
-          ),
+    }
+    _emit(_snapshot.copyWith(
+      isPlaying: effectivePlaying,
+      position: event.position,
+      bufferedPosition: event.bufferedPosition,
+      duration: nextDur,
+      resolveStatus: hasError ? PlaybackResolveStatus(stage: 'error', error: friendlyErr) : null,
+    ));
+    if (event.duration > Duration.zero && event.duration != prevDur) {
+      final cur = mediaItem.value;
+      if (cur != null) mediaItem.add(cur.copyWith(duration: event.duration));
+    }
+
+    if (effectivePlaying) {
+      _keepAliveController.cancel();
+    } else if (!hasError &&
+        !_fsm.state.isSwitchingTrack &&
+        event.processingState == 'ready' &&
+        !_keepAliveController.isActive) {
+      _keepAliveController.arm();
+    }
+
+    final isJdsp = _engine is JamesDspEngineAdapter;
+    final stateChanged = event.processingState != _lastPbState ||
+        effectivePlaying != _lastPbPlaying ||
+        event.bufferedPosition != _lastPbBuffered ||
+        event.errorMessage != _lastPbError;
+    final posJump = (event.position - _lastPbPosition).abs() >= const Duration(seconds: 1);
+    if (isJdsp || stateChanged || posJump || hasError) {
+      _lastPbState = event.processingState;
+      _lastPbPlaying = effectivePlaying;
+      _lastPbBuffered = event.bufferedPosition;
+      _lastPbPosition = event.position;
+      _lastPbError = event.errorMessage;
+      final eng = _engine;
+      playbackState.add(playbackState.value.copyWith(
+        controls: [
+          MediaControl.skipToPrevious,
+          if (effectivePlaying) MediaControl.pause else MediaControl.play,
+          MediaControl.skipToNext,
+        ],
+        systemActions: const {MediaAction.seek, MediaAction.seekForward, MediaAction.seekBackward},
+        androidCompactActionIndices: const [0, 1, 2],
+        processingState: mapProcessingStateForService(
+          event.processingState,
+          isSwitchingTrack: _fsm.state.isSwitchingTrack,
         ),
-      );
+        playing: effectivePlaying,
+        updatePosition: event.position,
+        bufferedPosition: event.bufferedPosition,
+        speed: eng is JustAudioEngineAdapter ? eng.player.speed : soundEffects.state.speed,
+        queueIndex: failedIdx >= 0 ? failedIdx : null,
+      ));
+    }
+
+    if (hasError) {
       if (willAutoSkip) {
-        final nextIdx = nextIdxOnError;
-        unawaited(
-          Future<void>.delayed(const Duration(milliseconds: 200), () {
-            if (!_disposed && _snapshot.currentIndex == failedIdx) {
-              unawaited(_loadAndPlayIndex(nextIdx, isAutoSkip: true));
-            } else {
-              _isSwitchingTrack = false;
-            }
-          }),
+        _scheduleAutoSkip(
+          failedIdx: failedIdx,
+          nextIdx: nextIdxOnError,
+          generation: _fsm.state.switchGeneration,
+          delay: const Duration(milliseconds: 200),
         );
       }
       return;
     }
 
-    if (evt.processingState == 'completed' && !_jdspCompletedHandled && !_isSwitchingTrack) {
-      _jdspCompletedHandled = true;
+    if (event.processingState == 'completed' &&
+        !_fsm.state.isSwitchingTrack &&
+        _fsm.markCompletedIfUnseen(event.sourceSeq)) {
       unawaited(_handleTrackCompleted());
     }
   }
 
-  void _broadcastPlaybackState(PlaybackEvent event) {
-    final playing = _player.playing;
-    final stateName = switch (_player.processingState) {
-      ProcessingState.idle => 'idle',
-      ProcessingState.loading => 'loading',
-      ProcessingState.buffering => 'buffering',
-      ProcessingState.ready => 'ready',
-      ProcessingState.completed => 'completed',
-    };
-    if (playing) {
-      _cancelPauseKeepAliveTimer();
-    } else if (!_isSwitchingTrack &&
-        _player.processingState == ProcessingState.ready &&
-        !hasActivePauseKeepAliveTimer) {
-      _armPauseKeepAliveTimer();
-    }
-    playbackState.add(
-      playbackState.value.copyWith(
-        controls: [
-          MediaControl.skipToPrevious,
-          if (playing) MediaControl.pause else MediaControl.play,
-          MediaControl.skipToNext,
-        ],
-        systemActions: const {
-          MediaAction.seek,
-          MediaAction.seekForward,
-          MediaAction.seekBackward,
-        },
-        androidCompactActionIndices: const [0, 1, 2],
-        processingState: mapProcessingStateForService(
-          stateName,
-          isSwitchingTrack: _isSwitchingTrack,
-        ),
-        playing: playing,
-        updatePosition: _player.position,
-        bufferedPosition: _player.bufferedPosition,
-        speed: _player.speed,
-        queueIndex: _snapshot.currentIndex >= 0 ? _snapshot.currentIndex : null,
-      ),
-    );
-  }
-
-  Future<void> playTracks(
-    List<MusicTrack> tracks, {
-    int startIndex = 0,
-    String? queueContextId,
-    bool skipKnownUnplayable = false,
-  }) async {
-    if (tracks.isEmpty) return;
-    var idx = startIndex.clamp(0, tracks.length - 1);
-    if (skipKnownUnplayable && tracks.length > 1) {
-      for (var step = 0; step < 5 && step < tracks.length; step++) {
-        final candidate = (idx + step) % tracks.length;
-        if (!resolver.isRecentlyUnplayable(tracks[candidate].id)) {
-          idx = candidate;
-          break;
-        }
-      }
-    }
-    final newQueue = List<MusicTrack>.from(tracks);
-    _shuffleOrder = <String>[];
-    _emit(
-      _snapshot.copyWith(
-        queue: newQueue,
-        currentIndex: idx,
+  Future<void> playTracks(List<MusicTrack> tracks,
+      {int startIndex = 0, String? queueContextId, bool skipKnownUnplayable = false}) async {
+    final idx = _queueController.playTracks(tracks,
+        startIndex: startIndex,
         queueContextId: queueContextId,
-        clearQueueContext: queueContextId == null,
-      ),
-    );
-    if (_snapshot.loopMode == PlaybackLoopMode.shuffle) {
-      _rebuildShuffleOrder(anchorTrackId: newQueue[idx].id);
-    }
-    db.savePlayQueue(newQueue, currentIndex: idx);
+        skipKnownUnplayable: skipKnownUnplayable,
+        isUnplayable: resolver.isRecentlyUnplayable);
+    if (idx < 0) return;
+    _syncQueueToSnapshot(clearQueueContext: queueContextId == null);
     await _loadAndPlayIndex(idx, allowNegativeCache: skipKnownUnplayable);
   }
 
   void appendTracksToQueue(List<MusicTrack> tracks, {String? expectedContextId}) {
-    if (tracks.isEmpty) return;
-    if (expectedContextId != null && _snapshot.queueContextId != expectedContextId) return;
-    final existingIds = _snapshot.queue.map((t) => t.id).toSet();
-    final fresh = tracks.where((t) => !existingIds.contains(t.id)).toList();
-    if (fresh.isEmpty) return;
-    final nextQueue = [..._snapshot.queue, ...fresh];
-    _emit(_snapshot.copyWith(queue: nextQueue));
-    db.savePlayQueue(nextQueue, currentIndex: _snapshot.currentIndex < 0 ? 0 : _snapshot.currentIndex);
-    if (_snapshot.currentIndex >= 0) {
-      resolver.prefetchUpcoming(nextQueue, _snapshot.currentIndex);
+    if (!_queueController.appendTracks(tracks, expectedContextId: expectedContextId)) return;
+    _syncQueueToSnapshot();
+    if (_queueController.currentIndex >= 0) {
+      resolver.prefetchUpcoming(_queueController.queue, _queueController.currentIndex);
     }
   }
 
   void replaceUpcomingQueue(List<MusicTrack> freshTracks, {String? expectedContextId}) {
-    if (freshTracks.isEmpty) return;
-    if (expectedContextId != null && _snapshot.queueContextId != expectedContextId) return;
-    final curIdx = _snapshot.currentIndex;
-    final prefix = (curIdx >= 0 && curIdx < _snapshot.queue.length)
-        ? _snapshot.queue.sublist(0, curIdx + 1)
-        : <MusicTrack>[];
-    final prefixIds = prefix.map((t) => t.id).toSet();
-    final deduped = freshTracks.where((t) => !prefixIds.contains(t.id)).toList();
-    final nextQueue = [...prefix, ...deduped];
-    _emit(_snapshot.copyWith(queue: nextQueue));
-    db.savePlayQueue(nextQueue, currentIndex: curIdx < 0 ? 0 : curIdx);
-    if (curIdx >= 0) {
-      resolver.prefetchUpcoming(nextQueue, curIdx);
+    if (!_queueController.replaceUpcoming(freshTracks, expectedContextId: expectedContextId)) return;
+    _syncQueueToSnapshot();
+    if (_queueController.currentIndex >= 0) {
+      resolver.prefetchUpcoming(_queueController.queue, _queueController.currentIndex);
     }
   }
 
   Future<void> playSingleTrack(MusicTrack track) async {
-    final existingIdx = _snapshot.queue.indexWhere((t) => t.id == track.id);
+    final cur = _queueController.queue;
+    final existingIdx = cur.indexWhere((t) => t.id == track.id);
+    final int targetIdx;
     if (existingIdx >= 0) {
-      _emit(_snapshot.copyWith(clearQueueContext: true));
-      await _loadAndPlayIndex(existingIdx);
-      return;
+      targetIdx = _queueController.playTracks(cur, startIndex: existingIdx);
+    } else {
+      final next = List<MusicTrack>.from(cur);
+      final insertAt = (_queueController.currentIndex + 1).clamp(0, next.length);
+      next.insert(insertAt, track);
+      targetIdx = _queueController.playTracks(next, startIndex: insertAt);
     }
-    final nextQueue = List<MusicTrack>.from(_snapshot.queue);
-    final insertAt = (_snapshot.currentIndex + 1).clamp(0, nextQueue.length);
-    nextQueue.insert(insertAt, track);
-    _emit(
-      _snapshot.copyWith(
-        queue: nextQueue,
-        currentIndex: insertAt,
-        clearQueueContext: true,
-      ),
-    );
-    db.savePlayQueue(nextQueue, currentIndex: insertAt);
-    await _loadAndPlayIndex(insertAt);
+    _syncQueueToSnapshot(clearQueueContext: true);
+    if (targetIdx >= 0) await _loadAndPlayIndex(targetIdx);
   }
 
   void addToQueueNext(MusicTrack track) {
-    final currentTrackId = _snapshot.currentTrack?.id;
-    // Do not relocate the currently playing track after itself (would replay itself next).
-    if (currentTrackId != null && currentTrackId == track.id) {
-      return;
-    }
-    final nextQueue = List<MusicTrack>.from(_snapshot.queue)
-      ..removeWhere((t) => t.id == track.id);
-    final curIdx = currentTrackId != null
-        ? nextQueue.indexWhere((t) => t.id == currentTrackId)
-        : -1;
-    final insertAt = (curIdx + 1).clamp(0, nextQueue.length);
-    nextQueue.insert(insertAt, track);
-    final nextIndex = curIdx < 0 ? 0 : curIdx;
-    _emit(_snapshot.copyWith(queue: nextQueue, currentIndex: nextIndex));
-    if (_snapshot.loopMode == PlaybackLoopMode.shuffle) {
-      _syncShuffleOrderWithQueue();
-      if (currentTrackId != null) {
-        _shuffleOrder.remove(track.id);
-        final curPos = _shuffleOrder.indexOf(currentTrackId);
-        if (curPos >= 0) {
-          _shuffleOrder.insert(curPos + 1, track.id);
-        } else {
-          _shuffleOrder.add(track.id);
-        }
-      }
-    }
-    db.savePlayQueue(nextQueue, currentIndex: nextIndex);
+    _queueController.addToQueueNext(track);
+    _syncQueueToSnapshot();
   }
 
   void removeFromQueue(int index) {
-    if (index < 0 || index >= _snapshot.queue.length) return;
-    final nextQueue = List<MusicTrack>.from(_snapshot.queue)..removeAt(index);
-    var nextIdx = _snapshot.currentIndex;
-    var shouldReloadCurrent = false;
-    if (nextQueue.isEmpty) {
-      nextIdx = -1;
-      unawaited(stop());
-    } else if (index < nextIdx) {
-      nextIdx -= 1;
-    } else if (index == nextIdx) {
-      nextIdx = nextIdx.clamp(0, nextQueue.length - 1);
-      shouldReloadCurrent = true;
-    }
-    _emit(_snapshot.copyWith(queue: nextQueue, currentIndex: nextIdx));
-    db.savePlayQueue(nextQueue, currentIndex: nextIdx < 0 ? 0 : nextIdx);
-    if (shouldReloadCurrent) {
-      unawaited(_loadAndPlayIndex(nextIdx));
-    }
+    final res = _queueController.removeAt(index);
+    if (!res.changed) return;
+    if (res.becameEmpty) unawaited(stop());
+    _syncQueueToSnapshot();
+    if (res.shouldReloadCurrent) unawaited(_loadAndPlayIndex(res.currentIndex));
   }
 
   void reorderQueue(int oldIndex, int newIndex) {
-    if (oldIndex < newIndex) newIndex -= 1;
-    final nextQueue = List<MusicTrack>.from(_snapshot.queue);
-    final moved = nextQueue.removeAt(oldIndex);
-    nextQueue.insert(newIndex, moved);
-    final curTrackId = _snapshot.currentTrack?.id;
-    final nextIdx =
-        curTrackId != null ? nextQueue.indexWhere((t) => t.id == curTrackId) : _snapshot.currentIndex;
-    _emit(_snapshot.copyWith(queue: nextQueue, currentIndex: nextIdx));
-    db.savePlayQueue(nextQueue, currentIndex: nextIdx < 0 ? 0 : nextIdx);
+    _queueController.reorder(oldIndex, newIndex);
+    _syncQueueToSnapshot();
   }
 
   void clearQueue() {
     unawaited(stop());
-    _shuffleOrder = <String>[];
-    _emit(
-      _snapshot.copyWith(
-        queue: const [],
-        currentIndex: -1,
-        position: Duration.zero,
-        duration: Duration.zero,
-        clearLyric: true,
-        resolveStatus: const PlaybackResolveStatus(),
-      ),
-    );
-    db.savePlayQueue(const [], currentIndex: 0);
+    _queueController.clear();
+    _emit(_snapshot.copyWith(
+      queue: const [],
+      currentIndex: -1,
+      clearQueueContext: true,
+      position: Duration.zero,
+      duration: Duration.zero,
+      clearLyric: true,
+      resolveStatus: const PlaybackResolveStatus(),
+    ));
   }
 
   void cycleLoopMode() {
-    final next = switch (_snapshot.loopMode) {
-      PlaybackLoopMode.listLoop => PlaybackLoopMode.singleLoop,
-      PlaybackLoopMode.singleLoop => PlaybackLoopMode.shuffle,
-      PlaybackLoopMode.shuffle => PlaybackLoopMode.listLoop,
-    };
-    db.setSetting('loop_mode', next.name);
-    _emit(_snapshot.copyWith(loopMode: next));
-    if (next == PlaybackLoopMode.shuffle) {
-      _rebuildShuffleOrder(anchorTrackId: _snapshot.currentTrack?.id);
-    } else {
-      _shuffleOrder = <String>[];
-    }
+    _queueController.cycleLoopMode();
+    _emit(_snapshot.copyWith(loopMode: _queueController.loopMode));
   }
 
-  Future<void> _loadAndPlayIndex(
-    int index, {
-    bool isAutoSkip = false,
-    bool allowNegativeCache = false,
-    Duration? resumePosition,
-  }) async {
-    if (index < 0 || index >= _snapshot.queue.length) return;
-    _cancelPauseKeepAliveTimer();
-    _clearPendingResume();
-    if (!isAutoSkip) {
-      _consecutiveLoadErrors = 0;
-    }
+  void _scheduleAutoSkip({
+    required int failedIdx,
+    required int nextIdx,
+    required int generation,
+    required Duration delay,
+    CancelToken? cancelToken,
+  }) {
+    unawaited(Future<void>.delayed(delay, () {
+      final alive = !_disposed && (cancelToken == null || !cancelToken.isCancelled);
+      if (alive &&
+          _queueController.currentIndex == failedIdx &&
+          _fsm.state.switchGeneration == generation) {
+        unawaited(_loadAndPlayIndex(nextIdx, isAutoSkip: true));
+      } else {
+        _fsm.finishTrackSwitch(generation, scheduledAutoSkip: false);
+      }
+    }));
+  }
+
+  Future<void> _loadAndPlayIndex(int index,
+      {bool isAutoSkip = false, bool allowNegativeCache = false, Duration? resumePosition}) async {
+    final queue = _queueController.queue;
+    if (index < 0 || index >= queue.length) return;
+    _keepAliveController.cancel();
+    _keepAliveController.clearPendingResume();
     _activeResolveCancel?.cancel('track switched');
     final cancelToken = CancelToken();
     _activeResolveCancel = cancelToken;
-    _isSwitchingTrack = true;
-    final sourceSeq = ++_jdspSourceSeq;
+
+    final gen = _fsm.beginTrackSwitch(resetErrors: !isAutoSkip);
+    _queueController.setCurrentIndex(index);
     var scheduledAutoSkip = false;
-
-    final track = _snapshot.queue[index];
-    final resumePos = (resumePosition != null && resumePosition > Duration.zero)
-        ? resumePosition
-        : null;
+    final track = queue[index];
+    final resumePos = (resumePosition != null && resumePosition > Duration.zero) ? resumePosition : null;
     CrashDiagnosticsService.instance.recordBreadcrumb(
-      'player',
-      'play id=${track.id} src=${track.source} q=${resolver.preferredQuality}',
-    );
+        'player', 'play id=${track.id} src=${track.source} q=${resolver.preferredQuality}');
     db.addTrackToPlaylist('last_played', track, prepend: true);
-    db.setSetting('queue_current_index', index.toString());
-
-    // Pause previous track immediately when switching to a track that requires network
-    // resolution, so the old song's audio never bleeds while the new song is resolving.
-    if (_isPlayerPlaying && !resolver.hasInstantCache(track)) {
-      if (_useJamesDsp) {
-        unawaited(_jdspBridge.pause());
-      } else {
-        unawaited(_player.pause());
-      }
+    if ((_engine?.isPlaying ?? false) && !resolver.hasInstantCache(track)) {
+      unawaited(_engine?.pause());
     }
 
-    _emit(
-      _snapshot.copyWith(
-        currentIndex: index,
-        position: Duration.zero,
-        bufferedPosition: Duration.zero,
-        duration: Duration.zero,
-        clearLyric: true,
-        resolveStatus: PlaybackResolveStatus(
-          stage: 'resolving_primary',
-          quality: resolver.preferredQuality,
-        ),
-      ),
-    );
-
-    mediaItem.add(
-      MediaItem(
-        id: track.id,
-        title: track.name,
-        artist: track.singer,
-        album: track.albumName,
-        artUri: track.picUrl != null && track.picUrl!.startsWith('http')
-            ? Uri.tryParse(track.picUrl!)
-            : null,
-      ),
-    );
-
-    // Fetch lyric & missing cover art concurrently without blocking audio start
+    _lastPbState = null;
+    _emit(_snapshot.copyWith(
+      currentIndex: index,
+      position: Duration.zero,
+      bufferedPosition: Duration.zero,
+      duration: Duration.zero,
+      clearLyric: true,
+      resolveStatus: PlaybackResolveStatus(stage: 'resolving_primary', quality: resolver.preferredQuality),
+    ));
+    mediaItem.add(MediaItem(
+      id: track.id,
+      title: track.name,
+      artist: track.singer,
+      album: track.albumName,
+      artUri: track.picUrl != null && track.picUrl!.startsWith('http') ? Uri.tryParse(track.picUrl!) : null,
+    ));
     unawaited(_loadMetadataAsync(track, index));
-    // Immediately schedule desktop-grade 15-track queue prefetch + bundled cover/lyric/comment assets
-    resolver.prefetchUpcoming(List<MusicTrack>.from(_snapshot.queue), index);
+    resolver.prefetchUpcoming(List<MusicTrack>.from(queue), index);
 
     try {
       final resolved = await resolver.resolveForPlayback(
@@ -918,148 +536,65 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
         cancelToken: cancelToken,
         allowNegativeCache: isAutoSkip || allowNegativeCache,
         onStage: (stage) {
-          if (cancelToken.isCancelled || _snapshot.currentIndex != index) return;
-          _emit(
-            _snapshot.copyWith(
-              resolveStatus: PlaybackResolveStatus(
-                stage: stage,
-                quality: resolver.preferredQuality,
-              ),
-            ),
-          );
+          if (cancelToken.isCancelled || _queueController.currentIndex != index) return;
+          _emit(_snapshot.copyWith(
+              resolveStatus: PlaybackResolveStatus(stage: stage, quality: resolver.preferredQuality)));
         },
       );
       if (cancelToken.isCancelled) return;
-
-      _emit(
-        _snapshot.copyWith(
-          resolveStatus: PlaybackResolveStatus(
-            stage: 'buffering',
-            sourceName: resolved.sourceName,
-            quality: resolved.quality,
-            fromCache: resolved.fromCache,
-          ),
-        ),
-      );
-
+      _emit(_snapshot.copyWith(resolveStatus: PlaybackResolveStatus(
+        stage: 'buffering', sourceName: resolved.sourceName, quality: resolved.quality, fromCache: resolved.fromCache,
+      )));
       await _engineReady.future;
-      if (cancelToken.isCancelled) return;
-
-      if (_useJamesDsp) {
-        if (resolved.localFile != null) {
-          await _jdspBridge.setSource(
-            resolved.localFile!.path,
-            isFile: true,
-            sourceSeq: sourceSeq,
-          );
-        } else {
-          await _jdspBridge.setSource(
-            resolved.uri.toString(),
-            isFile: false,
-            sourceSeq: sourceSeq,
-          );
-        }
-        // Reset completion guard ONLY after setSource has transitioned ExoPlayer out of
-        // the previous track's STATE_ENDED and tagged events with the new sourceSeq.
-        _jdspCompletedHandled = false;
-        if (resumePos != null) {
-          await _jdspBridge.seek(resumePos);
-          _pendingResumeTrackId = null;
-          _pendingResumePosition = Duration.zero;
-        }
-      } else {
-        final AudioSource source = resolved.localFile != null
-            ? AudioSource.file(resolved.localFile!.path)
-            : AudioSource.uri(resolved.uri);
-        await _player.setAudioSource(source, initialPosition: resumePos);
-        if (resumePos != null) {
-          _pendingResumeTrackId = null;
-          _pendingResumePosition = Duration.zero;
-        }
-      }
-      if (cancelToken.isCancelled) return;
-
-      _consecutiveLoadErrors = 0;
-      _emit(
-        _snapshot.copyWith(
-          resolveStatus: PlaybackResolveStatus(
-            stage: 'ready',
-            sourceName: resolved.sourceName,
-            quality: resolved.quality,
-            fromCache: resolved.fromCache,
-          ),
-        ),
+      if (cancelToken.isCancelled || _disposed) return;
+      final eng = _engine;
+      if (eng == null) return;
+      final seq = _fsm.nextSourceSeq();
+      _fsm.markLoadingSource(generation: gen, sourceSeq: seq);
+      await eng.setSource(
+        url: resolved.localFile?.path ?? resolved.uri.toString(),
+        sourceSeq: seq,
+        initialPosition: resumePos,
       );
-
-      if (_useJamesDsp) {
-        await _jdspBridge.play();
-      } else {
-        await _player.play();
-      }
-      resolver.prefetchUpcoming(_snapshot.queue, index);
+      if (cancelToken.isCancelled) return;
+      _emit(_snapshot.copyWith(resolveStatus: PlaybackResolveStatus(
+        stage: 'ready', sourceName: resolved.sourceName, quality: resolved.quality, fromCache: resolved.fromCache,
+      )));
+      await eng.play();
+      resolver.prefetchUpcoming(_queueController.queue, index);
     } catch (e) {
       if (cancelToken.isCancelled) return;
-      CrashDiagnosticsService.instance.recordBreadcrumb(
-        'player',
-        'resolve error id=${track.id}: $e',
-      );
+      CrashDiagnosticsService.instance.recordBreadcrumb('player', 'resolve error id=${track.id}: $e');
       final isTimeout = e is TimeoutException || e.toString().toLowerCase().contains('timeout');
       final friendlyErr = isTimeout
-          ? (_snapshot.queue.length > 1 ? '解析超时，即将切换下一首...' : '解析超时')
-          : FriendlyError.report(
-              e,
-              scope: 'player.resolve',
-              db: db,
-              fallback: '歌曲加载失败，请稍后重试',
-            );
-      _consecutiveLoadErrors += 1;
-      _emit(
-        _snapshot.copyWith(
-          resolveStatus: PlaybackResolveStatus(
-            stage: 'error',
-            error: friendlyErr,
-          ),
-        ),
-      );
-      // Auto-skip unplayable tracks in multi-track queues (playlists, charts, Roam)
-      // up to 4 consecutive errors so "播放全部" never dead-stops on one copyright-blocked track.
-      if (_snapshot.queue.length > 1 && _consecutiveLoadErrors < 4) {
-        final nextIdx = _resolveNextIndex();
+          ? (_queueController.queue.length > 1 ? '解析超时，即将切换下一首...' : '解析超时')
+          : FriendlyError.report(e, scope: 'player.resolve', db: db, fallback: '歌曲加载失败，请稍后重试');
+      final canAutoSkip = _fsm.recordLoadErrorAndShouldAutoSkip();
+      _emit(_snapshot.copyWith(resolveStatus: PlaybackResolveStatus(stage: 'error', error: friendlyErr)));
+      if (canAutoSkip && _queueController.queue.length > 1) {
+        final nextIdx = _queueController.resolveNextIndex();
         if (nextIdx != index) {
           scheduledAutoSkip = true;
-          final skipDelay = isTimeout
-              ? const Duration(seconds: 1)
-              : const Duration(milliseconds: 150);
-          unawaited(
-            Future<void>.delayed(skipDelay, () {
-              if (!cancelToken.isCancelled && _snapshot.currentIndex == index) {
-                unawaited(_loadAndPlayIndex(nextIdx, isAutoSkip: true));
-              } else if (_activeResolveCancel == cancelToken) {
-                _isSwitchingTrack = false;
-              }
-            }),
+          _scheduleAutoSkip(
+            failedIdx: index,
+            nextIdx: nextIdx,
+            generation: gen,
+            delay: isTimeout ? const Duration(seconds: 1) : const Duration(milliseconds: 150),
+            cancelToken: cancelToken,
           );
         }
       }
     } finally {
-      if (!scheduledAutoSkip && _activeResolveCancel == cancelToken) {
-        _isSwitchingTrack = false;
-      }
+      _fsm.finishTrackSwitch(gen, scheduledAutoSkip: scheduledAutoSkip);
     }
   }
 
   Future<void> _loadMetadataAsync(MusicTrack track, int expectedIndex) async {
-    bool matchesCurrent() =>
-        !_disposed &&
-        _snapshot.currentIndex == expectedIndex &&
-        expectedIndex >= 0 &&
-        expectedIndex < _snapshot.queue.length &&
+    bool matchesCurrent() => !_disposed && _queueController.currentIndex == expectedIndex &&
+        expectedIndex >= 0 && expectedIndex < _snapshot.queue.length &&
         _snapshot.queue[expectedIndex].id == track.id;
-
     final lyric = await resolver.resolveLyric(track);
-    if (lyric != null && matchesCurrent()) {
-      _emit(_snapshot.copyWith(lyric: lyric));
-    }
+    if (lyric != null && matchesCurrent()) _emit(_snapshot.copyWith(lyric: lyric));
     if (track.picUrl == null || !track.picUrl!.startsWith('http')) {
       final pic = await resolver.resolveCoverUrl(track);
       if (pic != null && matchesCurrent()) {
@@ -1067,16 +602,14 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
         updatedQueue[expectedIndex] = updatedQueue[expectedIndex].copyWith(picUrl: pic);
         _emit(_snapshot.copyWith(queue: updatedQueue));
         final cur = mediaItem.value;
-        if (cur != null && cur.id == track.id) {
-          mediaItem.add(cur.copyWith(artUri: Uri.tryParse(pic)));
-        }
+        if (cur != null && cur.id == track.id) mediaItem.add(cur.copyWith(artUri: Uri.tryParse(pic)));
       }
     }
   }
 
   Future<void> _handleTrackCompleted() async {
-    if (_snapshot.queue.isEmpty || _isSwitchingTrack) return;
-    if (_snapshot.loopMode == PlaybackLoopMode.singleLoop) {
+    if (_queueController.queue.isEmpty || _fsm.state.isSwitchingTrack) return;
+    if (_queueController.loopMode == PlaybackLoopMode.singleLoop) {
       await seek(Duration.zero);
       await play();
       return;
@@ -1086,110 +619,81 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
 
   @override
   Future<void> play() async {
-    _cancelPauseKeepAliveTimer();
+    _keepAliveController.cancel();
     await _engineReady.future;
-    final isIdle = _useJamesDsp
-        ? _jdspLastState == 'idle'
-        : _player.processingState == ProcessingState.idle;
-    if (isIdle && _snapshot.currentIndex >= 0) {
-      final cur = _snapshot.currentTrack;
-      final resumePos = (cur != null &&
-              _pendingResumeTrackId == cur.id &&
-              _pendingResumePosition > Duration.zero)
-          ? _pendingResumePosition
-          : null;
-      await _loadAndPlayIndex(_snapshot.currentIndex, resumePosition: resumePos);
+    final isIdle = _fsm.state.phase == MobilePlaybackPhase.idle ||
+        _fsm.state.phase == MobilePlaybackPhase.stopped;
+    if (isIdle && _queueController.currentIndex >= 0) {
+      final cur = _queueController.currentTrack;
+      final pending = cur != null ? _keepAliveController.consumePendingResumeFor(cur.id) : Duration.zero;
+      await _loadAndPlayIndex(_queueController.currentIndex,
+          resumePosition: pending > Duration.zero ? pending : null);
       return;
     }
-    _clearPendingResume();
-    if (_useJamesDsp) {
-      await _jdspBridge.play();
-    } else {
-      await _player.play();
-    }
+    _keepAliveController.clearPendingResume();
+    await _engine?.play();
   }
 
   @override
   Future<void> pause() async {
-    _armPauseKeepAliveTimer();
+    _keepAliveController.arm();
     await _engineReady.future;
-    final pos = _useJamesDsp ? _jdspBridge.lastEvent.position : _player.position;
-    final posMs = pos.inMilliseconds;
-    if (pos > Duration.zero && _snapshot.currentTrack != null) {
-      _pendingResumeTrackId = _snapshot.currentTrack!.id;
-      _pendingResumePosition = pos;
-    }
-    db.setSetting('queue_position_ms', posMs.toString());
-    if (_useJamesDsp) {
-      await _jdspBridge.pause();
-    } else {
-      await _player.pause();
-    }
+    final eng = _engine;
+    if (eng == null) return;
+    final pos = eng.position;
+    _keepAliveController.recordPendingResume(_queueController.currentTrack?.id, pos);
+    db.setSetting('queue_position_ms', pos.inMilliseconds.toString());
+    await eng.pause();
   }
 
   @override
   Future<void> seek(Duration position) async {
-    if (_pendingResumeTrackId != null) {
+    if (_keepAliveController.pendingResumeTrackId != null) {
       if (position <= Duration.zero) {
-        _clearPendingResume();
+        _keepAliveController.clearPendingResume();
       } else {
-        _pendingResumePosition = position;
+        _keepAliveController.recordPendingResume(_keepAliveController.pendingResumeTrackId, position);
       }
     }
     await _engineReady.future;
-    if (_useJamesDsp) {
-      await _jdspBridge.seek(position);
-    } else {
-      await _player.seek(position);
-    }
+    await _engine?.seek(position);
   }
 
   @override
   Future<void> skipToNext() async {
-    if (_snapshot.queue.isEmpty) return;
-    await _loadAndPlayIndex(_resolveNextIndex());
+    if (_queueController.queue.isNotEmpty) await _loadAndPlayIndex(_queueController.resolveNextIndex());
   }
 
   @override
   Future<void> skipToPrevious() async {
-    if (_snapshot.queue.isEmpty) return;
-    await _loadAndPlayIndex(_resolvePreviousIndex());
+    if (_queueController.queue.isNotEmpty) await _loadAndPlayIndex(_queueController.resolvePreviousIndex());
   }
 
   @override
   Future<void> skipToQueueItem(int index) async {
-    if (index < 0 || index >= _snapshot.queue.length) return;
-    await _loadAndPlayIndex(index);
+    if (index >= 0 && index < _queueController.queue.length) await _loadAndPlayIndex(index);
   }
 
   @override
   Future<void> stop() async {
-    _cancelPauseKeepAliveTimer();
-    _clearPendingResume();
+    _keepAliveController.cancel();
+    _keepAliveController.clearPendingResume();
     _activeResolveCancel?.cancel('stopped');
-    try {
-      if (_useJamesDsp) {
-        await _jdspBridge.stop();
-      } else {
-        await _player.stop();
-      }
-    } catch (_) {}
-    try {
-      await super.stop();
-    } catch (_) {}
+    _fsm.markStopped();
+    _lastPbState = null;
+    try { await _engine?.stop(); } catch (_) {}
+    try { await super.stop(); } catch (_) {}
     await _keepAlive.releaseForegroundService();
   }
 
   Future<void> disposeHandler() async {
     _disposed = true;
-    _cancelPauseKeepAliveTimer();
+    _keepAliveController.dispose();
     _activeResolveCancel?.cancel('disposed');
-    for (final sub in _subs) {
-      await sub.cancel();
-    }
+    for (final sub in _subs) { await sub.cancel(); }
     _subs.clear();
-    _jdspBridge.dispose();
-    await _player.dispose();
+    await _jdspAdapter.dispose();
+    await _fallbackAdapter.dispose();
     await _stateController.close();
   }
 }
