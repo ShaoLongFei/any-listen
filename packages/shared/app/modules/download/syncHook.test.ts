@@ -547,10 +547,10 @@ test('deleting a folder cascades removal to auto-synced child playlists missing 
   const detach = attachPlaylistDownloadSync(manager, listEvents, {
     getUserListById: (id) => remainingUserLists.get(id),
     getAllUserLists: () => ({
-      defaultList: { id: LIST_IDS.DEFAULT, name: 'default' } as AnyListen.List.DefaultListInfo,
-      loveList: { id: LIST_IDS.LOVE, name: 'love' } as AnyListen.List.LoveListInfo,
-      lastPlayList: { id: LIST_IDS.LAST_PLAYED, name: 'last' } as AnyListen.List.LastPlayListInfo,
-      userList: [...remainingUserLists.values()],
+      defaultList: { id: LIST_IDS.DEFAULT, name: 'default' } as AnyListen.List.MyDefaultListInfo,
+      loveList: { id: LIST_IDS.LOVE, name: 'love' } as AnyListen.List.MyLoveListInfo,
+      lastPlayList: { id: LIST_IDS.LAST_PLAYED, name: 'last' } as AnyListen.List.MyLastPlayListInfo,
+      userList: [...remainingUserLists.values()] as AnyListen.List.UserListInfo[],
     }),
   })
   t.after(detach)

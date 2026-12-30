@@ -77,8 +77,9 @@ class Task extends EventEmitter {
     this.__clearTimeout()
     this.__startTimeout()
     if (startByte) {
-      this.requestOptions.headers!.range = `bytes=${startByte}-${endByte}`
-    } else {
+      this.requestOptions.headers ??= {}
+      this.requestOptions.headers.range = `bytes=${startByte}-${endByte}`
+    } else if (this.requestOptions.headers) {
       delete this.requestOptions.headers.range
     }
 

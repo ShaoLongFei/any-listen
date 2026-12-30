@@ -1,6 +1,7 @@
 import type { IncomingMessage } from 'node:http'
 import type { Socket } from 'node:net'
 
+import { parseRawIpcJsonFrame } from '@any-listen/app/utils/boundarySchemas'
 import { IPC_CLOSE_CODE } from '@any-listen/common/constants'
 import type WS from 'ws'
 import { WebSocketServer } from 'ws'
@@ -132,18 +133,16 @@ wss.on('connection', (socket, request) => {
     if (typeof data != 'string') return
     socket.aliveTime = performance.now()
     void decryptMsg(socket.keyInfo, data)
-      .then((data) => {
-        let syncData: unknown
-        try {
-          syncData = JSON.parse(data)
-        } catch (err) {
-          appLog.error('parse message error:', err)
+      .then((decrypted) => {
+        const validated = parseRawIpcJsonFrame(decrypted)
+        if (!validated.ok) {
+          appLog.error('invalid ipc message payload:', validated.error)
           socket.close(IPC_CLOSE_CODE.failed)
           return
         }
-        // socketEvent.message(socket, syncData)
-        socket.onMessage?.(syncData as string)
-        // msg2call.message(syncData)
+        // socketEvent.message(socket, validated.value)
+        socket.onMessage?.(validated.value as unknown as string)
+        // msg2call.message(validated.value)
       })
       .catch((err: Error) => {
         appLog.error('decrypt message error:', err)

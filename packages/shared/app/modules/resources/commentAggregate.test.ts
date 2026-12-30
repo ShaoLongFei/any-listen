@@ -13,6 +13,9 @@ const makeTrack = (source = 'kg', id = 'kg_1'): AnyListen.Music.MusicInfoOnline 
     musicId: '1001',
     albumName: '叶惠美',
     qualitys: {},
+    createTime: 0,
+    updateTime: 0,
+    posTime: 0,
   },
 })
 

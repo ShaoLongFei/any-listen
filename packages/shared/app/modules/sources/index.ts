@@ -30,6 +30,7 @@ export const pkg: AnyListen.Extension.Manifest = {
     })),
   },
   main: '',
+  publicKey: '',
 }
 
 let singletonEngine: BuiltInSourceEngine | null = null
@@ -66,16 +67,18 @@ export const setup = async (
           throw new Error(`Unknown BuiltInSourceEngine command: ${commandName}`)
       }
     },
-    async resourceAction(action, params) {
+    resourceAction<T extends keyof AnyListen.IPCExtension.ResourceAction>(
+      action: T,
+      params: Parameters<AnyListen.IPCExtension.ResourceAction[T]>[0]
+    ): Promise<Awaited<ReturnType<AnyListen.IPCExtension.ResourceAction[T]>>> {
       if (action === 'musicUrl') {
         const p = params as Parameters<AnyListen.IPCExtension.ResourceAction['musicUrl']>[0]
-        const { url, quality } = await engine.getMusicUrl(p.musicInfo, p.quality || '128k')
-        return {
+        return engine.getMusicUrl(p.musicInfo, p.quality || '128k').then(async ({ url, quality }) => ({
           quality: quality as AnyListen.Music.Quality,
           url: await context.createProxyUrl(url, {}, true),
-        } as Awaited<ReturnType<AnyListen.IPCExtension.ResourceAction[typeof action]>>
+        })) as Promise<Awaited<ReturnType<AnyListen.IPCExtension.ResourceAction[T]>>>
       }
-      throw new Error(`Built-in source engine does not implement action: ${String(action)}`)
+      return Promise.reject(new Error(`Built-in source engine does not implement action: ${String(action)}`))
     },
   }
 }

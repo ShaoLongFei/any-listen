@@ -385,6 +385,7 @@ declare namespace AnyListen {
 
       executeCommand: (commandName: string, args: any[]) => Promise<unknown>
       getCommands: (filterInternal?: boolean) => Promise<string[]>
+      waitForExtensionReady: () => Promise<void>
 
       deflate: <T extends 'base64' | 'binary' = 'binary'>(
         data: Uint8Array | string,

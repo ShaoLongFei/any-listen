@@ -2,6 +2,7 @@ import { QUALITYS } from '@any-listen/common/constants'
 import { getFileType } from '@any-listen/common/tools'
 
 import { getSettings } from '../../common'
+import { parseUpstreamMusicUrlResponse } from '../../utils/boundarySchemas'
 import { minExpectedAudioBytes, parseIntervalSeconds, raceMusicUrls } from './race'
 import { services } from './shared'
 import { createTraceId, sourceDiagnostics } from './sourceDiagnostics'
@@ -34,10 +35,18 @@ export const getMusicUrlByExtensionSource = async ({
       type,
     })
     .then((result) => {
-      // console.log(result)
-      if (!result.url) throw new Error('Get music url failed')
-      if (!allowedUrl(result.url)) throw new Error('Get music url failed, url not allowed')
-      return result
+      const validated = parseUpstreamMusicUrlResponse(result, {
+        allowFileProtocol: Boolean(import.meta.env.VITE_IS_DESKTOP),
+        allowRelativePath: true,
+        fallbackQuality: quality || '128k',
+      })
+      if (!validated.ok) throw new Error(`Get music url failed: ${validated.error}`)
+      if (!allowedUrl(validated.value.url)) throw new Error('Get music url failed, url not allowed')
+      return {
+        ...result,
+        url: validated.value.url,
+        quality: validated.value.quality,
+      }
     })
 }
 
@@ -182,13 +191,14 @@ const raceTrackPlatform = async ({
     const prepare = async (result: AnyListen.IPCExtension.MusicUrlInfo, stream: ReadableStream<Uint8Array>, metadata: Record<string, unknown>) => {
       const wonTier = typeof metadata.qualityTier === 'string' ? metadata.qualityTier : tiersToTry[0]
       const versioned = result as typeof result & { contentVersion?: string; version?: string; versionId?: string }
-      return { ...result, ...await writeWinnerToCache(result.url, stream, {
+      const cached = await writeWinnerToCache(result.url, stream, {
         ...metadata, requestKey, id: musicInfo.id, trackKey: `${musicInfo.meta.source}:${musicInfo.meta.musicId || musicInfo.id}`,
         source: musicInfo.meta.source, musicId: musicInfo.meta.musicId || musicInfo.id,
         name: musicInfo.name, singer: musicInfo.singer, minBytes, expectedSeconds,
         version: versioned.contentVersion ?? versioned.version ?? versioned.versionId,
         quality: result.quality ?? wonTier, signal, throttle, onBuffering,
-      }) }
+      })
+      return { ...result, ...cached, quality: cached.quality ?? result.quality ?? wonTier }
     }
 
     return raceMusicUrls(
@@ -329,13 +339,14 @@ export const prepareMusicUrl = async ({
   }
   const prepare = async (result: AnyListen.IPCExtension.MusicUrlInfo, stream: ReadableStream<Uint8Array>, metadata: Record<string, unknown>) => {
     const versioned = result as typeof result & { contentVersion?: string; version?: string; versionId?: string }
-    return { ...result, ...await writeWinnerToCache(result.url, stream, {
+    const cached = await writeWinnerToCache(result.url, stream, {
       ...metadata, requestKey, id: musicInfo.id, trackKey,
       source: musicInfo.meta.source, musicId: musicInfo.meta.musicId || musicInfo.id,
       name: musicInfo.name, singer: musicInfo.singer, minBytes, expectedSeconds,
       version: versioned.contentVersion ?? versioned.version ?? versioned.versionId,
       quality: result.quality ?? quality, signal, throttle, onBuffering,
-    }) }
+    })
+    return { ...result, ...cached, quality: cached.quality ?? result.quality ?? requested }
   }
   // Single-source prefetch uses the same media check and transfers the opened body to the writer.
   if (!racing) {

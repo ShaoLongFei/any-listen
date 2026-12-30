@@ -1,6 +1,7 @@
 import { mkdir, rename, readFile, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
+import { parsePersistedSourceScores } from '../../utils/boundarySchemas.ts'
 import { emptySourceStats, type SourceCandidate, type SourceStats } from './sourceScore.ts'
 
 /** Stable dimension key used for score persistence. */
@@ -18,12 +19,10 @@ export class SourceScoreStore {
   constructor(data: SourceScoreStoreData = {}, save?: (data: SourceScoreStoreData) => void | Promise<void>) {
     this.save = save
     const defaults = emptySourceStats()
-    for (const [key, value] of Object.entries(data ?? {})) {
-      if (!value || typeof value !== 'object' || Array.isArray(value)) continue
-      if (Object.entries(value).some(([field, v]) => field !== 'latencySamplesMs' && (typeof v !== 'number' || !Number.isFinite(v) || v < 0))) continue
-      const samples = value.latencySamplesMs
-      if (samples !== undefined && (!Array.isArray(samples) || samples.some(v => !Number.isFinite(v) || v < 0))) continue
-      this.stats.set(key, { ...defaults, ...value, latencySamplesMs: samples?.slice(-64) })
+    const parsed = parsePersistedSourceScores(data)
+    if (!parsed.ok) return
+    for (const [key, value] of Object.entries(parsed.value.entries)) {
+      this.stats.set(key, { ...defaults, ...value, latencySamplesMs: value.latencySamplesMs?.slice(-64) })
     }
   }
 

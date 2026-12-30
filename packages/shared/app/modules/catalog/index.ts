@@ -54,6 +54,7 @@ export const pkg: AnyListen.Extension.Manifest = {
     })),
   },
   main: '',
+  publicKey: '',
 }
 
 const FINISH_FLUSH_MAP = {
@@ -251,7 +252,7 @@ export const setup = async (
     logcat: context.logcat,
   })
   return {
-    async resourceAction(action, params) {
+    resourceAction(action, params) {
       return singletonCatalog!.resourceAction(action, params)
     },
   }

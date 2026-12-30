@@ -1,6 +1,9 @@
 {
   "name": "@shared/host-core",
   "type": "module",
+  "scripts": {
+    "check": "node ./node_modules/@any-listen/eslint/node_modules/typescript/bin/tsc -p ./tsconfig.json --noEmit"
+  },
   "exports": {
     "./adapter": "./src/adapter/index.ts",
     "./preload": "./src/preload/index.ts",

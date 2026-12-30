@@ -28,7 +28,7 @@ const parseEnvPositiveInt = (raw: string | undefined, fallback: number): number 
 }
 
 const sendKoaProxyResult = (
-  ctx: Parameters<Parameters<Router<unknown, AnyListen.RequestContext>['get']>[1]>[0],
+  ctx: Pick<AnyListen.RequestContext, 'status' | 'body' | 'set'>,
   result: Awaited<ReturnType<typeof proxyRequest>>
 ) => {
   if (!result) {

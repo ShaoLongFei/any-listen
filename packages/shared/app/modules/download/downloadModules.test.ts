@@ -359,7 +359,7 @@ test('DownloadEnricher.fetchCoverAndLyric respects skipCoverIfExistingValid', as
       },
       fetchLyric: async () => {
         fetchLyricCalls++
-        return { lyric: '[00:01.00]hello' }
+        return { name: 'Track', singer: 'Singer', interval: null, lyric: '[00:01.00]hello' }
       },
     },
     withScopeMutationLock: fx.withScopeMutationLock,
@@ -431,7 +431,7 @@ test('DownloadEnricher.backfillCoverAndLyric persists lyric under track.id and r
       db: fx.db,
       filePool,
       fetchCover: async () => ({ bytes: Buffer.from('new-cover-bytes'), ext: 'jpg' }),
-      fetchLyric: async () => ({ lyric: '[00:00.00]lyric body' }),
+      fetchLyric: async () => ({ name: 'Backfill Track', singer: 'Singer', interval: null, lyric: '[00:00.00]lyric body' }),
     },
     withScopeMutationLock: fx.withScopeMutationLock,
     isDisposed: () => false,
@@ -484,7 +484,7 @@ test('DownloadEnricher.backfillCoverAndLyric releases adopted cover and skips wr
       fetchLyric: async () => {
         lyricEntered.resolve()
         await releaseLyric.promise
-        return { lyric: '[00:00.00]too late' }
+        return { name: 'Dispose Track', singer: 'Singer', interval: null, lyric: '[00:00.00]too late' }
       },
     },
     withScopeMutationLock: fx.withScopeMutationLock,
@@ -587,7 +587,7 @@ test('DownloadReuse.trySatisfyWithoutNetwork reuses cross-scope filePool audio a
       db: fx.db,
       filePool,
       fetchCover: async () => ({ bytes: Buffer.from('cross-cover'), ext: 'jpg' }),
-      fetchLyric: async () => ({ lyric: '[00:01.00]cross lyric' }),
+      fetchLyric: async () => ({ name: 'Cross Scope', singer: 'Singer', interval: null, lyric: '[00:01.00]cross lyric' }),
     },
     withScopeMutationLock: fx.withScopeMutationLock,
     isDisposed: () => false,
