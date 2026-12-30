@@ -125,6 +125,7 @@
           </span>
         </div>
         <div class="policy-note">{$t('settings.other.resource_cache_global_note')}</div>
+        <div class="download-exempt-note">{$t('settings.other.resource_cache_download_note')}</div>
       </div>
       <div class="actions">
         <Btn min disabled={loading} onclick={() => void refreshDetail()}>
@@ -276,6 +277,16 @@
   .policy-note {
     font-size: 11.5px;
     opacity: 0.9;
+  }
+
+  .download-exempt-note {
+    padding: 6px 10px;
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--journal-ink);
+    background-color: var(--journal-wash-soft);
+    border: 1px solid color-mix(in srgb, var(--journal-accent) 28%, var(--journal-line));
+    border-radius: var(--journal-radius-sm);
   }
 
   .value {

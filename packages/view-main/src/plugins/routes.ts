@@ -3,6 +3,7 @@ import type { ComponentProps } from 'svelte'
 // import Vue from 'vue'
 import type Router from '@/plugins/svelte-spa-router/Router.svelte'
 import Discover from '@/views/Discover/index.svelte'
+import Downloads from '@/views/Downloads/index.svelte'
 import Library from '@/views/Library/index.svelte'
 import Online from '@/views/Online/index.svelte'
 import SonglistDetail from '@/views/Online/Songlist/detail/Detail.svelte'
@@ -20,7 +21,7 @@ const routes: ComponentProps<typeof Router>['routes'] = {
   '/songList/detail': Search,
   '/topSongs': Search,
   '/list': Search,
-  '/download': Search,
+  '/download': Downloads,
   '/settings': Setting,
   '/extenstion': Discover,
   '*': Library,
