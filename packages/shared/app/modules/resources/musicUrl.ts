@@ -3,6 +3,7 @@ import { getFileType } from '@any-listen/common/tools'
 
 import { getSettings } from '../../common'
 import { parseUpstreamMusicUrlResponse } from '../../utils/boundarySchemas'
+import { getTrackSourcePreferenceSync } from './candidateSources'
 import { minExpectedAudioBytes, parseIntervalSeconds, raceMusicUrls } from './race'
 import { services } from './shared'
 import { createTraceId, sourceDiagnostics } from './sourceDiagnostics'
@@ -301,6 +302,7 @@ export const prepareMusicUrl = async ({
   traceId,
   urgent = true,
   refresh = false,
+  bypassPreference = false,
   hedgeDelayMs,
   alternativeDelayMs,
   totalTimeoutMs,
@@ -316,6 +318,7 @@ export const prepareMusicUrl = async ({
   traceId?: string
   urgent?: boolean
   refresh?: boolean
+  bypassPreference?: boolean
   hedgeDelayMs?: number
   alternativeDelayMs?: number
   totalTimeoutMs?: number
@@ -323,21 +326,37 @@ export const prepareMusicUrl = async ({
   onBuffering?: (bytes: number) => void
   throttle?: (bytes: number) => Promise<void>
 }) => {
+  // Prioritize locally remembered per-track source preference when available.
+  let effectiveMusicInfo = musicInfo
+  let fallbackOriginalTrack: AnyListen.Music.MusicInfoOnline | null = null
+  if (!bypassPreference) {
+    const savedPref = getTrackSourcePreferenceSync(musicInfo)
+    if (savedPref?.musicInfo) {
+      const currentId = musicInfo.meta.musicId || musicInfo.id
+      const differsFromCurrent =
+        savedPref.platform !== musicInfo.meta.source || savedPref.musicId !== currentId
+      if (differsFromCurrent) {
+        effectiveMusicInfo = savedPref.musicInfo
+        fallbackOriginalTrack = musicInfo
+      }
+    }
+  }
+
   const racing = getSettings()['player.sourceRacing']
   const allCandidates = racing ? await services.extensionSerive.getEnabledMusicUrlCandidates() : []
-  const sourceList = allCandidates.filter(source => source.sourceId === musicInfo.meta.source)
+  const sourceList = allCandidates.filter(source => source.sourceId === effectiveMusicInfo.meta.source)
   const requested = quality ?? '128k'
-  const trackKey = `${musicInfo.meta.source}:${musicInfo.meta.musicId || musicInfo.id}`
+  const trackKey = `${effectiveMusicInfo.meta.source}:${effectiveMusicInfo.meta.musicId || effectiveMusicInfo.id}`
   const supports = (source: typeof sourceList[number], tier: string) => source.qualities == null || source.qualities.includes(tier)
   const lower = QUALITYS.slice(0, Math.max(0, QUALITYS.indexOf(requested as AnyListen.Music.Quality))).reverse()
   const tier = [requested, ...lower].find(q => sourceList.some(s => supports(s, q)))
   const eligible = tier ? sourceList.filter(s => supports(s, tier)) : []
   const versions = eligible.map(s => JSON.stringify([s.scriptId, s.extensionVersion, tier])).sort()
-  const requestKey = preparationKey(musicInfo, quality, versions)
-  const expectedSeconds = parseIntervalSeconds(musicInfo.interval)
-  const minBytes = minExpectedAudioBytes(musicInfo.interval, { platform: musicInfo.meta.source })
+  const requestKey = preparationKey(effectiveMusicInfo, quality, versions)
+  const expectedSeconds = parseIntervalSeconds(effectiveMusicInfo.interval || musicInfo.interval)
+  const minBytes = minExpectedAudioBytes(effectiveMusicInfo.interval || musicInfo.interval, { platform: effectiveMusicInfo.meta.source })
   // Use the conservative base floor when validating existing cache entries (may come from cross-platform fallback).
-  const cacheMinBytes = minExpectedAudioBytes(musicInfo.interval)
+  const cacheMinBytes = minExpectedAudioBytes(effectiveMusicInfo.interval || musicInfo.interval)
   if (!refresh) {
     const cached = recoveredWinner(requestKey, cacheMinBytes) ?? recoveredHigherTrackWinner(trackKey, requested, cacheMinBytes)
     if (cached) return cached
@@ -345,9 +364,9 @@ export const prepareMusicUrl = async ({
   const prepare = async (result: AnyListen.IPCExtension.MusicUrlInfo, stream: ReadableStream<Uint8Array>, metadata: Record<string, unknown>) => {
     const versioned = result as typeof result & { contentVersion?: string; version?: string; versionId?: string }
     const cached = await writeWinnerToCache(result.url, stream, {
-      ...metadata, requestKey, id: musicInfo.id, trackKey,
-      source: musicInfo.meta.source, musicId: musicInfo.meta.musicId || musicInfo.id,
-      name: musicInfo.name, singer: musicInfo.singer, minBytes, expectedSeconds,
+      ...metadata, requestKey, id: effectiveMusicInfo.id, trackKey,
+      source: effectiveMusicInfo.meta.source, musicId: effectiveMusicInfo.meta.musicId || effectiveMusicInfo.id,
+      name: effectiveMusicInfo.name, singer: effectiveMusicInfo.singer, minBytes, expectedSeconds,
       version: versioned.contentVersion ?? versioned.version ?? versioned.versionId,
       quality: result.quality ?? quality, signal, throttle, onBuffering,
     })
@@ -356,8 +375,8 @@ export const prepareMusicUrl = async ({
   // Single-source prefetch uses the same media check and transfers the opened body to the writer.
   if (!racing) {
     onStage?.('primary')
-    return raceMusicUrls([{ id: 'legacy', run: () => handleGetMusicUrlLegacy({ musicInfo, quality, type }) }],
-      { signal, timeoutMs: totalTimeoutMs ?? (urgent ? URGENT_TOTAL_TIMEOUT_MS : BACKGROUND_TOTAL_TIMEOUT_MS), minBytes, expectedSeconds, trackName: musicInfo.name, platform: musicInfo.meta.source, prepare }) as Promise<PreparedAudio>
+    return raceMusicUrls([{ id: 'legacy', run: () => handleGetMusicUrlLegacy({ musicInfo: effectiveMusicInfo, quality, type }) }],
+      { signal, timeoutMs: totalTimeoutMs ?? (urgent ? URGENT_TOTAL_TIMEOUT_MS : BACKGROUND_TOTAL_TIMEOUT_MS), minBytes, expectedSeconds, trackName: effectiveMusicInfo.name, platform: effectiveMusicInfo.meta.source, prepare }) as Promise<PreparedAudio>
   }
 
   const store = await getSourceScores()
@@ -496,10 +515,20 @@ export const prepareMusicUrl = async ({
       altStarted = true
       if (altTimer) { clearTimeout(altTimer); altTimer = undefined }
       onStage?.('alternatives')
+      if (fallbackOriginalTrack) {
+        spawnBranch(fallbackOriginalTrack, false)
+      }
       void findMusicAlternativesParallel(
-        musicInfo,
+        effectiveMusicInfo,
         (altTrack) => {
           if (!settled && !altSearchController.signal.aborted) {
+            if (
+              fallbackOriginalTrack &&
+              altTrack.meta.source === fallbackOriginalTrack.meta.source &&
+              (altTrack.meta.musicId || altTrack.id) === (fallbackOriginalTrack.meta.musicId || fallbackOriginalTrack.id)
+            ) {
+              return
+            }
             spawnBranch(altTrack, false)
           }
         },
@@ -511,7 +540,7 @@ export const prepareMusicUrl = async ({
     }
 
     onStage?.('primary')
-    spawnBranch(musicInfo, true)
+    spawnBranch(effectiveMusicInfo, true)
 
     altTimer = setTimeout(() => {
       launchAlternatives()

@@ -5,6 +5,7 @@
   import PlayBar from '@/components/layout/PlayBar/index.svelte'
   import PlayDetail from '@/components/layout/PlayDetail/index.svelte'
   import DownloadQualityModal from '@/components/common/DownloadQualityModal.svelte'
+  import SourceSwitcherPanel from '@/components/SourceSwitcher/SourceSwitcherPanel.svelte'
   import CommandPalette from '@/components/CommandPalette/CommandPalette.svelte'
   import PwaStatusBanner from '@/components/common/PwaStatusBanner.svelte'
 </script>
@@ -19,6 +20,7 @@
 <PlayBar />
 <PlayDetail />
 <DownloadQualityModal />
+<SourceSwitcherPanel />
 <CommandPalette />
 {#if import.meta.env.VITE_IS_WEB}
   <PwaStatusBanner />

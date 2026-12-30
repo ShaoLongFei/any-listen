@@ -24,6 +24,7 @@ const tsxTests = [
   'packages/shared/app/modules/proxyServer/cache.test.ts',
   'packages/shared/app/modules/proxyServer/cacheRange.test.ts',
   'packages/shared/app/modules/resources/audioProbe.test.ts',
+  'packages/shared/app/modules/resources/candidateSources.test.ts',
   'packages/shared/app/modules/resources/commentAggregate.test.ts',
   'packages/shared/app/modules/resources/prepare.test.ts',
   'packages/shared/app/modules/resources/race.test.mjs',

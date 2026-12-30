@@ -12,6 +12,7 @@ import '../../theme/app_skin.dart';
 import '../../theme/journal_theme.dart';
 import '../../theme/skin_background_shell.dart';
 import '../downloads/download_quality_sheet.dart';
+import '../player/source_switcher_sheet.dart';
 import '../widgets/add_to_playlist_sheet.dart';
 import '../widgets/cover_art_image.dart';
 import 'hot_comments_view.dart';
@@ -264,7 +265,13 @@ class _PlayDetailSheetState extends ConsumerState<PlayDetailSheet> {
                     spacing: 6,
                     runSpacing: 4,
                     children: [
-                      _MetaPill(label: MusicPlatform.fromId(track.source).label),
+                      GestureDetector(
+                        onTap: () => SourceSwitcherSheet.open(context, track: track),
+                        child: _MetaPill(
+                          label: '${MusicPlatform.fromId(track.source).label} · 换源 ⇄',
+                          highlighted: true,
+                        ),
+                      ),
                       if (snap.resolveStatus.quality != null)
                         _MetaPill(
                           label: kQualityLabels[snap.resolveStatus.quality] ??

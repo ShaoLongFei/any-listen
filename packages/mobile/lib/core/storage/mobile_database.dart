@@ -226,6 +226,19 @@ class MobileDatabase {
         PRIMARY KEY (bucket, entry_key)
       );
       CREATE INDEX IF NOT EXISTS idx_roam_graph_bucket_updated ON roam_graph_cache(bucket, updated_at DESC);
+
+      CREATE TABLE IF NOT EXISTS track_source_preferences (
+        fingerprint TEXT NOT NULL PRIMARY KEY,
+        platform TEXT NOT NULL,
+        music_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        singer TEXT NOT NULL,
+        album_name TEXT NOT NULL DEFAULT '',
+        interval TEXT,
+        track_json TEXT,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_track_source_pref_updated ON track_source_preferences(updated_at DESC);
     ''');
 
     final now = DateTime.now().millisecondsSinceEpoch;
