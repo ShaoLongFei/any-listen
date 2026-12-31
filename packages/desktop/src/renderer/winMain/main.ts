@@ -2,6 +2,7 @@ import path from 'node:path'
 
 import { DEV_SERVER_PORTS } from '@koda/common/constants'
 import { getPlatform, getOSVersion } from '@koda/nodejs/index'
+import { DEFAULT_THEME_COLOR } from '@koda/theme/skins-meta.js'
 import { BrowserWindow, Notification, dialog, session } from 'electron'
 
 import { appState } from '@/app'
@@ -146,7 +147,7 @@ export const createWindow = () => {
     options.titleBarStyle = 'hidden'
     options.trafficLightPosition = { x: 12, y: 8 }
   }
-  if (appState.envParams.cmdParams.dt) options.backgroundColor = theme.colors['--color-primary-light-1000'] || '#faf6ed'
+  if (appState.envParams.cmdParams.dt) options.backgroundColor = theme.colors['--color-primary-light-1000'] || DEFAULT_THEME_COLOR
   if (appState.appSetting['common.startInFullscreen']) {
     options.fullscreen = true
     winMainState.isFullScreen = true

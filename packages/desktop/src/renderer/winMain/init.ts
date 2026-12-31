@@ -1,6 +1,7 @@
 import { winMainReadyEvent } from '@koda/app/common/event'
 import { commandEvent } from '@koda/app/modules/command/event'
 import { bindSharedServerPush } from '@koda/host-core/handlers'
+import { DEFAULT_THEME_COLOR } from '@koda/theme/skins-meta.js'
 
 import { actions } from '@/actions'
 import { appEvent, updateSetting } from '@/app'
@@ -54,7 +55,7 @@ export const initWinMain = () => {
   appEvent.on('updated_config', (keys, setting) => {
     if (keys.includes('theme.id')) {
       const nextTheme = refreshTheme(setting['theme.id'])
-      setWindowBackgroundColor(nextTheme.colors['--color-primary-light-1000'] || '#faf6ed')
+      setWindowBackgroundColor(nextTheme.colors['--color-primary-light-1000'] || DEFAULT_THEME_COLOR)
     }
 
     if (keys.includes('common.windowSizeId') && !winMainState.isFullScreen) {

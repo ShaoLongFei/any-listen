@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 
 import { resolveDesktopTheme } from './resolveDesktopTheme.ts'
@@ -33,4 +34,12 @@ test('resolveDesktopTheme maps known light/dark skins and falls back to Koda Aur
   assert.equal(fallback.theme.isDark, true)
   assert.equal(fallback.nativeThemeSource, 'dark')
   assert.equal(fallback.backgroundColor, '#110e1c')
+})
+
+test('Electron main window background fallbacks use DEFAULT_THEME_COLOR instead of stale #faf6ed', () => {
+  for (const rel of ['../../renderer/winMain/main.ts', '../../renderer/winMain/init.ts']) {
+    const src = readFileSync(new URL(rel, import.meta.url), 'utf8')
+    assert.ok(!src.includes('#faf6ed'), `${rel} must not hardcode stale cream #faf6ed fallback`)
+    assert.ok(src.includes('DEFAULT_THEME_COLOR'), `${rel} should use DEFAULT_THEME_COLOR fallback`)
+  }
 })
