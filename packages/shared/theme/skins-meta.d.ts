@@ -15,7 +15,10 @@ export interface SkinMeta {
   readonly thumbFile?: string
 }
 
-export declare const DEFAULT_SKIN_ID: 'journal_b1'
+export declare const DEFAULT_SKIN_ID: 'koda_aurora_night'
+export declare const DEFAULT_LIGHT_SKIN_ID: 'koda_aurora'
+export declare const DEFAULT_DARK_SKIN_ID: 'koda_aurora_night'
+export declare const DEFAULT_THEME_COLOR: '#110e1c'
 export declare const SKIN_LIST: readonly SkinMeta[]
 export declare const SKIN_MAP: Readonly<Record<string, SkinMeta>>
 export declare const VALID_SKIN_IDS: readonly string[]

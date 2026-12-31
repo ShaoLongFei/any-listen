@@ -1,3 +1,16 @@
+export declare const DEFAULT_THEME_ID: 'koda_aurora_night'
+export declare const DEFAULT_THEME_SETTING: Readonly<{
+  id: string
+  name: string
+  isDark: boolean
+  colors: Readonly<Record<string, string>>
+}>
+export declare function getDefaultThemeSetting(): {
+  id: string
+  name: string
+  isDark: boolean
+  colors: Record<string, string>
+}
 export declare const JOURNAL_THEME_ID: 'journal_b1'
 export declare const JOURNAL_THEME_NAME: string
 export declare const JOURNAL_TOKENS: Record<string, string>

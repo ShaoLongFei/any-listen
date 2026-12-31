@@ -1,7 +1,8 @@
 import { buildLegacyColors } from './skins/colorBuilder.mjs'
-import { SKIN_DEFINITIONS } from './skins/definitions.mjs'
+import { DEFAULT_SKIN_ID, SKIN_DEFINITIONS } from './skins/definitions.mjs'
 import { resolveSkinMeta } from './skins-meta.js'
 
+export const DEFAULT_THEME_ID = DEFAULT_SKIN_ID
 export const JOURNAL_THEME_ID = 'journal_b1'
 export const JOURNAL_THEME_NAME = '唱片月刊'
 
@@ -151,6 +152,23 @@ export const getJournalThemeSetting = () => ({
 
 const SKIN_DEF_MAP = Object.fromEntries(SKIN_DEFINITIONS.map((skin) => [skin.id, skin]))
 
+const defaultSkinDef = SKIN_DEF_MAP[DEFAULT_SKIN_ID]
+const defaultLegacyColors = Object.freeze(buildLegacyColors(defaultSkinDef))
+
+export const DEFAULT_THEME_SETTING = Object.freeze({
+  id: defaultSkinDef.id,
+  name: defaultSkinDef.name,
+  isDark: defaultSkinDef.isDark,
+  colors: defaultLegacyColors,
+})
+
+export const getDefaultThemeSetting = () => ({
+  id: defaultSkinDef.id,
+  name: defaultSkinDef.name,
+  isDark: defaultSkinDef.isDark,
+  colors: { ...defaultLegacyColors },
+})
+
 export const resolveSkinThemeSetting = (skinId) => {
   const meta = resolveSkinMeta(skinId)
   if (meta.id === JOURNAL_THEME_ID) {
@@ -158,7 +176,7 @@ export const resolveSkinThemeSetting = (skinId) => {
   }
   const def = SKIN_DEF_MAP[meta.id]
   if (!def) {
-    return getJournalThemeSetting()
+    return getDefaultThemeSetting()
   }
   return {
     id: def.id,

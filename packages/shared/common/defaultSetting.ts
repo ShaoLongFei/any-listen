@@ -144,10 +144,10 @@ const defaultSetting: Koda.AppSetting = {
   // 'tray.isToTray': false,
   'tray.themeId': 1,
 
-  // Fixed B1 "唱片月刊" theme; legacy theme keys are kept for stored-data compatibility only.
-  'theme.id': 'journal_b1',
-  'theme.lightId': 'journal_b1',
-  'theme.darkId': 'black',
+  // Default Koda Aurora Night skin; light companion is Aurora Day.
+  'theme.id': 'koda_aurora_night',
+  'theme.lightId': 'koda_aurora',
+  'theme.darkId': 'koda_aurora_night',
 
   'extension.onlineExtensionHost': '',
   'extension.ghMirrorHosts': 'https://ghproxy.net\nhttps://gh-proxy.com\nhttps://ghproxy.cn\nhttps://github.moeyy.xyz',

@@ -4,11 +4,19 @@ import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
-import { JOURNAL_LEGACY_THEME_COLORS, JOURNAL_THEME_ID, JOURNAL_THEME_SETTING, getJournalThemeSetting } from './journal.js'
+import {
+  DEFAULT_THEME_ID,
+  DEFAULT_THEME_SETTING,
+  JOURNAL_LEGACY_THEME_COLORS,
+  JOURNAL_THEME_ID,
+  JOURNAL_THEME_SETTING,
+  getDefaultThemeSetting,
+  getJournalThemeSetting,
+} from './journal.js'
 
 const tokensCssUrl = new URL('./journal-tokens.css', import.meta.url)
 
-test('canonical B1 theme object locks appearance to Journal B1', () => {
+test('canonical B1 theme object stays backward-compatible while default theme is Koda Aurora Night', () => {
   assert.equal(JOURNAL_THEME_ID, 'journal_b1')
   assert.equal(JOURNAL_THEME_SETTING.isDark, false)
   assert.equal(JOURNAL_LEGACY_THEME_COLORS['--color-primary'], 'rgb(136 52 73)')
@@ -17,39 +25,51 @@ test('canonical B1 theme object locks appearance to Journal B1', () => {
   assert.equal(JOURNAL_LEGACY_THEME_COLORS['--color-app-background'], '#f1eadf')
   assert.equal(JOURNAL_LEGACY_THEME_COLORS['--background-image'], 'none')
   assert.deepEqual(getJournalThemeSetting().colors, JOURNAL_LEGACY_THEME_COLORS)
+
+  assert.equal(DEFAULT_THEME_ID, 'koda_aurora_night')
+  assert.equal(DEFAULT_THEME_SETTING.id, 'koda_aurora_night')
+  assert.equal(DEFAULT_THEME_SETTING.isDark, true)
+  assert.equal(DEFAULT_THEME_SETTING.colors['--color-primary'], 'rgb(255 120 130)')
+  assert.equal(DEFAULT_THEME_SETTING.colors['--color-primary-light-1000'], '#110e1c')
+  assert.equal(DEFAULT_THEME_SETTING.colors['--color-content-background'], '#110e1c')
+  assert.equal(DEFAULT_THEME_SETTING.colors['--color-app-background'], '#161224')
+  assert.deepEqual(getDefaultThemeSetting().colors, DEFAULT_THEME_SETTING.colors)
 })
 
-test('journal-tokens.css contains B1 palette, accessibility rules and legacy compatibility mapping', async () => {
+test('journal-tokens.css contains Koda Aurora Night default palette, accessibility rules and legacy compatibility mapping', async () => {
   const css = await readFile(tokensCssUrl, 'utf8')
   for (const required of [
-    '--journal-paper: #faf6ed',
-    '--journal-side: #f1eadf',
-    '--journal-surface: #fffbf4',
-    '--journal-ink: #322d29',
-    '--journal-muted: #71645c',
-    '--journal-line: #d9cfc1',
-    '--journal-accent: #883449',
-    '--journal-wash: #eadbd5',
-    '--journal-scroll-thumb: #938578',
-    '--journal-success: #52684d',
-    '--journal-error: #a43e36',
+    'color-scheme: dark',
+    '--journal-paper: #110e1c',
+    '--journal-side: #161224',
+    '--journal-surface: #1d1830',
+    '--journal-ink: #f4f0fa',
+    '--journal-muted: #aba2c2',
+    '--journal-line: #2b2442',
+    '--journal-accent: #ff7882',
+    '--journal-wash: #2f203d',
+    '--journal-scroll-thumb: #483d6b',
+    '--journal-success: #4ad4a0',
+    '--journal-error: #ff6e89',
     ':focus-visible',
     '@media (prefers-reduced-motion: reduce)',
     '@media (forced-colors: active)',
-    '--color-primary: rgb(136 52 73)',
-    '--color-primary-light-1000: #faf6ed',
+    '--color-primary: rgb(255 120 130)',
+    '--color-primary-light-1000: #110e1c',
     '--color-content-background: var(--journal-paper)',
   ]) {
     assert.ok(css.includes(required), `Missing token or rule: ${required}`)
   }
 })
 
-test('defaultSetting never activates holiday happy_new_year skin even in January', async () => {
+test('defaultSetting defaults to Koda Aurora Night and never activates holiday happy_new_year skin even in January', async () => {
   const origGetMonth = Date.prototype.getMonth
   Date.prototype.getMonth = () => 0 // January
   try {
     const mod = await import(`../common/defaultSetting.ts?janTest=${Date.now()}`)
-    assert.equal(mod.default['theme.id'], 'journal_b1')
+    assert.equal(mod.default['theme.id'], 'koda_aurora_night')
+    assert.equal(mod.default['theme.lightId'], 'koda_aurora')
+    assert.equal(mod.default['theme.darkId'], 'koda_aurora_night')
     assert.notEqual(mod.default['theme.id'], 'happy_new_year')
     assert.equal(mod.default['playDetail.isDynamicBackground'], false)
     assert.equal(mod.default['playDetail.coverStyle'], 'cd')
@@ -58,18 +78,26 @@ test('defaultSetting never activates holiday happy_new_year skin even in January
   }
 })
 
-test('built view-main and view-lyric HTML inline B1 + all skin tokens at first frame without dom_style injection', async () => {
+test('built view-main and view-lyric HTML inline Koda Aurora Night + all skin tokens at first frame without dom_style injection', async () => {
   for (const rel of ['../../../build/public/index.html', '../../../build/public/lyric/index.html']) {
     const html = await readFile(new URL(rel, import.meta.url), 'utf8')
     assert.ok(html.includes('id="journal-theme-tokens"') || html.includes('id=journal-theme-tokens'), `${rel} missing #journal-theme-tokens`)
-    assert.ok(html.includes('--journal-paper:#faf6ed') || html.includes('--journal-paper: #faf6ed'), `${rel} missing B1 paper token`)
+    assert.ok(html.includes('--journal-paper:#110e1c') || html.includes('--journal-paper: #110e1c'), `${rel} missing Koda Aurora Night paper token`)
+    assert.ok(html.includes('data-skin=koda_aurora_night') || html.includes('data-skin="koda_aurora_night"'), `${rel} missing koda_aurora_night skin CSS`)
+    assert.ok(html.includes('data-skin=koda_aurora') || html.includes('data-skin="koda_aurora"'), `${rel} missing koda_aurora skin CSS`)
     assert.ok(html.includes('data-skin=midnight_vinyl') || html.includes('data-skin="midnight_vinyl"'), `${rel} missing midnight_vinyl skin CSS`)
     assert.ok(html.includes('data-skin=ip_spongebob') || html.includes('data-skin="ip_spongebob"'), `${rel} missing ip_spongebob skin CSS`)
+    assert.ok(html.includes('koda_aurora_night'), `${rel} missing koda_aurora_night default bootstrap id`)
     assert.ok(html.includes('koda.skin-id'), `${rel} missing koda localStorage bootstrap key`)
     assert.ok(html.includes('any-listen.skin-id'), `${rel} missing legacy localStorage migration fallback key`)
     assert.ok(html.includes('Content-Security-Policy'), `${rel} missing CSP header`)
     assert.ok(!html.includes('dom_style'), `${rel} should not dynamically inject dom_style theme overrides`)
   }
+  const mainHtml = await readFile(new URL('../../../build/public/index.html', import.meta.url), 'utf8')
+  assert.ok(
+    mainHtml.includes('content="#110e1c"') || mainHtml.includes('content=#110e1c'),
+    'view-main index.html missing dark #110e1c theme-color meta'
+  )
 })
 
 test('view-lyric theme action syncs data-skin without clobbering user lyric colors', async () => {
@@ -132,11 +160,22 @@ const contrastRatio = (hex1, hex2) => {
   return (bright + 0.05) / (dark + 0.05)
 }
 
-test('SKIN_LIST exposes all 15 curated skins (7 style + 8 ip) with journal_b1 fallback', async () => {
-  const { SKIN_LIST, SKIN_MAP, VALID_SKIN_IDS, resolveSkinMeta } = await import('./skins-meta.js')
+test('SKIN_LIST exposes all 19 curated skins (9 style + 10 ip) with koda_aurora_night default and journal_b1 preserved', async () => {
+  const {
+    DEFAULT_DARK_SKIN_ID,
+    DEFAULT_LIGHT_SKIN_ID,
+    DEFAULT_SKIN_ID,
+    DEFAULT_THEME_COLOR,
+    SKIN_LIST,
+    SKIN_MAP,
+    VALID_SKIN_IDS,
+    resolveSkinMeta,
+  } = await import('./skins-meta.js')
   const { resolveSkinThemeSetting } = await import('./journal.js')
 
   const expectedStyle = [
+    'koda_aurora_night',
+    'koda_aurora',
     'journal_b1',
     'midnight_vinyl',
     'morning_mist',
@@ -158,13 +197,22 @@ test('SKIN_LIST exposes all 15 curated skins (7 style + 8 ip) with journal_b1 fa
     'ip_hearthstone',
   ]
 
-  assert.equal(SKIN_LIST.length, 17)
-  assert.equal(SKIN_LIST[0].id, 'journal_b1')
+  assert.equal(DEFAULT_SKIN_ID, 'koda_aurora_night')
+  assert.equal(DEFAULT_LIGHT_SKIN_ID, 'koda_aurora')
+  assert.equal(DEFAULT_DARK_SKIN_ID, 'koda_aurora_night')
+  assert.equal(DEFAULT_THEME_COLOR, '#110e1c')
+
+  assert.equal(SKIN_LIST.length, 19)
+  assert.equal(SKIN_LIST[0].id, 'koda_aurora_night')
+  assert.equal(SKIN_LIST[1].id, 'koda_aurora')
+  assert.equal(SKIN_LIST[2].id, 'journal_b1')
   assert.deepEqual(SKIN_LIST.filter((s) => s.group === 'style').map((s) => s.id), expectedStyle)
   assert.deepEqual(SKIN_LIST.filter((s) => s.group === 'ip').map((s) => s.id), expectedIp)
   assert.deepEqual(VALID_SKIN_IDS, [...expectedStyle, ...expectedIp])
-  assert.equal(Object.keys(SKIN_MAP).length, 17)
+  assert.equal(Object.keys(SKIN_MAP).length, 19)
 
+  assert.equal(resolveSkinMeta('koda_aurora_night').name, '声章极光 · 夜')
+  assert.equal(resolveSkinMeta('koda_aurora').name, '声章极光 · 昼')
   assert.equal(resolveSkinMeta('ip_ghibli_summer').name, '宫崎骏')
   assert.equal(resolveSkinMeta('ip_pokemon').name, '皮卡丘')
   assert.equal(resolveSkinMeta('ip_star_rail').name, '星穹铁道')
@@ -172,17 +220,27 @@ test('SKIN_LIST exposes all 15 curated skins (7 style + 8 ip) with journal_b1 fa
   assert.equal(resolveSkinMeta('ip_genshin').name, '原神')
   assert.equal(resolveSkinMeta('ip_hearthstone').name, '炉石传说')
 
-  assert.equal(resolveSkinMeta(null).id, 'journal_b1')
-  assert.equal(resolveSkinMeta('nonexistent_deleted_skin').id, 'journal_b1')
+  assert.equal(resolveSkinMeta(null).id, 'koda_aurora_night')
+  assert.equal(resolveSkinMeta('nonexistent_deleted_skin').id, 'koda_aurora_night')
+  assert.equal(resolveSkinMeta('journal_b1').id, 'journal_b1')
 
   const darkTheme = resolveSkinThemeSetting('midnight_vinyl')
   assert.equal(darkTheme.id, 'midnight_vinyl')
   assert.equal(darkTheme.isDark, true)
   assert.equal(darkTheme.colors['--color-primary-light-1000'], '#121110')
-  assert.equal(resolveSkinThemeSetting('deleted_id').id, 'journal_b1')
+
+  const b1Theme = resolveSkinThemeSetting('journal_b1')
+  assert.equal(b1Theme.id, 'journal_b1')
+  assert.equal(b1Theme.isDark, false)
+  assert.equal(b1Theme.colors['--color-primary-light-1000'], '#faf6ed')
+
+  const fallbackTheme = resolveSkinThemeSetting('deleted_id')
+  assert.equal(fallbackTheme.id, 'koda_aurora_night')
+  assert.equal(fallbackTheme.isDark, true)
+  assert.equal(fallbackTheme.colors['--color-primary-light-1000'], '#110e1c')
 })
 
-test('skins-tokens.css defines all 17 skins with required tokens and WCAG AA contrast >= 4.5', async () => {
+test('skins-tokens.css defines all 19 skins with required tokens and WCAG AA contrast >= 4.5', async () => {
   const { SKIN_LIST } = await import('./skins-meta.js')
   const css = await readFile(new URL('./skins-tokens.css', import.meta.url), 'utf8')
 
@@ -275,7 +333,7 @@ test('built web bundle emits all 10 full-size IP backdrop WebPs and not only thu
   }
 })
 
-test('all 17 skins satisfy WCAG AA >= 4.5 for accentInk on accent', async () => {
+test('all 19 skins satisfy WCAG AA >= 4.5 for accentInk on accent', async () => {
   const { SKIN_DEFINITIONS } = await import('./skins/definitions.mjs')
   for (const skin of SKIN_DEFINITIONS) {
     const ratio = contrastRatio(skin.accentInk, skin.accent)

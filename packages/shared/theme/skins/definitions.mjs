@@ -11,10 +11,92 @@ const SERIF_STACK = "Georgia, 'Songti SC', STSong, 'Noto Serif CJK SC', 'Source 
 const SANS_STACK = "-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', system-ui, sans-serif"
 const MONO_DISPLAY_STACK = "'SF Mono', ui-monospace, Menlo, 'PingFang SC', 'Noto Sans CJK SC', monospace"
 
+export const DEFAULT_SKIN_ID = 'koda_aurora_night'
+export const DEFAULT_LIGHT_SKIN_ID = 'koda_aurora'
+export const DEFAULT_DARK_SKIN_ID = 'koda_aurora_night'
+
 export const SKIN_DEFINITIONS = [
   // =========================================================================
-  // Group 1: 质感风格 (7 atmospheric style skins, pure CSS, zero image cost)
+  // Group 1: 质感风格 (9 atmospheric style skins, pure CSS, zero image cost)
   // =========================================================================
+  {
+    id: 'koda_aurora_night',
+    name: '声章极光 · 夜',
+    group: 'style',
+    isDark: true,
+    paper: '#110e1c',
+    side: '#161224',
+    surface: '#1d1830',
+    surfaceSubtle: '#181428',
+    wash: '#2f203d',
+    washSoft: '#221936',
+    washHover: '#2a1f40',
+    washActive: '#3d284d',
+    ink: '#f4f0fa',
+    muted: '#aba2c2',
+    subtle: '#847a9e',
+    line: '#2b2442',
+    lineStrong: '#413763',
+    accent: '#ff7882',
+    accentHover: '#ff9098',
+    accentActive: '#e85d6c',
+    accentInk: '#150e1d',
+    success: '#4ad4a0',
+    successWash: '#12312a',
+    warning: '#f5be62',
+    warningWash: '#332818',
+    error: '#ff6e89',
+    errorWash: '#3d1828',
+    scrollThumb: '#483d6b',
+    scrollHover: '#665794',
+    fontHeading: SANS_STACK,
+    fontBody: SANS_STACK,
+    radii: { xs: '5px', sm: '7px', md: '11px', lg: '15px' },
+    paperTexture:
+      'radial-gradient(circle at 86% 12%, rgb(255 120 130 / 10%), transparent 36%), radial-gradient(circle at 14% 88%, rgb(91 52 232 / 12%), transparent 44%), radial-gradient(circle at 52% 0%, rgb(225 50 121 / 6%), transparent 40%)',
+    paperTextureSize: '100% 100%',
+    paperTexturePosition: '0 0',
+    previewGradient: 'linear-gradient(135deg, #110e1c 0%, #24193a 56%, #451e42 100%)',
+  },
+  {
+    id: 'koda_aurora',
+    name: '声章极光 · 昼',
+    group: 'style',
+    isDark: false,
+    paper: '#faf8fc',
+    side: '#f2edf8',
+    surface: '#ffffff',
+    surfaceSubtle: '#f5f1fa',
+    wash: '#fae1ec',
+    washSoft: '#f5edf9',
+    washHover: '#f5d6e5',
+    washActive: '#f0c4da',
+    ink: '#1c162b',
+    muted: '#5b5170',
+    subtle: '#7b7091',
+    line: '#e1d7ee',
+    lineStrong: '#c7b8dc',
+    accent: '#c92368',
+    accentHover: '#b01b59',
+    accentActive: '#95154a',
+    accentInk: '#ffffff',
+    success: '#237a57',
+    successWash: '#e1f4ec',
+    warning: '#9e6514',
+    warningWash: '#faeed8',
+    error: '#c9314b',
+    errorWash: '#fde5ea',
+    scrollThumb: '#b3a5c7',
+    scrollHover: '#8b7aa6',
+    fontHeading: SANS_STACK,
+    fontBody: SANS_STACK,
+    radii: { xs: '5px', sm: '7px', md: '11px', lg: '15px' },
+    paperTexture:
+      'radial-gradient(circle at 88% 10%, rgb(255 120 130 / 7%), transparent 36%), radial-gradient(circle at 12% 90%, rgb(91 52 232 / 6%), transparent 42%)',
+    paperTextureSize: '100% 100%',
+    paperTexturePosition: '0 0',
+    previewGradient: 'linear-gradient(135deg, #ffffff 0%, #faf8fc 52%, #f9dce9 100%)',
+  },
   {
     id: 'journal_b1',
     name: '唱片月刊',
