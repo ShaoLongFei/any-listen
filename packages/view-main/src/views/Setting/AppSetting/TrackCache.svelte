@@ -498,11 +498,12 @@
     display: flex;
     flex-flow: column nowrap;
     gap: 14px;
-    max-width: 720px;
+    width: 100%;
     padding: 16px 18px;
     background-color: var(--journal-surface);
     border: 1px solid var(--journal-line);
     border-radius: var(--journal-radius-md);
+    box-shadow: var(--journal-shadow-sm);
   }
 
   .status-bar {

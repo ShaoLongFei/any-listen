@@ -28,7 +28,7 @@
 </div>
 
 <style lang="less">
-  // .settings-item {
-  //   padding-right: 10px;
-  // }
+  .settings-item {
+    min-width: 0;
+  }
 </style>

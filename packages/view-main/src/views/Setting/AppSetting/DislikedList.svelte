@@ -66,11 +66,12 @@
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    max-width: 520px;
-    padding: 12px 14px;
+    width: 100%;
+    padding: 14px 18px;
     background-color: var(--journal-surface);
     border: 1px solid var(--journal-line);
     border-radius: var(--journal-radius-md);
+    box-shadow: var(--journal-shadow-sm);
   }
 
   .metric {

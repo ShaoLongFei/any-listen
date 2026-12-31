@@ -1,6 +1,6 @@
 import { onMount, untrack, type ComponentExports } from 'svelte'
 
-import { i18n } from '@/plugins/i18n'
+import { useI18n } from '@/plugins/i18n.svelte'
 import { clearAppLog, getAppLogs } from '@/shared/ipc/app'
 import { appLogEvent } from '@/shared/ipc/app/event'
 
@@ -15,6 +15,7 @@ export const useAppLog = (data: {
   isBottom: boolean
 }) => {
   let isUnmount = false
+  const i18n = useI18n()
   // eslint-disable-next-line svelte/prefer-svelte-reactivity
   const appLogs = new Map<AnyListen.LogType, string>()
   const appTypes: AnyListen.LogType[] = ['App', 'ExtensionService', 'ProxyService']

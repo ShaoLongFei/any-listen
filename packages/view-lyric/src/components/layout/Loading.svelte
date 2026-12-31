@@ -1,5 +1,9 @@
+<script lang="ts">
+  import { t } from '@/plugins/i18n'
+</script>
+
 <div class="contaoner">
-  <p>Loading...</p>
+  <p>{$t('loading')}</p>
 </div>
 
 <style lang="less">

@@ -206,7 +206,7 @@
     const entries = typeof details.entries === 'number' ? details.entries : null
     if (totalBytes === null && entries === null) return ''
     const parts: string[] = []
-    if (entries !== null) parts.push(`${entries} items`)
+    if (entries !== null) parts.push($t('settings.source_health.cache_entries', { count: entries }))
     if (totalBytes !== null) parts.push(sizeFormate(totalBytes))
     return parts.join(' · ')
   })
@@ -347,7 +347,7 @@
           <div class="kpi-label">{$t('settings.source_health.ws_status')}</div>
           <div class="kpi-primary num">
             {sloData.slo.websocket.activeConnections}
-            <span class="kpi-unit">conn</span>
+            <span class="kpi-unit">{$t('settings.source_health.ws_conn_unit')}</span>
           </div>
           <div class="kpi-sub num">
             {$t('settings.source_health.ws_active', {
@@ -498,7 +498,7 @@
     display: flex;
     flex-flow: column nowrap;
     gap: 14px;
-    max-width: 740px;
+    width: 100%;
   }
 
   .health-toolbar {

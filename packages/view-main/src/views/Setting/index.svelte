@@ -34,26 +34,18 @@
     color: var(--journal-ink);
 
     :global {
-      .settings-item {
-        padding: 14px 0;
-        border-bottom: 1px solid var(--journal-line);
-
-        &:last-child {
-          border-bottom: none;
-        }
-      }
       .settings-item-content {
         margin-left: 0;
       }
+
       .settings-title {
-        margin: 0 0 8px;
-        padding: 0 0 12px;
+        margin: 0;
         font-family: var(--journal-serif);
-        font-size: 20px;
+        font-size: 21px;
         font-weight: 700;
-        letter-spacing: -0.01em;
+        line-height: 1.25;
+        letter-spacing: -0.015em;
         color: var(--journal-ink);
-        border-bottom: 1px solid var(--journal-line);
       }
 
       .p {

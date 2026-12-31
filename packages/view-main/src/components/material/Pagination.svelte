@@ -24,7 +24,7 @@
 </script>
 
 {#if maxPage > 1}
-  <nav class="pagination" aria-label="Pagination">
+  <nav class="pagination" aria-label={$t('pagination__label')}>
     <ul>
       {#if page == 1}
         <li class="disabled">

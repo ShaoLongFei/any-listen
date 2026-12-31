@@ -9,6 +9,14 @@ import About from './About.svelte'
 import Font from './Font.svelte'
 import SkinGallery from './SkinGallery.svelte'
 
+export type SettingNavGroupId = 'personalize' | 'playback' | 'system'
+
+export const SETTING_NAV_GROUPS: ReadonlyArray<{ id: SettingNavGroupId; name: keyof Message }> = [
+  { id: 'personalize', name: 'settings.group.personalize' },
+  { id: 'playback', name: 'settings.group.playback' },
+  { id: 'system', name: 'settings.group.system' },
+]
+
 interface SettingBase<T = unknown> {
   field: keyof AnyListen.AppSetting
   name: keyof Message
@@ -31,6 +39,8 @@ export interface SettingListComponentItem {
   name?: keyof Message
   id?: string
   description?: keyof Message
+  /** Components that render their own full surface card/panel opt out of the outer row card wrapper. */
+  standalone?: boolean
   type: 'component'
   component: () => Promise<{ default: Component }> | Component
 }
@@ -56,25 +66,51 @@ export type SettingListItem = SettingListCommonItem | SettingListComponentItem |
 
 export interface SettingListSection {
   id: string
+  group: SettingNavGroupId
+  icon: string
   name: keyof Message
+  description?: keyof Message
   list: Array<SettingListItem | null>
 }
 export const settings: SettingListSection[] = [
   {
     id: 'appearance',
+    group: 'personalize',
+    icon: 'image',
     name: 'settings.appearance',
+    description: 'settings.desc.appearance',
     list: [
       {
         id: 'appearance.skins',
         type: 'component',
+        standalone: true,
         component: () => SkinGallery,
       },
     ],
   },
   {
     id: 'basic',
+    group: 'personalize',
+    icon: 'gears',
     name: 'settings__basic',
+    description: 'settings.desc.basic',
     list: [
+      {
+        field: 'common.langId',
+        name: 'settings__basic_lang',
+        type: 'radio',
+        enum: langList.map((l) => ({ value: l.locale, name: l.name as keyof Message })),
+      },
+      {
+        name: 'settings.basic.font',
+        type: 'component',
+        component: () => Font,
+      },
+      {
+        field: 'common.isShowAnimation',
+        name: 'settings__basic_animate',
+        type: 'boolean',
+      },
       import.meta.env.VITE_IS_DESKTOP
         ? {
             field: 'tray.enable',
@@ -82,11 +118,6 @@ export const settings: SettingListSection[] = [
             type: 'boolean',
           }
         : null,
-      {
-        field: 'common.isShowAnimation',
-        name: 'settings__basic_animate',
-        type: 'boolean',
-      },
       import.meta.env.VITE_IS_DESKTOP
         ? {
             field: 'common.windowSizeId',
@@ -111,30 +142,33 @@ export const settings: SettingListSection[] = [
             },
           }
         : null,
-      {
-        name: 'settings.basic.font',
-        type: 'component',
-        component: () => Font,
-      },
-      {
-        field: 'common.langId',
-        name: 'settings__basic_lang',
-        type: 'radio',
-        enum: langList.map((l) => ({ value: l.locale, name: l.name as keyof Message })),
-      },
     ],
   },
   {
     id: 'player',
+    group: 'playback',
+    icon: 'headphones',
     name: 'settings__player',
+    description: 'settings.desc.player',
     list: [
-      import.meta.env.VITE_IS_DESKTOP
-        ? {
-            field: 'player.startupAutoPlay',
-            name: 'settings__play_startup_auto_play',
-            type: 'boolean',
-          }
-        : null,
+      {
+        type: 'hr',
+        id: 'player.sec.audio',
+        name: 'settings.section.playback_audio',
+      },
+      {
+        field: 'player.playQuality',
+        name: 'settings.player.music_quality',
+        type: 'radio',
+        enum: (
+          ['128k', '320k', 'flac', 'flac24bit', 'dolby', 'master'] satisfies Array<
+            Exclude<AnyListen.Music.Quality, 'wav' | '192k'>
+          >
+        ).map((l) => ({
+          value: l,
+          name: `settings.player.music_quality_${l}`,
+        })),
+      },
       {
         field: 'player.crossfadeSeconds',
         name: 'settings.player.crossfade',
@@ -153,14 +187,22 @@ export const settings: SettingListSection[] = [
         type: 'boolean',
       },
       {
-        type: 'component',
-        name: 'settings.player.playback_diagnostics',
-        component: async () => import('./PlaybackDiagnostics.svelte'),
-      },
-      {
         field: 'player.isSavePlayTime',
         name: 'settings__play_save_play_time',
         type: 'boolean',
+      },
+      import.meta.env.VITE_IS_DESKTOP
+        ? {
+            field: 'player.startupAutoPlay',
+            name: 'settings__play_startup_auto_play',
+            type: 'boolean',
+          }
+        : null,
+
+      {
+        type: 'hr',
+        id: 'player.sec.lyrics',
+        name: 'settings.section.playback_lyrics',
       },
       {
         field: 'player.isShowLyricTranslation',
@@ -182,6 +224,24 @@ export const settings: SettingListSection[] = [
         name: 'settings.player.play_awlrc',
         type: 'boolean',
       },
+      import.meta.env.VITE_IS_MAC
+        ? {
+            field: 'player.isShowStatusBarLyric',
+            name: 'settings.player.status_bar_lyric',
+            type: 'boolean',
+          }
+        : null,
+
+      {
+        type: 'hr',
+        id: 'player.sec.device',
+        name: 'settings.section.playback_device',
+      },
+      {
+        name: 'settings.player.media_device',
+        type: 'component',
+        component: async () => import('./MediaDevice.svelte'),
+      },
       {
         field: 'player.isMediaDeviceChangedPausePlay',
         name: 'settings.player.media_device_changed_pause_play',
@@ -192,38 +252,20 @@ export const settings: SettingListSection[] = [
         name: 'settings.player.show_task_progress',
         type: 'boolean',
       },
-      import.meta.env.VITE_IS_MAC
-        ? {
-            field: 'player.isShowStatusBarLyric',
-            name: 'settings.player.status_bar_lyric',
-            type: 'boolean',
-          }
-        : null,
-      // t('settings.player.show_task_progress')
-      {
-        field: 'player.playQuality',
-        name: 'settings.player.music_quality',
-        type: 'radio',
-        enum: (
-          ['128k', '320k', 'flac', 'flac24bit', 'dolby', 'master'] satisfies Array<
-            Exclude<AnyListen.Music.Quality, 'wav' | '192k'>
-          >
-        ).map((l) => ({
-          value: l,
-          name: `settings.player.music_quality_${l}`,
-        })),
-      },
-      {
-        name: 'settings.player.media_device',
-        type: 'component',
-        component: async () => import('./MediaDevice.svelte'),
-      },
     ],
   },
   {
     id: 'playDetail',
+    group: 'playback',
+    icon: 'vinyl',
     name: 'settings.play_detail',
+    description: 'settings.desc.playDetail',
     list: [
+      {
+        type: 'hr',
+        id: 'playDetail.sec.cover',
+        name: 'settings.section.play_detail_cover',
+      },
       {
         field: 'playDetail.coverStyle',
         name: 'settings.play_detail.cover_style',
@@ -232,6 +274,22 @@ export const settings: SettingListSection[] = [
           { value: 'cd', name: 'settings.play_detail.cover_style_cd' },
           { value: 'square', name: 'settings.play_detail.cover_style_square' },
         ] satisfies Array<{ value: AnyListen.AppSetting['playDetail.coverStyle']; name: keyof Message }>,
+      },
+
+      {
+        type: 'hr',
+        id: 'playDetail.sec.lyric',
+        name: 'settings.section.play_detail_lyric',
+      },
+      {
+        field: 'playDetail.style.align',
+        name: 'settings.play_detail.style_align',
+        type: 'radio',
+        enum: [
+          { value: 'left', name: 'settings.play_detail.style_align_left' },
+          { value: 'center', name: 'settings.play_detail.style_align_center' },
+          { value: 'right', name: 'settings.play_detail.style_align_right' },
+        ] satisfies Array<{ value: AnyListen.AppSetting['playDetail.style.align']; name: keyof Message }>,
       },
       {
         field: 'playDetail.isDelayScroll',
@@ -248,21 +306,14 @@ export const settings: SettingListSection[] = [
         name: 'settings.play_detail.style_font_weight',
         type: 'boolean',
       },
-      {
-        field: 'playDetail.style.align',
-        name: 'settings.play_detail.style_align',
-        type: 'radio',
-        enum: [
-          { value: 'left', name: 'settings.play_detail.style_align_left' },
-          { value: 'center', name: 'settings.play_detail.style_align_center' },
-          { value: 'right', name: 'settings.play_detail.style_align_right' },
-        ] satisfies Array<{ value: AnyListen.AppSetting['playDetail.style.align']; name: keyof Message }>,
-      },
     ],
   },
   {
     id: 'list',
+    group: 'playback',
+    icon: 'playlist',
     name: 'settings.list',
+    description: 'settings.desc.list',
     // t('settings.list.is_show_action_btn_desc')
     list: [
       {
@@ -284,18 +335,23 @@ export const settings: SettingListSection[] = [
   },
   {
     id: 'hotkey',
+    group: 'playback',
+    icon: 'setting-control',
     name: 'settings.hotkey',
+    description: 'settings.desc.hotkey',
     // t('settings.hotkey')
     list: [
       {
         type: 'component',
         name: 'settings.hotkey.local',
+        standalone: true,
         component: async () => import('./Hotkey/HotkeyLocal.svelte'),
       },
       import.meta.env.VITE_IS_DESKTOP
         ? {
             type: 'component',
             name: 'settings.hotkey.global',
+            standalone: true,
             component: async () => import('./Hotkey/HotkeyGlobal.svelte'),
           }
         : null,
@@ -303,8 +359,34 @@ export const settings: SettingListSection[] = [
   },
   {
     id: 'other',
+    group: 'system',
+    icon: 'folder',
     name: 'settings.other',
+    description: 'settings.desc.other',
     list: [
+      {
+        type: 'hr',
+        id: 'other.sec.storage',
+        name: 'settings.section.other_storage',
+      },
+      {
+        name: 'settings.other.resource_cache',
+        type: 'component',
+        standalone: true,
+        component: async () => import('./TrackCache.svelte'),
+      },
+      {
+        name: 'settings.other.dislike_list',
+        type: 'component',
+        standalone: true,
+        component: async () => import('./DislikedList.svelte'),
+      },
+
+      {
+        type: 'hr',
+        id: 'other.sec.advanced',
+        name: 'settings.section.other_advanced',
+      },
       // t('settings.common.enable_debug_desc')
       {
         field: 'common.enableDebug',
@@ -334,37 +416,51 @@ export const settings: SettingListSection[] = [
             ] satisfies Array<{ value: AnyListen.AppSetting['tray.themeId']; name: keyof Message }>,
           }
         : null,
-      {
-        name: 'settings.other.resource_cache',
-        type: 'component',
-        component: async () => import('./TrackCache.svelte'),
-      },
-      {
-        name: 'settings.other.dislike_list',
-        type: 'component',
-        component: async () => import('./DislikedList.svelte'),
-      },
     ],
   },
   {
     id: 'sourceHealth',
+    group: 'system',
+    icon: 'increase',
     name: 'settings.source_health',
+    description: 'settings.desc.sourceHealth',
     list: [
+      {
+        type: 'hr',
+        id: 'sourceHealth.sec.overview',
+        name: 'settings.section.diag_overview',
+      },
       {
         id: 'sourceHealth.diagnostics',
         name: 'settings.source_health',
         type: 'component',
+        standalone: true,
         component: async () => import('./SourceHealthDiagnostics.svelte'),
+      },
+      {
+        type: 'hr',
+        id: 'sourceHealth.sec.playback',
+        name: 'settings.section.diag_playback',
+      },
+      {
+        type: 'component',
+        name: 'settings.player.playback_diagnostics',
+        standalone: true,
+        component: async () => import('./PlaybackDiagnostics.svelte'),
       },
     ],
   },
   {
     id: 'about',
+    group: 'system',
+    icon: 'info',
     name: 'settings__about',
+    description: 'settings.desc.about',
     list: [
       {
         name: 'settings__about',
         type: 'component',
+        standalone: true,
         component: () => About,
       },
     ],
@@ -372,10 +468,13 @@ export const settings: SettingListSection[] = [
 ]
 
 if (import.meta.env.VITE_IS_DESKTOP) {
-  settings.splice(4, 0, {
+  settings.splice(5, 0, {
     id: 'desktopLyric',
+    group: 'playback',
+    icon: 'lrc_on',
     // t('settings.desktop_lyric.style_font_weight_extended')
     name: 'settings.desktop_lyric',
+    description: 'settings.desc.desktopLyric',
     list: [
       {
         field: 'desktopLyric.enable',

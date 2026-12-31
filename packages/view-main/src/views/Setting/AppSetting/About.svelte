@@ -61,7 +61,7 @@
     display: flex;
     flex-flow: column nowrap;
     gap: 12px;
-    max-width: 64ch;
+    width: 100%;
     padding: 18px 20px;
     font-size: 13.5px;
     line-height: 1.68;
@@ -69,6 +69,7 @@
     background-color: var(--journal-surface);
     border: 1px solid var(--journal-line);
     border-radius: var(--journal-radius-md);
+    box-shadow: var(--journal-shadow-sm);
   }
 
   .about-head {

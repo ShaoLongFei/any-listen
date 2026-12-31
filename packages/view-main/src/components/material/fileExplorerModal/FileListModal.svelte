@@ -169,7 +169,7 @@
         onclick={() => {
           void gotoDir()
         }}
-        aria-label="Home"
+        aria-label={$t('file_explorer.home')}
       >
         <SvgIcon name="home" />
       </Btn>
@@ -180,7 +180,7 @@
             return gotoDir(getParentDir(currentDir, files))
           })
         }}
-        aria-label="Up"
+        aria-label={$t('file_explorer.up')}
       >
         <SvgIcon name="back" />
       </Btn>
@@ -198,7 +198,7 @@
         onclick={() => {
           void gotoDir(currentDir, true)
         }}
-        aria-label="Refresh"
+        aria-label={$t('file_explorer.refresh')}
       >
         <SvgIcon name="reset" />
       </Btn>

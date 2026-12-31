@@ -3,7 +3,7 @@
   import Modal from '@/components/material/Modal.svelte'
   import { setEditing } from '@/modules/hotkey/store/actions'
   import { keyboardEvent } from '@/modules/hotkey/keyboard'
-  import { i18n, t } from '@/plugins/i18n'
+  import { t } from '@/plugins/i18n'
   import { onMount } from 'svelte'
 
   import { showHotkeyCommandModal } from '../CommandModal'
@@ -28,9 +28,9 @@
   const keyLabel = $derived.by(() => {
     if (recording) {
       if (recordKey) return formatHotKeyName(recordKey)
-      return i18n.t('settings.hotkey.input_placeholder')
+      return $t('settings.hotkey.input_placeholder')
     }
-    if (!key) return i18n.t('settings.hotkey.unset')
+    if (!key) return $t('settings.hotkey.unset')
     return formatHotKeyName(key)
   })
 

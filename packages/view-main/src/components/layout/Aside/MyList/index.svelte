@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Position } from '@/components/base/Menu.svelte'
+  import { t } from '@/plugins/i18n'
   import Header from './Header.svelte'
   import List from './List.svelte'
 
@@ -12,7 +13,7 @@
   } = $props()
 </script>
 
-<section class="my-playlists" aria-label="My Playlists">
+<section class="my-playlists" aria-label={$t('my_list')}>
   <Header />
   <List {activeMenuListId} {onopenmenu} />
 </section>

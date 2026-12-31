@@ -1,22 +1,18 @@
 <script lang="ts">
   import Tab from '@/components/base/Tab.svelte'
-  import { i18n, t } from '@/plugins/i18n'
+  import { t } from '@/plugins/i18n'
   import { type ViewType, viewTypes } from './shared'
-  import { useSettingValue } from '@/modules/setting/reactive.svelte'
   import { replace } from '@/plugins/routes'
 
   const { activeview }: { activeview: ViewType } = $props()
-  let langId = useSettingValue('common.langId')
-  const viewList = $derived.by(() => {
-    // eslint-disable-next-line @typescript-eslint/no-unused-expressions
-    langId.val
-    return viewTypes.map((t) => ({ id: t, label: i18n.t(`settings__type_${t}`) }))
-  })
+  const viewList = $derived(viewTypes.map((type) => ({ id: type, label: $t(`settings__type_${type}`) })))
 </script>
 
 <header class="settings-masthead">
   <div class="masthead-top">
-    <h1>{$t('setting')}</h1>
+    <div class="masthead-title">
+      <h1>{$t('setting')}</h1>
+    </div>
     <div class="masthead-tabs">
       <Tab
         list={viewList}
@@ -48,8 +44,15 @@
     min-width: 0;
   }
 
+  .masthead-title {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+
   h1 {
-    margin: 0 0 10px;
+    margin: 0;
     font-family: var(--journal-serif);
     font-size: clamp(20px, 2.2vw, 26px);
     font-weight: 700;
