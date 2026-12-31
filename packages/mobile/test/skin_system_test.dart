@@ -65,9 +65,9 @@ MobileAppServices _createTestServices(MobileDatabase db, Directory tmpDir) {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('SkinRegistry exposes 19 mobile skins (9 style + 10 ip) with Koda Aurora Night default and journal_b1 preserved', () {
-    expect(SkinRegistry.all.length, 19);
-    expect(SkinRegistry.styleSkins.length, 9);
+  test('SkinRegistry exposes 16 mobile skins (6 masterpiece style + 10 ip) with Koda Aurora Night default and pruned IDs falling back cleanly', () {
+    expect(SkinRegistry.all.length, 16);
+    expect(SkinRegistry.styleSkins.length, 6);
     expect(SkinRegistry.ipSkins.length, 10);
     expect(SkinRegistry.defaultSkinId, 'koda_aurora_night');
     expect(SkinRegistry.defaultLightSkinId, 'koda_aurora');
@@ -77,10 +77,15 @@ void main() {
     expect(SkinRegistry.all[2].id, 'journal_b1');
     expect(SkinRegistry.resolve(null).id, 'koda_aurora_night');
     expect(SkinRegistry.resolve('deleted_skin_id').id, 'koda_aurora_night');
+    expect(SkinRegistry.resolve('morning_mist').id, 'koda_aurora_night');
+    expect(SkinRegistry.resolve('neon_night').id, 'koda_aurora_night');
+    expect(SkinRegistry.resolve('ink_xuan').id, 'koda_aurora_night');
     expect(SkinRegistry.resolve('koda_aurora_night').name, '声章极光 · 夜');
     expect(SkinRegistry.resolve('koda_aurora_night').brightness, Brightness.dark);
     expect(SkinRegistry.resolve('koda_aurora').name, '声章极光 · 昼');
     expect(SkinRegistry.resolve('koda_aurora').brightness, Brightness.light);
+    expect(SkinRegistry.resolve('forest_sage').name, '松雾琉璃');
+    expect(SkinRegistry.resolve('retro_tape').name, '工业磁带');
     expect(SkinRegistry.resolve('journal_b1').id, 'journal_b1');
     expect(SkinRegistry.resolve('journal_b1').brightness, Brightness.light);
     expect(SkinRegistry.resolve('midnight_vinyl').brightness, Brightness.dark);

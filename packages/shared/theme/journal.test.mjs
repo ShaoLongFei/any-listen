@@ -167,7 +167,7 @@ const contrastRatio = (hex1, hex2) => {
   return (bright + 0.05) / (dark + 0.05)
 }
 
-test('SKIN_LIST exposes all 19 curated skins (9 style + 10 ip) with koda_aurora_night default and journal_b1 preserved', async () => {
+test('SKIN_LIST exposes all 16 curated skins (6 masterpiece style + 10 ip) with koda_aurora_night default and pruned IDs falling back cleanly', async () => {
   const {
     DEFAULT_DARK_SKIN_ID,
     DEFAULT_LIGHT_SKIN_ID,
@@ -185,10 +185,7 @@ test('SKIN_LIST exposes all 19 curated skins (9 style + 10 ip) with koda_aurora_
     'koda_aurora',
     'journal_b1',
     'midnight_vinyl',
-    'morning_mist',
-    'neon_night',
     'forest_sage',
-    'ink_xuan',
     'retro_tape',
   ]
   const expectedIp = [
@@ -209,17 +206,19 @@ test('SKIN_LIST exposes all 19 curated skins (9 style + 10 ip) with koda_aurora_
   assert.equal(DEFAULT_DARK_SKIN_ID, 'koda_aurora_night')
   assert.equal(DEFAULT_THEME_COLOR, '#110e1c')
 
-  assert.equal(SKIN_LIST.length, 19)
+  assert.equal(SKIN_LIST.length, 16)
   assert.equal(SKIN_LIST[0].id, 'koda_aurora_night')
   assert.equal(SKIN_LIST[1].id, 'koda_aurora')
   assert.equal(SKIN_LIST[2].id, 'journal_b1')
   assert.deepEqual(SKIN_LIST.filter((s) => s.group === 'style').map((s) => s.id), expectedStyle)
   assert.deepEqual(SKIN_LIST.filter((s) => s.group === 'ip').map((s) => s.id), expectedIp)
   assert.deepEqual(VALID_SKIN_IDS, [...expectedStyle, ...expectedIp])
-  assert.equal(Object.keys(SKIN_MAP).length, 19)
+  assert.equal(Object.keys(SKIN_MAP).length, 16)
 
   assert.equal(resolveSkinMeta('koda_aurora_night').name, '声章极光 · 夜')
   assert.equal(resolveSkinMeta('koda_aurora').name, '声章极光 · 昼')
+  assert.equal(resolveSkinMeta('forest_sage').name, '松雾琉璃')
+  assert.equal(resolveSkinMeta('retro_tape').name, '工业磁带')
   assert.equal(resolveSkinMeta('ip_ghibli_summer').name, '宫崎骏')
   assert.equal(resolveSkinMeta('ip_pokemon').name, '皮卡丘')
   assert.equal(resolveSkinMeta('ip_star_rail').name, '星穹铁道')
@@ -229,6 +228,9 @@ test('SKIN_LIST exposes all 19 curated skins (9 style + 10 ip) with koda_aurora_
 
   assert.equal(resolveSkinMeta(null).id, 'koda_aurora_night')
   assert.equal(resolveSkinMeta('nonexistent_deleted_skin').id, 'koda_aurora_night')
+  assert.equal(resolveSkinMeta('morning_mist').id, 'koda_aurora_night')
+  assert.equal(resolveSkinMeta('neon_night').id, 'koda_aurora_night')
+  assert.equal(resolveSkinMeta('ink_xuan').id, 'koda_aurora_night')
   assert.equal(resolveSkinMeta('journal_b1').id, 'journal_b1')
 
   const darkTheme = resolveSkinThemeSetting('midnight_vinyl')
@@ -247,7 +249,7 @@ test('SKIN_LIST exposes all 19 curated skins (9 style + 10 ip) with koda_aurora_
   assert.equal(fallbackTheme.colors['--color-primary-light-1000'], '#110e1c')
 })
 
-test('skins-tokens.css defines all 19 skins with required tokens and WCAG AA contrast >= 4.5', async () => {
+test('skins-tokens.css defines all 16 skins with required tokens and WCAG AA contrast >= 4.5', async () => {
   const { SKIN_LIST } = await import('./skins-meta.js')
   const css = await readFile(new URL('./skins-tokens.css', import.meta.url), 'utf8')
 
@@ -346,7 +348,7 @@ test('built web bundle emits all 10 full-size IP backdrop WebPs and not only thu
   }
 })
 
-test('all 19 skins satisfy WCAG AA >= 4.5 for accentInk on accent', async () => {
+test('all 16 skins satisfy WCAG AA >= 4.5 for accentInk on accent', async () => {
   const { SKIN_DEFINITIONS } = await import('./skins/definitions.mjs')
   for (const skin of SKIN_DEFINITIONS) {
     const ratio = contrastRatio(skin.accentInk, skin.accent)

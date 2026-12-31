@@ -32,7 +32,7 @@
     width: 100%;
     height: 100%;
     padding: 24px;
-    background-color: var(--journal-paper);
+    background: transparent;
     color: var(--journal-ink);
   }
 
@@ -72,7 +72,7 @@
       position: absolute;
       inset: 0 auto 0 0;
       width: 44%;
-      background-color: var(--journal-accent);
+      background: var(--journal-progress-gradient);
       border-radius: 999px;
       animation: journal-slide 1.2s ease-in-out infinite;
     }
