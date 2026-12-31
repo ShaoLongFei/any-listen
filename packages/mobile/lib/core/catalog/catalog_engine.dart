@@ -317,7 +317,7 @@ class CatalogEngine {
           count_ten_thousand: '{num} 万',
           description: '内置多平台在线曲库、榜单、歌单、封面、歌词与热门评论引擎',
           displayName: '在线歌曲信息',
-          'extensionOnlineMetadata.errorVersionTooLow': '当前 Any Listen 版本过低，请更新到最新版本',
+          'extensionOnlineMetadata.errorVersionTooLow': '当前 Koda 版本过低，请更新到最新版本',
           kgName: '酷狗音乐',
           kwName: '酷我音乐',
           mgName: '咪咕音乐',

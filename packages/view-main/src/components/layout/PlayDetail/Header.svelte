@@ -10,7 +10,7 @@
 {#snippet content()}
   <div class="header-inner">
     <div class="brand-kicker">
-      <span class="brand-name">Any Listen</span>
+      <span class="brand-name">Koda</span>
       <span class="sep" aria-hidden="true">·</span>
       <span class="kicker-label">{$t('journal.title')}</span>
     </div>

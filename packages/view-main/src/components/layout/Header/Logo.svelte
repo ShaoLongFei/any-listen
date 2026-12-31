@@ -21,7 +21,7 @@
 </script>
 
 <div class="logo" bind:this={contentDom}>
-  <svg class="header-logo" aria-hidden="true" viewBox="0 0 132.14 92.1" width={size}>
+  <svg class="header-logo" aria-hidden="true" viewBox="0 0 120 120" width={size}>
     <use xlink:href="#icon-header-logo" />
   </svg>
 </div>

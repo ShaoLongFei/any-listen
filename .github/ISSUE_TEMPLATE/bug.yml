@@ -14,7 +14,7 @@ body:
       label: Self-review steps
       description: Review the following items carefully and confirm each one. Issues where the actual situation does not match the required items may be closed.
       options:
-        - label: I searched on [Issue list](https://github.com/any-listen/any-listen/issues?q=is%3Aissue+) and [Discussions](https://github.com/any-listen/any-listen/discussions), no duplicate or related open contents has been found.
+        - label: I searched on [Issue list](https://github.com/ShaoLongFei/koda/issues?q=is%3Aissue+) and [Discussions](https://github.com/ShaoLongFei/koda/discussions), no duplicate or related open contents has been found.
           required: true
         - label: I tried the latest Beta version, but this bug has not been fixed.
           required: true
@@ -22,14 +22,14 @@ body:
           required: true
         - label: I realize that if I do not carefully review these steps and write the issue description thoroughly, my issue may be closed.
           required: true
-        - label: I agree to follow the [Code of Conduct](https://github.com/any-listen/any-listen/blob/main/CODE_OF_CONDUCT.md).
+        - label: I agree to follow the [Code of Conduct](https://github.com/ShaoLongFei/koda/blob/main/CODE_OF_CONDUCT.md).
           required: true
 
   - type: dropdown
     id: check-app-type
     attributes:
       label: App type
-      description: Which edition of Any Listen has this issue?
+      description: Which edition of Koda has this issue?
       options:
         - Desktop
         - Web server
@@ -52,8 +52,8 @@ body:
   - type: input
     id: version
     attributes:
-      label: Any Listen version
-      description: Which version of Any Listen are you using?
+      label: Koda version
+      description: Which version of Koda are you using?
       placeholder: e.g. 0.7.0
     validations:
       required: true

@@ -101,7 +101,7 @@ class _BootstrapAppState extends State<_BootstrapApp> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      'Any Listen',
+                      'Koda',
                       style: JournalTheme.displaySerif(
                         fontSize: 28,
                         color: cs.primary,

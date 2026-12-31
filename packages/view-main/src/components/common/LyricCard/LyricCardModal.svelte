@@ -63,7 +63,7 @@
     if (!visible || !canvasEl) return
     const payload = {
       lines: activeLines,
-      title: $musicInfo.name || 'Any Listen',
+      title: $musicInfo.name || 'Koda',
       singer: $musicInfo.singer || '',
       album: $musicInfo.album || '',
       pic: $musicInfo.pic || '',
@@ -92,7 +92,7 @@
     try {
       const dataUrl = canvasEl.toDataURL('image/png')
       const a = document.createElement('a')
-      const safeName = ($musicInfo.name || 'any-listen').replace(/[\\/:*?"<>|]/g, '_')
+      const safeName = ($musicInfo.name || 'koda').replace(/[\\/:*?"<>|]/g, '_')
       a.download = `${safeName}-postcard.png`
       a.href = dataUrl
       a.click()
@@ -105,7 +105,7 @@
   const handleCopyText = async () => {
     const excerpt = buildExcerptText({
       lines: activeLines,
-      title: $musicInfo.name || 'Any Listen',
+      title: $musicInfo.name || 'Koda',
       singer: $musicInfo.singer || '',
       album: $musicInfo.album || '',
     })

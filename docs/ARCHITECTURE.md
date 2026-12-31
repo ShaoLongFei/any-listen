@@ -1,8 +1,8 @@
-# Any Listen Architecture
+# Koda Architecture
 
 ## Overview
 
-Any Listen is a dual-target music player built as a pnpm monorepo with a fixed **B1「唱片月刊」** visual system:
+Koda is a dual-target music player built as a pnpm monorepo with a fixed **B1「唱片月刊」** visual system:
 
 - **Electron Desktop** (`packages/desktop`): Cross-platform desktop shell (macOS / Windows / Linux) with native window, system tray, desktop lyrics window, and local file dialogs.
 - **Web Server** (`packages/web-server`): Self-hosted Koa HTTP + encrypted WebSocket server with passwordless per-device local account isolation.

@@ -4,7 +4,18 @@
 
 <div class="startup-loading" role="status" aria-live="polite">
   <div class="startup-card">
-    <div class="brand">Any Listen</div>
+    <svg class="brand-wave" viewBox="0 0 120 120" width="52" height="52" fill="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="koda-load-g" x1="14" y1="22" x2="106" y2="96" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#FF7882" />
+          <stop offset="50%" stop-color="#E13279" />
+          <stop offset="100%" stop-color="#5B34E8" />
+        </linearGradient>
+      </defs>
+      <path d="M14 66 C29 94, 46 94, 60 60 C74 26, 91 26, 106 54" stroke="#FF7882" stroke-width="12" stroke-linecap="round" opacity="0.32" />
+      <path class="wave-race" d="M14 56 C29 20, 46 20, 60 60 C74 98, 91 98, 106 62" stroke="url(#koda-load-g)" stroke-width="14.5" stroke-linecap="round" />
+    </svg>
+    <div class="brand">Koda</div>
     <div class="kicker">{$t('journal.title')}</div>
     <div class="pulse-bar" aria-hidden="true"><span></span></div>
     <p class="label">{$t('loading')}</p>
@@ -82,7 +93,30 @@
     }
   }
 
+  .brand-wave {
+    margin-bottom: 2px;
+  }
+
+  .wave-race {
+    stroke-dasharray: 48 18;
+    animation: koda-wave-race 1.5s linear infinite;
+  }
+
+  @keyframes koda-wave-race {
+    0% {
+      stroke-dashoffset: 0;
+    }
+    100% {
+      stroke-dashoffset: -132;
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
+    .wave-race {
+      stroke-dasharray: none;
+      animation: none;
+    }
+
     .pulse-bar span {
       animation: none;
       width: 50%;

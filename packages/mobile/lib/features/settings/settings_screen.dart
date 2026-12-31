@@ -738,7 +738,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(
-                            'Any Listen ${_buildInfo!.shortVersionLabel} (${_buildInfo!.buildType})',
+                            'Koda ${_buildInfo!.shortVersionLabel} (${_buildInfo!.buildType})',
                             style: JournalTheme.monoMeta(
                               fontSize: 11.5,
                               color: tokens.muted,

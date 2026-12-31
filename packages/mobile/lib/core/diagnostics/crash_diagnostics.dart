@@ -78,7 +78,7 @@ class CrashBuildInfo {
   /// Single-line build fingerprint suitable for clipboard copying & issue reports.
   String get copyableSummary {
     final parts = <String>[
-      'Any Listen $shortVersionLabel ($buildType)',
+      'Koda $shortVersionLabel ($buildType)',
       if (formattedBuildTime.isNotEmpty) '编译时间 $formattedBuildTime',
       if (abi.isNotEmpty) abi,
     ];
@@ -242,7 +242,7 @@ class CrashReport {
 
   String toReadableText() {
     final buf = StringBuffer();
-    buf.writeln('=== Any Listen Mobile Diagnostic Report ===');
+    buf.writeln('=== Koda Mobile Diagnostic Report ===');
     buf.writeln('ID: $id');
     buf.writeln('Type: ${type.label} (${type.wireKey})');
     buf.writeln('Time: ${timestamp.toIso8601String()}');

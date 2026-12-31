@@ -167,10 +167,36 @@ export const renderLyricPostcardCanvas = async (
   ctx.strokeRect(36, 36, width - 72, height - 72)
   ctx.globalAlpha = 1
 
-  // Top masthead
+  // Top masthead with W1 dual-phase wave mark + Koda wordmark
+  ctx.save()
+  ctx.translate(padX, 66)
+  ctx.scale(0.22, 0.22)
+  ctx.lineCap = 'round'
+  ctx.strokeStyle = theme.accent
+  ctx.globalAlpha = 0.36
+  ctx.lineWidth = 14
+  ctx.beginPath()
+  ctx.moveTo(14, 66)
+  ctx.bezierCurveTo(29, 94, 46, 94, 60, 60)
+  ctx.bezierCurveTo(74, 26, 91, 26, 106, 54)
+  ctx.stroke()
+  const waveGrad = ctx.createLinearGradient(14, 22, 106, 96)
+  waveGrad.addColorStop(0, '#FF7882')
+  waveGrad.addColorStop(0.48, '#E13279')
+  waveGrad.addColorStop(1, '#5B34E8')
+  ctx.strokeStyle = waveGrad
+  ctx.globalAlpha = 1
+  ctx.lineWidth = 16
+  ctx.beginPath()
+  ctx.moveTo(14, 56)
+  ctx.bezierCurveTo(29, 20, 46, 20, 60, 60)
+  ctx.bezierCurveTo(74, 98, 91, 98, 106, 62)
+  ctx.stroke()
+  ctx.restore()
+
   ctx.fillStyle = theme.muted
   ctx.font = `600 18px ${serifFont}`
-  ctx.fillText('Any Listen', padX, 86)
+  ctx.fillText('Koda', padX + 34, 86)
 
   const dateText = formatPostcardDate(params.date)
   ctx.font = `500 15px ${sansFont}`
@@ -233,7 +259,7 @@ export const renderLyricPostcardCanvas = async (
   const maxMetaWidth = width - padX - 82 - textStartX
   ctx.fillStyle = theme.ink
   ctx.font = `700 26px ${serifFont}`
-  const titleLines = wrapTextLines(ctx, params.title || 'Any Listen', maxMetaWidth).slice(0, 1)
+  const titleLines = wrapTextLines(ctx, params.title || 'Koda', maxMetaWidth).slice(0, 1)
   ctx.fillText(titleLines[0] || '', textStartX, footerTop + 68)
 
   ctx.fillStyle = theme.muted

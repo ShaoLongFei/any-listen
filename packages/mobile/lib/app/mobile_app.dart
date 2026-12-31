@@ -128,7 +128,7 @@ class _AnyListenMobileAppState extends ConsumerState<AnyListenMobileApp>
     SystemChrome.setSystemUIOverlayStyle(overlay);
 
     return MaterialApp.router(
-      title: 'Any Listen',
+      title: 'Koda',
       debugShowCheckedModeBanner: false,
       theme: SkinThemeBuilder.buildTheme(skin),
       routerConfig: _router,

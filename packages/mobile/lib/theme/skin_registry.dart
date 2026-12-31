@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'app_skin.dart';
 
-/// Independent declarative skin registry for Any Listen Mobile (Flutter).
+/// Independent declarative skin registry for Koda Mobile (Flutter).
 ///
 /// Deletion workflow (Mobile):
 ///   1. Remove the unwanted `AppSkinSpec` entry below.

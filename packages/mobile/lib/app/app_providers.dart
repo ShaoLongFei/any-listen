@@ -342,7 +342,7 @@ class MobileAppServices {
           ),
           config: const AudioServiceConfig(
             androidNotificationChannelId: 'com.anylisten.android.playback',
-            androidNotificationChannelName: 'Any Listen 播放控制',
+            androidNotificationChannelName: 'Koda 播放控制',
             androidNotificationOngoing: false,
             androidStopForegroundOnPause: false,
           ),

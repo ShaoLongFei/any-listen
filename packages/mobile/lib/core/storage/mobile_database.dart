@@ -5,7 +5,7 @@ import 'package:sqlite3/sqlite3.dart';
 
 import '../models/music_models.dart';
 
-/// Standalone offline SQLite database (WAL mode) for Any Listen Mobile.
+/// Standalone offline SQLite database (WAL mode) for Koda Mobile.
 /// Mirrors core tables from `packages/shared/app/modules/worker/dbService/tables.ts`.
 class MobileDatabase {
   MobileDatabase._(this._db);

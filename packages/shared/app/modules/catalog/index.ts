@@ -40,7 +40,7 @@ export const pkg: AnyListen.Extension.Manifest = {
   icon: '',
   version: CATALOG_VERSION,
   target_engine: '1.3.0',
-  author: 'Any Listen Built-in',
+  author: 'Koda Built-in',
   homepage: '',
   license: 'Apache-2.0',
   categories: [],

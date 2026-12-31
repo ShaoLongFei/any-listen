@@ -1,19 +1,19 @@
 <div align="center">
 
 <p>
-  <a href="https://github.com/ShaoLongFei/any-listen">
-    <img height="96" src="./docs/images/header-logo.svg" alt="Any Listen Logo" />
+  <a href="https://github.com/ShaoLongFei/koda">
+    <img height="96" src="./docs/images/header-logo.svg" alt="Koda Logo" />
   </a>
   &nbsp;&nbsp;&nbsp;&nbsp;
-  <a href="https://github.com/ShaoLongFei/any-listen">
-    <img height="76" src="./docs/images/header-name.svg" alt="Any Listen" />
+  <a href="https://github.com/ShaoLongFei/koda">
+    <img height="76" src="./docs/images/header-name.svg" alt="Koda" />
   </a>
 </p>
 
-<h3>跨平台私人音乐播放服务</h3>
+<h3>让每一刻，恰逢其声 · Every moment, in tune.</h3>
 
 <p>
-  支持多风格与 IP 联名换肤的私人音乐播放器与自托管 Web 服务，专注<strong>秒开播放、流畅无断流、沉浸乐评与零配置纯净听歌体验</strong>。
+  <strong>Koda</strong>（声章）是一款跨平台私人音乐空间与自托管 Web 服务，专注<strong>秒开播放、流畅无断流、沉浸乐评与零配置纯净听歌体验</strong>。
 </p>
 
 <p>
@@ -37,7 +37,7 @@
 
 ---
 
-> **项目说明**：本仓库基于开源项目 [**any-listen/any-listen**](https://github.com/any-listen/any-listen) 深度重构与二次开发，在保留 Desktop + Web 双端架构的基础上，进一步扩展了**完全独立运行的 Android ARM64 客户端**，并围绕个人与家庭听歌场景进行了全面视觉重塑、底层缓存/预加载重构、多源竞速评分升级与原生音源融合。向原项目作者与开源社区致以诚挚敬意。
+> **项目说明**：**Koda** 源自乐理术语 *Coda*（乐章尾声中独立绽放的一段华彩），最初基于开源项目 [**any-listen/any-listen**](https://github.com/any-listen/any-listen) 深度重构与二次开发，现已解除 Fork 独立演进。在保留 Desktop + Web 双端架构的基础上，扩展了**完全独立运行的 Android ARM64 客户端**，并围绕个人与家庭听歌场景进行了全面视觉重塑、底层缓存/预加载重构、多源竞速评分升级与原生音源融合。向原项目作者与开源社区致以诚挚敬意。
 
 ---
 
@@ -47,14 +47,14 @@
 > 温纸墨色杂志感排版、多平台歌单聚合、居中进度条与底部实时歌词提示。
 
 <p align="center">
-  <img src="./docs/images/screenshot-songlist.png" alt="Any Listen 歌单广场" width="100%" />
+  <img src="./docs/images/screenshot-songlist.png" alt="Koda 歌单广场" width="100%" />
 </p>
 
 ### 播放详情 · 逐字同步歌词 + 常驻多行乐评墙
 > 唱片封面、封面下方「编辑精选 · 乐评」轮播卡、背景左下 → 右上慢速对角漂移多行乐评墙（支持 280 ms 悬停驻留停顿与聚焦阅读），与右侧逐字高亮同步歌词自然融合。
 
 <p align="center">
-  <img src="./docs/images/screenshot-play-detail.png" alt="Any Listen 播放详情页（歌词与乐评墙）" width="100%" />
+  <img src="./docs/images/screenshot-play-detail.png" alt="Koda 播放详情页（歌词与乐评墙）" width="100%" />
 </p>
 
 ---
@@ -186,7 +186,7 @@ pnpm build:android
 pnpm test:canary
 ```
 
-也可直接前往 [**Releases**](https://github.com/ShaoLongFei/any-listen/releases) 下载已编译好的 macOS、Windows 与 Android 安装包。
+也可直接前往 [**Releases**](https://github.com/ShaoLongFei/koda/releases) 下载已编译好的 macOS、Windows 与 Android 安装包。
 
 ---
 

@@ -4,7 +4,7 @@
   import { t } from '@/plugins/i18n'
   import { openUrl } from '@/shared/ipc/app'
 
-  const REPO_URL = 'https://github.com/ShaoLongFei/any-listen'
+  const REPO_URL = 'https://github.com/ShaoLongFei/koda'
   const UPSTREAM_URL = 'https://github.com/any-listen/any-listen'
 </script>
 
@@ -12,7 +12,7 @@
   <div class="settings-about">
     <header class="about-head">
       <div class="about-title-group">
-        <h3>Any Listen</h3>
+        <h3>Koda</h3>
         <span class="about-kicker">{$t('settings__about_edition')}</span>
       </div>
     </header>
