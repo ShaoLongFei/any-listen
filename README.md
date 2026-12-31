@@ -17,9 +17,24 @@
 </p>
 
 <p>
-  <img src="https://img.shields.io/badge/Skins-17%20%E5%A5%97%E9%A3%8E%E6%A0%BC%E4%B8%8E%20IP%20%E7%9A%AE%E8%82%A4-883449?style=flat-square" alt="17 套风格与 IP 皮肤" />
-  <img src="https://img.shields.io/badge/Targets-Desktop%20%C2%B7%20Web%20%C2%B7%20Android-322d29?style=flat-square" alt="Desktop · Web · Android" />
-  <img src="https://img.shields.io/badge/Stack-Svelte%205%20%C2%B7%20Electron%20%C2%B7%20Node.js%20%C2%B7%20Flutter-71645c?style=flat-square" alt="Tech Stack" />
+  <a href="https://github.com/ShaoLongFei/koda/actions/workflows/ci.yml">
+    <img src="https://img.shields.io/github/actions/workflow/status/ShaoLongFei/koda/ci.yml?branch=main&style=flat-square&label=CI" alt="CI Status" />
+  </a>
+  <a href="https://github.com/ShaoLongFei/koda/actions/workflows/ci.yml">
+    <img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/ShaoLongFei/koda/badges/coverage-total.json&style=flat-square" alt="Unit Test Coverage" />
+  </a>
+  <a href="https://github.com/ShaoLongFei/koda/actions/workflows/ci.yml">
+    <img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/ShaoLongFei/koda/badges/coverage-node.json&style=flat-square" alt="Node/TS Test Coverage" />
+  </a>
+  <a href="https://github.com/ShaoLongFei/koda/actions/workflows/ci.yml">
+    <img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/ShaoLongFei/koda/badges/coverage-mobile.json&style=flat-square" alt="Flutter Test Coverage" />
+  </a>
+</p>
+
+<p>
+  <img src="https://img.shields.io/badge/Skins-16%20%E5%A5%97%E9%A3%8E%E6%A0%BC%E4%B8%8E%20IP%20%E7%9A%AE%E8%82%A4-E13279?style=flat-square" alt="16 套风格与 IP 皮肤" />
+  <img src="https://img.shields.io/badge/Targets-Desktop%20%C2%B7%20Web%20%C2%B7%20Android-5B34E8?style=flat-square" alt="Desktop · Web · Android" />
+  <img src="https://img.shields.io/badge/Stack-Svelte%205%20%C2%B7%20Electron%20%C2%B7%20Node.js%20%C2%B7%20Flutter-2B253A?style=flat-square" alt="Tech Stack" />
   <img src="https://img.shields.io/badge/License-AGPL%20v3.0%20(Non--Commercial)-52684d?style=flat-square" alt="License" />
 </p>
 
@@ -61,8 +76,8 @@
 
 ## 核心特性
 
-### 1. 多风格与 IP 联名换肤系统
-- **17 套精选皮肤**：内置 7 套风格主题（唱片月刊、深夜黑胶、晨雾极简、霓虹夜幕、森语松雾、宣纸水墨、复古磁带）与 10 套 IP 联名皮肤（海绵宝宝、哆啦A梦、王者荣耀、凡人修仙传、宫崎骏、皮卡丘、星穹铁道、海贼王、原神、炉石传说），配备专属背景与导航 Q 版角色贴纸图标（含「我的下载」专属图标），Web / 桌面端与移动端独立适配、无换肤闪烁。
+### 1. 多材质换肤与 IP 联名视觉系统
+- **16 套精选皮肤（全端 WCAG AA 对比度校验）**：内置 **6 套无重叠风格主题**（声章极光 · 夜〔默认暗色玻璃〕、声章极光 · 昼〔浅色极光玻璃〕、唱片月刊〔暖纸衬线〕、深夜黑胶〔暖暗黑胶香槟金〕、松雾琉璃〔清透植物玻璃〕、工业磁带〔哑光炭黑等宽〕）与 **10 套 IP 联名皮肤**（海绵宝宝、哆啦A梦、王者荣耀、凡人修仙传、宫崎骏、皮卡丘、星穹铁道、海贼王、原神、炉石传说），配备专属背景与导航 Q 版角色贴纸图标（含「我的下载」专属图标），支持玻璃/纸张/模拟多材质体系与原子级无闪烁切换。
 - **黑胶唱盘与歌词诗笺**：播放详情页默认采用带唱臂的旋转黑胶唱盘视图（可在设置中切换回唱片封套样式），并内置「歌词诗笺」生成器，支持挑选歌词段落一键导出 2× 高清 PNG 卡片。
 - **专注在线音源与本地缓存**：Web 默认全屏免密直达，全面移除本地音乐扫描、WebDAV 与远程列表等冗余入口，只保留纯粹的在线音源聚合与本地缓存听歌体验。
 - **居中进度条**：底栏播放条采用「当前时间 — 居中进度条 — 总时长」布局，操作直观平衡。
@@ -127,7 +142,7 @@ flowchart LR
 │       ├── host-core/  # Desktop 与 Web Server 统一的 Preload、IPC、扩展编排与业务 Host 共享层
 │       ├── common/     # 跨端共享常量、默认配置与工具函数
 │       ├── contracts/  # 跨端常量与接口契约校验
-│       ├── theme/      # 主题与 17 套皮肤 Design Tokens 及校验测试
+│       ├── theme/      # 主题与 16 套皮肤 Design Tokens 单一真源、自动生成脚本与对比度校验测试
 │       ├── i18n/       # 多语言文案（zh-cn / zh-tw / en-us）
 │       └── scripts/    # 双端构建、统一测试入口、Canary/E2E 验收与自动回滚发布脚本
 └── docs/
@@ -161,13 +176,19 @@ pnpm dev:desktop
 pnpm dev:web
 ```
 
-### 测试、类型检查与构建
+### 测试、覆盖率、类型检查与构建
 
 ```bash
-# 运行全部单元测试与集成测试（tsx + node:test）
+# 运行全部 Node / TypeScript 单元测试与集成测试（tsx + node:test）
 pnpm test
 
-# 对 view-main 与 view-lyric 执行 Svelte/TypeScript 类型检查
+# 运行 Node / TypeScript 测试并生成 LCOV 覆盖率报告与徽章 JSON
+pnpm test:coverage
+
+# 运行全端（Node/TS + Flutter Mobile）单元测试并生成合并覆盖率报告
+pnpm test:coverage:all
+
+# 对全仓库 7 个工作区包执行 TypeScript / Svelte 类型检查
 pnpm check:types
 
 # 同时构建 Desktop 与 Web Server 产物
@@ -185,6 +206,8 @@ pnpm build:android
 # 构建 Web 产物并执行隔离 Canary 端到端健康检查与主题 Token 审计
 pnpm test:canary
 ```
+
+> **自动化覆盖率说明**：每次推送到 `main` 分支时，GitHub Actions（[ci.yml](./.github/workflows/ci.yml)）会自动运行 Node/TS（V8 原生 LCOV）与 Flutter（`flutter test --coverage`）双端测试套件，在 Job Summary 中输出分包覆盖率明细，并自动更新 `badges` 分支上的 Shields.io 动态徽章数据（当前基线：Node/TS **74.8%** · Flutter **71.9%** · 合并总计 **73.7%**）。
 
 也可直接前往 [**Releases**](https://github.com/ShaoLongFei/koda/releases) 下载已编译好的 macOS、Windows 与 Android 安装包。
 

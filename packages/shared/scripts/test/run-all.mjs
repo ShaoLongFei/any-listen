@@ -3,15 +3,16 @@ import { spawnSync } from 'node:child_process'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..')
-const tsxBin = path.join(rootDir, 'packages/shared/scripts/node_modules/.bin/tsx')
+export const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..')
+export const tsxBin = path.join(rootDir, 'packages/shared/scripts/node_modules/.bin/tsx')
 
-const tsxTests = [
+export const tsxTests = [
   'packages/desktop/src/app/userDataMigration.test.ts',
   'packages/web-server/src/middleware/security.test.ts',
   'packages/web-server/src/middleware/shared/stream-file.test.ts',
   'packages/web-server/src/modules/ipc/auth.test.ts',
   'packages/web-server/src/modules/observability/observability.test.ts',
+  'packages/shared/nodejs/request.test.ts',
   'packages/shared/app/modules/resources/coverUrl.test.ts',
   'packages/shared/app/modules/catalog/catalog.test.ts',
   'packages/shared/app/modules/catalog/searchAggregator.test.ts',
@@ -49,11 +50,14 @@ const tsxTests = [
   'packages/view-main/src/modules/player/store/queueNavigation.test.mjs',
 ]
 
-const nodeTests = [
+export const nodeTests = [
+  'packages/desktop/src/modules/theme/theme.test.mjs',
+  'packages/shared/theme/journal.test.mjs',
   'packages/shared/app/modules/worker/extensionService/bundled.test.mjs',
   'packages/shared/app/modules/worker/extensionService/readiness.test.mjs',
   'packages/shared/app/modules/worker/extensionService/vm/hostContext/apis/isolateContext.test.mjs',
   'packages/shared/app/modules/worker/extensionService/vm/hostContext/apis/isolateLimits.test.mjs',
+  'packages/shared/scripts/test/coverage.test.mjs',
   'packages/shared/scripts/test/db-cache-expiry.test.mjs',
   'packages/shared/scripts/test/device-account-isolation.test.mjs',
   'packages/shared/scripts/test/diagnostics-access.test.mjs',
@@ -88,5 +92,8 @@ const run = (cmd, args, label) => {
   }
 }
 
-run(tsxBin, ['--test', ...tsxTests], 'tsx unit/integration suite')
-run(process.execPath, ['--test', ...nodeTests], 'node unit/integration suite')
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+if (isMain) {
+  run(tsxBin, ['--test', ...tsxTests], 'tsx unit/integration suite')
+  run(process.execPath, ['--test', ...nodeTests], 'node unit/integration suite')
+}

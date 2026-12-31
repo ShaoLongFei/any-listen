@@ -42,14 +42,21 @@ jobs:
       - name: Type-check full workspace
         run: pnpm check:types
 
-      - name: Run unit & integration test suite
-        run: pnpm test
+      - name: Run unit & integration tests with coverage
+        run: pnpm test:coverage
+
+      - name: Upload Node/TS coverage artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-node
+          path: coverage/node.lcov
+          retention-days: 14
 
       - name: Build web release bundle
         run: pnpm build:web
 
       - name: Run web release canary smoke suite
-        run: pnpm test:canary
+        run: pnpm test:canary:ci
 
       # Audit policy: currently non-blocking because pnpm-lock.yaml contains known
       # transitive high/critical advisories in build/dev tooling (electron-builder ->
@@ -108,6 +115,90 @@ jobs:
         working-directory: packages/mobile
         run: flutter analyze --no-fatal-infos
 
-      - name: Run Flutter unit & QuickJS runtime tests
+      - name: Run Flutter unit & QuickJS runtime tests with coverage
         working-directory: packages/mobile
-        run: flutter test
+        run: flutter test --coverage
+
+      - name: Upload Flutter coverage artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-mobile
+          path: packages/mobile/coverage/lcov.info
+          retention-days: 14
+
+  coverage-report:
+    name: Coverage Report & Badges
+    needs: [node-ci, flutter-ci]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Download Node/TS coverage
+        uses: actions/download-artifact@v4
+        with:
+          name: coverage-node
+          path: coverage-artifacts/node
+
+      - name: Download Flutter coverage
+        uses: actions/download-artifact@v4
+        with:
+          name: coverage-mobile
+          path: coverage-artifacts/mobile
+
+      - name: Merge coverage & generate Shields.io badge endpoints
+        run: |
+          node packages/shared/scripts/test/coverage.mjs --merge \
+            --node-lcov coverage-artifacts/node/node.lcov \
+            --mobile-lcov coverage-artifacts/mobile/lcov.info \
+            --out-dir coverage
+          cat coverage/summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload merged LCOV & coverage summary
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-merged
+          path: |
+            coverage/lcov.info
+            coverage/coverage-summary.json
+            coverage/badges/
+          retention-days: 30
+
+      - name: Publish live coverage badges to orphan badges branch
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          set -euo pipefail
+          BADGE_DIR="$(mktemp -d)"
+          cp coverage/badges/coverage-total.json "$BADGE_DIR/"
+          cp coverage/badges/coverage-node.json "$BADGE_DIR/"
+          cp coverage/badges/coverage-mobile.json "$BADGE_DIR/"
+          cp coverage/coverage-summary.json "$BADGE_DIR/"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          if git ls-remote --exit-code --heads origin badges >/dev/null 2>&1; then
+            git fetch origin badges:badges
+            git checkout badges
+          else
+            git checkout --orphan badges
+          fi
+
+          git rm -rf . >/dev/null 2>&1 || true
+          cp "$BADGE_DIR"/*.json .
+          git add coverage-total.json coverage-node.json coverage-mobile.json coverage-summary.json
+
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(badges): update coverage badges for ${GITHUB_SHA::7}"
+            git push origin badges
+          else
+            echo "Coverage badges unchanged; skipping push."
+          fi

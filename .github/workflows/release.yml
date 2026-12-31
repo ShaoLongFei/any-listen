@@ -1,62 +1,56 @@
-name: Release
+name: Release Verification
 
 on:
   push:
     tags:
-      - 'desktop-v*'
-      - 'webserver-v*'
-env:
-  DESKTOP_REPO: any-listen-desktop
-  WEBSERVER_REPO: any-listen-web-server-native-lib
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
-  sync-desktop-app:
+  verify-release-bundle:
+    name: Build & Verify Web Release Artifact
     runs-on: ubuntu-latest
-    if: startsWith(github.ref_name, 'desktop-')
+    timeout-minutes: 20
     steps:
-      - name: Checkout desktop app
-        uses: actions/checkout@v6
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
-          repository: any-listen/${{ env.DESKTOP_REPO }}
-          token: ${{ secrets.GH_DESKTOP_PAT }}
+          node-version: 22
+          cache: pnpm
 
-      - name: Checkout monorepo
-        uses: actions/checkout@v6
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check contracts, types, and tests
+        run: |
+          pnpm contracts:check
+          pnpm check:types
+          pnpm test
+
+      - name: Build web release bundle & run canary smoke
+        run: |
+          pnpm build:web
+          pnpm test:canary:ci
+
+      - name: Package web server tarball
+        env:
+          RELEASE_REF: ${{ github.ref_name }}
+        run: |
+          SAFE_REF="${RELEASE_REF//[^a-zA-Z0-9._-]/_}"
+          tar -czf "koda-web-${SAFE_REF}.tar.gz" -C build .
+
+      - name: Upload web release artifact
+        uses: actions/upload-artifact@v4
         with:
-          path: any-listen
-          token: ${{ github.token }}
-
-      - name: Push Code
-        run: |
-          git config user.name "lyswhut"
-          git config user.email "lyswhut@qq.com"
-          git add .
-          tag_formatted=$(echo ${{ github.ref_name }} | sed 's/desktop-v\?//')
-          git commit -m "Release v$tag_formatted"
-          git remote set-url origin https://x-access-token:${{ secrets.GH_DESKTOP_PAT }}@github.com/any-listen/${{ env.DESKTOP_REPO }}.git
-          git push origin main
-
-  sync-web-server:
-    runs-on: ubuntu-latest
-    if: startsWith(github.ref_name, 'webserver-')
-    steps:
-      - name: Checkout web server
-        uses: actions/checkout@v6
-        with:
-          repository: any-listen/${{ env.WEBSERVER_REPO }}
-          submodules: 'true'
-          token: ${{ secrets.GH_WEB_SERVER_PAT }}
-
-      - name: Sync code
-        run: |
-          git submodule update --remote
-
-      - name: Push Code
-        run: |
-          git config user.name "lyswhut"
-          git config user.email "lyswhut@qq.com"
-          git add .
-          tag_formatted=$(echo ${{ github.ref_name }} | sed 's/webserver-v\?//')
-          git commit -m "release: v$tag_formatted"
-          git remote set-url origin https://x-access-token:${{ secrets.GH_WEB_SERVER_PAT }}@github.com/any-listen/${{ env.WEBSERVER_REPO }}.git
-          git push origin main
+          name: koda-web-release
+          path: koda-web-*.tar.gz
+          retention-days: 30

@@ -29,7 +29,10 @@
     "pub:desktop": "pnpm -F @shared/publish pub --type=desktop --commit",
     "pub:web": "pnpm -F @shared/publish pub --type=web-server --commit",
     "test": "node packages/shared/scripts/test/run-all.mjs",
-    "test:canary": "pnpm build:web && node --test packages/shared/scripts/test/web-output.test.mjs packages/shared/theme/journal.test.mjs && bash packages/shared/scripts/test/run-web-canary.sh build",
+    "test:coverage": "node packages/shared/scripts/test/coverage.mjs --node",
+    "test:coverage:all": "node packages/shared/scripts/test/coverage.mjs --all",
+    "test:canary": "pnpm build:web && pnpm test:canary:ci",
+    "test:canary:ci": "node --test packages/shared/scripts/test/web-output.test.mjs packages/shared/theme/journal.test.mjs && bash packages/shared/scripts/test/run-web-canary.sh build",
     "test:e2e": "node packages/shared/scripts/test/run-e2e.mjs",
     "fmt": "oxfmt"
   },
