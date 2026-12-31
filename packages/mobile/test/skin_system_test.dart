@@ -65,13 +65,24 @@ MobileAppServices _createTestServices(MobileDatabase db, Directory tmpDir) {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('SkinRegistry exposes 17 mobile skins (7 style + 10 ip) and resolves fallback cleanly', () {
-    expect(SkinRegistry.all.length, 17);
-    expect(SkinRegistry.styleSkins.length, 7);
+  test('SkinRegistry exposes 19 mobile skins (9 style + 10 ip) with Koda Aurora Night default and journal_b1 preserved', () {
+    expect(SkinRegistry.all.length, 19);
+    expect(SkinRegistry.styleSkins.length, 9);
     expect(SkinRegistry.ipSkins.length, 10);
-    expect(SkinRegistry.all.first.id, 'journal_b1');
-    expect(SkinRegistry.resolve(null).id, 'journal_b1');
-    expect(SkinRegistry.resolve('deleted_skin_id').id, 'journal_b1');
+    expect(SkinRegistry.defaultSkinId, 'koda_aurora_night');
+    expect(SkinRegistry.defaultLightSkinId, 'koda_aurora');
+    expect(SkinRegistry.defaultDarkSkinId, 'koda_aurora_night');
+    expect(SkinRegistry.all.first.id, 'koda_aurora_night');
+    expect(SkinRegistry.all[1].id, 'koda_aurora');
+    expect(SkinRegistry.all[2].id, 'journal_b1');
+    expect(SkinRegistry.resolve(null).id, 'koda_aurora_night');
+    expect(SkinRegistry.resolve('deleted_skin_id').id, 'koda_aurora_night');
+    expect(SkinRegistry.resolve('koda_aurora_night').name, '声章极光 · 夜');
+    expect(SkinRegistry.resolve('koda_aurora_night').brightness, Brightness.dark);
+    expect(SkinRegistry.resolve('koda_aurora').name, '声章极光 · 昼');
+    expect(SkinRegistry.resolve('koda_aurora').brightness, Brightness.light);
+    expect(SkinRegistry.resolve('journal_b1').id, 'journal_b1');
+    expect(SkinRegistry.resolve('journal_b1').brightness, Brightness.light);
     expect(SkinRegistry.resolve('midnight_vinyl').brightness, Brightness.dark);
     expect(SkinRegistry.resolve('ip_genshin').name, '原神');
     expect(SkinRegistry.resolve('ip_hearthstone').name, '炉石传说');
@@ -144,13 +155,18 @@ void main() {
     );
     addTearDown(container.dispose);
 
-    expect(container.read(activeSkinIdProvider), 'journal_b1');
-    expect(container.read(activeSkinProvider).id, 'journal_b1');
-
-    container.read(activeSkinIdProvider.notifier).select('midnight_vinyl');
-    expect(container.read(activeSkinIdProvider), 'midnight_vinyl');
+    expect(container.read(activeSkinIdProvider), 'koda_aurora_night');
+    expect(container.read(activeSkinProvider).id, 'koda_aurora_night');
     expect(container.read(activeSkinProvider).brightness, Brightness.dark);
-    expect(db.getSetting('skin_id'), 'midnight_vinyl');
+
+    container.read(activeSkinIdProvider.notifier).select('koda_aurora');
+    expect(container.read(activeSkinIdProvider), 'koda_aurora');
+    expect(container.read(activeSkinProvider).brightness, Brightness.light);
+    expect(db.getSetting('skin_id'), 'koda_aurora');
+
+    container.read(activeSkinIdProvider.notifier).select('journal_b1');
+    expect(container.read(activeSkinIdProvider), 'journal_b1');
+    expect(db.getSetting('skin_id'), 'journal_b1');
   });
 
   test('no mobile feature files or main.dart hardcode JournalColors static constants', () {
@@ -201,7 +217,7 @@ void main() {
     // Top-level Settings shows a compact skin entry, NOT the full inline gallery wall
     expect(find.text('外观与皮肤'), findsOneWidget);
     expect(find.text('主题皮肤'), findsOneWidget);
-    expect(find.textContaining('当前：唱片月刊'), findsOneWidget);
+    expect(find.textContaining('当前：声章极光 · 夜'), findsOneWidget);
     expect(find.byType(SkinGallerySection), findsNothing);
     expect(find.text('质感风格'), findsNothing);
     expect(find.text('IP 联名'), findsNothing);
@@ -321,13 +337,32 @@ void main() {
     // All 4 tabs render Image.asset stickers under ip_spongebob
     expect(find.descendant(of: navBarFinder, matching: find.byType(Image)), findsNWidgets(4));
 
-    // Switch back to default journal_b1 -> restores standard Material Icons
+    // Switch back to default koda_aurora_night -> restores standard Material Icons
     final ctx = tester.element(navBarFinder);
-    ProviderScope.containerOf(ctx).read(activeSkinIdProvider.notifier).select('journal_b1');
+    ProviderScope.containerOf(ctx).read(activeSkinIdProvider.notifier).select(SkinRegistry.defaultSkinId);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 250));
 
     expect(find.descendant(of: navBarFinder, matching: find.byType(Image)), findsNothing);
     expect(find.descendant(of: navBarFinder, matching: find.byType(Icon)), findsNWidgets(4));
+  });
+
+  testWidgets('BuildContext.skinTokens fallback and SkinBackgroundShell render Koda Aurora without BackdropFilter',
+      (tester) async {
+    late AppSkinTokens fallbackTokens;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) {
+            fallbackTokens = context.skinTokens;
+            return const SkinBackgroundShell(child: SizedBox.shrink());
+          },
+        ),
+      ),
+    );
+    expect(fallbackTokens.skinId, 'koda_aurora_night');
+    expect(fallbackTokens.paper, const Color(0xFF110E1C));
+    expect(fallbackTokens.isDark, isTrue);
+    expect(find.byType(BackdropFilter), findsNothing);
   });
 }

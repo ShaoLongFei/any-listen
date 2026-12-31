@@ -24,6 +24,41 @@ class SkinBackgroundShell extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
 
     if (!tokens.hasBackdrop) {
+      final isKodaAurora =
+          tokens.skinId == 'koda_aurora_night' || tokens.skinId == 'koda_aurora';
+      if (isKodaAurora) {
+        final topGlow = tokens.isDark
+            ? const Color(0x26FF7882)
+            : const Color(0x1AE13279);
+        final midGlow = tokens.isDark
+            ? const Color(0x1FE13279)
+            : const Color(0x12FF7882);
+        final bottomGlow = tokens.isDark
+            ? const Color(0x265B34E8)
+            : const Color(0x145B34E8);
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            color: tokens.paper,
+            gradient: LinearGradient(
+              begin: Alignment.topRight,
+              end: Alignment.bottomLeft,
+              colors: isPlayDetail
+                  ? [
+                      Color.alphaBlend(topGlow, tokens.paper),
+                      Color.alphaBlend(midGlow, tokens.paper),
+                      Color.alphaBlend(bottomGlow, tokens.paper),
+                    ]
+                  : [
+                      Color.alphaBlend(topGlow.withValues(alpha: topGlow.a * 0.55), tokens.paper),
+                      tokens.paper,
+                      Color.alphaBlend(bottomGlow.withValues(alpha: bottomGlow.a * 0.55), tokens.paper),
+                    ],
+              stops: const [0.0, 0.48, 1.0],
+            ),
+          ),
+          child: child,
+        );
+      }
       if (!isPlayDetail) {
         return ColoredBox(color: tokens.paper, child: child);
       }

@@ -99,8 +99,18 @@ class _CompactStyleSwatch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hasGradient = skin.previewColors.length >= 2;
     return Container(
-      color: skin.paper,
+      decoration: BoxDecoration(
+        color: hasGradient ? null : skin.paper,
+        gradient: hasGradient
+            ? LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: skin.previewColors,
+              )
+            : null,
+      ),
       padding: const EdgeInsets.all(5),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -356,8 +366,18 @@ class _StyleSwatchPreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hasGradient = skin.previewColors.length >= 2;
     return Container(
-      color: skin.paper,
+      decoration: BoxDecoration(
+        color: hasGradient ? null : skin.paper,
+        gradient: hasGradient
+            ? LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: skin.previewColors,
+              )
+            : null,
+      ),
       padding: const EdgeInsets.all(8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

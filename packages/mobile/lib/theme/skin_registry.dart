@@ -10,12 +10,78 @@ import 'app_skin.dart';
 class SkinRegistry {
   const SkinRegistry._();
 
-  static const String defaultSkinId = 'journal_b1';
+  static const String defaultSkinId = 'koda_aurora_night';
+  static const String defaultLightSkinId = 'koda_aurora';
+  static const String defaultDarkSkinId = 'koda_aurora_night';
 
   static const List<AppSkinSpec> all = [
     // =========================================================================
-    // Group 1: 质感风格 (7 mobile-tuned Material 3 style skins)
+    // Group 1: 质感风格 (9 mobile-tuned Material 3 style skins)
     // =========================================================================
+    AppSkinSpec(
+      id: 'koda_aurora_night',
+      name: '声章极光 · 夜',
+      group: AppSkinGroup.style,
+      brightness: Brightness.dark,
+      seed: Color(0xFFFF7882),
+      paper: Color(0xFF110E1C),
+      surface: Color(0xFF1D1830),
+      surfaceSubtle: Color(0xFF181428),
+      side: Color(0xFF161224),
+      wash: Color(0xFF2F203D),
+      washSoft: Color(0xFF221936),
+      washHover: Color(0xFF2A1F40),
+      washActive: Color(0xFF3D284D),
+      ink: Color(0xFFF4F0FA),
+      muted: Color(0xFFABA2C2),
+      subtle: Color(0xFF847A9E),
+      line: Color(0xFF2B2442),
+      lineStrong: Color(0xFF413763),
+      accent: Color(0xFFFF7882),
+      accentHover: Color(0xFFFF9098),
+      accentActive: Color(0xFFE85D6C),
+      accentInk: Color(0xFF150E1D),
+      success: Color(0xFF4AD4A0),
+      successWash: Color(0xFF12312A),
+      warning: Color(0xFFF5BE62),
+      warningWash: Color(0xFF332818),
+      error: Color(0xFFFF6E89),
+      errorWash: Color(0xFF3D1828),
+      cardRadius: 20,
+      previewColors: [Color(0xFF110E1C), Color(0xFF24193A), Color(0xFF451E42)],
+    ),
+    AppSkinSpec(
+      id: 'koda_aurora',
+      name: '声章极光 · 昼',
+      group: AppSkinGroup.style,
+      brightness: Brightness.light,
+      seed: Color(0xFFC92368),
+      paper: Color(0xFFFAF8FC),
+      surface: Color(0xFFFFFFFF),
+      surfaceSubtle: Color(0xFFF5F1FA),
+      side: Color(0xFFF2EDF8),
+      wash: Color(0xFFFAE1EC),
+      washSoft: Color(0xFFF5EDF9),
+      washHover: Color(0xFFF5D6E5),
+      washActive: Color(0xFFF0C4DA),
+      ink: Color(0xFF1C162B),
+      muted: Color(0xFF5B5170),
+      subtle: Color(0xFF7B7091),
+      line: Color(0xFFE1D7EE),
+      lineStrong: Color(0xFFC7B8DC),
+      accent: Color(0xFFC92368),
+      accentHover: Color(0xFFB01B59),
+      accentActive: Color(0xFF95154A),
+      accentInk: Color(0xFFFFFFFF),
+      success: Color(0xFF237A57),
+      successWash: Color(0xFFE1F4EC),
+      warning: Color(0xFF9E6514),
+      warningWash: Color(0xFFFAEED8),
+      error: Color(0xFFC9314B),
+      errorWash: Color(0xFFFDE5EA),
+      cardRadius: 20,
+      previewColors: [Color(0xFFFFFFFF), Color(0xFFFAF8FC), Color(0xFFF9DCE9)],
+    ),
     AppSkinSpec(
       id: 'journal_b1',
       name: '唱片月刊',

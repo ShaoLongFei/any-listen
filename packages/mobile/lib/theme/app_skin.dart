@@ -2,6 +2,8 @@ import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/material.dart';
 
+import 'skin_registry.dart';
+
 enum AppSkinGroup { style, ip }
 
 class SkinNavIcons {
@@ -385,36 +387,5 @@ class AppSkinTokens extends ThemeExtension<AppSkinTokens> {
 extension AppSkinContextX on BuildContext {
   AppSkinTokens get skinTokens =>
       Theme.of(this).extension<AppSkinTokens>() ??
-      AppSkinTokens.fromSpec(
-        const AppSkinSpec(
-          id: 'journal_b1',
-          name: '唱片月刊',
-          group: AppSkinGroup.style,
-          brightness: Brightness.light,
-          seed: Color(0xFF883449),
-          paper: Color(0xFFFFF8F6),
-          surface: Color(0xFFFFFFFF),
-          surfaceSubtle: Color(0xFFFDF1EE),
-          side: Color(0xFFF7EBE8),
-          wash: Color(0xFFFFD9DF),
-          washSoft: Color(0xFFF1E5E2),
-          washHover: Color(0xFFEBE0DD),
-          washActive: Color(0xFFF4C5CE),
-          ink: Color(0xFF22191B),
-          muted: Color(0xFF524346),
-          subtle: Color(0xFF847376),
-          line: Color(0xFFD7C1C4),
-          lineStrong: Color(0xFFBBA5A9),
-          accent: Color(0xFF8E334B),
-          accentHover: Color(0xFF75263B),
-          accentActive: Color(0xFF5D1B2D),
-          accentInk: Color(0xFFFFFFFF),
-          success: Color(0xFF3E6846),
-          successWash: Color(0xFFDCEFD9),
-          warning: Color(0xFF7D5700),
-          warningWash: Color(0xFFFFDEA8),
-          error: Color(0xFFBA1A1A),
-          errorWash: Color(0xFFFFDAD6),
-        ),
-      );
+      AppSkinTokens.fromSpec(SkinRegistry.resolve(SkinRegistry.defaultSkinId));
 }
