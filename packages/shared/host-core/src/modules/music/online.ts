@@ -7,6 +7,7 @@ import {
   getMusicUrl as defaultGetMusicUrlResource,
   getMusicUrlByExtensionSource as defaultGetMusicUrlByExtensionSource,
 } from '@any-listen/app/modules/resources'
+import { normalizeCoverUrl } from '@any-listen/common/coverUrl'
 import { buildMusicCacheId, getFileType } from '@any-listen/common/tools'
 
 import type { HostAdapter } from '../../adapter'
@@ -145,15 +146,17 @@ export const createMusicOnline = (
     musicInfo: AnyListen.Music.MusicInfo
     isRefresh?: boolean
   }): Promise<AnyListen.IPCMusic.MusicPicInfo> => {
+    const existingPic = normalizeCoverUrl(musicInfo.meta.picUrl)
+    const cachedCover = normalizeCoverUrl(cacheStore.getCoverUrl(musicInfo))
+
     if (!isRefresh) {
-      if (musicInfo.meta.picUrl) {
-        cacheStore.recordCover(musicInfo, musicInfo.meta.picUrl)
+      if (existingPic) {
+        cacheStore.recordCover(musicInfo, existingPic)
         return {
           isFromCache: true,
-          url: musicInfo.meta.picUrl,
+          url: existingPic,
         }
       }
-      const cachedCover = cacheStore.getCoverUrl(musicInfo)
       if (cachedCover) {
         return {
           isFromCache: true,
@@ -161,7 +164,19 @@ export const createMusicOnline = (
         }
       }
     }
-    const url = await getMusicPicResource({ musicInfo })
+
+    const excludeUrls: string[] = []
+    if (isRefresh) {
+      if (musicInfo.meta.picUrl) excludeUrls.push(musicInfo.meta.picUrl)
+      if (existingPic) excludeUrls.push(existingPic)
+      if (cachedCover) excludeUrls.push(cachedCover)
+    }
+
+    const url = await getMusicPicResource({
+      musicInfo,
+      isRefresh,
+      excludeUrls: excludeUrls.length ? excludeUrls : undefined,
+    })
     musicInfo.meta.picUrl = url
     cacheStore.recordCover(musicInfo, url)
     return {

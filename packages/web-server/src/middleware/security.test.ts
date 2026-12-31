@@ -641,3 +641,62 @@ test('deploy-web-release.sh syntax check and smoke probe helpers verify /healthz
   const degradedProbe = await runBashProbe('source "$1"; probe_healthz "$2"')
   assert.notEqual(degradedProbe.status, 0, 'probe_healthz must fail when /healthz is degraded')
 })
+
+test('image proxy injects CDN Referer, retries transient 502/network failures, and sets Cache-Control', async (t) => {
+  const limiter = new ProxyConcurrencyLimiter({ maxConcurrent: 8, retryAfterSeconds: 2 })
+  const seenHeaders: Array<Record<string, string | string[]>> = []
+  let attempts = 0
+
+  const transport: SafeProxyTransport = async (_target, headers) => {
+    attempts += 1
+    seenHeaders.push({ ...headers })
+    if (attempts === 1) {
+      throw new Error('ECONNRESET')
+    }
+    if (attempts === 2) {
+      const errStream = new PassThrough()
+      errStream.end('Bad Gateway')
+      return {
+        statusCode: 502,
+        headers: { 'content-type': 'text/plain' },
+        body: errStream,
+        destroy: () => errStream.destroy(),
+      }
+    }
+    const okStream = new PassThrough()
+    okStream.end('FAKE-JPEG-BYTES')
+    return {
+      statusCode: 200,
+      headers: { 'content-type': 'image/jpeg' },
+      body: okStream,
+      destroy: () => okStream.destroy(),
+    }
+  }
+
+  const dnsResolver: DnsResolver = async () => [{ address: '93.184.216.34', family: 4 }]
+  const app = new Koa()
+  const router = new Router({ prefix: '/api' })
+  router.get(`${PROXY_URL_PATH}/:url`, async (ctx) => {
+    await handleSafeProxyUrlRequest(ctx, ctx.params.url, {
+      limiter,
+      dnsResolver,
+      transport,
+      imageRetryDelaysMs: [5, 10],
+    })
+  })
+  app.use(router.routes())
+
+  const server = app.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => new Promise<void>((resolve) => server.close(() => resolve())))
+  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+
+  const neteasePic = encodeURIComponent('https://p1.music.126.net/abc/cover.jpg')
+  const res = await fetch(`${origin}/api/p_url/${neteasePic}`)
+  assert.equal(res.status, 200)
+  assert.equal(await res.text(), 'FAKE-JPEG-BYTES')
+  assert.equal(attempts, 3)
+  assert.equal(seenHeaders[0].referer, 'https://music.163.com/')
+  assert.equal(res.headers.get('cache-control'), 'public, max-age=86400')
+  assert.equal(limiter.activeCount, 0)
+})

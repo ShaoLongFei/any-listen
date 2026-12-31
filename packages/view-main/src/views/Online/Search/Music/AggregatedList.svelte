@@ -1,5 +1,6 @@
 <script lang="ts">
   import { generateId } from '@any-listen/common/common'
+  import { normalizeCoverUrl } from '@any-listen/common/coverUrl'
   import {
     aggregateSearchResults,
     formatQualityBadge,
@@ -20,7 +21,7 @@
   import { openSingleDownloadModal } from '@/modules/download/actions'
   import { extT } from '@/modules/extension/i18n'
   import { playMusicInfo } from '@/modules/player/reactive.svelte'
-  import { addPlayLaterMusic, playOnlineList } from '@/modules/player/store/actions'
+  import { addPlayLaterMusic, getMusicPicDelay, playOnlineList } from '@/modules/player/store/actions'
   import { search } from '@/modules/resource/search/music/actions'
   import { t } from '@/plugins/i18n'
   import { query } from '@/plugins/routes'
@@ -41,6 +42,63 @@
   let succeededCount = $state(0)
   let failedCount = $state(0)
   let expandedKey = $state<string | null>(null)
+  let resolvedCovers = $state<Record<string, string>>({})
+  const coverHydratingKeys = new Set<string>()
+  const coverCancelers: Array<() => void> = []
+
+  const clearCoverHydrations = () => {
+    for (const cancel of coverCancelers) cancel()
+    coverCancelers.length = 0
+    coverHydratingKeys.clear()
+    resolvedCovers = {}
+  }
+
+  const getGroupCoverCandidates = (group: AggregatedTrackGroup): string[] => {
+    const urls: string[] = []
+    const seen = new Set<string>()
+    const push = (raw: string | null | undefined) => {
+      const normalized = normalizeCoverUrl(raw)
+      if (!normalized || seen.has(normalized)) return
+      seen.add(normalized)
+      urls.push(normalized)
+    }
+    push(resolvedCovers[group.groupKey])
+    push(group.canonical.meta.picUrl)
+    for (const variant of group.variants) {
+      push(variant.meta.picUrl)
+    }
+    return urls
+  }
+
+  const hydrateGroupCover = (group: AggregatedTrackGroup, forceRefresh: boolean) => {
+    const trackKey = `${group.groupKey}:${forceRefresh ? 'refresh' : 'init'}`
+    if (coverHydratingKeys.has(trackKey)) return
+    coverHydratingKeys.add(trackKey)
+    const cancel = getMusicPicDelay(
+      { musicInfo: group.canonical, listId, source: 'search', isRefresh: forceRefresh },
+      (url) => {
+        const normalized = normalizeCoverUrl(url)
+        if (!normalized) return
+        resolvedCovers = { ...resolvedCovers, [group.groupKey]: normalized }
+      }
+    )
+    if (cancel) coverCancelers.push(cancel)
+  }
+
+  $effect(() => {
+    const currentGroups = groups
+    untrack(() => {
+      for (const group of currentGroups) {
+        if (getGroupCoverCandidates(group).length === 0) {
+          hydrateGroupCover(group, false)
+        }
+      }
+    })
+    return () => {
+      for (const cancel of coverCancelers) cancel()
+      coverCancelers.length = 0
+    }
+  })
 
   const beginRequest = latestRequest()
   const keyword = $derived(($query[urlParamKeyMap.query] || '').trim())
@@ -78,6 +136,7 @@
 
   const runAggregatedSearch = (text: string) => {
     const trimmed = text.trim()
+    clearCoverHydrations()
     if (!trimmed || !sources.length) {
       groups = []
       loading = false
@@ -230,6 +289,7 @@
         {@const isPlaying =
           $playMusicInfo?.musicInfo != null &&
           group.variants.some((v) => v.id === $playMusicInfo.musicInfo.id)}
+        {@const coverCandidates = getGroupCoverCandidates(group)}
         <article class="song-card" class:playing={isPlaying} class:expanded={isExpanded} role="listitem">
           <div
             class="card-main"
@@ -246,7 +306,12 @@
           >
             <div class="card-index">{String(idx + 1).padStart(2, '0')}</div>
             <div class="card-cover">
-              <Image src={canonical.meta.picUrl ?? null} alt={canonical.name} />
+              <Image
+                src={coverCandidates[0] ?? null}
+                fallbackSrcs={coverCandidates.slice(1)}
+                alt={canonical.name}
+                onerror={() => hydrateGroupCover(group, true)}
+              />
               {#if isPlaying}
                 <div class="playing-dot" aria-hidden="true">
                   <SvgIcon name="play" />

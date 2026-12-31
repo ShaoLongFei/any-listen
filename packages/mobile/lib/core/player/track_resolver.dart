@@ -13,6 +13,7 @@ import '../sources/lx_source_sandbox.dart';
 import '../sources/source_racer.dart';
 import '../sources/source_scorer.dart';
 import '../storage/mobile_database.dart';
+import '../utils/cover_url_utils.dart';
 import 'cross_platform_track_matcher.dart';
 import 'play_url_cache.dart';
 import 'prefetch_scheduler.dart';
@@ -308,8 +309,12 @@ class TrackResolver {
     MusicTrack track, {
     bool ignoreExistingPicUrl = false,
   }) async {
-    final primary = await catalog.getMusicPic(track, ignoreExistingPicUrl: ignoreExistingPicUrl);
-    if (primary != null && primary.isNotEmpty) return primary;
+    final primary = await catalog.getMusicPic(
+      track,
+      ignoreExistingPicUrl: ignoreExistingPicUrl,
+    );
+    final normalizedPrimary = CoverUrlUtils.normalizeUrl(primary);
+    if (normalizedPrimary != null) return normalizedPrimary;
     return _matcher.searchFallbackCoverUrl(track);
   }
 

@@ -55,6 +55,8 @@ const httpRxp = /^(?:(?:https?|file):\/\/\S+|(?:\.{0,2})\/(?!\/)\S*)$/
 const httpRxpWebServer = /^(?:https?:\/\/\S+|(?:\.{0,2})\/(?!\/)\S*)$/
 const proxyUrlRxp = new RegExp(`^${VIRTUAL_PROTOCOL}`)
 export const allowedUrl = (url: string) => {
-  if (import.meta.env.VITE_IS_DESKTOP) return httpRxp.test(url) || proxyUrlRxp.test(url)
+  if (typeof import.meta.env !== 'undefined' && import.meta.env.VITE_IS_DESKTOP) {
+    return httpRxp.test(url) || proxyUrlRxp.test(url)
+  }
   return httpRxpWebServer.test(url) || proxyUrlRxp.test(url)
 }

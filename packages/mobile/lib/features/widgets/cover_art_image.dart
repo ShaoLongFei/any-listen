@@ -1,17 +1,20 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/utils/cover_url_utils.dart';
 import '../../theme/app_skin.dart';
 
 /// Unified cover image widget that attaches browser User-Agent & CDN Referer
-/// headers so NetEase (`p1/p2.music.126.net`), QQ Music, Kugou, Kuwo, and Migu
-/// CDNs never reject Dart's default `Dart/x.y` User-Agent with HTTP 403.
-class CoverArtImage extends StatelessWidget {
+/// headers, automatically cycles through fallback URLs & degraded CDN variants
+/// on failure, and retries once after a short backoff for transient blips.
+class CoverArtImage extends StatefulWidget {
   const CoverArtImage({
     super.key,
     required this.url,
+    this.fallbackUrls = const <String?>[],
     this.localFilePath,
     this.width,
     this.height,
@@ -22,6 +25,7 @@ class CoverArtImage extends StatelessWidget {
   });
 
   final String? url;
+  final List<String?> fallbackUrls;
   final String? localFilePath;
   final double? width;
   final double? height;
@@ -30,63 +34,13 @@ class CoverArtImage extends StatelessWidget {
   final double iconSize;
   final int thumbnailSize;
 
-  static const String browserUserAgent =
-      'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 '
-      '(KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1';
+  static const String browserUserAgent = CoverUrlUtils.browserUserAgent;
 
-  static String? normalizeUrl(String? raw, {int thumbnailSize = 400}) {
-    if (raw == null) return null;
-    var trimmed = raw.trim();
-    if (trimmed.isEmpty) return null;
-    final lowerRaw = trimmed.toLowerCase();
-    if (lowerRaw == 'no_pic' ||
-        lowerRaw.contains('/undefined/') ||
-        lowerRaw.endsWith('/undefined') ||
-        lowerRaw.contains('/null/')) {
-      return null;
-    }
-    if (trimmed.contains('{size}')) {
-      trimmed = trimmed.replaceAll('{size}', '$thumbnailSize');
-    }
-    if (trimmed.startsWith('//')) {
-      trimmed = 'https:$trimmed';
-    } else if (trimmed.startsWith('http://')) {
-      final lower = trimmed.toLowerCase();
-      if (lower.contains('music.126.net') ||
-          lower.contains('gtimg.cn') ||
-          lower.contains('qq.com')) {
-        trimmed = 'https://${trimmed.substring(7)}';
-      }
-    }
-    if (!trimmed.startsWith('http://') && !trimmed.startsWith('https://')) {
-      return null;
-    }
-    // NetEase CDN supports ?param=400y400 for crisp, fast-loading thumbnails
-    if (trimmed.contains('music.126.net') && !trimmed.contains('?')) {
-      trimmed = '$trimmed?param=${thumbnailSize}y$thumbnailSize';
-    }
-    return trimmed;
-  }
+  static String? normalizeUrl(String? raw, {int thumbnailSize = 400}) =>
+      CoverUrlUtils.normalizeUrl(raw, thumbnailSize: thumbnailSize);
 
-  static Map<String, String> headersForUrl(String url) {
-    final lower = url.toLowerCase();
-    final headers = <String, String>{
-      'User-Agent': browserUserAgent,
-      'Accept': 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
-    };
-    if (lower.contains('music.126.net') || lower.contains('163.com')) {
-      headers['Referer'] = 'https://music.163.com/';
-    } else if (lower.contains('gtimg.cn') || lower.contains('qq.com')) {
-      headers['Referer'] = 'https://y.qq.com/';
-    } else if (lower.contains('kugou.com')) {
-      headers['Referer'] = 'https://www.kugou.com/';
-    } else if (lower.contains('kuwo.cn')) {
-      headers['Referer'] = 'https://www.kuwo.cn/';
-    } else if (lower.contains('migu.cn')) {
-      headers['Referer'] = 'https://music.migu.cn/';
-    }
-    return headers;
-  }
+  static Map<String, String> headersForUrl(String url) =>
+      CoverUrlUtils.headersForUrl(url);
 
   static File? _existingLocalFile(String? rawPath) {
     final trimmed = rawPath?.trim();
@@ -101,50 +55,172 @@ class CoverArtImage extends StatelessWidget {
   }
 
   @override
+  State<CoverArtImage> createState() => _CoverArtImageState();
+}
+
+class _CoverArtImageState extends State<CoverArtImage> {
+  static const Duration _transientRetryDelay = Duration(milliseconds: 700);
+
+  late List<String> _candidates;
+  late String _signature;
+  int _candidateIndex = 0;
+  int _retryRound = 0;
+  bool _waitingRetry = false;
+  bool _exhausted = false;
+  bool _handlingError = false;
+  Timer? _retryTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _rebuildCandidates();
+  }
+
+  @override
+  void didUpdateWidget(covariant CoverArtImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final nextCandidates = CoverUrlUtils.collectCandidateUrls(
+      widget.url,
+      widget.fallbackUrls,
+      thumbnailSize: widget.thumbnailSize,
+    );
+    final nextSig = nextCandidates.join('\n');
+    if (nextSig != _signature) {
+      _retryTimer?.cancel();
+      _retryTimer = null;
+      _candidates = nextCandidates;
+      _signature = nextSig;
+      _candidateIndex = 0;
+      _retryRound = 0;
+      _waitingRetry = false;
+      _exhausted = false;
+      _handlingError = false;
+    }
+  }
+
+  void _rebuildCandidates() {
+    _candidates = CoverUrlUtils.collectCandidateUrls(
+      widget.url,
+      widget.fallbackUrls,
+      thumbnailSize: widget.thumbnailSize,
+    );
+    _signature = _candidates.join('\n');
+    _candidateIndex = 0;
+    _retryRound = 0;
+    _waitingRetry = false;
+    _exhausted = false;
+    _handlingError = false;
+  }
+
+  @override
+  void dispose() {
+    _retryTimer?.cancel();
+    super.dispose();
+  }
+
+  void _advanceAfterError(String failedUrl, int failedRound) {
+    if (!mounted || _handlingError) return;
+    if (_candidateIndex >= _candidates.length) return;
+    if (_candidates[_candidateIndex] != failedUrl || _retryRound != failedRound) {
+      return;
+    }
+    _handlingError = true;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _handlingError = false;
+      if (!mounted) return;
+      if (_candidateIndex >= _candidates.length ||
+          _candidates[_candidateIndex] != failedUrl ||
+          _retryRound != failedRound) {
+        return;
+      }
+
+      // 1. Immediately try the next fallback source or CDN variant
+      if (_candidateIndex + 1 < _candidates.length) {
+        setState(() {
+          _candidateIndex += 1;
+        });
+        return;
+      }
+
+      // 2. After exhausting all candidates once, schedule one delayed transient retry on primary URL
+      if (_retryRound == 0 && _candidates.isNotEmpty) {
+        _retryTimer?.cancel();
+        setState(() {
+          _waitingRetry = true;
+        });
+        _retryTimer = Timer(_transientRetryDelay, () {
+          if (!mounted) return;
+          setState(() {
+            _retryRound = 1;
+            _candidateIndex = 0;
+            _waitingRetry = false;
+          });
+        });
+        return;
+      }
+
+      setState(() {
+        _exhausted = true;
+      });
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final normalized = normalizeUrl(url, thumbnailSize: thumbnailSize);
     final tokens = context.skinTokens;
     final placeholder = Container(
-      width: width,
-      height: height,
+      width: widget.width,
+      height: widget.height,
       color: tokens.washSoft,
       alignment: Alignment.center,
       child: Icon(
         Icons.album_outlined,
-        size: iconSize,
+        size: widget.iconSize,
         color: tokens.subtle,
       ),
     );
 
-    final Widget networkOrPlaceholder = normalized == null
+    final String? activeUrl =
+        (!_exhausted && !_waitingRetry && _candidateIndex < _candidates.length)
+            ? _candidates[_candidateIndex]
+            : null;
+    final int currentRound = _retryRound;
+
+    final Widget networkOrPlaceholder = activeUrl == null
         ? placeholder
         : CachedNetworkImage(
-            imageUrl: normalized,
-            httpHeaders: headersForUrl(normalized),
-            width: width,
-            height: height,
+            key: ValueKey<String>('$activeUrl#$currentRound'),
+            imageUrl: activeUrl,
+            cacheKey: currentRound == 0 ? activeUrl : '$activeUrl#r$currentRound',
+            httpHeaders: CoverUrlUtils.headersForUrl(activeUrl),
+            width: widget.width,
+            height: widget.height,
             fit: BoxFit.cover,
             fadeInDuration: const Duration(milliseconds: 180),
             placeholder: (_, _) => placeholder,
-            errorWidget: (_, _, _) => placeholder,
+            errorWidget: (_, _, _) {
+              _advanceAfterError(activeUrl, currentRound);
+              return placeholder;
+            },
           );
 
-    final localFile = _existingLocalFile(localFilePath);
+    final localFile = CoverArtImage._existingLocalFile(widget.localFilePath);
     final Widget content = localFile != null
         ? Image.file(
             localFile,
-            width: width,
-            height: height,
+            width: widget.width,
+            height: widget.height,
             fit: BoxFit.cover,
             errorBuilder: (_, _, _) => networkOrPlaceholder,
           )
         : networkOrPlaceholder;
 
-    if (isCircle) {
+    if (widget.isCircle) {
       return ClipOval(child: content);
     }
     return ClipRRect(
-      borderRadius: BorderRadius.circular(borderRadius),
+      borderRadius: BorderRadius.circular(widget.borderRadius),
       child: content,
     );
   }

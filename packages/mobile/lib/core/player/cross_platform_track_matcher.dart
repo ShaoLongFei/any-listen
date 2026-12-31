@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 
 import '../catalog/catalog_engine.dart';
 import '../models/music_models.dart';
+import '../utils/cover_url_utils.dart';
 import '../net/network_probe.dart';
 import '../sources/source_racer.dart';
 
@@ -140,17 +141,22 @@ class CrossPlatformTrackMatcher {
     final cleanQuery = '${stripBracketTags(track.name)} $primarySinger'.trim();
     if (cleanQuery.isEmpty) return null;
 
-    // NetEase (wy) and QQ (tx) reliably include high-res album artwork in search results.
-    for (final platform in const ['wy', 'tx']) {
+    // Search alternative platforms in priority order, skipping known-broken CDN placeholders.
+    const platforms = ['wy', 'tx', 'kg', 'kw', 'mg'];
+    final ordered = [
+      ...platforms.where((p) => p != track.source),
+      if (platforms.contains(track.source)) track.source,
+    ];
+    for (final platform in ordered) {
       try {
         final candidates = await catalog
             .searchMusic(source: platform, query: cleanQuery, limit: 6)
             .timeout(const Duration(milliseconds: 2800));
         for (final cand in candidates) {
-          final pic = cand.picUrl?.trim();
-          if (pic == null || !pic.startsWith('http')) continue;
+          final normalized = CoverUrlUtils.normalizeUrl(cand.picUrl);
+          if (normalized == null) continue;
           if (isSameSongCandidate(track, cand)) {
-            return pic;
+            return normalized;
           }
         }
       } catch (_) {

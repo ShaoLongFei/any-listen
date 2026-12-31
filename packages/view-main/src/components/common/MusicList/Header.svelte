@@ -64,7 +64,12 @@
 
 <div class="header">
   <div class="left">
-    <Image src={listinfo.pic} icon={listinfo.picIcon} alt={listinfo.name} />
+    <Image
+      src={listinfo.pic}
+      fallbackSrcs={tracks.slice(0, 5).map((tr) => tr.meta.picUrl)}
+      icon={listinfo.picIcon}
+      alt={listinfo.name}
+    />
   </div>
   <div class="right">
     <div class="info">

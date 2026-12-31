@@ -1,5 +1,6 @@
 import { throttle } from '@any-listen/common/common'
 import { API_PREFIX, PROXY_URL_PATH } from '@any-listen/common/constants'
+import { normalizeCoverUrl } from '@any-listen/common/coverUrl'
 import { buildRealPublicPath } from '@any-listen/common/tools'
 import { isUrl } from '@any-listen/common/utils'
 
@@ -127,27 +128,28 @@ export const buildUrl = (url: string, enableProxy: boolean, proxyServerHost: str
 }
 
 export const checkPicUrl = async (picUrl: string | null | undefined, enableProxy: boolean, proxyServerHost: string) => {
-  if (!picUrl) return true
-  if (!picUrl.startsWith(proxyServerHost)) picUrl = buildUrl(picUrl, enableProxy, proxyServerHost)
+  if (!picUrl) return false
+  const normalized = normalizeCoverUrl(picUrl)
+  if (!normalized) return false
+  const resolved = normalized.startsWith(proxyServerHost)
+    ? normalized
+    : buildUrl(normalized, enableProxy, proxyServerHost)
 
-  return new Promise<boolean>((resolve, reject) => {
+  return new Promise<boolean>((resolve) => {
     const image = new Image(1, 1)
-    image.addEventListener(
-      'load',
-      () => {
-        resolve(true)
-      },
-      { once: true }
-    )
-    image.addEventListener(
-      'error',
-      () => {
-        resolve(false)
-      },
-      { once: true }
-    )
+    let settled = false
+    const finish = (ok: boolean) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      resolve(ok)
+    }
+    const timer = setTimeout(() => finish(false), 8_000)
+    image.referrerPolicy = 'no-referrer'
+    image.addEventListener('load', () => finish(true), { once: true })
+    image.addEventListener('error', () => finish(false), { once: true })
     image.alt = ''
-    image.src = picUrl
+    image.src = resolved
   })
 }
 

@@ -698,6 +698,10 @@ class _AggregatedTrackCard extends ConsumerWidget {
                   children: [
                     CoverArtImage(
                       url: canonical.picUrl,
+                      fallbackUrls: [
+                        for (final v in group.variants)
+                          if (v.picUrl != canonical.picUrl) v.picUrl,
+                      ],
                       localFilePath: localCover,
                       width: 50,
                       height: 50,

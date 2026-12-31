@@ -1,4 +1,5 @@
 import { createCache } from '@any-listen/common/cache'
+import { normalizeCoverUrl } from '@any-listen/common/coverUrl'
 import { checkPicUrl } from '@any-listen/web'
 
 import { appState } from '@/modules/app/store/state'
@@ -52,7 +53,11 @@ interface GetMusicPicInfo extends AnyListen.IPCMusic.GetMusicPicInfo {
 const handleGetMusicPicFromRemote = async (info: AnyListen.IPCMusic.GetMusicPicInfo) => {
   const urlInfo = await getMusicPicFromRemote(info)
   if (urlInfo.isFromCache) {
-    const isValid = await checkPicUrl(urlInfo.url, settingState.setting['network.proxyAllResources'], appState.machineId)
+    const isValid = await checkPicUrl(
+      urlInfo.url,
+      settingState.setting['network.proxyAllResources'],
+      appState.proxyServerHost
+    )
     if (!isValid && !info.isRefresh) {
       return handleGetMusicPicFromRemote({ ...info, isRefresh: true })
     }
@@ -95,11 +100,12 @@ export const clearPicCache = () => {
 export const getMusicPic = async (info: GetMusicPicInfo): Promise<AnyListen.IPCMusic.MusicPicInfo> => {
   if (!info.isRefresh) {
     const cache = getPicFromCache(info.musicInfo.id)
-    if (cache) return cache
+    if (cache && normalizeCoverUrl(cache.url)) return cache
 
-    if (info.musicInfo.meta.picUrl) {
+    const normalizedExisting = normalizeCoverUrl(info.musicInfo.meta.picUrl)
+    if (normalizedExisting) {
       return {
-        url: info.musicInfo.meta.picUrl,
+        url: normalizedExisting,
         isFromCache: true,
       }
     }
@@ -148,12 +154,13 @@ const findUpdatedMusic = (
 export const getMusicPicDelay = (info: GetMusicPicInfo, onUrl: (url: string) => void) => {
   if (!info.isRefresh) {
     const cache = getPicFromCache(info.musicInfo.id)
-    if (cache) {
+    if (cache && normalizeCoverUrl(cache.url)) {
       onUrl(cache.url)
       return
     }
-    if (info.musicInfo.meta.picUrl) {
-      onUrl(info.musicInfo.meta.picUrl)
+    const normalizedExisting = normalizeCoverUrl(info.musicInfo.meta.picUrl)
+    if (normalizedExisting) {
+      onUrl(normalizedExisting)
       return
     }
   }

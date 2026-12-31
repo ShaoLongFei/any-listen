@@ -6,6 +6,7 @@ import path from 'node:path'
 import type { Readable } from 'node:stream'
 
 import { MEDIA_FILE_TYPES, PIC_FILE_TYPES } from '@any-listen/common/constants'
+import { getCoverCdnHeaders } from '@any-listen/common/coverUrl'
 import type Koa from 'koa'
 
 export interface ResolvedAddress {
@@ -453,7 +454,8 @@ export const fetchSafeProxyStream = async (
     options.onValidatedTarget?.(validated, hop)
     redirectChain.push(validated.url.href)
 
-    const hopResponse = await transport(validated, baseHeaders, {
+    const hopHeaders = buildUpstreamHeadersForTarget(baseHeaders, validated.url.href, false)
+    const hopResponse = await transport(validated, hopHeaders, {
       timeoutMs,
       signal: options.signal,
     })
@@ -572,6 +574,67 @@ export const attachStreamRelease = (
 }
 
 const ALLOWED_PROXY_EXTS = new Set<string>([...MEDIA_FILE_TYPES, ...PIC_FILE_TYPES].map((ext) => `.${ext}`))
+const PIC_PROXY_EXTS = new Set<string>(PIC_FILE_TYPES.map((ext) => `.${ext}`))
+const RETRYABLE_UPSTREAM_STATUS_CODES = new Set([408, 429, 500, 502, 503, 504])
+const DEFAULT_IMAGE_RETRY_DELAYS_MS = [200, 500] as const
+
+const isLikelyImageProxyUrl = (rawUrl: string, headers: IncomingHttpHeaders | undefined): boolean => {
+  try {
+    const parsed = new URL(rawUrl)
+    const ext = path.extname(parsed.pathname).toLowerCase()
+    if (ext && PIC_PROXY_EXTS.has(ext)) return true
+    if (ext && !PIC_PROXY_EXTS.has(ext)) return false
+  } catch {
+    return false
+  }
+  const accept = headers?.accept
+  const acceptStr = Array.isArray(accept) ? accept.join(',') : (accept ?? '')
+  return acceptStr.toLowerCase().includes('image/')
+}
+
+const buildUpstreamHeadersForTarget = (
+  baseHeaders: Record<string, string | string[]>,
+  targetUrl: string,
+  isImageRequest: boolean
+): Record<string, string | string[]> => {
+  const headers: Record<string, string | string[]> = { ...baseHeaders }
+  delete headers.referer
+  delete headers.Referer
+  const cdnHeaders = getCoverCdnHeaders(targetUrl)
+  if (cdnHeaders.Referer) {
+    headers.referer = cdnHeaders.Referer
+  }
+  if (isImageRequest) {
+    const hasUa = Object.keys(headers).some((k) => k.toLowerCase() === 'user-agent')
+    if (!hasUa && cdnHeaders['User-Agent']) {
+      headers['user-agent'] = cdnHeaders['User-Agent']
+    }
+    const hasAccept = Object.keys(headers).some((k) => k.toLowerCase() === 'accept')
+    if (!hasAccept && cdnHeaders.Accept) {
+      headers.accept = cdnHeaders.Accept
+    }
+  }
+  return headers
+}
+
+const waitWithAbort = (delayMs: number, signal?: AbortSignal): Promise<void> => {
+  if (delayMs <= 0) return Promise.resolve()
+  return new Promise<void>((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new Error('Aborted'))
+      return
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort)
+      resolve()
+    }, delayMs)
+    const onAbort = () => {
+      clearTimeout(timer)
+      reject(new Error('Aborted'))
+    }
+    signal?.addEventListener('abort', onAbort, { once: true })
+  })
+}
 
 const HOP_BY_HOP_HEADERS = [
   'connection',
@@ -649,6 +712,8 @@ export interface SafeProxyUrlHandlerOptions {
   transport?: SafeProxyTransport
   maxRedirects?: number
   timeoutMs?: number
+  /** Retry backoff delays (ms) for transient image proxy failures (default: [200, 500]). */
+  imageRetryDelaysMs?: readonly number[]
   authorizeRequest?: (ctx: Koa.Context) => Promise<boolean>
   onWarn?: (message: string) => void
   onError?: (message: string, err: unknown) => void
@@ -693,20 +758,68 @@ export const handleSafeProxyUrlRequest = async (
 
   let handedOffToStream = false
   try {
-    const forwardHeaders = filterProxyHeaders(ctx.headers, EXCLUDED_REQUEST_HEADERS)
-    const upstream = await fetchSafeProxyStream(targetUrl, {
-      headers: forwardHeaders,
-      dnsResolver: options.dnsResolver,
-      transport: options.transport,
-      maxRedirects: options.maxRedirects,
-      timeoutMs: options.timeoutMs,
-      signal: abortController.signal,
-      onValidatedTarget: (validated) => {
-        if (!isAllowedProxyExtension(validated.url.href)) {
-          throw new DisallowedProxyExtensionError(validated.url.href)
+    const isImageReq = isLikelyImageProxyUrl(targetUrl, ctx.headers) && !ctx.headers.range
+    const retryDelays = isImageReq ? (options.imageRetryDelaysMs ?? DEFAULT_IMAGE_RETRY_DELAYS_MS) : []
+    const baseForwardHeaders = filterProxyHeaders(ctx.headers, EXCLUDED_REQUEST_HEADERS)
+    const forwardHeaders = buildUpstreamHeadersForTarget(baseForwardHeaders, targetUrl, isImageReq)
+
+    let upstream: SafeProxyFetchResult | null = null
+    let lastError: unknown = null
+    for (let attempt = 0; attempt <= retryDelays.length; attempt++) {
+      if (attempt > 0) {
+        await waitWithAbort(retryDelays[attempt - 1], abortController.signal)
+      }
+      try {
+        const candidate = await fetchSafeProxyStream(targetUrl, {
+          headers: forwardHeaders,
+          dnsResolver: options.dnsResolver,
+          transport: options.transport,
+          maxRedirects: options.maxRedirects,
+          timeoutMs: options.timeoutMs,
+          signal: abortController.signal,
+          onValidatedTarget: (validated) => {
+            if (!isAllowedProxyExtension(validated.url.href)) {
+              throw new DisallowedProxyExtensionError(validated.url.href)
+            }
+          },
+        })
+
+        const isRetryableStatus =
+          isImageReq &&
+          attempt < retryDelays.length &&
+          RETRYABLE_UPSTREAM_STATUS_CODES.has(candidate.statusCode)
+        if (isRetryableStatus) {
+          candidate.body.destroy()
+          options.onWarn?.(
+            `Proxy image upstream ${candidate.statusCode}, retrying (${attempt + 1}/${retryDelays.length}): ${targetUrl}`
+          )
+          continue
         }
-      },
-    })
+
+        upstream = candidate
+        lastError = null
+        break
+      } catch (err) {
+        if (
+          err instanceof SsrfBlockedError ||
+          err instanceof DisallowedProxyExtensionError ||
+          abortController.signal.aborted
+        ) {
+          throw err
+        }
+        lastError = err
+        if (!isImageReq || attempt >= retryDelays.length) {
+          throw err
+        }
+        options.onWarn?.(
+          `Proxy image upstream error, retrying (${attempt + 1}/${retryDelays.length}): ${targetUrl} (${String(err)})`
+        )
+      }
+    }
+
+    if (!upstream) {
+      throw lastError ?? new Error('Proxy upstream unavailable')
+    }
 
     if (!upstream.statusCode || upstream.statusCode < 200 || (upstream.statusCode >= 300 && upstream.statusCode !== 304)) {
       upstream.body.destroy()
@@ -717,6 +830,12 @@ export const handleSafeProxyUrlRequest = async (
     }
 
     const responseHeaders = filterProxyResponseHeaders(upstream.headers)
+    if (isImageReq && upstream.statusCode === 200 && !responseHeaders['cache-control']) {
+      const contentType = String(responseHeaders['content-type'] ?? '').toLowerCase()
+      if (!contentType || contentType.startsWith('image/')) {
+        responseHeaders['cache-control'] = 'public, max-age=86400'
+      }
+    }
     ctx.status = upstream.statusCode
     for (const [k, v] of Object.entries(responseHeaders)) {
       if (!v) continue

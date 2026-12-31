@@ -238,6 +238,9 @@ class _CollectionDetailPageState extends ConsumerState<CollectionDetailPage> {
                               ),
                               child: CoverArtImage(
                                 url: widget.coverUrl,
+                                fallbackUrls: [
+                                  for (final t in _tracks.take(5)) t.picUrl,
+                                ],
                                 width: 108,
                                 height: 108,
                                 borderRadius: 18,

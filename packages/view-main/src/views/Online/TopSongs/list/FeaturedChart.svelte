@@ -92,7 +92,7 @@
 <article bind:this={cardEl} class="featured-card" data-chart-id={item.id}>
   <div class="card-head">
     <a class="cover" href={detailUrl} {@attach link()} aria-label={item.name}>
-      <Image src={item.pic} alt={item.name} />
+      <Image src={item.pic} fallbackSrcs={tracks.map((tr) => tr.meta.picUrl)} alt={item.name} />
     </a>
     <div class="head-meta">
       <a class="chart-title" href={detailUrl} {@attach link()} title={item.name}>
