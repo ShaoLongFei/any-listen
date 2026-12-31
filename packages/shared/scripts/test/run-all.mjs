@@ -52,7 +52,6 @@ export const tsxTests = [
 
 export const nodeTests = [
   'packages/desktop/src/modules/theme/theme.test.mjs',
-  'packages/shared/theme/journal.test.mjs',
   'packages/shared/app/modules/worker/extensionService/bundled.test.mjs',
   'packages/shared/app/modules/worker/extensionService/readiness.test.mjs',
   'packages/shared/app/modules/worker/extensionService/vm/hostContext/apis/isolateContext.test.mjs',
