@@ -342,7 +342,7 @@
     font-size: 13px;
     font-weight: 700;
     letter-spacing: 0.04em;
-    color: var(--journal-accent, #883449);
+    color: var(--journal-accent);
 
     :global(svg) {
       width: 15px;
@@ -354,19 +354,19 @@
     width: 7px;
     height: 7px;
     border-radius: 50%;
-    background: var(--journal-accent, #883449);
+    background: var(--journal-accent);
     display: inline-block;
   }
 
   .roam-subtitle {
     margin: 4px 0 0;
     font-size: 12.5px;
-    color: var(--journal-muted, #71645c);
+    color: var(--journal-muted);
     line-height: 1.45;
   }
 
   .pivot-notice {
-    color: var(--journal-accent, #883449);
+    color: var(--journal-accent);
     font-weight: 600;
   }
 
@@ -386,7 +386,7 @@
   .mode-btn {
     border: none;
     background: transparent;
-    color: var(--journal-muted, #71645c);
+    color: var(--journal-muted);
     font-size: 12.5px;
     font-weight: 500;
     padding: 5px 11px;
@@ -395,14 +395,14 @@
     transition: background 0.15s ease, color 0.15s ease;
 
     &:hover:not(:disabled) {
-      color: var(--journal-ink, #322d29);
+      color: var(--journal-ink);
     }
 
     &.active {
-      background: var(--journal-paper, #faf6ed);
-      color: var(--journal-ink, #322d29);
+      background: var(--journal-surface);
+      color: var(--journal-ink);
       font-weight: 650;
-      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+      box-shadow: var(--journal-shadow-sm);
     }
 
     &:disabled {
@@ -499,7 +499,7 @@
   .track-title {
     font-size: 17px;
     font-weight: 700;
-    color: var(--journal-ink, #322d29);
+    color: var(--journal-ink);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -514,13 +514,13 @@
     padding: 2px 8px;
     border-radius: 999px;
     background: var(--journal-wash);
-    color: var(--journal-accent, #883449);
+    color: var(--journal-accent);
     white-space: nowrap;
   }
 
   .track-artist {
     font-size: 13px;
-    color: var(--journal-muted, #71645c);
+    color: var(--journal-muted);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -546,12 +546,13 @@
     padding: 7px 16px;
     border-radius: 999px;
     border: none;
-    background: var(--journal-accent, #883449);
+    background: var(--journal-accent-gradient);
     color: var(--journal-accent-ink);
+    box-shadow: var(--journal-accent-glow);
     font-size: 13px;
     font-weight: 650;
     cursor: pointer;
-    transition: opacity 0.15s ease, transform 0.12s ease;
+    transition: transform 0.14s ease, filter 0.15s ease;
 
     :global(svg) {
       width: 14px;
@@ -559,7 +560,8 @@
     }
 
     &:hover:not(:disabled) {
-      opacity: 0.92;
+      background: var(--journal-accent-gradient-hover);
+      transform: translateY(-1px);
     }
 
     &:disabled {
@@ -572,9 +574,9 @@
     width: 34px;
     height: 34px;
     border-radius: 50%;
-    border: 1px solid var(--journal-line, rgba(128, 128, 128, 0.25));
+    border: 1px solid var(--journal-line);
     background: transparent;
-    color: var(--journal-ink, #322d29);
+    color: var(--journal-ink);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -591,7 +593,7 @@
     }
 
     &.liked {
-      color: var(--journal-accent, #883449);
+      color: var(--journal-accent);
       border-color: color-mix(in srgb, var(--journal-accent) 45%, transparent);
     }
 
@@ -613,9 +615,9 @@
     gap: 5px;
     padding: 6px 12px;
     border-radius: 999px;
-    border: 1px solid var(--journal-line, rgba(128, 128, 128, 0.25));
+    border: 1px solid var(--journal-line);
     background: transparent;
-    color: var(--journal-ink, #322d29);
+    color: var(--journal-ink);
     font-size: 12.5px;
     cursor: pointer;
     max-width: 240px;
@@ -643,7 +645,7 @@
   }
 
   .roam-upcoming {
-    border-left: 1px solid var(--journal-line, rgba(128, 128, 128, 0.18));
+    border-left: 1px solid var(--journal-line);
     padding-left: 16px;
     display: flex;
     flex-direction: column;
@@ -657,12 +659,12 @@
     justify-content: space-between;
     font-size: 11.5px;
     font-weight: 650;
-    color: var(--journal-subtle, #8c7f76);
+    color: var(--journal-subtle);
     letter-spacing: 0.04em;
   }
 
   .replenish-tag {
-    color: var(--journal-accent, #883449);
+    color: var(--journal-accent);
     font-weight: 500;
   }
 
@@ -694,7 +696,7 @@
   .upcoming-name {
     font-size: 12.5px;
     font-weight: 600;
-    color: var(--journal-ink, #322d29);
+    color: var(--journal-ink);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -702,7 +704,7 @@
 
   .upcoming-artist {
     font-size: 11.5px;
-    color: var(--journal-muted, #71645c);
+    color: var(--journal-muted);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -712,7 +714,7 @@
   .upcoming-reason {
     flex-shrink: 0;
     font-size: 11px;
-    color: var(--journal-subtle, #8c7f76);
+    color: var(--journal-subtle);
     background: var(--journal-wash-soft);
     padding: 1px 6px;
     border-radius: 4px;
@@ -724,12 +726,12 @@
     align-items: center;
     gap: 8px;
     padding-top: 10px;
-    border-top: 1px dashed var(--journal-line, rgba(128, 128, 128, 0.2));
+    border-top: 1px dashed var(--journal-line);
   }
 
   .cold-label {
     font-size: 12px;
-    color: var(--journal-muted, #71645c);
+    color: var(--journal-muted);
   }
 
   .cold-tags {
@@ -739,9 +741,9 @@
   }
 
   .tag-chip {
-    border: 1px solid var(--journal-line, rgba(128, 128, 128, 0.25));
+    border: 1px solid var(--journal-line);
     background: transparent;
-    color: var(--journal-ink, #322d29);
+    color: var(--journal-ink);
     font-size: 12px;
     padding: 3px 10px;
     border-radius: 999px;
@@ -749,12 +751,12 @@
     transition: all 0.15s ease;
 
     &:hover {
-      border-color: var(--journal-accent, #883449);
+      border-color: var(--journal-accent);
     }
 
     &.selected {
-      background: var(--journal-accent, #883449);
-      border-color: var(--journal-accent, #883449);
+      background: var(--journal-accent);
+      border-color: var(--journal-accent);
       color: var(--journal-accent-ink);
     }
   }
@@ -766,7 +768,7 @@
 
     .roam-upcoming {
       border-left: none;
-      border-top: 1px solid var(--journal-line, rgba(128, 128, 128, 0.18));
+      border-top: 1px solid var(--journal-line);
       padding-left: 0;
       padding-top: 12px;
     }

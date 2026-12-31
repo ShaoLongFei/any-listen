@@ -82,16 +82,22 @@
     width: 40px;
     height: 40px;
     color: var(--journal-accent-ink);
-    background: var(--journal-accent);
+    background: var(--journal-accent-gradient);
     border-radius: 50%;
+    box-shadow: var(--journal-accent-glow);
+    transition:
+      transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 0.16s ease,
+      filter 0.16s ease;
 
     &:hover {
-      background: var(--journal-accent-hover);
+      background: var(--journal-accent-gradient-hover);
+      transform: translateY(-1px) scale(1.03);
     }
 
     &:active {
       background: var(--journal-accent-active);
-      transform: scale(0.96);
+      transform: scale(0.95);
     }
   }
 

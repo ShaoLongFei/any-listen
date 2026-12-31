@@ -181,6 +181,7 @@
       font-weight: 650;
       color: var(--journal-accent);
       background: var(--journal-wash);
+      box-shadow: var(--journal-surface-highlight), inset 0 0 0 1px color-mix(in srgb, var(--journal-accent) 24%, transparent);
     }
 
     &:focus-visible {

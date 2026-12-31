@@ -2,13 +2,19 @@
 export interface SkinMeta {
   readonly id: string
   readonly name: string
+  readonly tagline: string
   readonly group: 'style' | 'ip'
+  readonly material: 'glass' | 'paper' | 'analog'
+  readonly fontStyle: 'sans' | 'serif' | 'mono'
   readonly isDark: boolean
   readonly paper: string
   readonly side: string
   readonly surface: string
   readonly ink: string
   readonly accent: string
+  readonly accentGradient: string
+  readonly progressGradient: string
+  readonly radiusMd: string
   readonly previewGradient: string
   readonly hasBackdrop: boolean
   readonly backdropFile?: string

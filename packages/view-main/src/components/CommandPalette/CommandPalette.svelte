@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte'
   import { LIST_IDS } from '@koda/common/constants'
-  import { DEFAULT_DARK_SKIN_ID, DEFAULT_LIGHT_SKIN_ID, SKIN_LIST } from '@koda/theme/skins-meta.js'
+  import { DEFAULT_DARK_SKIN_ID, DEFAULT_LIGHT_SKIN_ID, SKIN_LIST, SKIN_MAP } from '@koda/theme/skins-meta.js'
   import { _locale } from '@/plugins/i18n'
   import { push } from '@/plugins/routes'
   import { toOnlineSearch } from '@/modules/resource/actions'
@@ -370,14 +370,16 @@
         id: 'theme:toggle-brightness',
         title: darkSkin
           ? isZh
-            ? '切换为浅色主题（声章极光 · 昼）'
+            ? `切换为浅色主题（${SKIN_MAP[DEFAULT_LIGHT_SKIN_ID].name}）`
             : 'Switch to Light Theme (Aurora Day)'
           : isZh
-            ? '切换为深色主题（声章极光 · 夜）'
+            ? `切换为深色主题（${SKIN_MAP[DEFAULT_DARK_SKIN_ID].name}）`
             : 'Switch to Dark Theme (Aurora Night)',
-        subtitle: isZh ? '在声章极光 · 昼与声章极光 · 夜之间快速切换' : 'Quickly toggle between Aurora Day and Aurora Night',
+        subtitle: isZh
+          ? `在${SKIN_MAP[DEFAULT_LIGHT_SKIN_ID].name}与${SKIN_MAP[DEFAULT_DARK_SKIN_ID].name}之间快速切换`
+          : 'Quickly toggle between Aurora Day and Aurora Night',
         group: 'theme',
-        swatch: darkSkin ? '#faf8fc' : '#110e1c',
+        swatch: darkSkin ? SKIN_MAP[DEFAULT_LIGHT_SKIN_ID].previewGradient : SKIN_MAP[DEFAULT_DARK_SKIN_ID].previewGradient,
         keywords: ['theme', 'light', 'dark', 'mode', 'skin', 'aurora', '主题', '浅色', '深色', '暗黑', '极光'],
         priority: 40,
         execute: () => void selectSkin(darkSkin ? DEFAULT_LIGHT_SKIN_ID : DEFAULT_DARK_SKIN_ID),
@@ -385,9 +387,11 @@
       {
         id: 'theme:system',
         title: isZh ? '跟随系统浅色 / 深色主题' : 'Match System Theme (Light / Dark)',
-        subtitle: isZh ? '依据系统色彩偏好自动选用声章极光 · 昼或夜' : 'Apply Aurora Day or Aurora Night based on OS preference',
+        subtitle: isZh
+          ? `依据系统色彩偏好自动选用${SKIN_MAP[DEFAULT_LIGHT_SKIN_ID].name}或${SKIN_MAP[DEFAULT_DARK_SKIN_ID].name}`
+          : 'Apply Aurora Day or Aurora Night based on OS preference',
         group: 'theme',
-        swatch: 'linear-gradient(135deg, #110e1c 50%, #faf8fc 50%)',
+        swatch: `linear-gradient(135deg, ${SKIN_MAP[DEFAULT_DARK_SKIN_ID].paper} 50%, ${SKIN_MAP[DEFAULT_LIGHT_SKIN_ID].paper} 50%)`,
         keywords: ['theme', 'system', 'auto', 'os', 'aurora', '系统', '跟随系统'],
         priority: 36,
         execute: () => {

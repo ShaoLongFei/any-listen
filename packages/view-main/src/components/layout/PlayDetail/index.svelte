@@ -102,9 +102,9 @@
     contain: strict;
     color: var(--journal-ink);
     background-color: var(--journal-paper);
-    background-image: var(--journal-paper-texture);
-    background-size: var(--journal-paper-texture-size);
-    background-position: var(--journal-paper-texture-position);
+    background-image: var(--journal-stage-glow), var(--journal-paper-texture);
+    background-size: 100% 100%, var(--journal-paper-texture-size);
+    background-position: 0 0, var(--journal-paper-texture-position);
     outline: none;
     overflow: hidden;
   }

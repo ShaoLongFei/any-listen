@@ -145,7 +145,7 @@
     min-width: 0;
     min-height: 0;
     color: var(--journal-ink);
-    background: var(--journal-paper);
+    background: transparent;
   }
 
   .masthead {

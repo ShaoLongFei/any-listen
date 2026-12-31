@@ -123,6 +123,7 @@
     justify-content: center;
     padding: 10px 16px 12px;
     border-top: 1px solid var(--journal-line);
-    background: var(--journal-paper);
+    background: var(--journal-toolbar-glass);
+    backdrop-filter: blur(var(--journal-glass-blur));
   }
 </style>

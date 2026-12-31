@@ -97,11 +97,15 @@ body {
   color: var(--journal-ink);
   font-family: var(--journal-font-body);
   background-color: var(--journal-paper);
+  background-image: var(--journal-paper-texture);
+  background-size: var(--journal-paper-texture-size);
+  background-position: var(--journal-paper-texture-position);
 }
 
 html[data-skin-kind='ip'] {
   #root {
     background-color: transparent;
+    background-image: none;
   }
 
   #view {

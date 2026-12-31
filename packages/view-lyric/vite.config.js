@@ -33,6 +33,13 @@ const dirs = {
 
 export const buildConfig = (target, port = 9300, ipcScript) => {
   const dir = dirs[target]
+  const skinsMetaSource = fs.readFileSync(path.join(rootPath, 'packages/shared/theme/skins-meta.js'), 'utf8')
+  const skinBootstrapMap =
+    skinsMetaSource.match(/export const SKIN_BOOTSTRAP_MAP = Object\.freeze\((.*)\)/)?.[1] ?? '{}'
+  const defaultSkinId =
+    skinsMetaSource.match(/export const DEFAULT_SKIN_ID = '([^']+)'/)?.[1] ?? 'koda_aurora_night'
+  const defaultThemeColor =
+    skinsMetaSource.match(/export const DEFAULT_THEME_COLOR = '([^']+)'/)?.[1] ?? '#110e1c'
 
   /**
    * @type {import('vite').UserConfig}
@@ -65,15 +72,9 @@ export const buildConfig = (target, port = 9300, ipcScript) => {
               fs.readFileSync(path.join(rootPath, 'packages/shared/theme/journal-tokens.css'), 'utf8'),
               fs.readFileSync(path.join(rootPath, 'packages/shared/theme/skins-tokens.css'), 'utf8'),
             ].join('\n'),
-            skinBootstrapMap: fs
-              .readFileSync(path.join(rootPath, 'packages/shared/theme/skins-meta.js'), 'utf8')
-              .match(/export const SKIN_BOOTSTRAP_MAP = Object\.freeze\((.*)\)/)?.[1] ?? '{}',
-            defaultSkinId: fs
-              .readFileSync(path.join(rootPath, 'packages/shared/theme/skins-meta.js'), 'utf8')
-              .match(/export const DEFAULT_SKIN_ID = '([^']+)'/)?.[1] ?? 'koda_aurora_night',
-            defaultThemeColor: fs
-              .readFileSync(path.join(rootPath, 'packages/shared/theme/skins-meta.js'), 'utf8')
-              .match(/export const DEFAULT_THEME_COLOR = '([^']+)'/)?.[1] ?? '#110e1c',
+            skinBootstrapMap,
+            defaultSkinId,
+            defaultThemeColor,
             envScript: fs
               .readFileSync(path.join(import.meta.dirname, 'build-config', target == 'web' ? 'web.js' : 'desktop.js'))
               .toString(),

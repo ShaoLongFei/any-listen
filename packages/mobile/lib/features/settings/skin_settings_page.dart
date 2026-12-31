@@ -84,6 +84,15 @@ class _ActiveSkinOverviewCard extends StatelessWidget {
                           color: tokens.ink,
                         ),
                       ),
+                      if (skin.tagline.isNotEmpty) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          skin.tagline,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 12, color: tokens.muted),
+                        ),
+                      ],
                       const SizedBox(height: 6),
                       Wrap(
                         spacing: 6,

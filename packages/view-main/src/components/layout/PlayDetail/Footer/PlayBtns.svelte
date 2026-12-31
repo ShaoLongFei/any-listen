@@ -76,19 +76,22 @@
     padding: 0;
     color: var(--journal-accent-ink);
     cursor: pointer;
-    background-color: var(--journal-accent);
+    background: var(--journal-accent-gradient);
     border: none;
     border-radius: 50%;
-    box-shadow: var(--journal-shadow-sm);
-    transition: background-color 0.16s ease, transform 0.14s ease;
+    box-shadow: var(--journal-accent-glow);
+    transition:
+      transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 0.16s ease;
 
     &:hover {
-      background-color: var(--journal-accent-hover);
+      background: var(--journal-accent-gradient-hover);
+      transform: translateY(-1px) scale(1.04);
     }
 
     &:active {
-      background-color: var(--journal-accent-active);
-      transform: scale(0.96);
+      background: var(--journal-accent-active);
+      transform: scale(0.95);
     }
 
     &:focus-visible {

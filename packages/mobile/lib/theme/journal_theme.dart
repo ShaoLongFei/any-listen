@@ -74,7 +74,10 @@ class JournalTheme {
     );
   }
 
-  static ThemeData light() {
+  static ThemeData defaultTheme() {
     return SkinThemeBuilder.buildTheme(SkinRegistry.resolve(SkinRegistry.defaultSkinId));
   }
+
+  /// Legacy alias kept for compatibility; delegates to [defaultTheme].
+  static ThemeData light() => defaultTheme();
 }

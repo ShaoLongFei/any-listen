@@ -193,12 +193,12 @@
   }
 
   .progress-bar2 {
-    background-color: var(--journal-accent);
+    background: var(--journal-progress-gradient);
     will-change: transform;
   }
 
   .progress-bar3 {
-    background-color: var(--journal-accent-hover);
+    background: var(--journal-accent-hover);
     opacity: 0;
     transition: opacity 0.14s ease;
     &.show {
@@ -210,13 +210,13 @@
     position: absolute;
     top: 50%;
     left: 0;
-    width: 11px;
-    height: 11px;
+    width: 12px;
+    height: 12px;
     pointer-events: none;
     background-color: var(--journal-surface);
     border: 2px solid var(--journal-accent);
     border-radius: 50%;
-    box-shadow: 0 1px 2px rgba(50, 45, 41, 0.24);
+    box-shadow: var(--journal-accent-glow);
     opacity: 0;
     transform: translate(-50%, -50%) scale(0.75);
     transition:

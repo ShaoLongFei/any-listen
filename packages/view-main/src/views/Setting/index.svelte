@@ -30,7 +30,7 @@
     flex-flow: column nowrap;
     min-height: 0;
     font-size: 14px;
-    background-color: var(--journal-paper);
+    background-color: transparent;
     color: var(--journal-ink);
 
     :global {

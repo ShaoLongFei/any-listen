@@ -53,7 +53,7 @@
 
 <style lang="less">
   .container {
-    background: var(--journal-paper);
+    background: transparent;
     color: var(--journal-ink);
     display: flex;
     flex-flow: column nowrap;

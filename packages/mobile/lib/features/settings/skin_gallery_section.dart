@@ -367,6 +367,7 @@ class _StyleSwatchPreview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hasGradient = skin.previewColors.length >= 2;
+    final accentGrad = skin.effectiveAccentGradient;
     return Container(
       decoration: BoxDecoration(
         color: hasGradient ? null : skin.paper,
@@ -378,59 +379,63 @@ class _StyleSwatchPreview extends StatelessWidget {
               )
             : null,
       ),
-      padding: const EdgeInsets.all(8),
+      padding: const EdgeInsets.all(7),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Container(
-                width: 14,
-                height: 6,
-                decoration: BoxDecoration(
-                  color: skin.accent,
-                  borderRadius: BorderRadius.circular(99),
+              Text(
+                'Aa',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  height: 1.0,
+                  color: skin.ink.withValues(alpha: 0.9),
+                  fontFamilyFallback: skin.useSerifDisplay
+                      ? JournalTheme.serifFallback
+                      : JournalTheme.sansFallback,
                 ),
               ),
               const Spacer(),
               Container(
-                width: 8,
-                height: 8,
+                width: 14,
+                height: 5,
                 decoration: BoxDecoration(
-                  color: skin.wash,
-                  shape: BoxShape.circle,
+                  gradient: LinearGradient(colors: accentGrad),
+                  borderRadius: BorderRadius.circular(99),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           Expanded(
             child: Container(
               width: double.infinity,
               padding: const EdgeInsets.all(6),
               decoration: BoxDecoration(
-                color: skin.surface,
+                color: skin.surface.withValues(alpha: skin.isDark ? 0.86 : 0.92),
                 borderRadius: BorderRadius.circular((skin.cardRadius * 0.45).clamp(4, 12)),
-                border: Border.all(color: skin.line.withValues(alpha: 0.6), width: 0.7),
+                border: Border.all(color: skin.line.withValues(alpha: 0.7), width: 0.8),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Container(
-                    width: 42,
-                    height: 5,
+                    width: 44,
+                    height: 4.5,
                     decoration: BoxDecoration(
-                      color: skin.ink.withValues(alpha: 0.72),
+                      color: skin.ink.withValues(alpha: 0.75),
                       borderRadius: BorderRadius.circular(99),
                     ),
                   ),
-                  const SizedBox(height: 5),
+                  const SizedBox(height: 4.5),
                   Container(
                     width: 28,
-                    height: 4,
+                    height: 3.5,
                     decoration: BoxDecoration(
-                      color: skin.muted.withValues(alpha: 0.55),
+                      color: skin.muted.withValues(alpha: 0.6),
                       borderRadius: BorderRadius.circular(99),
                     ),
                   ),
@@ -438,12 +443,52 @@ class _StyleSwatchPreview extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 5),
           Container(
-            height: 8,
+            height: 11,
+            padding: const EdgeInsets.symmetric(horizontal: 4),
             decoration: BoxDecoration(
-              color: skin.side,
-              borderRadius: BorderRadius.circular(4),
+              color: skin.side.withValues(alpha: 0.9),
+              borderRadius: BorderRadius.circular(5),
+              border: Border.all(color: skin.line.withValues(alpha: 0.55), width: 0.6),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 6,
+                  height: 6,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(colors: accentGrad),
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(99),
+                    child: SizedBox(
+                      height: 2.5,
+                      child: Stack(
+                        children: [
+                          ColoredBox(
+                            color: skin.line.withValues(alpha: 0.7),
+                            child: const SizedBox.expand(),
+                          ),
+                          FractionallySizedBox(
+                            widthFactor: 0.64,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(colors: accentGrad),
+                              ),
+                              child: const SizedBox.expand(),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ],

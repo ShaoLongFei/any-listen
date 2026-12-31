@@ -308,7 +308,7 @@
   .discover {
     overflow: auto;
     overscroll-behavior: contain;
-    background: var(--journal-paper);
+    background: transparent;
     color: var(--journal-ink);
   }
 
@@ -467,19 +467,28 @@
     align-items: center;
     justify-content: center;
     min-height: 36px;
-    padding: 7px 16px;
+    padding: 7px 18px;
     font-size: 13.5px;
-    font-weight: 500;
+    font-weight: 600;
     color: var(--journal-accent-ink);
-    background: var(--journal-accent);
-    border: 1px solid var(--journal-accent);
+    background: var(--journal-accent-gradient);
+    border: 1px solid transparent;
     border-radius: var(--journal-radius-sm);
+    box-shadow: var(--journal-accent-glow);
     cursor: pointer;
-    transition: background-color 0.16s ease;
+    transition:
+      transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 0.16s ease,
+      filter 0.16s ease;
 
     &:hover:not(:disabled) {
-      background: var(--journal-accent-hover);
+      background: var(--journal-accent-gradient-hover);
       color: var(--journal-accent-ink);
+      transform: translateY(-1px);
+    }
+
+    &:active:not(:disabled) {
+      transform: scale(0.98);
     }
 
     &:disabled {
@@ -644,6 +653,17 @@
     margin-bottom: 7px;
     border: 1px solid var(--journal-line);
     border-radius: var(--journal-radius-sm);
+    box-shadow: var(--journal-shadow-sm);
+    transition:
+      transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 0.16s ease,
+      box-shadow 0.2s ease;
+  }
+
+  .shelf-card:hover .cover {
+    transform: translateY(-2px);
+    border-color: var(--journal-line-strong);
+    box-shadow: var(--journal-shadow-md);
   }
 
   .card-meta {

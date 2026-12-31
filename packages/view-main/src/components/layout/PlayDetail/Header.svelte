@@ -61,7 +61,8 @@
     width: 100%;
     height: 48px;
     border-bottom: 1px solid var(--journal-line);
-    background-color: var(--journal-paper);
+    background: var(--journal-toolbar-glass);
+    backdrop-filter: blur(var(--journal-glass-blur));
   }
 
   .header-inner {

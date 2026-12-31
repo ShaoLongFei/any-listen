@@ -57,7 +57,8 @@
     width: 224px;
     min-height: 0;
     overflow: hidden;
-    background-color: var(--journal-paper);
+    background: var(--journal-side-glass);
+    backdrop-filter: blur(var(--journal-glass-blur));
     border-right: 1px solid var(--journal-line);
 
     .list {
@@ -119,21 +120,12 @@
         color: var(--journal-accent);
         font-weight: 600;
         background-color: var(--journal-accent-soft);
+        border-color: color-mix(in srgb, var(--journal-accent) 26%, transparent);
+        box-shadow: var(--journal-surface-highlight);
 
         .item-icon {
           color: var(--journal-accent);
           opacity: 1;
-        }
-
-        &::before {
-          content: '';
-          position: absolute;
-          left: 0;
-          top: 7px;
-          bottom: 7px;
-          width: 3px;
-          border-radius: 2px;
-          background-color: var(--journal-accent);
         }
       }
     }

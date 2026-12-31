@@ -26,6 +26,7 @@ class AppSkinSpec {
   const AppSkinSpec({
     required this.id,
     required this.name,
+    this.tagline = '',
     required this.group,
     required this.brightness,
     required this.seed,
@@ -61,6 +62,9 @@ class AppSkinSpec {
     this.thumbAsset,
     this.navIcons,
     this.previewColors = const [],
+    this.accentGradientColors = const [],
+    this.ambientGlowTop,
+    this.ambientGlowBottom,
     this.backdropScrimTop,
     this.backdropScrimBottom,
     this.playDetailScrimTop,
@@ -69,6 +73,7 @@ class AppSkinSpec {
 
   final String id;
   final String name;
+  final String tagline;
   final AppSkinGroup group;
   final Brightness brightness;
   final Color seed;
@@ -104,6 +109,9 @@ class AppSkinSpec {
   final String? thumbAsset;
   final SkinNavIcons? navIcons;
   final List<Color> previewColors;
+  final List<Color> accentGradientColors;
+  final Color? ambientGlowTop;
+  final Color? ambientGlowBottom;
   final Color? backdropScrimTop;
   final Color? backdropScrimBottom;
   final Color? playDetailScrimTop;
@@ -111,11 +119,15 @@ class AppSkinSpec {
 
   bool get isDark => brightness == Brightness.dark;
   bool get hasBackdrop => group == AppSkinGroup.ip && backdropAsset != null;
+  List<Color> get effectiveAccentGradient => accentGradientColors.length >= 2
+      ? accentGradientColors
+      : [accent, accentHover];
 }
 
 class AppSkinTokens extends ThemeExtension<AppSkinTokens> {
   const AppSkinTokens({
     required this.skinId,
+    required this.tagline,
     required this.group,
     required this.isDark,
     required this.paper,
@@ -150,6 +162,9 @@ class AppSkinTokens extends ThemeExtension<AppSkinTokens> {
     required this.thumbAsset,
     this.navIcons,
     required this.previewColors,
+    required this.accentGradientColors,
+    this.ambientGlowTop,
+    this.ambientGlowBottom,
     required this.backdropScrimTop,
     required this.backdropScrimBottom,
     required this.playDetailScrimTop,
@@ -159,6 +174,7 @@ class AppSkinTokens extends ThemeExtension<AppSkinTokens> {
   factory AppSkinTokens.fromSpec(AppSkinSpec spec) {
     return AppSkinTokens(
       skinId: spec.id,
+      tagline: spec.tagline,
       group: spec.group,
       isDark: spec.isDark,
       paper: spec.paper,
@@ -195,6 +211,9 @@ class AppSkinTokens extends ThemeExtension<AppSkinTokens> {
       previewColors: spec.previewColors.isNotEmpty
           ? spec.previewColors
           : [spec.paper, spec.side, spec.wash],
+      accentGradientColors: spec.effectiveAccentGradient,
+      ambientGlowTop: spec.ambientGlowTop,
+      ambientGlowBottom: spec.ambientGlowBottom,
       backdropScrimTop: spec.backdropScrimTop ?? spec.paper.withValues(alpha: 0.72),
       backdropScrimBottom: spec.backdropScrimBottom ?? spec.paper.withValues(alpha: 0.34),
       playDetailScrimTop: spec.playDetailScrimTop ?? spec.paper.withValues(alpha: 0.78),
@@ -203,6 +222,7 @@ class AppSkinTokens extends ThemeExtension<AppSkinTokens> {
   }
 
   final String skinId;
+  final String tagline;
   final AppSkinGroup group;
   final bool isDark;
   final Color paper;
@@ -237,12 +257,16 @@ class AppSkinTokens extends ThemeExtension<AppSkinTokens> {
   final String? thumbAsset;
   final SkinNavIcons? navIcons;
   final List<Color> previewColors;
+  final List<Color> accentGradientColors;
+  final Color? ambientGlowTop;
+  final Color? ambientGlowBottom;
   final Color backdropScrimTop;
   final Color backdropScrimBottom;
   final Color playDetailScrimTop;
   final Color playDetailScrimBottom;
 
   bool get hasBackdrop => group == AppSkinGroup.ip && backdropAsset != null;
+  bool get hasAmbientGlow => ambientGlowTop != null || ambientGlowBottom != null;
 
   Color get elevatedCardColor => hasBackdrop
       ? surface.withValues(alpha: cardOpacity)
@@ -255,6 +279,7 @@ class AppSkinTokens extends ThemeExtension<AppSkinTokens> {
   @override
   AppSkinTokens copyWith({
     String? skinId,
+    String? tagline,
     AppSkinGroup? group,
     bool? isDark,
     Color? paper,
@@ -289,6 +314,9 @@ class AppSkinTokens extends ThemeExtension<AppSkinTokens> {
     String? thumbAsset,
     SkinNavIcons? navIcons,
     List<Color>? previewColors,
+    List<Color>? accentGradientColors,
+    Color? ambientGlowTop,
+    Color? ambientGlowBottom,
     Color? backdropScrimTop,
     Color? backdropScrimBottom,
     Color? playDetailScrimTop,
@@ -296,6 +324,7 @@ class AppSkinTokens extends ThemeExtension<AppSkinTokens> {
   }) {
     return AppSkinTokens(
       skinId: skinId ?? this.skinId,
+      tagline: tagline ?? this.tagline,
       group: group ?? this.group,
       isDark: isDark ?? this.isDark,
       paper: paper ?? this.paper,
@@ -330,6 +359,9 @@ class AppSkinTokens extends ThemeExtension<AppSkinTokens> {
       thumbAsset: thumbAsset ?? this.thumbAsset,
       navIcons: navIcons ?? this.navIcons,
       previewColors: previewColors ?? this.previewColors,
+      accentGradientColors: accentGradientColors ?? this.accentGradientColors,
+      ambientGlowTop: ambientGlowTop ?? this.ambientGlowTop,
+      ambientGlowBottom: ambientGlowBottom ?? this.ambientGlowBottom,
       backdropScrimTop: backdropScrimTop ?? this.backdropScrimTop,
       backdropScrimBottom: backdropScrimBottom ?? this.backdropScrimBottom,
       playDetailScrimTop: playDetailScrimTop ?? this.playDetailScrimTop,
@@ -342,6 +374,7 @@ class AppSkinTokens extends ThemeExtension<AppSkinTokens> {
     if (other is! AppSkinTokens) return this;
     return AppSkinTokens(
       skinId: t < 0.5 ? skinId : other.skinId,
+      tagline: t < 0.5 ? tagline : other.tagline,
       group: t < 0.5 ? group : other.group,
       isDark: t < 0.5 ? isDark : other.isDark,
       paper: Color.lerp(paper, other.paper, t) ?? other.paper,
@@ -376,6 +409,9 @@ class AppSkinTokens extends ThemeExtension<AppSkinTokens> {
       thumbAsset: t < 0.5 ? thumbAsset : other.thumbAsset,
       navIcons: t < 0.5 ? navIcons : other.navIcons,
       previewColors: t < 0.5 ? previewColors : other.previewColors,
+      accentGradientColors: t < 0.5 ? accentGradientColors : other.accentGradientColors,
+      ambientGlowTop: Color.lerp(ambientGlowTop, other.ambientGlowTop, t),
+      ambientGlowBottom: Color.lerp(ambientGlowBottom, other.ambientGlowBottom, t),
       backdropScrimTop: Color.lerp(backdropScrimTop, other.backdropScrimTop, t) ?? other.backdropScrimTop,
       backdropScrimBottom: Color.lerp(backdropScrimBottom, other.backdropScrimBottom, t) ?? other.backdropScrimBottom,
       playDetailScrimTop: Color.lerp(playDetailScrimTop, other.playDetailScrimTop, t) ?? other.playDetailScrimTop,

@@ -170,7 +170,7 @@
     flex: auto;
     flex-direction: column;
     min-height: 0;
-    background: var(--journal-paper);
+    background: transparent;
     color: var(--journal-ink);
   }
 
@@ -181,7 +181,8 @@
     gap: 14px;
     padding: 18px clamp(14px, 2.5vw, 28px) 0;
     border-bottom: 1px solid var(--journal-line);
-    background: var(--journal-paper);
+    background: var(--journal-toolbar-glass);
+    backdrop-filter: blur(var(--journal-glass-blur));
   }
 
   .heading {

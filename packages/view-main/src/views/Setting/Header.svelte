@@ -31,7 +31,8 @@
   .settings-masthead {
     flex: none;
     padding: 14px clamp(16px, 2.5vw, 28px) 0;
-    background-color: var(--journal-paper);
+    background: var(--journal-toolbar-glass);
+    backdrop-filter: blur(var(--journal-glass-blur));
     border-bottom: 1px solid var(--journal-line);
   }
 
