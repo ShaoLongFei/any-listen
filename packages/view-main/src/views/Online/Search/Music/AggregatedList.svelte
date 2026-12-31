@@ -493,6 +493,7 @@
   }
 
   .song-card {
+    flex: none;
     border: 1px solid var(--journal-line);
     border-radius: var(--journal-radius-md);
     background: var(--journal-surface);
@@ -543,6 +544,11 @@
     background: var(--journal-side);
     border: 1px solid var(--journal-line);
     flex: none;
+
+    :global(.pic) {
+      border: none;
+      border-radius: 0;
+    }
   }
 
   .playing-dot {
@@ -675,6 +681,7 @@
 
   .variant-row {
     display: grid;
+    flex: none;
     grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
     gap: 10px 12px;

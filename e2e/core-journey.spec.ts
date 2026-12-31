@@ -410,4 +410,51 @@ test.describe('Web Edition Core User Journey (Deterministic Local Fixtures)', ()
     expect(oobRes.status()).toBe(416)
     expect(oobRes.headers()['content-range']).toMatch(/^bytes \*\/\d+$/)
   })
+
+  test('aggregated search cards never collapse inside scrolling flex container', async ({ page }) => {
+    await page.goto(harness.baseUrl, { waitUntil: 'domcontentloaded' })
+    const searchBox = page.getByRole('combobox', { name: 'Search something...' })
+    await expect(searchBox).toBeVisible()
+    await searchBox.click()
+    await searchBox.fill('E2E')
+    await searchBox.press('Enter')
+
+    const aggregatedBtn = page.locator('button.aggregated-chip')
+    await expect(aggregatedBtn).toBeVisible()
+    await aggregatedBtn.click()
+
+    const cards = page.locator('.aggregated-list .song-card')
+    await expect.poll(async () => cards.count(), { timeout: 20_000 }).toBeGreaterThanOrEqual(FIXTURE_TRACKS.length)
+    await expect(page.locator('.aggregated-list').getByText(FIXTURE_TRACKS[0].name).first()).toBeVisible()
+
+    // Verify cards keep full natural height and scroll instead of collapsing when overflowing
+    // the viewport (both at natural viewport height and under a tight 120px scroll container).
+    const metrics = await page.evaluate(() => {
+      const scroller = document.querySelector('.aggregated-list .cards-scroll') as HTMLElement | null
+      if (!scroller) return null
+      const sample = Array.from(scroller.querySelectorAll('.song-card')).slice(0, 10) as HTMLElement[]
+      const naturalHeights = sample.map((el) => el.getBoundingClientRect().height)
+      scroller.style.flex = 'none'
+      scroller.style.height = '120px'
+      return {
+        clientHeight: scroller.clientHeight,
+        scrollHeight: scroller.scrollHeight,
+        naturalHeights,
+        cards: sample.map((el) => ({
+          height: el.getBoundingClientRect().height,
+          flexShrink: getComputedStyle(el).flexShrink,
+        })),
+      }
+    })
+
+    expect(metrics).not.toBeNull()
+    expect(metrics!.scrollHeight).toBeGreaterThan(metrics!.clientHeight + 60)
+    for (const h of metrics!.naturalHeights) {
+      expect(h).toBeGreaterThanOrEqual(60)
+    }
+    for (const card of metrics!.cards) {
+      expect(card.flexShrink).toBe('0')
+      expect(card.height).toBeGreaterThanOrEqual(60)
+    }
+  })
 })
