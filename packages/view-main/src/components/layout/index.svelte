@@ -6,7 +6,6 @@
   import PlayDetail from '@/components/layout/PlayDetail/index.svelte'
   import DownloadQualityModal from '@/components/common/DownloadQualityModal.svelte'
   import CommandPalette from '@/components/CommandPalette/CommandPalette.svelte'
-  import PwaStatusBanner from '@/components/common/PwaStatusBanner.svelte'
 </script>
 
 <div id="app-main">
@@ -20,9 +19,6 @@
 <PlayDetail />
 <DownloadQualityModal />
 <CommandPalette />
-{#if import.meta.env.VITE_IS_WEB}
-  <PwaStatusBanner />
-{/if}
 
 <style lang="less">
   #app-main {
