@@ -21,12 +21,12 @@
         const SKIN_STORAGE_KEY = 'koda.skin-id'
         const LEGACY_SKIN_STORAGE_KEY = 'any-listen.skin-id'
         const SKIN_MAP = <%- skinBootstrapMap %>
-        const DEFAULT_SKIN_ID = 'journal_b1'
+        const DEFAULT_SKIN_ID = '<%- defaultSkinId %>'
         window.applySkin = (skinId) => {
           const id = typeof skinId === 'string' && Object.prototype.hasOwnProperty.call(SKIN_MAP, skinId)
             ? skinId
             : DEFAULT_SKIN_ID
-          const meta = SKIN_MAP[id] || { k: 'style', d: 0, c: '#faf6ed' }
+          const meta = SKIN_MAP[id] || { k: 'style', d: 1, c: '<%- defaultThemeColor %>' }
           const root = document.documentElement
           root.dataset.skin = id
           root.dataset.skinKind = meta.k

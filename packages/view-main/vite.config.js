@@ -69,6 +69,12 @@ export const buildConfig = (target, port = 9200, ipcScript) => {
             skinBootstrapMap: fs
               .readFileSync(path.join(rootPath, 'packages/shared/theme/skins-meta.js'), 'utf8')
               .match(/export const SKIN_BOOTSTRAP_MAP = Object\.freeze\((.*)\)/)?.[1] ?? '{}',
+            defaultSkinId: fs
+              .readFileSync(path.join(rootPath, 'packages/shared/theme/skins-meta.js'), 'utf8')
+              .match(/export const DEFAULT_SKIN_ID = '([^']+)'/)?.[1] ?? 'koda_aurora_night',
+            defaultThemeColor: fs
+              .readFileSync(path.join(rootPath, 'packages/shared/theme/skins-meta.js'), 'utf8')
+              .match(/export const DEFAULT_THEME_COLOR = '([^']+)'/)?.[1] ?? '#110e1c',
             envScript: fs
               .readFileSync(path.join(import.meta.dirname, 'build-config', target == 'web' ? 'web.js' : 'desktop.js'))
               .toString(),

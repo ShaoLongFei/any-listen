@@ -1,5 +1,5 @@
-import { getJournalThemeSetting } from '@koda/theme/journal.js'
+import { getDefaultThemeSetting } from '@koda/theme/journal.js'
 
 export const getTheme = (): Koda.ThemeSetting => {
-  return getJournalThemeSetting()
+  return getDefaultThemeSetting()
 }

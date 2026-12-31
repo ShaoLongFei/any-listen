@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte'
   import { LIST_IDS } from '@koda/common/constants'
-  import { SKIN_LIST } from '@koda/theme/skins-meta.js'
+  import { DEFAULT_DARK_SKIN_ID, DEFAULT_LIGHT_SKIN_ID, SKIN_LIST } from '@koda/theme/skins-meta.js'
   import { _locale } from '@/plugins/i18n'
   import { push } from '@/plugins/routes'
   import { toOnlineSearch } from '@/modules/resource/actions'
@@ -370,32 +370,32 @@
         id: 'theme:toggle-brightness',
         title: darkSkin
           ? isZh
-            ? '切换为浅色主题（唱片月刊）'
-            : 'Switch to Light Theme (Journal)'
+            ? '切换为浅色主题（声章极光 · 昼）'
+            : 'Switch to Light Theme (Aurora Day)'
           : isZh
-            ? '切换为深色主题（深夜黑胶）'
-            : 'Switch to Dark Theme (Midnight Vinyl)',
-        subtitle: isZh ? '在浅色纸感与深夜黑胶间快速切换' : 'Quickly toggle between Light and Dark theme',
+            ? '切换为深色主题（声章极光 · 夜）'
+            : 'Switch to Dark Theme (Aurora Night)',
+        subtitle: isZh ? '在声章极光 · 昼与声章极光 · 夜之间快速切换' : 'Quickly toggle between Aurora Day and Aurora Night',
         group: 'theme',
-        swatch: darkSkin ? '#faf6ed' : '#121110',
-        keywords: ['theme', 'light', 'dark', 'mode', 'skin', '主题', '浅色', '深色', '暗黑'],
+        swatch: darkSkin ? '#faf8fc' : '#110e1c',
+        keywords: ['theme', 'light', 'dark', 'mode', 'skin', 'aurora', '主题', '浅色', '深色', '暗黑', '极光'],
         priority: 40,
-        execute: () => void selectSkin(darkSkin ? 'journal_b1' : 'midnight_vinyl'),
+        execute: () => void selectSkin(darkSkin ? DEFAULT_LIGHT_SKIN_ID : DEFAULT_DARK_SKIN_ID),
       },
       {
         id: 'theme:system',
         title: isZh ? '跟随系统浅色 / 深色主题' : 'Match System Theme (Light / Dark)',
-        subtitle: isZh ? '依据系统色彩偏好自动选用月刊浅色或深夜黑胶' : 'Apply Journal Light or Midnight Vinyl based on OS preference',
+        subtitle: isZh ? '依据系统色彩偏好自动选用声章极光 · 昼或夜' : 'Apply Aurora Day or Aurora Night based on OS preference',
         group: 'theme',
-        swatch: 'linear-gradient(135deg, #faf6ed 50%, #121110 50%)',
-        keywords: ['theme', 'system', 'auto', 'os', '系统', '跟随系统'],
+        swatch: 'linear-gradient(135deg, #110e1c 50%, #faf8fc 50%)',
+        keywords: ['theme', 'system', 'auto', 'os', 'aurora', '系统', '跟随系统'],
         priority: 36,
         execute: () => {
           const prefersDark =
             typeof window !== 'undefined' &&
             typeof window.matchMedia === 'function' &&
             window.matchMedia('(prefers-color-scheme: dark)').matches
-          void selectSkin(prefersDark ? 'midnight_vinyl' : 'journal_b1')
+          void selectSkin(prefersDark ? DEFAULT_DARK_SKIN_ID : DEFAULT_LIGHT_SKIN_ID)
         },
       },
     ]

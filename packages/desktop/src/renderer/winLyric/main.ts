@@ -2,6 +2,7 @@ import path from 'node:path'
 
 import { DEV_SERVER_PORTS } from '@koda/common/constants'
 import { getPlatform, isLinux } from '@koda/nodejs/index'
+import { DEFAULT_SKIN_ID } from '@koda/theme/skins-meta.js'
 import { BrowserWindow, session } from 'electron'
 
 import { appState, updateSetting } from '@/app'
@@ -195,7 +196,7 @@ export const createWindow = () => {
   const winURL = import.meta.env.DEV
     ? `http://localhost:${DEV_SERVER_PORTS['view-lyric']}`
     : `file://${path.join(encodePath(__dirname), '../view-lyric/index.html')}`
-  const skinId = getThemeSetting().id || 'journal_b1'
+  const skinId = getThemeSetting().id || DEFAULT_SKIN_ID
   void browserWindow.loadURL(
     `${winURL}?os=${getPlatform()}&dt=${appState.envParams.cmdParams.dt}&skin=${encodeURIComponent(skinId)}`
   )

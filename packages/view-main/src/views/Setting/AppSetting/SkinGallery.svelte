@@ -32,7 +32,7 @@
           aria-pressed={active}
           onclick={() => handleSelect(skin)}
         >
-          <div class="preview-canvas style-preview" style:background={skin.paper}>
+          <div class="preview-canvas style-preview" style:background={skin.previewGradient}>
             <div class="mini-side" style:background={skin.side}>
               <span class="mini-dot" style:background={skin.accent}></span>
               <span class="mini-bar" style:background={skin.ink}></span>
