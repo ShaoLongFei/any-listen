@@ -64,7 +64,10 @@ html {
     background-color: var(--journal-paper) !important;
   }
 
-  &.disable-animation * {
+  &.disable-animation *,
+  &.skin-switching *,
+  &.skin-switching *::before,
+  &.skin-switching *::after {
     transition: none !important;
     animation: none !important;
   }

@@ -121,6 +121,15 @@
             : DEFAULT_SKIN_ID
           const meta = SKIN_MAP[id] || { k: 'style', d: 1, c: '<%- defaultThemeColor %>' }
           const root = document.documentElement
+          const prevId = root.dataset.skin
+          if (prevId && prevId !== id) {
+            root.classList.add('skin-switching')
+            requestAnimationFrame(() => {
+              requestAnimationFrame(() => {
+                root.classList.remove('skin-switching')
+              })
+            })
+          }
           root.dataset.skin = id
           root.dataset.skinKind = meta.k
           root.dataset.skinBrightness = meta.d ? 'dark' : 'light'
