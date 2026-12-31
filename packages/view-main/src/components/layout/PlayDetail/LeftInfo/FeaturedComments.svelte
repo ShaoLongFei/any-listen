@@ -104,7 +104,7 @@
     transition: border-color 0.18s ease;
 
     &:hover {
-      border-color: rgba(136, 52, 73, 0.35);
+      border-color: color-mix(in srgb, var(--journal-accent) 35%, transparent);
     }
   }
 

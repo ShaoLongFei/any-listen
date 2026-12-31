@@ -165,40 +165,68 @@ class AddToPlaylistSheet extends ConsumerWidget {
   }
 
   void _createAndAdd(BuildContext context, WidgetRef ref) {
-    final controller = TextEditingController();
     showDialog<void>(
       context: context,
-      builder: (dialogCtx) => AlertDialog(
-        title: const Text('新建歌单并加入'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: const InputDecoration(hintText: '输入新歌单名称'),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogCtx),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final name = controller.text.trim();
-              if (name.isNotEmpty) {
-                final db = ref.read(mobileServicesProvider).db;
-                final created = db.createPlaylist(name);
-                db.addTrackToPlaylist(created.id, track);
-                ref.read(libraryRevisionProvider.notifier).bump();
-                Navigator.pop(dialogCtx);
-                Navigator.pop(context);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('已创建「$name」并添加歌曲')),
-                );
-              }
-            },
-            child: const Text('创建并添加'),
-          ),
-        ],
+      builder: (_) => _CreatePlaylistAndAddDialog(
+        onSubmit: (name) {
+          final db = ref.read(mobileServicesProvider).db;
+          final created = db.createPlaylist(name);
+          db.addTrackToPlaylist(created.id, track);
+          ref.read(libraryRevisionProvider.notifier).bump();
+          Navigator.pop(context);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('已创建「$name」并添加歌曲')),
+          );
+        },
       ),
+    );
+  }
+}
+
+class _CreatePlaylistAndAddDialog extends StatefulWidget {
+  final ValueChanged<String> onSubmit;
+  const _CreatePlaylistAndAddDialog({required this.onSubmit});
+
+  @override
+  State<_CreatePlaylistAndAddDialog> createState() =>
+      _CreatePlaylistAndAddDialogState();
+}
+
+class _CreatePlaylistAndAddDialogState
+    extends State<_CreatePlaylistAndAddDialog> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('新建歌单并加入'),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        decoration: const InputDecoration(hintText: '输入新歌单名称'),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          onPressed: () {
+            final name = _controller.text.trim();
+            if (name.isNotEmpty) {
+              Navigator.pop(context);
+              widget.onSubmit(name);
+            }
+          },
+          child: const Text('创建并添加'),
+        ),
+      ],
     );
   }
 }

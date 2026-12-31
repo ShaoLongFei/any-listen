@@ -409,7 +409,9 @@ const parseContributes = (rawContributes: Koda.Extension.Manifest['contributes']
 export const formatManifest = (manifest: Koda.Extension.Manifest) => {
   if (manifest.id != null) manifest.id = String(manifest.id)
   if (!manifest.id) throw new Error('Manifest id not defined')
-  if (/[^\w-_.]/.test(manifest.id)) throw new Error('Manifest ID Invalid')
+  if (/[^\w-_.]/.test(manifest.id) || manifest.id === '.' || manifest.id === '..' || manifest.id.includes('..')) {
+    throw new Error('Manifest ID Invalid')
+  }
 
   if (manifest.name != null) manifest.name = String(manifest.name)
   if (!manifest.name) throw new Error('Manifest name not defined')
@@ -419,7 +421,12 @@ export const formatManifest = (manifest: Koda.Extension.Manifest) => {
   if (manifest.icon != null) manifest.icon = String(manifest.icon)
   if (manifest.main != null) manifest.main = String(manifest.main)
 
-  if (manifest.version != null) manifest.version = String(manifest.version)
+  if (manifest.version != null) {
+    manifest.version = String(manifest.version)
+    if (/[\\/]/.test(manifest.version) || manifest.version.includes('..')) {
+      throw new Error('Manifest Version Invalid')
+    }
+  }
   if (manifest.target_engine != null) manifest.target_engine = String(manifest.target_engine)
   if (manifest.author != null) manifest.author = String(manifest.author)
   if (manifest.homepage != null) manifest.homepage = String(manifest.homepage)

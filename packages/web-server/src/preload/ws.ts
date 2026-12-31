@@ -306,7 +306,8 @@ export const connect = async (
     client.onClose = function (handler: (typeof closeEvents)[number]) {
       closeEvents.push(handler)
       return () => {
-        closeEvents.splice(closeEvents.indexOf(handler), 1)
+        const idx = closeEvents.indexOf(handler)
+        if (idx !== -1) closeEvents.splice(idx, 1)
       }
     }
     client.logout = async function () {

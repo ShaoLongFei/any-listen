@@ -76,7 +76,9 @@ const openDatabase = (databasePath: string, nativeBinding: string, machineId: st
     dbFileExists = false
   }
   database.pragma('journal_mode = WAL')
-  if (dbFileExists) migrateData(database, machineId)
+  database.pragma('busy_timeout = 5000')
+  database.pragma('foreign_keys = ON')
+  if (dbFileExists) dbContext.run(database, () => migrateData(database, machineId))
   if (dbFileExists) database.exec('PRAGMA optimize;')
   return { database, existed: dbFileExists }
 }

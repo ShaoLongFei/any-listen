@@ -241,11 +241,13 @@
     if (!confirmed) return
     clearing = true
     try {
+      let failed = false
       await clearCache().catch((err: Error) => {
+        failed = true
         console.error('Clear cache error:', err)
         showNotify($t('settings.other.clear_cache_failed', { msg: err.message }))
-        throw err
       })
+      if (failed) return
       clearPicCache()
       const now = Date.now()
       const emptyAfterClear: Koda.ResourceCacheDetail = {

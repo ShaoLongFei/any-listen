@@ -502,10 +502,18 @@ class AudioCacheProxy {
         bufferedSinceFlush = 0;
       }
 
-      await dl.progressStream.first.timeout(
-        const Duration(seconds: 2),
-        onTimeout: () {},
-      );
+      // Re-check after await: if _pumpDownload finished during flush(), loop back to drain
+      // any remaining tail bytes from dl.finalPath instead of waiting on a closed stream.
+      if (dl.completed || dl.error != null) continue;
+
+      try {
+        await dl.progressStream.first.timeout(
+          const Duration(seconds: 2),
+          onTimeout: () {},
+        );
+      } on StateError {
+        // Stream closed concurrently after final chunk; re-enter loop to flush tail bytes.
+      }
     }
 
     await req.response.close();

@@ -10,11 +10,16 @@ const getNextBackupDelay = () => {
 
 export const scheduleDailyBackup = (run: () => Promise<void>) => {
   const delay = getNextBackupDelay()
-  setTimeout(() => {
-    void run().finally(() => {
-      scheduleDailyBackup(run)
-    })
+  const timer = setTimeout(() => {
+    void run()
+      .catch((err) => {
+        console.error('[backup-scheduler] daily backup failed:', err)
+      })
+      .finally(() => {
+        scheduleDailyBackup(run)
+      })
   }, delay)
+  timer.unref?.()
 }
 
 export const isSameDay = (timeA: number, timeB: number) => {

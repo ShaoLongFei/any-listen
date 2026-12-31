@@ -29,8 +29,7 @@ ENV CI=${IS_CI}
 ENV GIT_COMMIT_ID=${GIT_COMMIT_ID}
 ENV GIT_COMMIT_DATE="${GIT_COMMIT_DATE}"
 
-# RUN pnpm build:web
-RUN pnpm -F @shared/scripts copy:web
+RUN pnpm build:web
 
 FROM base AS final
 WORKDIR /server
@@ -47,7 +46,7 @@ RUN apt-get update && \
 RUN groupadd -g 1001 algroup && useradd -u 1001 -g algroup -m anylisten
 RUN mkdir -p /server/data && chown anylisten:algroup /server/data
 
-COPY --from=builder --chown=anylisten:algroup ./source-code/build ./
+COPY --from=builder --chown=anylisten:algroup /source-code/build ./
 
 ENV DATA_PATH="/server/data"
 

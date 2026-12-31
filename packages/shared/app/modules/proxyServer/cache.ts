@@ -184,7 +184,7 @@ export class SharedDownloadCache {
     if (candidates.reduce((n, e) => n + e.bytesWritten, 0) < needed) throw new Error('Cache quota exceeded')
     const evictedEntries: SharedCacheEntry[] = []
     for (const e of candidates) {
-      await fs.unlink(e.filePath)
+      await fs.unlink(e.filePath).catch(() => {})
       this.entries.delete(e.key)
       this.metaIndex.delete(e.key)
       evictedEntries.push(e)

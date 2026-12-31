@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   import Modal from '@/components/material/Modal.svelte'
   import { musicInfo } from '@/modules/player/reactive.svelte'
   import { lyricLines } from '@/modules/lyric/reactive.svelte'
@@ -53,7 +54,7 @@
       selectedIndices = selectableLines.slice(start, start + 3).map((item) => item.idx)
     } else {
       selectedIndices = []
-      if (!customText) {
+      if (!untrack(() => customText)) {
         customText = $musicInfo.name ? `「${$musicInfo.name}」` : ''
       }
     }
@@ -61,6 +62,7 @@
 
   $effect(() => {
     if (!visible || !canvasEl) return
+    const targetCanvas = canvasEl
     const payload = {
       lines: activeLines,
       title: $musicInfo.name || 'Koda',
@@ -69,10 +71,14 @@
       pic: $musicInfo.pic || '',
       themeId,
     }
+    let cancelled = false
     rendering = true
-    void renderLyricPostcardCanvas(canvasEl, payload).finally(() => {
-      rendering = false
+    void renderLyricPostcardCanvas(targetCanvas, payload).finally(() => {
+      if (!cancelled) rendering = false
     })
+    return () => {
+      cancelled = true
+    }
   })
 
   const toggleIndex = (idx: number) => {

@@ -60,7 +60,8 @@ export type ServerSocket = ServerSocketWinMain
 type SocketServer = WS.Server<ServerSocket>
 let host = 'http://localhost'
 
-let wss: SocketServer = new WebSocketServer({ noServer: true })
+const MAX_WS_PAYLOAD_BYTES = 2 * 1024 * 1024
+let wss: SocketServer = new WebSocketServer({ noServer: true, maxPayload: MAX_WS_PAYLOAD_BYTES })
 
 // const checkDuplicateClient = (newSocket: ServerSocket) => {
 //   for (const client of [...wss!.clients]) {
@@ -121,6 +122,9 @@ const handleConnection = async (socket: ServerSocket, request: IncomingMessage) 
 function noop() {}
 
 wss.on('connection', (socket, request) => {
+  socket.on('error', (err) => {
+    appLog.warn('websocket error:', err.message)
+  })
   playbackSloTracker.recordWsConnect(socket.keyInfo?.clientId)
   socket.isReady = false
   socket.aliveTime = performance.now()
@@ -179,8 +183,10 @@ wss.on('connection', (socket, request) => {
     if (disconnected) throw new Error('disconnected')
     void encryptMsg(socket.keyInfo, JSON.stringify(message))
       .then((data) => {
-        // console.log('sendData', eventName)
-        socket.send(data)
+        if (disconnected || socket.readyState !== socket.OPEN) return
+        socket.send(data, (err) => {
+          if (err) appLog.warn('websocket send error:', err.message)
+        })
       })
       .catch((err: Error) => {
         appLog.error('encrypt message error:', err)

@@ -2,61 +2,63 @@
   import useWindowSize from '@/shared/compositions/useWindowSize'
   import Header from './Header/Header.svelte'
   import Main from './Main/Main.svelte'
+
+  const enableResize = Boolean(import.meta.env.VITE_IS_DESKTOP && !import.meta.env.VITE_IS_WINDOWS)
+  const resizeHandlers = enableResize ? useWindowSize() : null
 </script>
 
 <div class="container">
   <Header />
   <Main />
 </div>
-{#if import.meta.env.VITE_IS_DESKTOP && !import.meta.env.VITE_IS_WINDOWS}
-  {@const { handleMouseDown, handleTouchDown } = useWindowSize()}
+{#if resizeHandlers}
   <div
     role="presentation"
     class="resize resize-left"
-    onmousedown={(event) => handleMouseDown('left', event)}
-    ontouchstart={(event) => handleTouchDown('left', event)}
+    onmousedown={(event) => resizeHandlers.handleMouseDown('left', event)}
+    ontouchstart={(event) => resizeHandlers.handleTouchDown('left', event)}
   ></div>
   <div
     role="presentation"
     class="resize resize-top"
-    onmousedown={(event) => handleMouseDown('top', event)}
-    ontouchstart={(event) => handleTouchDown('top', event)}
+    onmousedown={(event) => resizeHandlers.handleMouseDown('top', event)}
+    ontouchstart={(event) => resizeHandlers.handleTouchDown('top', event)}
   ></div>
   <div
     role="presentation"
     class="resize resize-right"
-    onmousedown={(event) => handleMouseDown('right', event)}
-    ontouchstart={(event) => handleTouchDown('right', event)}
+    onmousedown={(event) => resizeHandlers.handleMouseDown('right', event)}
+    ontouchstart={(event) => resizeHandlers.handleTouchDown('right', event)}
   ></div>
   <div
     role="presentation"
     class="resize resize-bottom"
-    onmousedown={(event) => handleMouseDown('bottom', event)}
-    ontouchstart={(event) => handleTouchDown('bottom', event)}
+    onmousedown={(event) => resizeHandlers.handleMouseDown('bottom', event)}
+    ontouchstart={(event) => resizeHandlers.handleTouchDown('bottom', event)}
   ></div>
   <div
     role="presentation"
     class="resize resize-top-left"
-    onmousedown={(event) => handleMouseDown('top-left', event)}
-    ontouchstart={(event) => handleTouchDown('top-left', event)}
+    onmousedown={(event) => resizeHandlers.handleMouseDown('top-left', event)}
+    ontouchstart={(event) => resizeHandlers.handleTouchDown('top-left', event)}
   ></div>
   <div
     role="presentation"
     class="resize resize-top-right"
-    onmousedown={(event) => handleMouseDown('top-right', event)}
-    ontouchstart={(event) => handleTouchDown('top-right', event)}
+    onmousedown={(event) => resizeHandlers.handleMouseDown('top-right', event)}
+    ontouchstart={(event) => resizeHandlers.handleTouchDown('top-right', event)}
   ></div>
   <div
     role="presentation"
     class="resize resize-bottom-left"
-    onmousedown={(event) => handleMouseDown('bottom-left', event)}
-    ontouchstart={(event) => handleTouchDown('bottom-left', event)}
+    onmousedown={(event) => resizeHandlers.handleMouseDown('bottom-left', event)}
+    ontouchstart={(event) => resizeHandlers.handleTouchDown('bottom-left', event)}
   ></div>
   <div
     role="presentation"
     class="resize resize-bottom-right"
-    onmousedown={(event) => handleMouseDown('bottom-right', event)}
-    ontouchstart={(event) => handleTouchDown('bottom-right', event)}
+    onmousedown={(event) => resizeHandlers.handleMouseDown('bottom-right', event)}
+    ontouchstart={(event) => resizeHandlers.handleTouchDown('bottom-right', event)}
   ></div>
 {/if}
 

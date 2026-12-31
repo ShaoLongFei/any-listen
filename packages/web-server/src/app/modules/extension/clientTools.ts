@@ -36,15 +36,21 @@ export const connectTools = {
         this.promise = this.promise
           ? Promise.any([this.promise, wrapCall(this.callback(socket))])
           : wrapCall(this.callback(socket))
-        void this.promise.then((result) => {
-          if (result === cancelError) {
-            this.promiseFn[1](new Error(CANCELED_ERROR_MSG))
-          } else {
-            this.promiseFn[0](result)
-          }
-          this.callback = null
-          this.promiseFn = [() => {}, () => {}]
-        })
+        void this.promise
+          .then((result) => {
+            if (result === cancelError) {
+              this.promiseFn[1](new Error(CANCELED_ERROR_MSG))
+            } else {
+              this.promiseFn[0](result)
+            }
+            this.callback = null
+            this.promiseFn = [() => {}, () => {}]
+          })
+          .catch((err: Error) => {
+            this.promiseFn[1](err)
+            this.callback = null
+            this.promiseFn = [() => {}, () => {}]
+          })
       }
     })
   },
@@ -56,15 +62,21 @@ export const connectTools = {
       const connectSockets = getConnectedClients()
       if (connectSockets.length) {
         this.promise = Promise.any(Array.from(connectSockets).map(async (socket) => wrapCall(callback(socket))))
-        void this.promise.then((result) => {
-          if (result === cancelError) {
-            reject(new Error(CANCELED_ERROR_MSG))
-          } else {
-            resolve(result as T)
-          }
-          this.callback = null
-          this.promiseFn = [() => {}, () => {}]
-        })
+        void this.promise
+          .then((result) => {
+            if (result === cancelError) {
+              reject(new Error(CANCELED_ERROR_MSG))
+            } else {
+              resolve(result as T)
+            }
+            this.callback = null
+            this.promiseFn = [() => {}, () => {}]
+          })
+          .catch((err: Error) => {
+            reject(err)
+            this.callback = null
+            this.promiseFn = [() => {}, () => {}]
+          })
       }
     }).finally(() => {
       this.promise = null
@@ -120,18 +132,19 @@ export const boxTools = {
   },
   closeBox(key: string, message?: string) {
     if (!this.datas.has(key)) return
-    const [, , reject] = this.datas.get(key)!
+    const [, , , reject] = this.datas.get(key)!
     if (this.currentKey == key) {
       connectTools.stop((socket) => {}, message)
       closeMessageBoxOnClients(key)
     } else {
       reject(new Error(message ?? CANCELED_ERROR_MSG))
       this.datas.delete(key)
-      this.queue.splice(this.queue.indexOf(key), 1)
+      const idx = this.queue.indexOf(key)
+      if (idx !== -1) this.queue.splice(idx, 1)
     }
   },
   next() {
-    if (this.currentKey) return
+    if (this.currentKey !== null) return
     // void this.promise.finally(() => {
     if (!this.queue.length) return
     const key = this.queue[0]

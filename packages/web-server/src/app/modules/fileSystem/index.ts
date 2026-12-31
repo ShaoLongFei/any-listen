@@ -14,7 +14,12 @@ export const checkAllowPath = (filePath: string, allowedDirs = global.anylisten.
   if (!filePath.length || filePath.length > 1024) return false
   filePath = normalizePath(filePath)
   if (!filePath.endsWith(path.sep)) filePath += path.sep
-  return allowedDirs.some((p) => filePath.startsWith(p))
+  return allowedDirs.some((rawDir) => {
+    if (!rawDir) return false
+    let dir = normalizePath(rawDir)
+    if (!dir.endsWith(path.sep)) dir += path.sep
+    return filePath.startsWith(dir)
+  })
 }
 export const checkAllowPathError = (filePath: string) => {
   if (checkAllowPath(filePath)) return

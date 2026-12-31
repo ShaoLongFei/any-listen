@@ -64,7 +64,7 @@ const options = {
 const winOptions = {
   win: {
     icon: './resources/icons/icon.ico',
-    legalTrademarks: 'lyswhut',
+    legalTrademarks: 'Koda',
     // artifactName: '${productName}-${version}-${env.ARCH}-${env.TARGET}.${ext}',
   },
   artifactName: `\${productName}-\${version}-\${arch}.\${ext}`,
@@ -89,7 +89,7 @@ const winOptions = {
  */
 const linuxOptions = {
   linux: {
-    maintainer: 'lyswhut <lyswhut@qq.com>',
+    maintainer: 'ShaoLongFei <https://github.com/ShaoLongFei/koda>',
     // artifactName: '${productName}-${version}.${env.ARCH}.${ext}',
     icon: './resources/icons',
     category: 'Utility;AudioVideo;Audio;Player;Music;',

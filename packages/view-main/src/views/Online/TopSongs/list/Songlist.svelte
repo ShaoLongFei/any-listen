@@ -65,7 +65,7 @@
         <section class="chart-section" aria-label={$t('journal.featured_charts')}>
           <h2 class="section-heading">{$t('journal.featured_charts')}</h2>
           <div class="featured-grid">
-            {#each featured as item (item.id)}
+            {#each featured as item (`${source.sId}:${item.id}`)}
               <FeaturedChart {item} {source} />
             {/each}
           </div>
@@ -76,7 +76,7 @@
         <section class="chart-section" aria-label={$t('journal.more_charts')}>
           <h2 class="section-heading">{$t('journal.more_charts')}</h2>
           <ul class="compact-grid">
-            {#each remaining as item (item.id)}
+            {#each remaining as item (`${source.sId}:${item.id}`)}
               <ListItem {item} {sId} {source} />
             {/each}
           </ul>

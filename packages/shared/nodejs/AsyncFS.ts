@@ -40,7 +40,7 @@ export default class Store {
       }
       await fs.rename(tempPath, this.filePath).catch(async (err) => {
         console.error('Failed to rename temp file to target file:', err)
-        void fs.unlink(tempPath)
+        await fs.unlink(tempPath).catch(() => {})
       })
     } else {
       await fs.writeFile(this.filePath, Store.getFormatData(data), 'utf8')
@@ -71,10 +71,14 @@ export default class Store {
     this.running = true
     const d = this.data
     this.data = null
-    void this.handleWriteFile(d).finally(() => {
-      this.running = false
-      if (this.data !== null) this.flush()
-    })
+    void this.handleWriteFile(d)
+      .catch((err) => {
+        console.error('AsyncFS write failed:', err)
+      })
+      .finally(() => {
+        this.running = false
+        if (this.data !== null) this.flush()
+      })
   }
   writeFile(data: string | Record<string, unknown>) {
     this.data = data

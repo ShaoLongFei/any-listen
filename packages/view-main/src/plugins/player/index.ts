@@ -50,6 +50,7 @@ let desiredSinkId = ''
 let crossfadeState: {
   src: string
   rafId: number | null
+  timerId: ReturnType<typeof setInterval> | null
   startTime: number
   durationMs: number
   completing: boolean
@@ -63,10 +64,21 @@ export const isCrossfading = () => crossfadeState !== null
 export const cancelCrossfade = (resetStandby = true) => {
   if (!crossfadeState) return
   if (crossfadeState.rafId != null) cancelAnimationFrame(crossfadeState.rafId)
+  if (crossfadeState.timerId != null) clearInterval(crossfadeState.timerId)
   crossfadeState = null
   const active = activeAudio()
   if (active) active.volume = desiredVolume
-  if (resetStandby) clearDeck(standbyAudio())
+  const standby = standbyAudio()
+  if (resetStandby) {
+    clearDeck(standby)
+  } else if (standby) {
+    standby.pause()
+    standby.muted = true
+    standby.volume = 0
+    try {
+      if (standby.currentTime > 0) standby.currentTime = 0
+    } catch {}
+  }
 }
 // https://developer.mozilla.org/en-US/docs/Web/API/BaseAudioContext
 // https://benzleung.gitbooks.io/web-audio-api-mini-guide/content/chapter5-1.html
@@ -711,6 +723,7 @@ export const startCrossfade = (src: string, durationSec: number, onComplete?: ()
   const state = {
     src: resolved,
     rafId: null as number | null,
+    timerId: null as ReturnType<typeof setInterval> | null,
     startTime: performance.now(),
     durationMs,
     completing: false,
@@ -718,14 +731,17 @@ export const startCrossfade = (src: string, durationSec: number, onComplete?: ()
   }
   crossfadeState = state
 
-  const step = () => {
+  const advance = () => {
     if (crossfadeState !== state) return
     const p = (performance.now() - state.startTime) / state.durationMs
     const { outgoing, incoming } = equalPowerGains(p, desiredVolume)
     active.volume = outgoing
     standby.volume = incoming
     if (p >= 1) {
+      if (state.rafId != null) cancelAnimationFrame(state.rafId)
       state.rafId = null
+      if (state.timerId != null) clearInterval(state.timerId)
+      state.timerId = null
       // Mark completing so synchronous musicChanged/setStop hooks during skipNext
       // preserve the already-faded-in standby deck for a true 0ms handoff.
       state.completing = true
@@ -737,7 +753,13 @@ export const startCrossfade = (src: string, durationSec: number, onComplete?: ()
       }
       return
     }
-    state.rafId = requestAnimationFrame(step)
+  }
+
+  const step = () => {
+    advance()
+    if (crossfadeState === state && !state.completing) {
+      state.rafId = requestAnimationFrame(step)
+    }
   }
 
   void standby
@@ -746,6 +768,8 @@ export const startCrossfade = (src: string, durationSec: number, onComplete?: ()
       if (crossfadeState !== state) return
       state.startTime = performance.now()
       state.rafId = requestAnimationFrame(step)
+      // Fallback timer ensures crossfade still progresses & completes when tab/window is hidden and rAF is throttled.
+      state.timerId = setInterval(advance, 50)
     })
     .catch(() => {
       if (crossfadeState === state) cancelCrossfade(false)
@@ -762,6 +786,7 @@ export const setResource = (src: string) => {
   const wasCrossfadingThis = crossfadeState?.src === resolved
   if (crossfadeState) {
     if (crossfadeState.rafId != null) cancelAnimationFrame(crossfadeState.rafId)
+    if (crossfadeState.timerId != null) clearInterval(crossfadeState.timerId)
     crossfadeState = null
   }
 
@@ -833,16 +858,27 @@ export const getPlaybackRate = (): number => {
 export const setPlaybackRate = (rate: number) => {
   desiredRate = rate
   const active = activeAudio()
-  if (!active) return
-  active.defaultPlaybackRate = rate
-  active.playbackRate = rate
+  if (active) {
+    active.defaultPlaybackRate = rate
+    active.playbackRate = rate
+  }
+  if (crossfadeState) {
+    const standby = standbyAudio()
+    if (standby) {
+      standby.defaultPlaybackRate = rate
+      standby.playbackRate = rate
+    }
+  }
 }
 
 export const setPreservesPitch = (preservesPitch: boolean) => {
   desiredPreservesPitch = preservesPitch
   const active = activeAudio()
-  if (!active) return
-  active.preservesPitch = preservesPitch
+  if (active) active.preservesPitch = preservesPitch
+  if (crossfadeState) {
+    const standby = standbyAudio()
+    if (standby) standby.preservesPitch = preservesPitch
+  }
 }
 
 export const getMute = (): boolean => {
@@ -853,6 +889,10 @@ export const setMute = (isMute: boolean) => {
   desiredMuted = isMute
   const active = activeAudio()
   if (active) active.muted = isMute
+  if (crossfadeState) {
+    const standby = standbyAudio()
+    if (standby) standby.muted = isMute
+  }
 }
 
 export const getCurrentTime = () => {

@@ -36,8 +36,12 @@ export const createDBServiceWorker = (onInited: () => void): DBSeriveTypes => {
     msg2call.message(message)
   })
   worker.postMessage(subChannel.port1, [subChannel.port1])
+  worker.on('error', (err) => {
+    console.error('[db-service.worker] error:', err)
+  })
   worker.on('exit', () => {
     msg2call.destroy()
+    subChannel.port2.close()
   })
   return new Proxy(msg2call.remote, {
     get(target, prop, receiver) {
@@ -84,28 +88,14 @@ export const createUtilServiceWorker = (
     msg2call.message(message)
   })
   worker.postMessage(subChannel.port1, [subChannel.port1])
+  worker.on('error', (err) => {
+    console.error('[util-service.worker] error:', err)
+  })
   worker.on('exit', () => {
     msg2call.destroy()
+    subChannel.port2.close()
   })
-  return new Proxy(msg2call.remote, {
-    get(target, prop, receiver) {
-      if (typeof prop !== 'string' || ACCOUNT_BYPASS_METHODS.has(prop)) {
-        return Reflect.get(target, prop, receiver)
-      }
-      return (...args: unknown[]) => {
-        const accountId = dbAccountResolver?.()
-        if (accountId) {
-          return (
-            target as unknown as {
-              __withAccount: (id: string, method: string, params: unknown[]) => Promise<unknown>
-            }
-          ).__withAccount(accountId, prop, args)
-        }
-        const fn = Reflect.get(target, prop, receiver) as (...params: unknown[]) => unknown
-        return fn(...args)
-      }
-    },
-  })
+  return msg2call.remote
 }
 
 export const createExtensionServiceWorker = (

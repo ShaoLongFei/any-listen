@@ -216,6 +216,8 @@ export const proxyRequest = async (name: string, rawHeaders?: IncomingHttpHeader
   })
 
   if (!resp.statusCode || resp.statusCode < 200 || (resp.statusCode >= 300 && resp.statusCode !== 304)) {
+    resp.body?.on?.('error', () => {})
+    resp.body?.destroy?.()
     console.log(`Proxy request failed: ${resp.statusCode}`)
     return null
   }
@@ -239,6 +241,7 @@ export const proxyRequest = async (name: string, rawHeaders?: IncomingHttpHeader
     resp.body.on('error', (err) => {
       console.log('resp body error', err)
       logs.ProxyService.logcat.error(`resp body error, name: ${name}`, err)
+      tee?.destroy(err)
       writeStream.destroy()
       void removeFileIgnoreError(tempPath)
     })
@@ -286,6 +289,8 @@ export const proxyRequestByUrl = async (url: string, rawHeaders?: IncomingHttpHe
   })
 
   if (!resp.statusCode || resp.statusCode < 200 || (resp.statusCode >= 300 && resp.statusCode !== 304)) {
+    resp.body?.on?.('error', () => {})
+    resp.body?.destroy?.()
     logs.ProxyService.logcat.warn(`Proxy request failed: ${resp.statusCode}, url: ${url}, headers: ${JSON.stringify(forwardHeaders)}`)
     console.log(`Proxy request failed: ${resp.statusCode}`)
     return null

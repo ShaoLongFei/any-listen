@@ -421,30 +421,16 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   }
 
   void _showCreateDialog(BuildContext context, WidgetRef ref) {
-    final controller = TextEditingController();
     showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('新建歌单'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: const InputDecoration(hintText: '输入歌单名称'),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
-          FilledButton(
-            onPressed: () {
-              final name = controller.text.trim();
-              if (name.isNotEmpty) {
-                ref.read(mobileServicesProvider).db.createPlaylist(name);
-                ref.read(libraryRevisionProvider.notifier).bump();
-              }
-              Navigator.pop(ctx);
-            },
-            child: const Text('创建'),
-          ),
-        ],
+      builder: (_) => _PlaylistNameDialog(
+        title: '新建歌单',
+        hintText: '输入歌单名称',
+        confirmLabel: '创建',
+        onConfirm: (name) {
+          ref.read(mobileServicesProvider).db.createPlaylist(name);
+          ref.read(libraryRevisionProvider.notifier).bump();
+        },
       ),
     );
   }
@@ -511,30 +497,20 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   }
 
   void _showRenameDialog(BuildContext context, WidgetRef ref, UserPlaylist pl) {
-    final controller = TextEditingController(text: pl.name);
     showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('重命名歌单'),
-        content: TextField(controller: controller, autofocus: true),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
-          FilledButton(
-            onPressed: () {
-              final name = controller.text.trim();
-              if (name.isNotEmpty) {
-                final services = ref.read(mobileServicesProvider);
-                services.db.renamePlaylist(pl.id, name);
-                unawaited(
-                  services.downloadService.onUserPlaylistRenamed(pl.id, name),
-                );
-                ref.read(libraryRevisionProvider.notifier).bump();
-              }
-              Navigator.pop(ctx);
-            },
-            child: const Text('保存'),
-          ),
-        ],
+      builder: (_) => _PlaylistNameDialog(
+        title: '重命名歌单',
+        initialText: pl.name,
+        confirmLabel: '保存',
+        onConfirm: (name) {
+          final services = ref.read(mobileServicesProvider);
+          services.db.renamePlaylist(pl.id, name);
+          unawaited(
+            services.downloadService.onUserPlaylistRenamed(pl.id, name),
+          );
+          ref.read(libraryRevisionProvider.notifier).bump();
+        },
       ),
     );
   }
@@ -854,6 +830,71 @@ class _PlaylistDetailPageState extends ConsumerState<_PlaylistDetailPage> {
               ),
             ),
       ),
+    );
+  }
+}
+
+class _PlaylistNameDialog extends StatefulWidget {
+  final String title;
+  final String? hintText;
+  final String initialText;
+  final String confirmLabel;
+  final ValueChanged<String> onConfirm;
+
+  const _PlaylistNameDialog({
+    required this.title,
+    this.hintText,
+    this.initialText = '',
+    required this.confirmLabel,
+    required this.onConfirm,
+  });
+
+  @override
+  State<_PlaylistNameDialog> createState() => _PlaylistNameDialogState();
+}
+
+class _PlaylistNameDialogState extends State<_PlaylistNameDialog> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialText);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.title),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        decoration: widget.hintText != null
+            ? InputDecoration(hintText: widget.hintText)
+            : null,
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          onPressed: () {
+            final name = _controller.text.trim();
+            if (name.isNotEmpty) {
+              widget.onConfirm(name);
+            }
+            Navigator.pop(context);
+          },
+          child: Text(widget.confirmLabel),
+        ),
+      ],
     );
   }
 }

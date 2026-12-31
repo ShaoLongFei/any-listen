@@ -1,12 +1,11 @@
 import qs from 'node:querystring'
 
 import {
+  Agent,
   FormData,
-  getGlobalDispatcher,
   interceptors,
   request as nodeRrequest,
   ProxyAgent,
-  setGlobalDispatcher,
   type Dispatcher,
 } from 'undici'
 
@@ -30,8 +29,8 @@ const dispatchers = [
   }),
   // interceptors.responseError(),
 ] as const
+const baseDispatcher = new Agent()
 let proxyAgent: ProxyAgent | null = null
-let globalDispatcher = getGlobalDispatcher()
 const buildDispatcher = (
   redirectDispatcher: Dispatcher.DispatcherComposeInterceptor | null,
   retryNum = defaultOptions.retryNum
@@ -50,17 +49,23 @@ const buildDispatcher = (
             }),
           ]
         : []
+  const upstream = proxyAgent ?? baseDispatcher
   if (redirectDispatcher) {
-    return (proxyAgent ?? globalDispatcher).compose(redirectDispatcher, ...otherInterceptors)
+    return upstream.compose(redirectDispatcher, ...otherInterceptors)
   }
-  return (proxyAgent ?? globalDispatcher).compose(...otherInterceptors)
+  return upstream.compose(...otherInterceptors)
 }
 
-setGlobalDispatcher(buildDispatcher(redirectDispatcher))
+// Keep undici@7 dispatcher private to this module so it never overwrites
+// Node.js's built-in globalThis.fetch dispatcher (undici@6 on Node 22) or
+// recursively wraps previous composed dispatchers across repeated loads.
+let defaultDispatcher: Dispatcher = buildDispatcher(redirectDispatcher)
 
 export const setProxy = (url?: string) => {
+  const prev = proxyAgent
   proxyAgent = url ? new ProxyAgent(url) : null
-  setGlobalDispatcher(buildDispatcher(redirectDispatcher))
+  defaultDispatcher = buildDispatcher(redirectDispatcher)
+  if (prev) void prev.close().catch(() => {})
 }
 export const setProxyByHost = (host?: string, port?: string) => {
   setProxy(host ? `http://${host}:${port}` : undefined)
@@ -262,7 +267,7 @@ export const request = async <T = unknown>(url: string, options: Options = {}): 
     query: options.query,
     body,
     signal: options.signal,
-    dispatcher: buildRequestDispatcher(options),
+    dispatcher: buildRequestDispatcher(options) ?? defaultDispatcher,
   }).then(async (response) => {
     const history: string[] = (response.context as { history?: URL[] } | null)?.history?.map((h) => h.href) ?? [url]
     if (options.needBody) {
@@ -298,15 +303,20 @@ export const request = async <T = unknown>(url: string, options: Options = {}): 
 }
 
 export const verifyResource = async (url: string, opts: Options = {}) => {
-  const resp = await request(url, {
+  const resp = await request<NeedBodyType>(url, {
     ...opts,
     timeout: opts.timeout ?? 5000,
     retryNum: 0,
+    needBody: true,
     headers: {
       ...(opts.headers ?? {}),
       Range: 'bytes=0-1',
     },
   })
+  if (resp.body) {
+    resp.body.on('error', () => {})
+    resp.body.destroy()
+  }
   // console.log('resp', url, resp.statusCode)
   if (!resp.statusCode || resp.statusCode < 200 || resp.statusCode >= 300) {
     throw new Error(`verify proxy request failed: [${url}] ${resp.statusCode}`)

@@ -1,4 +1,4 @@
-FROM alpine AS base
+FROM alpine:3.21 AS base
 
 # https://github.com/nodejs/docker-node/issues/1946
 
@@ -20,7 +20,7 @@ WORKDIR /source-code
 RUN apk add --update --no-cache \
     g++ \
     make \
-    py3-pip\
+    python3 \
     git \
     nodejs \
     icu-data-full \
@@ -53,7 +53,7 @@ RUN apk add --update --no-cache nodejs icu-data-full tzdata
 RUN addgroup -g 1001 -S algroup && adduser -u 1001 -S anylisten -G algroup
 RUN mkdir /server/data && chown anylisten:algroup /server/data
 
-COPY --from=builder --chown=anylisten:algroup ./source-code/build ./
+COPY --from=builder --chown=anylisten:algroup /source-code/build ./
 
 ENV DATA_PATH="/server/data"
 
