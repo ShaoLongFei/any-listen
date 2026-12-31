@@ -37,9 +37,21 @@ export const parseRange = (range?: string, total?: number) => {
   return { start, end }
 }
 
-const scanLegacyCache = async () => {
+const LEGACY_SCAN_TTL_MS = 30_000
+let legacyCacheSnapshot: { size: number; count: number; dir: string; scannedAt: number } | null = null
+
+const scanLegacyCache = async (force = false) => {
   const dir = proxyServerState.cacheDir
   if (!dir) return { size: 0, count: 0 }
+  const now = Date.now()
+  if (
+    !force &&
+    legacyCacheSnapshot &&
+    legacyCacheSnapshot.dir === dir &&
+    now - legacyCacheSnapshot.scannedAt < LEGACY_SCAN_TTL_MS
+  ) {
+    return { size: legacyCacheSnapshot.size, count: legacyCacheSnapshot.count }
+  }
   let size = 0
   let count = 0
   const files = await fs.readdir(dir).catch(() => [] as string[])
@@ -52,6 +64,7 @@ const scanLegacyCache = async () => {
       count++
     }
   }
+  legacyCacheSnapshot = { size, count, dir, scannedAt: now }
   return { size, count }
 }
 
@@ -91,6 +104,7 @@ export const deleteResourceCacheItem = async (key: string): Promise<boolean> => 
 }
 
 export const clearCache = async () => {
+  legacyCacheSnapshot = null
   const dir = proxyServerState.cacheDir
   if (dir) {
     const files = await fs.readdir(dir).catch(() => [] as string[])

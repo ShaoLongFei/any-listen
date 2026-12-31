@@ -1,15 +1,5 @@
-<script lang="ts">
-  import { i18n, t } from '@/plugins/i18n'
-  import TitleContent from '../components/TitleContent.svelte'
-  import Btn from '@/components/base/Btn.svelte'
-  import { onMount } from 'svelte'
-  import { clearCache, deleteResourceCacheItem, getResourceCacheDetail } from '@/shared/ipc/app'
-  import { dateFormat, sizeFormate } from '@/shared'
-  import { showNotify } from '@/components/apis/notify'
-  import { showSimpleConfirmModal } from '@/components/apis/dialog'
-  import { clearPicCache } from '@/modules/player/store/playerRemoteAction'
-
-  let detail = $state<AnyListen.ResourceCacheDetail>({
+<script module lang="ts">
+  const EMPTY_DETAIL: AnyListen.ResourceCacheDetail = {
     totalSize: 0,
     quotaBytes: 10 * 1024 * 1024 * 1024,
     audioSize: 0,
@@ -22,8 +12,28 @@
     commentTrackCount: 0,
     urlCount: 0,
     items: [],
-  })
+  }
+
+  let cachedSnapshot: AnyListen.ResourceCacheDetail | null = null
+  let snapshotStale = false
+</script>
+
+<script lang="ts">
+  import { i18n, t } from '@/plugins/i18n'
+  import TitleContent from '../components/TitleContent.svelte'
+  import Btn from '@/components/base/Btn.svelte'
+  import { onMount } from 'svelte'
+  import { clearCache, deleteResourceCacheItem, getResourceCacheDetail } from '@/shared/ipc/app'
+  import { dateFormat, sizeFormate } from '@/shared'
+  import { showNotify } from '@/components/apis/notify'
+  import { showSimpleConfirmModal } from '@/components/apis/dialog'
+  import { clearPicCache } from '@/modules/player/store/playerRemoteAction'
+
+  let detail = $state<AnyListen.ResourceCacheDetail>(cachedSnapshot ?? EMPTY_DETAIL)
+  let loaded = $state(cachedSnapshot !== null)
+  let stale = $state(snapshotStale)
   let loading = $state(false)
+  let clearing = $state(false)
   let showList = $state(false)
   let filterText = $state('')
   let deletingKey = $state<string | null>(null)
@@ -33,7 +43,11 @@
   )
 
   const hasAnyCache = $derived(
-    detail.totalSize > 0 || (detail.trackCount ?? 0) > 0 || (detail.lyricCount ?? 0) > 0 || (detail.urlCount ?? 0) > 0
+    !loaded ||
+      detail.totalSize > 0 ||
+      (detail.trackCount ?? 0) > 0 ||
+      (detail.lyricCount ?? 0) > 0 ||
+      (detail.urlCount ?? 0) > 0
   )
 
   const filteredItems = $derived.by(() => {
@@ -50,28 +64,56 @@
   })
 
   const refreshDetail = async () => {
+    if (loading) return
     loading = true
     try {
-      detail = await getResourceCacheDetail()
+      const next = await getResourceCacheDetail()
+      detail = next
+      cachedSnapshot = next
+      loaded = true
+      stale = false
+      snapshotStale = false
     } finally {
       loading = false
     }
   }
 
+  const handleToggleList = () => {
+    const nextShow = !showList
+    showList = nextShow
+    if (nextShow && (!loaded || stale)) {
+      void refreshDetail()
+    }
+  }
+
   const handleClear = async () => {
+    if (clearing) return
     const confirmed = await showSimpleConfirmModal(
       i18n.t('settings.clear_confirm', { name: i18n.t('settings.other.resource_cache') }),
       { cancelBtn: i18n.t('cancel_button_text'), confirmBtn: i18n.t('confirm_button_text') }
     )
     if (!confirmed) return
-    await clearCache().catch((err: Error) => {
-      console.error('Clear cache error:', err)
-      showNotify($t('settings.other.clear_cache_failed', { msg: err.message }))
-      throw err
-    })
-    clearPicCache()
-    await refreshDetail()
-    showNotify($t('settings.other.clear_cache_success'))
+    clearing = true
+    try {
+      await clearCache().catch((err: Error) => {
+        console.error('Clear cache error:', err)
+        showNotify($t('settings.other.clear_cache_failed', { msg: err.message }))
+        throw err
+      })
+      clearPicCache()
+      const emptyAfterClear: AnyListen.ResourceCacheDetail = {
+        ...EMPTY_DETAIL,
+        quotaBytes: detail.quotaBytes || EMPTY_DETAIL.quotaBytes,
+      }
+      detail = emptyAfterClear
+      cachedSnapshot = emptyAfterClear
+      loaded = true
+      stale = false
+      snapshotStale = false
+      showNotify($t('settings.other.clear_cache_success'))
+    } finally {
+      clearing = false
+    }
   }
 
   const handleDeleteItem = async (item: AnyListen.ResourceCacheItem) => {
@@ -88,9 +130,11 @@
   }
 
   onMount(() => {
-    void refreshDetail()
     const onCacheUpdated = () => {
-      void refreshDetail()
+      if (loaded) {
+        stale = true
+        snapshotStale = true
+      }
     }
     window.addEventListener('anylisten:cache-updated', onCacheUpdated)
     return () => {
@@ -103,38 +147,51 @@
   <div class="cache-card">
     <div class="cache-header">
       <div class="metrics">
-        <div class="metric">
-          <span class="label">{$t('settings.other.resource_cache_label')}</span>
-          <strong class="value">{sizeFormate(detail.totalSize)}</strong>
-          <span class="quota">/ {sizeFormate(detail.quotaBytes)}</span>
-          <span class="percent">({usagePercent}%)</span>
-        </div>
-        <div class="progress-track" aria-hidden="true">
-          <div class="progress-fill" style:width={`${usagePercent}%`}></div>
-        </div>
-        <div class="sub-meta">
-          <span>{$t('settings.other.resource_cache_count', { count: detail.trackCount ?? detail.audioCount })}</span>
-          <span class="dot">·</span>
-          <span>
-            {$t('settings.other.cache_summary_stats', {
-              audio: detail.audioCount,
-              cover: detail.coverCount ?? 0,
-              lyric: detail.lyricCount ?? 0,
-              comments: detail.commentTrackCount ?? 0,
-            })}
-          </span>
-        </div>
+        {#if loaded}
+          <div class="metric">
+            <span class="label">{$t('settings.other.resource_cache_label')}</span>
+            <strong class="value">{sizeFormate(detail.totalSize)}</strong>
+            <span class="quota">/ {sizeFormate(detail.quotaBytes)}</span>
+            <span class="percent">({usagePercent}%)</span>
+          </div>
+          <div class="progress-track" aria-hidden="true">
+            <div class="progress-fill" style:width={`${usagePercent}%`}></div>
+          </div>
+          <div class="sub-meta">
+            <span>{$t('settings.other.resource_cache_count', { count: detail.trackCount ?? detail.audioCount })}</span>
+            <span class="dot">·</span>
+            <span>
+              {$t('settings.other.cache_summary_stats', {
+                audio: detail.audioCount,
+                cover: detail.coverCount ?? 0,
+                lyric: detail.lyricCount ?? 0,
+                comments: detail.commentTrackCount ?? 0,
+              })}
+            </span>
+          </div>
+          {#if stale}
+            <div class="stale-note">{$t('settings.other.resource_cache_stale_hint')}</div>
+          {/if}
+        {:else}
+          <div class="lazy-hint">
+            {loading ? $t('settings.other.resource_cache_loading') : $t('settings.other.resource_cache_lazy_hint')}
+          </div>
+        {/if}
         <div class="policy-note">{$t('settings.other.resource_cache_global_note')}</div>
         <div class="download-exempt-note">{$t('settings.other.resource_cache_download_note')}</div>
       </div>
       <div class="actions">
-        <Btn min disabled={loading} onclick={() => void refreshDetail()}>
-          {$t('settings.other.resource_cache_refresh')}
+        <Btn min disabled={loading || clearing} onclick={() => void refreshDetail()}>
+          {loading
+            ? $t('settings.other.resource_cache_loading')
+            : loaded
+              ? $t('settings.other.resource_cache_refresh')
+              : $t('settings.other.resource_cache_load')}
         </Btn>
-        <Btn min onclick={() => { showList = !showList }}>
+        <Btn min disabled={clearing} onclick={handleToggleList}>
           {showList ? $t('settings.other.resource_cache_hide_list') : $t('settings.other.resource_cache_show_list')}
         </Btn>
-        <Btn min disabled={!hasAnyCache} onclick={handleClear}>
+        <Btn min disabled={clearing || !hasAnyCache} onclick={handleClear}>
           {$t('settings.other.clear_cache')}
         </Btn>
       </div>
@@ -142,7 +199,9 @@
 
     {#if showList}
       <div class="cache-detail">
-        {#if detail.items.length > 0}
+        {#if loading && !loaded}
+          <p class="empty">{$t('settings.other.resource_cache_loading')}</p>
+        {:else if detail.items.length > 0}
           <input
             type="search"
             class="cache-filter"
@@ -234,6 +293,17 @@
     align-items: baseline;
     gap: 6px;
     font-size: 13px;
+  }
+
+  .lazy-hint {
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: var(--journal-ink);
+  }
+
+  .stale-note {
+    font-size: 11.5px;
+    color: var(--journal-accent);
   }
 
   .label,

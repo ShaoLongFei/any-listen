@@ -7,7 +7,6 @@ import { addListMusics, removeListMusics } from '@/modules/musicLibrary/store/ac
 import { settingState } from '@/modules/setting/store/state'
 import { releasePlayer } from '@/plugins/player'
 import { parseInterval } from '@/shared'
-import { saveTrackSourcePreference } from '@/shared/ipc/music'
 
 import { consumeRandomSuccessor } from '../preparation'
 import * as commit from './commit'
@@ -50,43 +49,6 @@ export const setMusicUrl = (musicInfo: AnyListen.Music.MusicInfo, isRefresh?: bo
   playbackDriver.requestMusicUrl(musicInfo, isRefresh)
 }
 
-export const switchCurrentTrackSource = async (
-  candidate: AnyListen.Music.MusicInfoOnline,
-  options: { rememberPreference?: boolean } = {}
-): Promise<void> => {
-  ensureSkipNextHandler()
-  const current = playerState.playMusicInfo
-  if (!current) return
-  const resumeTime = playerState.progress.nowPlayTime
-  const rememberPreference = Boolean(options.rememberPreference)
-
-  if (rememberPreference) {
-    await saveTrackSourcePreference({
-      track: { name: current.musicInfo.name, singer: current.musicInfo.singer },
-      candidate,
-    }).catch(() => {})
-  }
-
-  const nextPlayMusicInfo: AnyListen.Player.PlayMusicInfo = {
-    ...current,
-    musicInfo: candidate,
-  }
-  commit.setActiveQuality(null)
-  commit.setPlayMusicInfo(nextPlayMusicInfo)
-  commit.updatePlayListMusic([nextPlayMusicInfo])
-  commit.setMusicInfo({
-    id: candidate.id,
-    name: candidate.name,
-    singer: candidate.singer,
-    album: candidate.meta.albumName,
-    ...(candidate.meta.picUrl ? { pic: candidate.meta.picUrl } : {}),
-  })
-  playbackDriver.switchTrackSource(candidate, {
-    bypassPreference: !rememberPreference,
-    resumeTime,
-  })
-}
-
 export const setPlayMusicInfo = (
   info: AnyListen.Player.PlayMusicInfo | null,
   index?: number | null,
@@ -95,7 +57,6 @@ export const setPlayMusicInfo = (
   const oldInfo = playerState.playMusicInfo
   const oldHistoryIdx = playerState.playInfo.historyIndex
   if (info) {
-    commit.setActiveQuality(null)
     commit.setPlayMusicInfo(info)
     commit.setMusicInfo(buildPlayerMusicInfo(info.musicInfo))
     hydrateTrackMetadata(info)
@@ -113,7 +74,6 @@ export const setPlayMusicInfo = (
   } else {
     resetMetadataGeneration()
     playbackDriver.handleTrackChanged(null)
-    commit.setActiveQuality(null)
     commit.setPlayMusicInfo(null)
     commit.setMusicInfo(null)
     commit.updatePlayIndex(-1, -1, null)

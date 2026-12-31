@@ -5,7 +5,6 @@ import '../../app/app_providers.dart';
 import '../../core/download/download_models.dart';
 import '../../theme/app_skin.dart';
 import '../downloads/download_quality_sheet.dart';
-import '../player/source_switcher_sheet.dart';
 import '../widgets/cover_art_image.dart';
 import 'play_detail_sheet.dart';
 import 'queue_drawer.dart';
@@ -102,17 +101,7 @@ class MiniPlayerBar extends ConsumerWidget {
                           ],
                         ),
                       ),
-                      const SizedBox(width: 4),
-                      IconButton(
-                        tooltip: '切换音源',
-                        visualDensity: VisualDensity.compact,
-                        icon: Icon(
-                          Icons.swap_horiz_rounded,
-                          color: cs.onSurfaceVariant,
-                          size: 21,
-                        ),
-                        onPressed: () => SourceSwitcherSheet.open(context, track: track),
-                      ),
+                      const SizedBox(width: 6),
                       IconButton.filledTonal(
                         style: IconButton.styleFrom(
                           backgroundColor: cs.primaryContainer,

@@ -230,7 +230,7 @@ let prevProgress = {
   currentTime: 0,
 }
 export const getMusicUrl = async (info: AnyListen.IPCMusic.GetMusicUrlInfo): Promise<AnyListen.IPCMusic.MusicUrlInfo> => {
-  let key = `${info.musicInfo.meta.source}_${info.musicInfo.id}_${info.quality}_${info.isRefresh}_${Boolean(info.bypassPreference)}`
+  let key = `${info.musicInfo.id}_${info.quality}_${info.isRefresh}`
 
   if (getOtherSourcePromises.has(key)) return getOtherSourcePromises.get(key)!
 

@@ -51,18 +51,6 @@ export const statusText = readable(playerState.statusText, (set) => {
   }
 })
 
-export const activeQuality = readable(playerState.activeQuality, (set) => {
-  const handleUpdate = () => {
-    set(playerState.activeQuality)
-  }
-  handleUpdate()
-  playerEvent.on('activeQualityChanged', handleUpdate)
-
-  return function stop() {
-    playerEvent.off('activeQualityChanged', handleUpdate)
-  }
-})
-
 export const playing = readable(playerState.playing, (set) => {
   const handleUpdate = () => {
     set(playerState.playing)

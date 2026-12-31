@@ -29,8 +29,6 @@ declare namespace AnyListen {
       quality?: string
       /** 预取/竞速链路追踪标识 */
       traceId?: string
-      /** Skip saved per-track source preference for an explicit one-off switch */
-      bypassPreference?: boolean
       // toggleSource?: boolean
     }
     interface MusicUrlInfo {
@@ -40,51 +38,6 @@ declare namespace AnyListen {
       isFromCache: boolean
       /** 请求链路追踪标识 */
       traceId?: string
-    }
-
-    type TrackSourceCandidateStatus = 'ready' | 'cached' | 'preview_blocked' | 'unavailable'
-
-    interface TrackSourceCandidate {
-      platform: string
-      musicId: string
-      name: string
-      singer: string
-      albumName: string
-      interval: string | null
-      durationSec: number
-      qualitys: string[]
-      bestQuality: string | null
-      latencyMs: number | null
-      healthScore: number
-      isCurrent: boolean
-      isPreferred: boolean
-      status: TrackSourceCandidateStatus
-      musicInfo: Music.MusicInfoOnline
-    }
-
-    interface TrackSourcePreference {
-      fingerprint: string
-      platform: string
-      musicId: string
-      name: string
-      singer: string
-      albumName: string
-      interval: string | null
-      musicInfo?: Music.MusicInfoOnline
-      updatedAt: number
-    }
-
-    interface TrackSourceCandidatesResult {
-      fingerprint: string
-      candidates: TrackSourceCandidate[]
-      preference: TrackSourcePreference | null
-    }
-
-    interface SaveTrackSourcePreferenceParams {
-      /** Original or normalized track info used to derive the track fingerprint */
-      track: Pick<Music.MusicInfo, 'name' | 'singer'>
-      /** Chosen candidate track to prioritize on future plays */
-      candidate: Music.MusicInfoOnline
     }
 
     interface GetMusicPicInfo {
@@ -118,14 +71,6 @@ declare namespace AnyListen {
       getAudioPreparation: (musicInfo: Music.MusicInfo) => Promise<'idle' | 'resolving' | 'buffering' | 'ready' | 'failed'>
       /** 获取已准备好的代理音频地址（不干扰当前播放统计） */
       getAudioPreparedUrl: (musicInfo: Music.MusicInfo) => Promise<string | null>
-      /** 查询曲目跨平台候选音源列表 */
-      listTrackSourceCandidates: (musicInfo: Music.MusicInfo) => TrackSourceCandidatesResult
-      /** 查询曲目本地记忆的音源偏好 */
-      getTrackSourcePreference: (musicInfo: Pick<Music.MusicInfo, 'name' | 'singer'>) => TrackSourcePreference | null
-      /** 保存曲目本地音源偏好 */
-      saveTrackSourcePreference: (params: SaveTrackSourcePreferenceParams) => TrackSourcePreference
-      /** 清除曲目本地音源偏好 */
-      clearTrackSourcePreference: (musicInfo: Pick<Music.MusicInfo, 'name' | 'singer'>) => boolean
 
       /** 获取歌曲链接 */
       getMusicPic: (info: GetMusicPicInfo) => MusicPicInfo

@@ -89,7 +89,6 @@ class TrackLoadCoordinator {
     int index, {
     bool isAutoSkip = false,
     bool allowNegativeCache = false,
-    bool bypassPreference = false,
     Duration? resumePosition,
   }) async {
     final queue = _queueController.queue;
@@ -145,7 +144,6 @@ class TrackLoadCoordinator {
         track,
         cancelToken: cancelToken,
         allowNegativeCache: isAutoSkip || allowNegativeCache,
-        bypassPreference: bypassPreference,
         onStage: (stage) {
           if (cancelToken.isCancelled || _queueController.currentIndex != index) return;
           _emitSnapshot(_getSnapshot().copyWith(

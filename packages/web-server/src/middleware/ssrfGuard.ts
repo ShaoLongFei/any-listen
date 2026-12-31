@@ -78,7 +78,12 @@ const parseIpv4ToUint32 = (ip: string): number | null => {
   return value
 }
 
-const isBlockedIpv4Uint32 = (addr: number): boolean => {
+const isFakeIpIpv4Uint32 = (addr: number): boolean => {
+  // 198.18.0.0/15 (RFC 2544 benchmarking, widely used by transparent proxy Fake-IP DNS such as Clash/Mihomo/Sing-box)
+  return ((addr & 0xfffe0000) >>> 0) === 0xc6120000
+}
+
+const isBlockedIpv4Uint32 = (addr: number, allowTransparentProxyFakeIp = false): boolean => {
   const firstOctet = addr >>> 24
   const firstTwoOctets = addr >>> 16
   const firstThreeOctets = addr >>> 8
@@ -99,8 +104,8 @@ const isBlockedIpv4Uint32 = (addr: number): boolean => {
   if (firstThreeOctets === 0xc00000) return true
   // 192.168.0.0/16 (RFC 1918)
   if (firstTwoOctets === 0xc0a8) return true
-  // 198.18.0.0/15 (benchmarking / RFC 2544)
-  if (((addr & 0xfffe0000) >>> 0) === 0xc6120000) return true
+  // 198.18.0.0/15 (benchmarking / RFC 2544; blocked for direct IP literals, allowed when resolved by host DNS for public domains)
+  if (isFakeIpIpv4Uint32(addr)) return !allowTransparentProxyFakeIp
   // 224.0.0.0/4 (multicast) and 240.0.0.0/4 (reserved / broadcast 255.255.255.255)
   if (firstOctet >= 224) return true
 
@@ -217,13 +222,16 @@ const isBlockedIpv6Groups = (groups: Ipv6Groups): boolean => {
   return false
 }
 
-export const isBlockedIp = (rawIp: string): boolean => {
+export const isBlockedIp = (
+  rawIp: string,
+  options: { allowTransparentProxyFakeIp?: boolean } = {}
+): boolean => {
   const cleaned = stripBracketsAndZone(rawIp)
   if (!cleaned) return true
 
   const v4 = parseIpv4ToUint32(cleaned)
   if (v4 !== null) {
-    return isBlockedIpv4Uint32(v4)
+    return isBlockedIpv4Uint32(v4, Boolean(options.allowTransparentProxyFakeIp))
   }
 
   if (cleaned.includes(':')) {
@@ -310,7 +318,7 @@ export const assertSafeProxyUrl = async (
   }
 
   for (const entry of resolved) {
-    if (!entry.address || isBlockedIp(entry.address)) {
+    if (!entry.address || isBlockedIp(entry.address, { allowTransparentProxyFakeIp: true })) {
       throw new SsrfBlockedError(
         `Blocked resolved IP address for host ${hostWithoutBrackets}`,
         'SSRF_BLOCKED_RESOLVED_IP'

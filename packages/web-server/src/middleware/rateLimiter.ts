@@ -171,10 +171,10 @@ export interface RateLimiterMiddlewareOptions extends SlidingWindowStoreOptions 
 }
 
 const DEFAULT_RULES: Record<'proxy' | 'search' | 'api' | 'default', RateLimitRule> = {
-  proxy: { name: 'proxy', limit: 120, windowMs: 60_000 },
-  search: { name: 'search', limit: 60, windowMs: 60_000 },
-  api: { name: 'api', limit: 180, windowMs: 60_000 },
-  default: { name: 'default', limit: 300, windowMs: 60_000 },
+  proxy: { name: 'proxy', limit: 1200, windowMs: 60_000 },
+  search: { name: 'search', limit: 180, windowMs: 60_000 },
+  api: { name: 'api', limit: 600, windowMs: 60_000 },
+  default: { name: 'default', limit: 1200, windowMs: 60_000 },
 }
 
 const DEFAULT_EXEMPT_PATHS = ['/healthz'] as const

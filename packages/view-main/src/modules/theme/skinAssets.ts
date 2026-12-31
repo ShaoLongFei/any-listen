@@ -18,7 +18,7 @@ const navIconModules = import.meta.glob<string>('../../../../shared/theme/skins/
   import: 'default',
 })
 
-export type SkinNavIconKey = 'discover' | 'charts' | 'songlists' | 'favorites' | 'history'
+export type SkinNavIconKey = 'discover' | 'charts' | 'songlists' | 'favorites' | 'history' | 'downloads'
 
 const fullLoaderByFile = new Map<string, () => Promise<string>>()
 for (const [filePath, loader] of Object.entries(fullModules)) {

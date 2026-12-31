@@ -373,9 +373,6 @@ test('resources module initializes source scores, roam engine, and extension res
     initSourceScores: (async (dataPath: string) => {
       calls.push(`initSourceScores:${dataPath}`)
     }) as unknown as NonNullable<Parameters<typeof createResourcesModule>[1]>['initSourceScores'],
-    initTrackSourcePreferences: (async (dataPath: string) => {
-      calls.push(`initTrackSourcePreferences:${dataPath}`)
-    }) as unknown as NonNullable<Parameters<typeof createResourcesModule>[1]>['initTrackSourcePreferences'],
     initRoamEngine: (async (dataPath: string, callbacks: typeof capturedRoamCallbacks) => {
       calls.push(`initRoamEngine:${dataPath}`)
       capturedRoamCallbacks = callbacks
@@ -387,16 +384,11 @@ test('resources module initializes source scores, roam engine, and extension res
   })
 
   await resources.initResources()
-  assert.deepEqual(calls, [
-    'initSourceScores:/custom/data',
-    'initTrackSourcePreferences:/custom/data',
-    'initRoamEngine:/custom/data',
-    'initResources',
-  ])
+  assert.deepEqual(calls, ['initSourceScores:/custom/data', 'initRoamEngine:/custom/data', 'initResources'])
   assert.ok(capturedRoamCallbacks)
   await capturedRoamCallbacks.getSeedSnapshot()
   await capturedRoamCallbacks.saveProfile({})
-  assert.deepEqual(calls.slice(4), ['getRoamSeedSnapshot', 'saveRoamProfile'])
+  assert.deepEqual(calls.slice(3), ['getRoamSeedSnapshot', 'saveRoamProfile'])
 })
 
 test('command module routes main, viewMain, and extension commands and listens to hot_key_down', async (t) => {

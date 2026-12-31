@@ -37,6 +37,7 @@
     src={derivedSrc}
     class="pic img"
     {alt}
+    referrerpolicy="no-referrer"
     style:width
     style:height
     {loading}

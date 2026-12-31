@@ -4,11 +4,9 @@
   import PlaylistBtn from '@/components/common/PlaylistBtn/index.svelte'
   import PlayerMusicHeartBtn from '@/components/common/PlayerMusicHeartBtn.svelte'
   import DesktopLyricBtn from '@/components/common/DesktopLyricBtn/index.svelte'
-  import SourceSwitcherBtn from '@/components/SourceSwitcher/SourceSwitcherBtn.svelte'
 </script>
 
 <div class="container">
-  <SourceSwitcherBtn compact />
   <PlayerMusicHeartBtn />
   <PlaylistBtn />
   <VolumeBtn />

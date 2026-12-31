@@ -62,7 +62,7 @@
       url: '/download',
       name: $t('download.nav_title'),
       icon: 'download',
-      navIconKey: undefined as SkinNavIconKey | undefined,
+      navIconKey: 'downloads' as SkinNavIconKey | undefined,
       count: downloadedTotalCount > 0 ? downloadedTotalCount : undefined,
       listInfo: undefined as AnyListen.List.MyListInfo | undefined,
       offlineSynced: false,

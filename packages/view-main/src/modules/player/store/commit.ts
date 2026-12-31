@@ -118,12 +118,6 @@ export const setStatusText = (statusText: string) => {
   playerEvent.statusTextChanged(statusText)
 }
 
-export const setActiveQuality = (quality: string | null) => {
-  if (playerState.activeQuality === quality) return
-  playerState.activeQuality = quality
-  playerEvent.activeQualityChanged(quality)
-}
-
 export const setNowPlayTime = (time: number) => {
   const oldProgress = { ...playerState.progress }
   playerState.progress.nowPlayTime = time

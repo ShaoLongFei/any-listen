@@ -274,26 +274,6 @@ class PlaybackQueueController {
     return true;
   }
 
-  /// Replaces the track at [index] with a different platform candidate, updating
-  /// SQLite queue persistence and shuffle bag IDs cleanly.
-  bool replaceTrackAt(int index, MusicTrack replacement) {
-    if (index < 0 || index >= _queue.length) return false;
-    final previousId = _queue[index].id;
-    final nextQueue = List<MusicTrack>.from(_queue);
-    nextQueue[index] = replacement;
-    _queue = nextQueue;
-    if (_loopMode == PlaybackLoopMode.shuffle && previousId != replacement.id) {
-      final pos = _shuffleOrder.indexOf(previousId);
-      if (pos >= 0) {
-        _shuffleOrder[pos] = replacement.id;
-      } else {
-        _syncShuffleOrderWithQueue();
-      }
-    }
-    db.savePlayQueue(_queue, currentIndex: _currentIndex < 0 ? 0 : _currentIndex);
-    return true;
-  }
-
   /// Seeds queue state directly for unit tests without writing to SQLite.
   void seedForTest(
     List<MusicTrack> tracks, {

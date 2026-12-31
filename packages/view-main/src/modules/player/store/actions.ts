@@ -71,7 +71,6 @@ export {
   skipNext,
   skipPrev,
   stop,
-  switchCurrentTrackSource,
   togglePlay,
   uncollectMusic,
   checkCollectMusic,

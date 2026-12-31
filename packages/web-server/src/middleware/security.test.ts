@@ -214,6 +214,17 @@ test('assertSafeProxyUrl blocks disallowed schemes, credentials, obfuscated IPs,
   const valid = await assertSafeProxyUrl('https://cdn.example.com/track.mp3', { dnsResolver: staticPublicDns })
   assert.equal(valid.hostname, 'cdn.example.com')
   assert.deepEqual(valid.addresses, [{ address: '93.184.216.34', family: 4 }])
+
+  // Transparent proxy Fake-IP (198.18.0.0/15): allowed when returned by host DNS for a public domain,
+  // but still blocked as a direct IP literal to prevent probing local Fake-IP space directly.
+  const fakeIpDns: DnsResolver = async () => [{ address: '198.18.7.51', family: 4 }]
+  const viaFakeIp = await assertSafeProxyUrl('http://imge.kugou.com/cover.png', { dnsResolver: fakeIpDns })
+  assert.equal(viaFakeIp.hostname, 'imge.kugou.com')
+  assert.deepEqual(viaFakeIp.addresses, [{ address: '198.18.7.51', family: 4 }])
+  await assert.rejects(
+    assertSafeProxyUrl('http://198.18.7.51/cover.png', { dnsResolver: staticPublicDns }),
+    (err: unknown) => err instanceof SsrfBlockedError && err.code === 'SSRF_BLOCKED_IP'
+  )
 })
 
 test('fetchSafeProxyStream re-validates every redirect hop and blocks 302-to-localhost/metadata/rebind', async (t) => {

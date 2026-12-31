@@ -349,7 +349,7 @@ test('dark-skin contrast and desktop transparent clipping regression checks pass
   )
 })
 
-test('all 10 IP skins provide all 5 transparent WebP nav icons on disk and in built web bundle', async () => {
+test('all 10 IP skins provide all 6 transparent WebP nav icons on disk and in built web bundle', async () => {
   const { stat } = await import('node:fs/promises')
   const iconReadySkins = [
     'ip_spongebob',
@@ -363,7 +363,7 @@ test('all 10 IP skins provide all 5 transparent WebP nav icons on disk and in bu
     'ip_genshin',
     'ip_hearthstone',
   ]
-  const navKeys = ['discover', 'charts', 'songlists', 'favorites', 'history']
+  const navKeys = ['discover', 'charts', 'songlists', 'favorites', 'history', 'downloads']
 
   let expectedEmittedCount = 0
   for (const skinId of iconReadySkins) {

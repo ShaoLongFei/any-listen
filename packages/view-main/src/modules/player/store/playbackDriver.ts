@@ -59,8 +59,6 @@ export function createPlaybackDriver() {
   let state: PlaybackFsmState = createInitialPlaybackFsmState()
   const timers = createTimerRegistry()
   let skipNextHandler: SkipNextHandler | null = null
-  let pendingBypassTraceId: string | null = null
-  let pendingResume: { traceId: string; time: number } | null = null
 
   const isAutoSkipOnError = () => Boolean(settingState.setting['player.autoSkipOnError'])
 
@@ -72,11 +70,9 @@ export function createPlaybackDriver() {
     state.trackId !== trackId
 
   const runResolve = (musicInfo: AnyListen.Music.MusicInfo, traceId: string, isRefresh: boolean, isRetryed = false) => {
-    const bypassPreference = pendingBypassTraceId === traceId
-    void getMusicUrl({ musicInfo, isRefresh, traceId, bypassPreference }).then(
+    void getMusicUrl({ musicInfo, isRefresh, traceId }).then(
       (result) => {
         if (isStaleResolve(musicInfo.id, traceId)) return
-        commit.setActiveQuality(result.quality || null)
         dispatch({
           type: 'RESOLVE_SUCCEEDED',
           traceId,
@@ -200,33 +196,14 @@ export function createPlaybackDriver() {
   }
 
   const dispatch = (event: PlaybackFsmEvent) => {
-    if (event.type === 'USER_STOP' || event.type === 'TRACK_CHANGED') {
-      pendingBypassTraceId = null
-      pendingResume = null
-    }
     const result = transitionPlaybackFsm(state, event)
     state = result.state
     for (const effect of result.effects) {
       applyEffect(effect)
     }
-    if (
-      (event.type === 'AUDIO_LOADEDDATA' || event.type === 'AUDIO_PLAYING') &&
-      pendingResume &&
-      state.traceId &&
-      pendingResume.traceId === state.traceId
-    ) {
-      const targetTime = pendingResume.time
-      pendingResume = null
-      const maxTime = playerState.progress.maxPlayTime
-      if (targetTime > 1 && (maxTime <= 0 || targetTime < maxTime - 2)) {
-        playerEvent.setProgress(targetTime)
-      }
-    }
   }
 
   const startTrackPlayback = (musicInfo: AnyListen.Music.MusicInfo) => {
-    pendingBypassTraceId = null
-    pendingResume = null
     const prewarmedUrl = peekPrewarmedUrl(musicInfo.id)
     const traceId = beginTrace()
     dispatch({
@@ -235,26 +212,6 @@ export function createPlaybackDriver() {
       traceId,
       prewarmedUrl,
       autoSkipOnError: isAutoSkipOnError(),
-    })
-  }
-
-  const switchTrackSource = (
-    musicInfo: AnyListen.Music.MusicInfo,
-    options?: { bypassPreference?: boolean; resumeTime?: number }
-  ) => {
-    const traceId = beginTrace()
-    pendingBypassTraceId = options?.bypassPreference ? traceId : null
-    pendingResume =
-      options?.resumeTime != null && Number.isFinite(options.resumeTime) && options.resumeTime > 2
-        ? { traceId, time: options.resumeTime }
-        : null
-    dispatch({
-      type: 'PLAY_TRACK',
-      trackId: musicInfo.id,
-      traceId,
-      prewarmedUrl: null,
-      autoSkipOnError: isAutoSkipOnError(),
-      isRefresh: false,
     })
   }
 
@@ -324,7 +281,6 @@ export function createPlaybackDriver() {
     getState,
     dispatch,
     startTrackPlayback,
-    switchTrackSource,
     requestMusicUrl,
     handlePlayCommand,
     handlePauseCommand,

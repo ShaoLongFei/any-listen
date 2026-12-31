@@ -65,7 +65,7 @@ export const registerProxyRouter = (
   const limiter =
     options.concurrencyLimiter ??
     new ProxyConcurrencyLimiter({
-      maxConcurrent: parseEnvPositiveInt(nodeProcess.env.PROXY_MAX_CONCURRENT_STREAMS, 32),
+      maxConcurrent: parseEnvPositiveInt(nodeProcess.env.PROXY_MAX_CONCURRENT_STREAMS, 128),
       retryAfterSeconds: parseEnvPositiveInt(nodeProcess.env.PROXY_RETRY_AFTER_SECONDS, 5),
     })
 

@@ -85,10 +85,6 @@ class Event extends _Event {
     this.emitEvent('statusTextChanged', text)
   }
 
-  activeQualityChanged(quality: InitState['activeQuality']) {
-    this.emitEvent('activeQualityChanged', quality)
-  }
-
   titleChanged(text: InitState['title']) {
     this.emitEvent('titleChanged', text)
   }
