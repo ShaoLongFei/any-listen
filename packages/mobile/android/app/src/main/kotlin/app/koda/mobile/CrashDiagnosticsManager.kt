@@ -1,4 +1,4 @@
-package com.anylisten.any_listen_mobile
+package app.koda.mobile
 
 import android.app.Activity
 import android.app.ActivityManager
@@ -793,7 +793,7 @@ object CrashDiagnosticsManager {
         val sb = StringBuilder(4096)
         val ts = obj.optLong("timestampMs", 0L)
         val isoTime = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.US).format(Date(ts))
-        sb.append("=== Any Listen Mobile Diagnostic Report ===\n")
+        sb.append("=== Koda Mobile Diagnostic Report ===\n")
         sb.append("ID: ").append(obj.optString("id")).append('\n')
         sb.append("Type: ").append(obj.optString("type")).append('\n')
         sb.append("Time: ").append(isoTime).append('\n')

@@ -11,22 +11,21 @@ const rootPath = path.join(__dirname, '../../..')
  * @see https://www.electron.build/configuration/configuration
  */
 const options = {
-  appId: 'cn.toside.anylisten.desktop',
-  productName: 'any-listen',
+  appId: 'app.koda.desktop',
+  productName: 'Koda',
   extraMetadata: {
-    name: 'any-listen',
+    name: 'koda',
     main: 'dist/electron/main.js',
-    description: 'A cross-platform private music playback service',
+    description: 'Koda — A cross-platform personal music space',
     author: {
-      name: 'lyswhut',
-      email: 'lyswhut@qq.com',
+      name: 'ShaoLongFei',
     },
   },
   beforePack,
   afterPack,
   protocols: {
-    name: 'anylisten-protocol',
-    schemes: ['anylisten'],
+    name: 'koda-protocol',
+    schemes: ['koda', 'anylisten'],
   },
   directories: {
     buildResources: './resources',
@@ -53,8 +52,8 @@ const options = {
   publish: [
     {
       provider: 'github',
-      owner: 'any-listen',
-      repo: 'any-listen-desktop',
+      owner: 'ShaoLongFei',
+      repo: 'koda',
     },
   ],
 }
@@ -75,7 +74,7 @@ const winOptions = {
     allowToChangeInstallationDirectory: true,
     differentialPackage: true,
     license: './licenses/license.rtf',
-    shortcutName: 'Any Listen',
+    shortcutName: 'Koda',
     artifactName: `\${productName}-\${version}-\${arch}-Setup.\${ext}`,
     installerSidebar: './resources/install_bg3.bmp',
   },
@@ -100,11 +99,11 @@ const linuxOptions = {
       // https://specifications.freedesktop.org/desktop-entry-spec/latest/example.html
       // https://developer.gnome.org/documentation/guidelines/maintainer/integrating.html#desktop-files
       entry: {
-        Name: 'Any Listen',
-        'Name[zh_CN]': 'Any Listen',
-        'Name[zh_TW]': 'Any Listen',
+        Name: 'Koda',
+        'Name[zh_CN]': 'Koda',
+        'Name[zh_TW]': 'Koda',
         Encoding: 'UTF-8',
-        MimeType: 'x-scheme-handler/anylisten',
+        MimeType: 'x-scheme-handler/koda;x-scheme-handler/anylisten',
         StartupNotify: 'false',
       },
       // Name: 'Any Listen',
@@ -157,7 +156,7 @@ const macOptions = {
         path: '/Applications',
       },
     ],
-    title: 'Any Listen v${version}',
+    title: 'Koda v${version}',
   },
 }
 

@@ -26,8 +26,8 @@ class JamesDspPlaybackEvent {
 
 /// Dart client for Android's native [JamesDspExoPlayer] (Media3 ExoPlayer + libjamesdsp JNI AudioProcessor).
 class JamesDspPlayerBridge {
-  static const MethodChannel _method = MethodChannel('com.anylisten.android/jdsp_player');
-  static const EventChannel _events = EventChannel('com.anylisten.android/jdsp_player_events');
+  static const MethodChannel _method = MethodChannel('app.koda.android/jdsp_player');
+  static const EventChannel _events = EventChannel('app.koda.android/jdsp_player_events');
 
   final StreamController<JamesDspPlaybackEvent> _eventController =
       StreamController<JamesDspPlaybackEvent>.broadcast();

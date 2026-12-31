@@ -232,10 +232,10 @@ class NetworkProbeService {
   }
 
   static const MethodChannel _methodChannel = MethodChannel(
-    'com.anylisten.android/network',
+    'app.koda.android/network',
   );
   static const EventChannel _eventChannel = EventChannel(
-    'com.anylisten.android/network_events',
+    'app.koda.android/network_events',
   );
 
   static const List<String> _defaultProbeUrls = [

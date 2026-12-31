@@ -65,7 +65,8 @@ test('built view-main and view-lyric HTML inline B1 + all skin tokens at first f
     assert.ok(html.includes('--journal-paper:#faf6ed') || html.includes('--journal-paper: #faf6ed'), `${rel} missing B1 paper token`)
     assert.ok(html.includes('data-skin=midnight_vinyl') || html.includes('data-skin="midnight_vinyl"'), `${rel} missing midnight_vinyl skin CSS`)
     assert.ok(html.includes('data-skin=ip_spongebob') || html.includes('data-skin="ip_spongebob"'), `${rel} missing ip_spongebob skin CSS`)
-    assert.ok(html.includes('any-listen.skin-id'), `${rel} missing localStorage bootstrap key`)
+    assert.ok(html.includes('koda.skin-id'), `${rel} missing koda localStorage bootstrap key`)
+    assert.ok(html.includes('any-listen.skin-id'), `${rel} missing legacy localStorage migration fallback key`)
     assert.ok(html.includes('Content-Security-Policy'), `${rel} missing CSP header`)
     assert.ok(!html.includes('dom_style'), `${rel} should not dynamically inject dom_style theme overrides`)
   }

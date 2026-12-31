@@ -57,7 +57,7 @@ val hasReleaseSigning = !releaseStoreFilePath.isNullOrBlank() &&
     file(releaseStoreFilePath).exists()
 
 android {
-    namespace = "com.anylisten.any_listen_mobile"
+    namespace = "app.koda.mobile"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -71,7 +71,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.anylisten.android"
+        applicationId = "app.koda.android"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode

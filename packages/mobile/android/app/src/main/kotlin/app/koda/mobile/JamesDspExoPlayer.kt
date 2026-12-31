@@ -1,4 +1,4 @@
-package com.anylisten.any_listen_mobile
+package app.koda.mobile
 
 import android.content.Context
 import android.net.Uri

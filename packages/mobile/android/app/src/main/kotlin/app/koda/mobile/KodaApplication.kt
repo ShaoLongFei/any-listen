@@ -1,8 +1,8 @@
-package com.anylisten.any_listen_mobile
+package app.koda.mobile
 
 import android.app.Application
 
-class AnyListenApplication : Application() {
+class KodaApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         CrashDiagnosticsManager.init(this)

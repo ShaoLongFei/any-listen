@@ -1,12 +1,12 @@
 import 'dart:io';
 import 'dart:math';
 
-import 'package:any_listen_mobile/core/catalog/catalog_engine.dart';
-import 'package:any_listen_mobile/core/models/music_models.dart';
-import 'package:any_listen_mobile/core/net/fast_http_client.dart';
-import 'package:any_listen_mobile/core/player/track_resolver.dart';
-import 'package:any_listen_mobile/core/sources/source_scorer.dart';
-import 'package:any_listen_mobile/core/storage/mobile_database.dart';
+import 'package:koda_mobile/core/catalog/catalog_engine.dart';
+import 'package:koda_mobile/core/models/music_models.dart';
+import 'package:koda_mobile/core/net/fast_http_client.dart';
+import 'package:koda_mobile/core/player/track_resolver.dart';
+import 'package:koda_mobile/core/sources/source_scorer.dart';
+import 'package:koda_mobile/core/storage/mobile_database.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 

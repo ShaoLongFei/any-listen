@@ -3,9 +3,9 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
-import 'package:any_listen_mobile/core/player/loudness_normalizer.dart';
-import 'package:any_listen_mobile/core/player/sound_effect_controller.dart';
-import 'package:any_listen_mobile/core/storage/mobile_database.dart';
+import 'package:koda_mobile/core/player/loudness_normalizer.dart';
+import 'package:koda_mobile/core/player/sound_effect_controller.dart';
+import 'package:koda_mobile/core/storage/mobile_database.dart';
 
 void main() {
   group('LoudnessNormalizer math & anti-clipping limiter', () {

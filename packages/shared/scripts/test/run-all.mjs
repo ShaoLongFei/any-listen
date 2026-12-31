@@ -7,6 +7,7 @@ const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../.
 const tsxBin = path.join(rootDir, 'packages/shared/scripts/node_modules/.bin/tsx')
 
 const tsxTests = [
+  'packages/desktop/src/app/userDataMigration.test.ts',
   'packages/web-server/src/middleware/security.test.ts',
   'packages/web-server/src/middleware/shared/stream-file.test.ts',
   'packages/web-server/src/modules/ipc/auth.test.ts',
@@ -44,6 +45,7 @@ const tsxTests = [
   'packages/view-main/src/components/base/imageRetry.test.ts',
   'packages/view-main/src/modules/player/audio/loudnessNormalizer.test.ts',
   'packages/view-main/src/modules/player/audio/predictivePrefetch.test.ts',
+  'packages/view-main/src/modules/theme/skinStorage.test.ts',
   'packages/view-main/src/modules/player/store/queueNavigation.test.mjs',
 ]
 

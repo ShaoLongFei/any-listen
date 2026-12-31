@@ -5,7 +5,7 @@
 #include "jdsp_anylisten_bridge.h"
 
 #define JDSP_JNI(ret, name) \
-    JNIEXPORT ret JNICALL Java_com_anylisten_any_1listen_1mobile_JamesDspNative_##name
+    JNIEXPORT ret JNICALL Java_app_koda_mobile_JamesDspNative_##name
 
 JDSP_JNI(jlong, nativeCreate)(JNIEnv* env, jclass cls, jfloat sampleRate, jint blockSize) {
     (void)env;

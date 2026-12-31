@@ -413,7 +413,7 @@ class CrashDiagnosticsService {
     _fallbackStore = fallbackStore;
   }
 
-  static const MethodChannel channel = MethodChannel('com.anylisten.android/diagnostics');
+  static const MethodChannel channel = MethodChannel('app.koda.android/diagnostics');
   static const int maxBreadcrumbs = 50;
   static const int maxTraceBytes = 256 * 1024;
 

@@ -6,10 +6,11 @@ import { updateSetting } from '@/modules/setting/store/action'
 import { ipc as lyricIpc } from '@/shared/ipcLyric/ipc'
 
 import { getSkinBackdropUrl } from './skinAssets'
+import { readMigratedWebSkinId, WEB_SKIN_STORAGE_KEY, writeWebSkinId } from './skinStorage'
 import { getThemeSetting } from './store/action'
 import { updateTheme } from './store/commit'
 
-export const WEB_SKIN_STORAGE_KEY = 'any-listen.skin-id'
+export { WEB_SKIN_STORAGE_KEY }
 
 const readInitialDomSkinId = (): string => {
   if (typeof document !== 'undefined' && document.documentElement.dataset.skin) {
@@ -68,18 +69,11 @@ export const applySkinToDom = (skinId?: string | null): SkinMeta => {
   return meta
 }
 
-const readWebStoredSkinId = (): string | null => {
-  try {
-    return localStorage.getItem(WEB_SKIN_STORAGE_KEY)
-  } catch {
-    return null
-  }
-}
+const readWebStoredSkinId = (): string | null =>
+  readMigratedWebSkinId(typeof localStorage !== 'undefined' ? localStorage : null)
 
 const writeWebStoredSkinId = (skinId: string) => {
-  try {
-    localStorage.setItem(WEB_SKIN_STORAGE_KEY, skinId)
-  } catch {}
+  writeWebSkinId(typeof localStorage !== 'undefined' ? localStorage : null, skinId)
 }
 
 let desktopListenerBound = false

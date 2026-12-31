@@ -1,4 +1,4 @@
-import 'package:any_listen_mobile/core/download/download_foreground_bridge.dart';
+import 'package:koda_mobile/core/download/download_foreground_bridge.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 

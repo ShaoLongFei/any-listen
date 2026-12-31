@@ -1,21 +1,21 @@
 import 'dart:io';
 
-import 'package:any_listen_mobile/app/app_providers.dart';
-import 'package:any_listen_mobile/app/mobile_app.dart';
-import 'package:any_listen_mobile/core/cache/audio_cache_proxy.dart';
-import 'package:any_listen_mobile/core/catalog/catalog_engine.dart';
-import 'package:any_listen_mobile/core/models/music_models.dart';
-import 'package:any_listen_mobile/core/player/any_listen_audio_handler.dart';
-import 'package:any_listen_mobile/core/player/background_keepalive.dart';
-import 'package:any_listen_mobile/core/player/track_resolver.dart';
-import 'package:any_listen_mobile/core/roam/roam_engine.dart';
-import 'package:any_listen_mobile/core/roam/wy_graph_client.dart';
-import 'package:any_listen_mobile/core/sources/lx_source_sandbox.dart';
-import 'package:any_listen_mobile/core/sources/source_racer.dart';
-import 'package:any_listen_mobile/core/sources/source_scorer.dart';
-import 'package:any_listen_mobile/core/storage/mobile_database.dart';
-import 'package:any_listen_mobile/features/settings/settings_screen.dart';
-import 'package:any_listen_mobile/theme/journal_theme.dart';
+import 'package:koda_mobile/app/app_providers.dart';
+import 'package:koda_mobile/app/mobile_app.dart';
+import 'package:koda_mobile/core/cache/audio_cache_proxy.dart';
+import 'package:koda_mobile/core/catalog/catalog_engine.dart';
+import 'package:koda_mobile/core/models/music_models.dart';
+import 'package:koda_mobile/core/player/any_listen_audio_handler.dart';
+import 'package:koda_mobile/core/player/background_keepalive.dart';
+import 'package:koda_mobile/core/player/track_resolver.dart';
+import 'package:koda_mobile/core/roam/roam_engine.dart';
+import 'package:koda_mobile/core/roam/wy_graph_client.dart';
+import 'package:koda_mobile/core/sources/lx_source_sandbox.dart';
+import 'package:koda_mobile/core/sources/source_racer.dart';
+import 'package:koda_mobile/core/sources/source_scorer.dart';
+import 'package:koda_mobile/core/storage/mobile_database.dart';
+import 'package:koda_mobile/features/settings/settings_screen.dart';
+import 'package:koda_mobile/theme/journal_theme.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -154,7 +154,7 @@ void main() {
     });
 
     test('finding1: 30-min pause expiry explicitly releases Android foreground service & wakeLock', () async {
-      const ch = MethodChannel('com.anylisten.android/keepalive_test_release_fgs');
+      const ch = MethodChannel('app.koda.android/keepalive_test_release_fgs');
       final invoked = <String>[];
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(ch, (call) async {
@@ -212,7 +212,7 @@ void main() {
       final db = MobileDatabase.open(':memory:');
       addTearDown(db.close);
 
-      const ch = MethodChannel('com.anylisten.android/keepalive_test_once');
+      const ch = MethodChannel('app.koda.android/keepalive_test_once');
       var reqCount = 0;
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(ch, (call) async {
@@ -246,7 +246,7 @@ void main() {
       final db = MobileDatabase.open(':memory:');
       addTearDown(db.close);
 
-      const ch = MethodChannel('com.anylisten.android/keepalive_test_api32');
+      const ch = MethodChannel('app.koda.android/keepalive_test_api32');
       var reqCount = 0;
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(ch, (call) async {
@@ -282,7 +282,7 @@ void main() {
       final db = MobileDatabase.open(':memory:');
       addTearDown(db.close);
 
-      const ch = MethodChannel('com.anylisten.android/keepalive_test_ui');
+      const ch = MethodChannel('app.koda.android/keepalive_test_ui');
       final invoked = <String>[];
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(ch, (call) async {
@@ -357,7 +357,7 @@ void main() {
       final db = MobileDatabase.open(':memory:');
       addTearDown(db.close);
 
-      const ch = MethodChannel('com.anylisten.android/keepalive_chain_oppo');
+      const ch = MethodChannel('app.koda.android/keepalive_chain_oppo');
       final sequence = <String>[];
       var notifGranted = false;
       var batteryIgnored = false;
@@ -431,7 +431,7 @@ void main() {
       final db = MobileDatabase.open(':memory:');
       addTearDown(db.close);
 
-      const ch = MethodChannel('com.anylisten.android/keepalive_chain_pixel');
+      const ch = MethodChannel('app.koda.android/keepalive_chain_pixel');
       final sequence = <String>[];
       var foreground = false;
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -489,7 +489,7 @@ void main() {
       final db = MobileDatabase.open(':memory:');
       addTearDown(db.close);
 
-      const ch = MethodChannel('com.anylisten.android/keepalive_test_huawei');
+      const ch = MethodChannel('app.koda.android/keepalive_test_huawei');
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(ch, (call) async {
         if (call.method == 'getStatus') {
@@ -558,7 +558,7 @@ void main() {
       final db = MobileDatabase.open(':memory:');
       addTearDown(db.close);
 
-      const ch = MethodChannel('com.anylisten.android/keepalive_test_launch');
+      const ch = MethodChannel('app.koda.android/keepalive_test_launch');
       final sequence = <String>[];
       var notifGranted = false;
       var batteryIgnored = false;
@@ -653,7 +653,7 @@ void main() {
       final db = MobileDatabase.open(':memory:');
       addTearDown(db.close);
 
-      const ch = MethodChannel('com.anylisten.android/keepalive_test_decline');
+      const ch = MethodChannel('app.koda.android/keepalive_test_decline');
       final sequence = <String>[];
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(ch, (call) async {
@@ -723,7 +723,7 @@ void main() {
       final db = MobileDatabase.open(':memory:');
       addTearDown(db.close);
 
-      const ch = MethodChannel('com.anylisten.android/keepalive_oem_only');
+      const ch = MethodChannel('app.koda.android/keepalive_oem_only');
       final sequence = <String>[];
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(ch, (call) async {

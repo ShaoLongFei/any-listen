@@ -30,7 +30,7 @@ echo "==> 2. Building Flutter Android Release APK (arm64-v8a, v${VERSION}+${BUIL
 )
 
 mkdir -p "$ROOT_DIR/build"
-OUT_APK="$ROOT_DIR/build/any-listen-v${VERSION}-android-arm64.apk"
+OUT_APK="$ROOT_DIR/build/koda-v${VERSION}-android-arm64.apk"
 cp -f "$MOBILE_DIR/build/app/outputs/flutter-apk/app-release.apk" "$OUT_APK"
 
 SYMBOL_DIR="$ROOT_DIR/build/symbols/v${VERSION}+${BUILD_CODE}-${GIT_SHA}"

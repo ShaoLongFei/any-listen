@@ -21,6 +21,7 @@ import { setSkipTrayQuit } from './actions'
 import { initAppSetting, saveSetting } from './data'
 import { appEvent } from './event'
 import { appState } from './state'
+import { DESKTOP_DATA_SUBDIR_NAME, migrateLegacyDesktopUserData } from './userDataMigration'
 
 export const initState = () => {
   const envParams = parseEnvParams<AnyListen.CmdParams>()
@@ -89,10 +90,12 @@ export const applyElectronEnvParams = () => {
 }
 
 export const setUserDataPath = async () => {
+  let isPortable = false
   // windows平台下如果应用目录下存在 portable 文件夹则将数据存在此文件下
   if (process.platform == 'win32') {
     const portablePath = path.join(path.dirname(app.getPath('exe')), '/portable')
     if (existsSync(portablePath)) {
+      isPortable = true
       app.setPath('appData', portablePath)
       const appDataPath = path.join(portablePath, '/userData')
       if (!existsSync(appDataPath)) mkdirSync(appDataPath)
@@ -101,7 +104,20 @@ export const setUserDataPath = async () => {
   }
 
   const userDataPath = app.getPath('userData')
-  appState.dataPath = path.join(userDataPath, 'AnyListenDatas')
+  try {
+    const migration = migrateLegacyDesktopUserData({
+      appDataDir: app.getPath('appData'),
+      currentUserDataDir: userDataPath,
+      isPortable,
+    })
+    if (migration.migrated) {
+      log.info(`Migrated legacy user data via ${migration.method}: ${migration.from} -> ${migration.to}`)
+    }
+  } catch (err) {
+    log.warn('Failed to migrate legacy desktop userData:', err)
+  }
+
+  appState.dataPath = path.join(userDataPath, DESKTOP_DATA_SUBDIR_NAME)
 
   appState.cacheDataPath = `${appState.dataPath}/cache`
   appState.tempDataPath = `${appState.dataPath}/temp`
@@ -115,9 +131,9 @@ export const registerDeeplink = () => {
     // Set the path of electron.exe and your app.
     // These two additional parameters are only available on windows.
     // console.log(process.execPath, process.argv)
-    app.setAsDefaultProtocolClient('anylisten', process.execPath, process.argv.slice(1))
+    app.setAsDefaultProtocolClient('koda', process.execPath, process.argv.slice(1))
   } else {
-    app.setAsDefaultProtocolClient('anylisten')
+    app.setAsDefaultProtocolClient('koda')
   }
 
   // deep link

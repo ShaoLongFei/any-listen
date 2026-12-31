@@ -1,4 +1,4 @@
-package com.anylisten.any_listen_mobile
+package app.koda.mobile
 
 import android.content.Context
 import android.content.Intent
@@ -35,13 +35,13 @@ object JamesDspPlayerHolder {
 @UnstableApi
 class MainActivity : AudioServiceActivity() {
     companion object {
-        private const val JDSP_PLAYER_CHANNEL = "com.anylisten.android/jdsp_player"
-        private const val JDSP_PLAYER_EVENTS = "com.anylisten.android/jdsp_player_events"
-        private const val DIAGNOSTICS_CHANNEL = "com.anylisten.android/diagnostics"
-        private const val KEEPALIVE_CHANNEL = "com.anylisten.android/keepalive"
-        private const val NETWORK_CHANNEL = "com.anylisten.android/network"
-        private const val NETWORK_EVENTS = "com.anylisten.android/network_events"
-        private const val DOWNLOAD_FG_CHANNEL = "com.anylisten.android/download_fg"
+        private const val JDSP_PLAYER_CHANNEL = "app.koda.android/jdsp_player"
+        private const val JDSP_PLAYER_EVENTS = "app.koda.android/jdsp_player_events"
+        private const val DIAGNOSTICS_CHANNEL = "app.koda.android/diagnostics"
+        private const val KEEPALIVE_CHANNEL = "app.koda.android/keepalive"
+        private const val NETWORK_CHANNEL = "app.koda.android/network"
+        private const val NETWORK_EVENTS = "app.koda.android/network_events"
+        private const val DOWNLOAD_FG_CHANNEL = "app.koda.android/download_fg"
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())

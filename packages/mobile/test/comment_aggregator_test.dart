@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:any_listen_mobile/core/catalog/catalog_engine.dart';
-import 'package:any_listen_mobile/core/comments/comment_aggregator.dart';
-import 'package:any_listen_mobile/core/models/music_models.dart';
-import 'package:any_listen_mobile/features/player_sheet/hot_comments_view.dart';
-import 'package:any_listen_mobile/theme/journal_theme.dart';
+import 'package:koda_mobile/core/catalog/catalog_engine.dart';
+import 'package:koda_mobile/core/comments/comment_aggregator.dart';
+import 'package:koda_mobile/core/models/music_models.dart';
+import 'package:koda_mobile/features/player_sheet/hot_comments_view.dart';
+import 'package:koda_mobile/theme/journal_theme.dart';
 
 class _StubCommentAggregator extends CommentAggregator {
   _StubCommentAggregator(this._result)

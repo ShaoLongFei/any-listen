@@ -1,4 +1,4 @@
-package com.anylisten.any_listen_mobile
+package app.koda.mobile
 
 import android.Manifest
 import android.annotation.SuppressLint
@@ -614,7 +614,7 @@ object BackgroundKeepAliveManager {
         val label = try {
             context.applicationInfo.loadLabel(context.packageManager).toString()
         } catch (_: Throwable) {
-            "Any Listen"
+            "Koda"
         }
         val intents = buildOemBatteryIntents(currentOemFamily(), pkg, label)
         return startFirstAvailable(context, intents)

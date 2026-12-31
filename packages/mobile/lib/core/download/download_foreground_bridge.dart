@@ -19,7 +19,7 @@ class DownloadForegroundBridge implements DownloadForegroundNotifier {
     }
   }
 
-  static const String channelName = 'com.anylisten.android/download_fg';
+  static const String channelName = 'app.koda.android/download_fg';
   static const MethodChannel channel = MethodChannel(channelName);
 
   final MethodChannel _channel;

@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:any_listen_mobile/core/diagnostics/crash_diagnostics.dart';
+import 'package:koda_mobile/core/diagnostics/crash_diagnostics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -34,7 +34,7 @@ void main() {
         timestampMs: 1798511200000,
         title: 'ANR: Input dispatching timed out',
         summary: 'MainActivity is not responding',
-        stackTrace: 'at com.anylisten.any_listen_mobile.JamesDspNative.nativeSetSampleRate(Native)',
+        stackTrace: 'at app.koda.mobile.JamesDspNative.nativeSetSampleRate(Native)',
         breadcrumbs: const ['10:27:48 [player] play wy_123 (128k)', '10:27:49 [dsp] sampleRate 48000->44100'],
         buildInfo: buildInfo,
         exitInfo: exitInfo,
@@ -170,7 +170,7 @@ void main() {
 
     test('finding6 & finding7a: listReports skips malformed channel entries and supports lightweight summary + detail fetch', () async {
       TestWidgetsFlutterBinding.ensureInitialized();
-      const testChannel = MethodChannel('com.anylisten.android/diagnostics_test_f67');
+      const testChannel = MethodChannel('app.koda.android/diagnostics_test_f67');
       final recordedCalls = <MethodCall>[];
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(testChannel, (call) async {

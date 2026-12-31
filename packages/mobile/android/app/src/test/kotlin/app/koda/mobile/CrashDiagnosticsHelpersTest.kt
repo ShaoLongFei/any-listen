@@ -1,4 +1,4 @@
-package com.anylisten.any_listen_mobile
+package app.koda.mobile
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

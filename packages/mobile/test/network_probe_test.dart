@@ -1,24 +1,24 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:any_listen_mobile/app/app_providers.dart';
-import 'package:any_listen_mobile/core/cache/audio_cache_proxy.dart';
-import 'package:any_listen_mobile/core/catalog/catalog_engine.dart';
-import 'package:any_listen_mobile/core/models/music_models.dart';
-import 'package:any_listen_mobile/core/net/fast_http_client.dart';
-import 'package:any_listen_mobile/core/net/network_probe.dart';
-import 'package:any_listen_mobile/core/player/any_listen_audio_handler.dart';
-import 'package:any_listen_mobile/core/player/prefetch_scheduler.dart';
-import 'package:any_listen_mobile/core/player/track_resolver.dart';
-import 'package:any_listen_mobile/core/roam/roam_engine.dart';
-import 'package:any_listen_mobile/core/roam/wy_graph_client.dart';
-import 'package:any_listen_mobile/core/sources/lx_source_sandbox.dart';
-import 'package:any_listen_mobile/core/sources/source_racer.dart';
-import 'package:any_listen_mobile/core/sources/source_scorer.dart';
-import 'package:any_listen_mobile/core/storage/mobile_database.dart';
-import 'package:any_listen_mobile/features/settings/settings_screen.dart';
-import 'package:any_listen_mobile/theme/skin_registry.dart';
-import 'package:any_listen_mobile/theme/skin_theme_builder.dart';
+import 'package:koda_mobile/app/app_providers.dart';
+import 'package:koda_mobile/core/cache/audio_cache_proxy.dart';
+import 'package:koda_mobile/core/catalog/catalog_engine.dart';
+import 'package:koda_mobile/core/models/music_models.dart';
+import 'package:koda_mobile/core/net/fast_http_client.dart';
+import 'package:koda_mobile/core/net/network_probe.dart';
+import 'package:koda_mobile/core/player/any_listen_audio_handler.dart';
+import 'package:koda_mobile/core/player/prefetch_scheduler.dart';
+import 'package:koda_mobile/core/player/track_resolver.dart';
+import 'package:koda_mobile/core/roam/roam_engine.dart';
+import 'package:koda_mobile/core/roam/wy_graph_client.dart';
+import 'package:koda_mobile/core/sources/lx_source_sandbox.dart';
+import 'package:koda_mobile/core/sources/source_racer.dart';
+import 'package:koda_mobile/core/sources/source_scorer.dart';
+import 'package:koda_mobile/core/storage/mobile_database.dart';
+import 'package:koda_mobile/features/settings/settings_screen.dart';
+import 'package:koda_mobile/theme/skin_registry.dart';
+import 'package:koda_mobile/theme/skin_theme_builder.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -401,7 +401,7 @@ void main() {
   });
 
   group('NetworkProbeService native channel & VPN-safe offline semantics', () {
-    const methodChannel = MethodChannel('com.anylisten.android/network');
+    const methodChannel = MethodChannel('app.koda.android/network');
 
     tearDown(() {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger

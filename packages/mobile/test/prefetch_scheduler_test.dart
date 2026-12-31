@@ -2,9 +2,9 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:any_listen_mobile/core/models/music_models.dart';
-import 'package:any_listen_mobile/core/player/prefetch_scheduler.dart';
-import 'package:any_listen_mobile/core/storage/mobile_database.dart';
+import 'package:koda_mobile/core/models/music_models.dart';
+import 'package:koda_mobile/core/player/prefetch_scheduler.dart';
+import 'package:koda_mobile/core/storage/mobile_database.dart';
 
 MusicTrack _t(String id) => MusicTrack(
       id: id,

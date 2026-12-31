@@ -1,4 +1,4 @@
-import 'package:any_listen_mobile/core/utils/cover_url_utils.dart';
+import 'package:koda_mobile/core/utils/cover_url_utils.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

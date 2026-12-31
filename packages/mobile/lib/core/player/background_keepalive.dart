@@ -160,7 +160,7 @@ class BackgroundKeepAliveService {
   })  : _channel = channelOverride ?? channel,
         _useNative = useNativeChannel ?? Platform.isAndroid;
 
-  static const MethodChannel channel = MethodChannel('com.anylisten.android/keepalive');
+  static const MethodChannel channel = MethodChannel('app.koda.android/keepalive');
   static const String _promptedSettingKey = 'notif_perm_prompted_v1';
   static const String onboardingSettingKey = 'keepalive_onboarding_v1';
 

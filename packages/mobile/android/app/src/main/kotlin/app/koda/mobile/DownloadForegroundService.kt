@@ -1,4 +1,4 @@
-package com.anylisten.any_listen_mobile
+package app.koda.mobile
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -24,14 +24,14 @@ import java.io.File
  */
 class DownloadForegroundService : Service() {
     companion object {
-        const val CHANNEL_ID = "com.anylisten.android.downloads"
+        const val CHANNEL_ID = "app.koda.android.downloads"
         const val CHANNEL_NAME = "离线下载进度"
         const val NOTIFICATION_ID = 10431
 
         private const val ACTION_START_OR_UPDATE =
-            "com.anylisten.android.download_fg.START_OR_UPDATE"
-        private const val ACTION_STOP = "com.anylisten.android.download_fg.STOP"
-        private const val ACTION_PAUSE_ALL = "com.anylisten.android.download_fg.PAUSE_ALL"
+            "app.koda.android.download_fg.START_OR_UPDATE"
+        private const val ACTION_STOP = "app.koda.android.download_fg.STOP"
+        private const val ACTION_PAUSE_ALL = "app.koda.android.download_fg.PAUSE_ALL"
 
         private const val EXTRA_ACTIVE_COUNT = "activeCount"
         private const val EXTRA_COMPLETED_COUNT = "completedCount"

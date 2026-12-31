@@ -63,8 +63,8 @@ const locales = [
 ]
 
 const commonMacLanguagesInfoPlistStrings = {
-  CFBundleDisplayName: 'Any Listen',
-  CFBundleName: 'Any Listen',
+  CFBundleDisplayName: 'Koda',
+  CFBundleName: 'Koda',
 }
 // const macLanguagesInfoPlistStrings = {
 //   en: {

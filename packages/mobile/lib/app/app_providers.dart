@@ -341,7 +341,7 @@ class MobileAppServices {
             soundEffects: soundEffects,
           ),
           config: const AudioServiceConfig(
-            androidNotificationChannelId: 'com.anylisten.android.playback',
+            androidNotificationChannelId: 'app.koda.android.playback',
             androidNotificationChannelName: 'Koda 播放控制',
             androidNotificationOngoing: false,
             androidStopForegroundOnPause: false,

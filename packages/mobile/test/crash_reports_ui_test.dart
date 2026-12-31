@@ -1,20 +1,20 @@
 import 'dart:io';
 
-import 'package:any_listen_mobile/app/app_providers.dart';
-import 'package:any_listen_mobile/core/cache/audio_cache_proxy.dart';
-import 'package:any_listen_mobile/core/catalog/catalog_engine.dart';
-import 'package:any_listen_mobile/core/diagnostics/crash_diagnostics.dart';
-import 'package:any_listen_mobile/core/player/any_listen_audio_handler.dart';
-import 'package:any_listen_mobile/core/player/track_resolver.dart';
-import 'package:any_listen_mobile/core/roam/roam_engine.dart';
-import 'package:any_listen_mobile/core/roam/wy_graph_client.dart';
-import 'package:any_listen_mobile/core/sources/lx_source_sandbox.dart';
-import 'package:any_listen_mobile/core/sources/source_racer.dart';
-import 'package:any_listen_mobile/core/sources/source_scorer.dart';
-import 'package:any_listen_mobile/core/storage/mobile_database.dart';
-import 'package:any_listen_mobile/features/settings/crash_reports_page.dart';
-import 'package:any_listen_mobile/features/settings/settings_screen.dart';
-import 'package:any_listen_mobile/theme/journal_theme.dart';
+import 'package:koda_mobile/app/app_providers.dart';
+import 'package:koda_mobile/core/cache/audio_cache_proxy.dart';
+import 'package:koda_mobile/core/catalog/catalog_engine.dart';
+import 'package:koda_mobile/core/diagnostics/crash_diagnostics.dart';
+import 'package:koda_mobile/core/player/any_listen_audio_handler.dart';
+import 'package:koda_mobile/core/player/track_resolver.dart';
+import 'package:koda_mobile/core/roam/roam_engine.dart';
+import 'package:koda_mobile/core/roam/wy_graph_client.dart';
+import 'package:koda_mobile/core/sources/lx_source_sandbox.dart';
+import 'package:koda_mobile/core/sources/source_racer.dart';
+import 'package:koda_mobile/core/sources/source_scorer.dart';
+import 'package:koda_mobile/core/storage/mobile_database.dart';
+import 'package:koda_mobile/features/settings/crash_reports_page.dart';
+import 'package:koda_mobile/features/settings/settings_screen.dart';
+import 'package:koda_mobile/theme/journal_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -51,7 +51,7 @@ void main() {
         timestampMs: 1798511200000,
         title: 'ANR 死锁: Input dispatching timed out',
         summary: 'MainActivity is not responding',
-        stackTrace: 'at com.anylisten.any_listen_mobile.JamesDspNative.nativeSetSampleRate(Native)',
+        stackTrace: 'at app.koda.mobile.JamesDspNative.nativeSetSampleRate(Native)',
         breadcrumbs: const ['10:27:49 [dsp] sampleRate 48000 -> 44100'],
         buildInfo: buildInfo,
         exitInfo: const CrashExitInfo(

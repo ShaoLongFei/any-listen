@@ -2,11 +2,11 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:any_listen_mobile/core/catalog/catalog_engine.dart';
-import 'package:any_listen_mobile/core/js_runtime/host_crypto.dart';
-import 'package:any_listen_mobile/core/js_runtime/host_iconv.dart';
-import 'package:any_listen_mobile/core/js_runtime/host_zlib.dart';
-import 'package:any_listen_mobile/core/sources/lx_source_sandbox.dart';
+import 'package:koda_mobile/core/catalog/catalog_engine.dart';
+import 'package:koda_mobile/core/js_runtime/host_crypto.dart';
+import 'package:koda_mobile/core/js_runtime/host_iconv.dart';
+import 'package:koda_mobile/core/js_runtime/host_zlib.dart';
+import 'package:koda_mobile/core/sources/lx_source_sandbox.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
