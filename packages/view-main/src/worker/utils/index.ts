@@ -1,6 +1,6 @@
 import { createMessage2Call, createProxyCallback } from 'message2call'
 
-export declare type WorkerMainTypes = WarpPromiseRecord<AnyListen.WorkerMainTypes>
+export declare type WorkerMainTypes = WarpPromiseRecord<Koda.WorkerMainTypes>
 
 export const createMainWorker = (): WorkerMainTypes => {
   const worker: Worker = new Worker(new URL('../main/main.worker', import.meta.url), {
@@ -36,11 +36,11 @@ export const createMainWorker = (): WorkerMainTypes => {
 //   // })
 // }
 
-// export const createDownloadWorker = (): AnyListen.WorkerDownloadTypes => {
+// export const createDownloadWorker = (): Koda.WorkerDownloadTypes => {
 //   const worker: Worker = new Worker(new URL('../download/download.worker', import.meta.url), {
 //     type: 'module',
 //   })
-//   const msg2call = createMessage2Call<AnyListen.WorkerDownloadTypes>({
+//   const msg2call = createMessage2Call<Koda.WorkerDownloadTypes>({
 //     funcsObj: {},
 //     sendMessage(message) {
 //       worker.postMessage(message)

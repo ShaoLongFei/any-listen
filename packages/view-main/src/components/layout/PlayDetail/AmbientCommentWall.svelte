@@ -17,8 +17,8 @@
     comments,
     musicInfo = null,
   }: {
-    comments: AnyListen.Resource.MusicCommentItem[]
-    musicInfo?: AnyListen.Music.MusicInfo | null
+    comments: Koda.Resource.MusicCommentItem[]
+    musicInfo?: Koda.Music.MusicInfo | null
   } = $props()
 
   let wallEl: HTMLElement | null = $state(null)

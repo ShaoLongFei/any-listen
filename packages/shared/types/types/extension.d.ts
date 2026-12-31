@@ -1,5 +1,5 @@
 declare global {
-  namespace AnyListen {
+  namespace Koda {
     namespace Extension {
       type Grant = 'internet' | 'player' | 'music_list' | 'isolate_context'
       type ResourceAction =

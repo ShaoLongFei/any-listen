@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/naming-convention */
 import crypto from 'node:crypto'
 
-import { toMD5, toSha256 } from '@any-listen/nodejs'
+import { toMD5, toSha256 } from '@koda/nodejs'
 import iconv from 'iconv-lite'
 
 type TIMEOUT_TYPE = 0 | 1
@@ -110,7 +110,7 @@ export const AES_MODE = {
   ECB_128_NoPadding: 'aes-128-ecb',
 } as const
 export const utils_aes_encrypt = (
-  mode: AnyListen.ExtensionVM.AES_MODE,
+  mode: Koda.ExtensionVM.AES_MODE,
   data: Uint8Array | string,
   key: Uint8Array | string,
   iv: Uint8Array | string
@@ -130,11 +130,11 @@ export const utils_aes_encrypt = (
   }
 }
 export const utils_aes_decrypt = (
-  mode: AnyListen.ExtensionVM.AES_MODE,
+  mode: Koda.ExtensionVM.AES_MODE,
   data: Uint8Array | string,
   key: Uint8Array | string,
   iv: Uint8Array | string,
-  encoding: AnyListen.ExtensionVM.EncryptEncoding = 'binary'
+  encoding: Koda.ExtensionVM.EncryptEncoding = 'binary'
 ) => {
   // if (!verifyParams(data) || !verifyParams(key) || !verifyParams(iv)) return ''
   // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
@@ -156,7 +156,7 @@ export const RSA_PADDING = {
   RSA_NO_PADDING: 'RSA_NO_PADDING',
 } as const
 export const utils_rsa_encrypt = (
-  mode: AnyListen.ExtensionVM.RSA_PADDING,
+  mode: Koda.ExtensionVM.RSA_PADDING,
   data: Uint8Array | string,
   key: Uint8Array | string
 ) => {
@@ -173,10 +173,10 @@ export const utils_rsa_encrypt = (
   }
 }
 export const utils_rsa_decrypt = (
-  mode: AnyListen.ExtensionVM.RSA_PADDING,
+  mode: Koda.ExtensionVM.RSA_PADDING,
   data: Uint8Array | string,
   key: Uint8Array | string,
-  encoding: AnyListen.ExtensionVM.EncryptEncoding = 'binary'
+  encoding: Koda.ExtensionVM.EncryptEncoding = 'binary'
 ) => {
   // if (!verifyParams(data) || !verifyParams(key)) return ''
   // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition

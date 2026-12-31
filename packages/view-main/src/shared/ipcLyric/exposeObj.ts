@@ -7,7 +7,7 @@ import { getCurrentTime } from '@/plugins/player'
 
 import { playerActionEvent } from '../ipc/player/event'
 
-export const exposeObj: AnyListen.IPCWinMainActions.IPCWinMainActions = {
+export const exposeObj: Koda.IPCWinMainActions.IPCWinMainActions = {
   async getSetting() {
     return settingState.setting
   },

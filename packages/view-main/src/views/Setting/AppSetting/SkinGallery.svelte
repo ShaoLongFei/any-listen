@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { SKIN_LIST, type SkinMeta } from '@any-listen/theme/skins-meta.js'
+  import { SKIN_LIST, type SkinMeta } from '@koda/theme/skins-meta.js'
 
   import { getSkinThumbUrl } from '@/modules/theme/skinAssets'
   import { selectSkin, skinState } from '@/modules/theme/skinController.svelte'

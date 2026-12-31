@@ -1,8 +1,8 @@
 export interface InitState {
   inited: boolean
-  musicInfo: AnyListen.Player.MusicInfo
-  playMusicInfo: AnyListen.Player.PlayMusicInfo | null
-  playInfo: AnyListen.Player.PlayInfo
+  musicInfo: Koda.Player.MusicInfo
+  playMusicInfo: Koda.Player.PlayMusicInfo | null
+  playInfo: Koda.Player.PlayInfo
   playerPlaying: boolean
   playing: boolean
   statusText: string
@@ -15,13 +15,13 @@ export interface InitState {
     nowPlayTimeStr: string
     maxPlayTimeStr: string
   }
-  playList: AnyListen.Player.PlayMusicInfo[]
+  playList: Koda.Player.PlayMusicInfo[]
   volume: number
   volumeMute: boolean
   playbackRate: number
   isPlayedStop: boolean
   dislikeIds: Set<string>
-  playHistoryList: AnyListen.IPCPlayer.PlayHistoryListItem[]
+  playHistoryList: Koda.IPCPlayer.PlayHistoryListItem[]
 }
 
 // const empty = {}

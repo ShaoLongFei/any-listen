@@ -1,4 +1,4 @@
-import { roamFeedback, roamGetProfile, roamNextBatch, roamStart } from '@any-listen/app/modules/roam'
+import { roamFeedback, roamGetProfile, roamNextBatch, roamStart } from '@koda/app/modules/roam'
 
 import type { HostAdapter } from '../adapter'
 import type { SharedHostModules } from '../modules'
@@ -13,7 +13,7 @@ export function createExposePlayer<TSession>(
     async getPlayInfo(_session: TSession) {
       return services.player.getPlayInfo()
     },
-    async playerEvent(_session: TSession, pEvent: AnyListen.IPCPlayer.PlayerEvent): Promise<void> {
+    async playerEvent(_session: TSession, pEvent: Koda.IPCPlayer.PlayerEvent): Promise<void> {
       switch (pEvent.action) {
         case 'musicChanged':
           playerEvent.musicChanged(pEvent.data.index, pEvent.data.historyIndex, pEvent.data.lastTrackId)
@@ -52,28 +52,28 @@ export function createExposePlayer<TSession>(
       }
       playerEvent.playerEvent(pEvent)
     },
-    async playListAction(_session: TSession, action: AnyListen.IPCPlayer.PlayListAction) {
+    async playListAction(_session: TSession, action: Koda.IPCPlayer.PlayListAction) {
       return playerEvent.playListAction(action)
     },
-    async playHistoryListAction(_session: TSession, action: AnyListen.IPCPlayer.PlayHistoryListAction) {
+    async playHistoryListAction(_session: TSession, action: Koda.IPCPlayer.PlayHistoryListAction) {
       return playerEvent.playHistoryListAction(action)
     },
     async recordPlayStat(
       _session: TSession,
-      data: { musicInfo: AnyListen.Music.MusicInfo; seconds: number; month?: string }
+      data: { musicInfo: Koda.Music.MusicInfo; seconds: number; month?: string }
     ) {
       await host.workers.dbService.recordMonthlyPlay(data)
     },
     async getMonthlyReport(_session: TSession, month?: string) {
       return host.workers.dbService.getMonthlyReport(month)
     },
-    async roamStart(_session: TSession, req?: AnyListen.IPCPlayer.RoamStartRequest) {
+    async roamStart(_session: TSession, req?: Koda.IPCPlayer.RoamStartRequest) {
       return roamStart(req)
     },
-    async roamNextBatch(_session: TSession, req: AnyListen.IPCPlayer.RoamNextBatchRequest) {
+    async roamNextBatch(_session: TSession, req: Koda.IPCPlayer.RoamNextBatchRequest) {
       return roamNextBatch(req)
     },
-    async roamFeedback(_session: TSession, req: AnyListen.IPCPlayer.RoamFeedbackRequest) {
+    async roamFeedback(_session: TSession, req: Koda.IPCPlayer.RoamFeedbackRequest) {
       return roamFeedback(req)
     },
     async roamGetProfile(_session: TSession) {

@@ -5,7 +5,7 @@ import test from 'node:test'
 // Node does not apply the bundler's .ts resolution for workspace subpaths.
 registerHooks({
   resolve(name, ctx, next) {
-    return next(name === '@any-listen/common/common' ? name + '.ts' : name, ctx)
+    return next(name === '@koda/common/common' ? name + '.ts' : name, ctx)
   },
 })
 const { beginTrace, markTrace, playbackTrace, resetTrace } = await import('./trace.ts')

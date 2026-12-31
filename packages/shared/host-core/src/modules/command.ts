@@ -1,6 +1,6 @@
-import { commandEvent as defaultCommandEvent } from '@any-listen/app/modules/command/event'
-import { hotKeyEvent as defaultHotKeyEvent } from '@any-listen/app/modules/hotkey'
-import { MAIN_ALL_COMMANDS, VIEW_MAIN_ALL_COMMANDS } from '@any-listen/common/command'
+import { commandEvent as defaultCommandEvent } from '@koda/app/modules/command/event'
+import { hotKeyEvent as defaultHotKeyEvent } from '@koda/app/modules/hotkey'
+import { MAIN_ALL_COMMANDS, VIEW_MAIN_ALL_COMMANDS } from '@koda/common/command'
 
 export interface CommandHotKeySource {
   getHotKeyConfig: () => unknown
@@ -12,7 +12,7 @@ export interface CommandModuleDeps {
 }
 
 const resolveGlobalCommand = (config: unknown, key: string): string | undefined => {
-  return (config as Partial<AnyListen.HotKey.HotKeyConfigAll> | undefined)?.global?.keys?.[key]
+  return (config as Partial<Koda.HotKey.HotKeyConfigAll> | undefined)?.global?.keys?.[key]
 }
 
 const isPromiseLike = (value: unknown): value is PromiseLike<unknown> => {

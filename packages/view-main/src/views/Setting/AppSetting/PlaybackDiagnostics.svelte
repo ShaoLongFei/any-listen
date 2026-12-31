@@ -5,7 +5,7 @@
   import Btn from '@/components/base/Btn.svelte'
   import TitleContent from '../components/TitleContent.svelte'
 
-  let diagnostics = $state<AnyListen.IPCDiagnostics.Snapshot | null>(null)
+  let diagnostics = $state<Koda.IPCDiagnostics.Snapshot | null>(null)
   let loading = $state(false)
   let failed = $state(false)
   let winners = $derived(diagnostics?.sources.reduce((total, row) => total + row.winners, 0) ?? 0)

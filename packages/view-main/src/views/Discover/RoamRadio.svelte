@@ -20,7 +20,7 @@
     toggleRoamPlay,
   } from '@/modules/roam/index.svelte'
 
-  const MODES: Array<{ id: Exclude<AnyListen.IPCPlayer.RoamMode, 'seed'>; label: string; desc: string }> = [
+  const MODES: Array<{ id: Exclude<Koda.IPCPlayer.RoamMode, 'seed'>; label: string; desc: string }> = [
     { id: 'default', label: '默认漫游', desc: '共现相似 + 熟悉回味 + 探索平衡' },
     { id: 'familiar', label: '熟悉味道', desc: '偏重常听与久未重温' },
     { id: 'explore', label: '探索发现', desc: '过滤已收藏，专挖新鲜曲目' },

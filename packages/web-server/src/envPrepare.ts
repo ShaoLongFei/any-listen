@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import nodeProcess from 'node:process'
 
-import { NATIVE_VERSION } from '@any-listen/common/constants'
+import { NATIVE_VERSION } from '@koda/common/constants'
 import {
   basename,
   checkAndCreateDir,
@@ -12,8 +12,8 @@ import {
   removeFileIgnoreError,
   removePath,
   renamePath,
-} from '@any-listen/nodejs'
-import { simpleDownload } from '@any-listen/nodejs/download'
+} from '@koda/nodejs'
+import { simpleDownload } from '@koda/nodejs/download'
 
 const nativeName = getNativeName()
 const nativeLibPath = path.join(__dirname, `../native/${nativeName}`)
@@ -47,7 +47,7 @@ const downloadNativeLib = async (filePath: string) => {
 }
 
 const unpackNativeLib = async (filePath: string) => {
-  const { unpack } = await import('@any-listen/nodejs/tar')
+  const { unpack } = await import('@koda/nodejs/tar')
   await checkAndCreateDir(nativeLibPath)
   await unpack(filePath, nativeLibPath).catch(async () => {
     await removePath(nativeLibPath)

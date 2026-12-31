@@ -20,7 +20,7 @@ export interface AdoptedAssetResult {
 
 export interface ReusableAudioMatch {
   fileKey: string
-  quality: AnyListen.DownloadV2.DownloadQuality
+  quality: Koda.DownloadV2.DownloadQuality
   ext: string
   sizeBytes: number
   filePath: string
@@ -327,7 +327,7 @@ export class GlobalDownloadFilePool {
 
   findReusableAudio(
     trackKey: string,
-    minQuality: AnyListen.DownloadV2.DownloadQuality | string
+    minQuality: Koda.DownloadV2.DownloadQuality | string
   ): Promise<ReusableAudioMatch | null> {
     return this.run(async () => {
       const minRank = Math.max(1, qualityRank(minQuality))

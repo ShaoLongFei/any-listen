@@ -1,9 +1,9 @@
-import { jsBrowser, typescript, typescriptParser } from '@any-listen/eslint/eslint.config.mjs'
+import { jsBrowser, typescript, typescriptParser } from '@koda/eslint/eslint.config.mjs'
 import svelte from 'eslint-plugin-svelte'
 import svelteParser from 'svelte-eslint-parser'
 
 import svelteConfig from './svelte.config.js'
-// import { typescriptRule } from '@any-listen/eslint/eslint.config.mjs'
+// import { typescriptRule } from '@koda/eslint/eslint.config.mjs'
 /** @type {import('eslint').Linter.Config[]} */
 const config = [
   jsBrowser,

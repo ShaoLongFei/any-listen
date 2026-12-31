@@ -1,3 +1,3 @@
-import SingleEvent from '@any-listen/web/SimpleSingleEvent'
+import SingleEvent from '@koda/web/SimpleSingleEvent'
 
-export const dislikeActionEvent = new SingleEvent<[action: AnyListen.IPCDislikeList.ActionList]>()
+export const dislikeActionEvent = new SingleEvent<[action: Koda.IPCDislikeList.ActionList]>()

@@ -1,5 +1,5 @@
-import { API_PREFIX } from '@any-listen/common/constants'
-import { joinPath, sep } from '@any-listen/nodejs'
+import { API_PREFIX } from '@koda/common/constants'
+import { joinPath, sep } from '@koda/nodejs'
 
 import { PUBLIC_RESOURCE_PATH as _PUBLIC_RESOURCE_PATH } from '../shared/constants'
 
@@ -12,7 +12,7 @@ let publicDir = joinPath(__dirname, '../public')
 if (import.meta.env.DEV) publicDir = joinPath(__dirname, 'public')
 publicDir += sep
 
-export default async (ctx: AnyListen.RequestContext, next: AnyListen.Next): Promise<unknown> => {
+export default async (ctx: Koda.RequestContext, next: Koda.Next): Promise<unknown> => {
   if (ctx.method == 'HEAD' || ctx.method == 'GET') {
     if (ctx.path.startsWith(PUBLIC_RESOURCE_PATH)) {
       const fileName = ctx.path.substring(PUBLIC_RESOURCE_PATH.length)

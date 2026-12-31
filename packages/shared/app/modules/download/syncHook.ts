@@ -1,31 +1,31 @@
-import { LIST_IDS } from '@any-listen/common/constants'
+import { LIST_IDS } from '@koda/common/constants'
 
 import { getCurrentAccountScope } from '../../common/accountScope'
 import { buildDownloadTrackKey } from './quality'
 
 export type GetUserListById = (
   listId: string
-) => Promise<AnyListen.List.MyListInfo | null | undefined> | AnyListen.List.MyListInfo | null | undefined
+) => Promise<Koda.List.MyListInfo | null | undefined> | Koda.List.MyListInfo | null | undefined
 
 export type GetAllUserLists = (
   scope: string
-) => Promise<AnyListen.List.MyAllList | null | undefined> | AnyListen.List.MyAllList | null | undefined
+) => Promise<Koda.List.MyAllList | null | undefined> | Koda.List.MyAllList | null | undefined
 
 export interface PlaylistSyncManager {
-  getOverview: (scope: string) => Promise<AnyListen.DownloadV2.DownloadOverview>
+  getOverview: (scope: string) => Promise<Koda.DownloadV2.DownloadOverview>
   getCollection: (
     scope: string,
     collectionId: string
-  ) => Promise<AnyListen.DownloadV2.DownloadCollectionRecord | null>
+  ) => Promise<Koda.DownloadV2.DownloadCollectionRecord | null>
   findAutoSyncCollectionByUserListId: (
     scope: string,
     userListId: string
-  ) => Promise<AnyListen.DownloadV2.DownloadCollectionRecord | null>
+  ) => Promise<Koda.DownloadV2.DownloadCollectionRecord | null>
   getCollectionTracks: (
     scope: string,
     collectionId: string
-  ) => Promise<AnyListen.DownloadV2.DownloadCollectionTrackRecord[]>
-  enqueueCollection: (scope: string, req: AnyListen.DownloadV2.EnqueueCollectionRequest) => Promise<void>
+  ) => Promise<Koda.DownloadV2.DownloadCollectionTrackRecord[]>
+  enqueueCollection: (scope: string, req: Koda.DownloadV2.EnqueueCollectionRequest) => Promise<void>
   detachTrackFromCollection: (scope: string, collectionId: string, trackKey: string) => Promise<void>
   removeCollection: (scope: string, collectionId: string) => Promise<void>
   syncUserPlaylistMeta: (
@@ -62,10 +62,10 @@ const isSystemExcludedListId = (listId: string): boolean =>
 const userCollectionId = (listId: string): string => `user:${listId}`
 
 const extractTrackIds = (
-  ct: AnyListen.DownloadV2.DownloadCollectionTrackRecord
+  ct: Koda.DownloadV2.DownloadCollectionTrackRecord
 ): { id?: string; musicId?: string } => {
   try {
-    const parsed = JSON.parse(ct.trackJson) as Partial<AnyListen.Music.MusicInfo>
+    const parsed = JSON.parse(ct.trackJson) as Partial<Koda.Music.MusicInfo>
     return {
       id: typeof parsed.id === 'string' ? parsed.id : undefined,
       musicId: typeof parsed.meta?.musicId === 'string' ? parsed.meta.musicId : ct.track?.musicId,
@@ -76,7 +76,7 @@ const extractTrackIds = (
 }
 
 const resolveRemovedTrackKeys = (
-  colTracks: AnyListen.DownloadV2.DownloadCollectionTrackRecord[],
+  colTracks: Koda.DownloadV2.DownloadCollectionTrackRecord[],
   removedIds: string[]
 ): string[] => {
   const idSet = new Set(removedIds)
@@ -103,10 +103,10 @@ const resolveRemovedTrackKeys = (
 }
 
 const buildCollectionMeta = (
-  col: AnyListen.DownloadV2.DownloadCollectionRecord,
+  col: Koda.DownloadV2.DownloadCollectionRecord,
   listId: string,
-  list?: AnyListen.List.MyListInfo | null
-): AnyListen.DownloadV2.EnqueueCollectionMeta => ({
+  list?: Koda.List.MyListInfo | null
+): Koda.DownloadV2.EnqueueCollectionMeta => ({
   collectionId: col.collectionId,
   kind: 'user',
   sourceListId: listId,
@@ -147,9 +147,9 @@ export const attachPlaylistDownloadSync = (
   const resolveSyncableAutoSyncCollection = async (
     scope: string,
     listId: string
-  ): Promise<{ list: AnyListen.List.MyListInfo | null; col: AnyListen.DownloadV2.DownloadCollectionRecord } | null> => {
+  ): Promise<{ list: Koda.List.MyListInfo | null; col: Koda.DownloadV2.DownloadCollectionRecord } | null> => {
     if (isSystemExcludedListId(listId)) return null
-    let list: AnyListen.List.MyListInfo | null = null
+    let list: Koda.List.MyListInfo | null = null
     if (listId !== LIST_IDS.LOVE) {
       list = (await deps.getUserListById(listId)) ?? null
       if (list?.type !== 'general') return null
@@ -162,7 +162,7 @@ export const attachPlaylistDownloadSync = (
   const handleTracksAdd = async (
     scope: string,
     listId: string,
-    musicInfos: AnyListen.Music.MusicInfo[]
+    musicInfos: Koda.Music.MusicInfo[]
   ) => {
     if (!Array.isArray(musicInfos) || musicInfos.length === 0) return
     const target = await resolveSyncableAutoSyncCollection(scope, listId)
@@ -190,7 +190,7 @@ export const attachPlaylistDownloadSync = (
   const handleTracksOverwrite = async (
     scope: string,
     listId: string,
-    musicInfos: AnyListen.Music.MusicInfo[]
+    musicInfos: Koda.Music.MusicInfo[]
   ) => {
     if (!Array.isArray(musicInfos)) return
     const target = await resolveSyncableAutoSyncCollection(scope, listId)
@@ -228,7 +228,7 @@ export const attachPlaylistDownloadSync = (
     }
   }
 
-  const onListMusicAdd = (listId: string, musicInfos: AnyListen.Music.MusicInfo[]) => {
+  const onListMusicAdd = (listId: string, musicInfos: Koda.Music.MusicInfo[]) => {
     const scope = getScope()
     if (isSystemExcludedListId(listId)) return
     enqueueScopedWork(scope, () => handleTracksAdd(scope, listId, musicInfos))
@@ -240,13 +240,13 @@ export const attachPlaylistDownloadSync = (
     enqueueScopedWork(scope, () => handleTracksRemove(scope, listId, ids))
   }
 
-  const onListMusicOverwrite = (listId: string, musicInfos: AnyListen.Music.MusicInfo[]) => {
+  const onListMusicOverwrite = (listId: string, musicInfos: Koda.Music.MusicInfo[]) => {
     const scope = getScope()
     if (isSystemExcludedListId(listId)) return
     enqueueScopedWork(scope, () => handleTracksOverwrite(scope, listId, musicInfos))
   }
 
-  const onListMusicMove = (fromId: string, toId: string, musicInfos: AnyListen.Music.MusicInfo[]) => {
+  const onListMusicMove = (fromId: string, toId: string, musicInfos: Koda.Music.MusicInfo[]) => {
     const scope = getScope()
     if (!Array.isArray(musicInfos) || musicInfos.length === 0) return
     if (fromId === toId) return
@@ -275,7 +275,7 @@ export const attachPlaylistDownloadSync = (
     if (!Array.isArray(lists)) return
     enqueueScopedWork(scope, async () => {
       for (const raw of lists) {
-        const list = raw as AnyListen.List.MyListInfo | undefined
+        const list = raw as Koda.List.MyListInfo | undefined
         if (!list?.id || isSystemExcludedListId(list.id)) continue
         if (list.id !== LIST_IDS.LOVE && list.type !== 'general') continue
         const col = await manager.findAutoSyncCollectionByUserListId(scope, list.id)

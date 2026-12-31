@@ -10,8 +10,8 @@ export interface DownloadedTrackRow {
   interval: string | null
   track_json: string
   is_single: number
-  requested_quality: AnyListen.DownloadV2.DownloadQuality
-  actual_quality: AnyListen.DownloadV2.DownloadQuality
+  requested_quality: Koda.DownloadV2.DownloadQuality
+  actual_quality: Koda.DownloadV2.DownloadQuality
   audio_file_key: string
   audio_ext: string
   audio_size_bytes: number
@@ -25,7 +25,7 @@ export interface DownloadedTrackRow {
 
 export interface DownloadCollectionRow {
   collection_id: string
-  kind: AnyListen.DownloadV2.DownloadCollectionKind
+  kind: Koda.DownloadV2.DownloadCollectionKind
   source_list_id: string
   source_platform: string | null
   name: string
@@ -33,7 +33,7 @@ export interface DownloadCollectionRow {
   description: string | null
   cover_file_key: string | null
   cover_url: string | null
-  preferred_quality: AnyListen.DownloadV2.DownloadQuality
+  preferred_quality: Koda.DownloadV2.DownloadQuality
   auto_sync: number
   total_count: number
   created_at: number
@@ -48,7 +48,7 @@ export interface DownloadCollectionTrackRow {
   track_key: string
   position: number
   track_json: string
-  status: AnyListen.DownloadV2.DownloadCollectionTrackStatus
+  status: Koda.DownloadV2.DownloadCollectionTrackStatus
   added_at: number
 }
 
@@ -62,8 +62,8 @@ export interface DownloadCollectionTrackJoinedRow extends DownloadCollectionTrac
   t_interval: string | null
   t_track_json: string | null
   t_is_single: number | null
-  t_requested_quality: AnyListen.DownloadV2.DownloadQuality | null
-  t_actual_quality: AnyListen.DownloadV2.DownloadQuality | null
+  t_requested_quality: Koda.DownloadV2.DownloadQuality | null
+  t_actual_quality: Koda.DownloadV2.DownloadQuality | null
   t_audio_file_key: string | null
   t_audio_ext: string | null
   t_audio_size_bytes: number | null
@@ -83,10 +83,10 @@ export interface DownloadTaskRow {
   name: string
   singer: string
   track_json: string
-  requested_quality: AnyListen.DownloadV2.DownloadQuality
+  requested_quality: Koda.DownloadV2.DownloadQuality
   target_single: number
   target_collections: string
-  status: AnyListen.DownloadV2.DownloadTaskStatus
+  status: Koda.DownloadV2.DownloadTaskStatus
   progress_bytes: number
   total_bytes: number
   error_message: string | null
@@ -110,7 +110,7 @@ export const createSelectSinglesStatement = () =>
   `)
 
 export const createSelectDownloadedQualitiesStatement = () =>
-  dbPrepare<[], { track_key: string; actual_quality: AnyListen.DownloadV2.DownloadQuality }>(`
+  dbPrepare<[], { track_key: string; actual_quality: Koda.DownloadV2.DownloadQuality }>(`
     SELECT "track_key", "actual_quality" FROM "main"."downloaded_tracks"
   `)
 
@@ -339,7 +339,7 @@ export const createUpsertCollectionTrackStatement = () =>
   `)
 
 export const createUpdateCollectionTrackStatusStatement = () =>
-  dbPrepare<{ collection_id: string; track_key: string; status: AnyListen.DownloadV2.DownloadCollectionTrackStatus }>(`
+  dbPrepare<{ collection_id: string; track_key: string; status: Koda.DownloadV2.DownloadCollectionTrackStatus }>(`
     UPDATE "main"."download_collection_tracks"
     SET "status" = @status
     WHERE "collection_id" = @collection_id AND "track_key" = @track_key

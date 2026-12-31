@@ -28,7 +28,7 @@
   }
 
   const STATUS_LABEL_KEY: Record<
-    AnyListen.DownloadV2.DownloadTaskStatus,
+    Koda.DownloadV2.DownloadTaskStatus,
     | 'download.queue.status_downloading'
     | 'download.queue.status_resolving'
     | 'download.queue.status_queued'
@@ -52,10 +52,10 @@
   const tasks = $derived(downloadStore.overview.tasks)
 
   const groupedTasks = $derived.by(() => {
-    const active: AnyListen.DownloadV2.DownloadTaskRecord[] = []
-    const waiting: AnyListen.DownloadV2.DownloadTaskRecord[] = []
-    const paused: AnyListen.DownloadV2.DownloadTaskRecord[] = []
-    const failed: AnyListen.DownloadV2.DownloadTaskRecord[] = []
+    const active: Koda.DownloadV2.DownloadTaskRecord[] = []
+    const waiting: Koda.DownloadV2.DownloadTaskRecord[] = []
+    const paused: Koda.DownloadV2.DownloadTaskRecord[] = []
+    const failed: Koda.DownloadV2.DownloadTaskRecord[] = []
 
     for (const task of tasks) {
       if (task.status === 'downloading' || task.status === 'resolving') active.push(task)
@@ -64,7 +64,7 @@
       else failed.push(task)
     }
 
-    const groups: Array<{ key: TaskGroupKey; items: AnyListen.DownloadV2.DownloadTaskRecord[] }> = [
+    const groups: Array<{ key: TaskGroupKey; items: Koda.DownloadV2.DownloadTaskRecord[] }> = [
       { key: 'active', items: active },
       { key: 'waiting', items: waiting },
       { key: 'paused', items: paused },
@@ -136,7 +136,7 @@
     await runAction('cancel-all', () => cancelTask('all'))
   }
 
-  const getProgressPercent = (task: AnyListen.DownloadV2.DownloadTaskRecord): number | null => {
+  const getProgressPercent = (task: Koda.DownloadV2.DownloadTaskRecord): number | null => {
     if (task.totalBytes <= 0) return null
     return Math.min(100, Math.round((task.progressBytes / task.totalBytes) * 100))
   }

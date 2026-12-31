@@ -1,4 +1,4 @@
-import _Event, { type EventType } from '@any-listen/nodejs/Event'
+import _Event, { type EventType } from '@koda/nodejs/Event'
 
 import type { ServerSocket } from '@/modules/ipc/websocket'
 
@@ -19,7 +19,7 @@ export class Event extends _Event {
    * @param keys 已更新配置的key
    * @param setting 已更新配置
    */
-  updated_config(keys: Array<keyof AnyListen.AppSetting>, setting: Partial<AnyListen.AppSetting>) {
+  updated_config(keys: Array<keyof Koda.AppSetting>, setting: Partial<Koda.AppSetting>) {
     this.emitEvent('updated_config', keys, setting)
   }
 
@@ -27,7 +27,7 @@ export class Event extends _Event {
     this.emitEvent('system_theme_change', isDark)
   }
 
-  locale_change(locale: AnyListen.Locale) {
+  locale_change(locale: Koda.Locale) {
     this.emitEvent('locale_change', locale)
   }
 

@@ -6,8 +6,8 @@ import timers from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 import { gunzip, gzip } from 'node:zlib'
 
-import { isUrl } from '@any-listen/common/common'
-import { CONFIG_FILE_EXT, NATIVE_VERSION } from '@any-listen/common/constants'
+import { isUrl } from '@koda/common/common'
+import { CONFIG_FILE_EXT, NATIVE_VERSION } from '@koda/common/constants'
 
 // 重命名 process 防止 vite 转换
 export const nodeProcess = process

@@ -1,8 +1,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
-import { STORE_NAMES } from '@any-listen/common/constants'
-import AsyncFS from '@any-listen/nodejs/AsyncFS'
+import { STORE_NAMES } from '@koda/common/constants'
+import AsyncFS from '@koda/nodejs/AsyncFS'
 
 import { getCurrentAccountScope, isDefaultAccountScope } from '../../common/accountScope'
 

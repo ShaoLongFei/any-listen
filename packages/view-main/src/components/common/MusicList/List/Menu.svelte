@@ -17,8 +17,8 @@
     onhide,
     oncancelmulti,
   }: {
-    source: AnyListen.Player.SourceType
-    onplay: (musicInfo: AnyListen.Music.MusicInfo) => Promise<void>
+    source: Koda.Player.SourceType
+    onplay: (musicInfo: Koda.Music.MusicInfo) => Promise<void>
     onhide?: () => void
     oncancelmulti: () => void
   } = $props()

@@ -1,7 +1,7 @@
 type WithUndefined<T extends readonly unknown[]> = {
   [K in keyof T]: T[K] | undefined
 }
-declare namespace AnyListen {
+declare namespace Koda {
   interface IPCActionBase<A> {
     action: A
   }
@@ -241,7 +241,7 @@ declare namespace AnyListen {
     //   data: Partial<MyAllList>
     // } | {
     //   type: 'downloadList'
-    //   data: AnyListen.Download.ListItem[]
+    //   data: Koda.Download.ListItem[]
     // }
 
     // interface ListActionAdd {
@@ -263,15 +263,15 @@ declare namespace AnyListen {
 
     // interface ListActionMusicAdd {
     //   id: string
-    //   musicInfos: AnyListen.Music.MusicInfo[]
-    //   addMusicLocationType: AnyListen.AddMusicLocationType
+    //   musicInfos: Koda.Music.MusicInfo[]
+    //   addMusicLocationType: Koda.AddMusicLocationType
     // }
 
     // interface ListActionMusicMove {
     //   fromId: string
     //   toId: string
-    //   musicInfos: AnyListen.Music.MusicInfo[]
-    //   addMusicLocationType: AnyListen.AddMusicLocationType
+    //   musicInfos: Koda.Music.MusicInfo[]
+    //   addMusicLocationType: Koda.AddMusicLocationType
     // }
 
     // interface ListActionCheckMusicExistList {
@@ -286,7 +286,7 @@ declare namespace AnyListen {
 
     // type ListActionMusicUpdate = Array<{
     //   id: string
-    //   musicInfo: AnyListen.Music.MusicInfo
+    //   musicInfo: Koda.Music.MusicInfo
     // }>
 
     // interface ListActionMusicUpdatePosition {
@@ -297,7 +297,7 @@ declare namespace AnyListen {
 
     // interface ListActionMusicOverwrite {
     //   listId: string
-    //   musicInfos: AnyListen.Music.MusicInfo[]
+    //   musicInfos: Koda.Music.MusicInfo[]
     // }
 
     // type ListActionMusicClear = string[]
@@ -644,7 +644,7 @@ interface LyricSearchResult {
   name: string
   artist?: string
   interval?: number
-  lyric?: AnyListen.Music.LyricInfo
+  lyric?: Koda.Music.LyricInfo
 }
 interface LyricDetailParams extends CommonParams {
   id: string
@@ -658,15 +658,15 @@ interface ListDetailParams extends CommonListParams {
   id: string
 }
 interface SonglistTagResult {
-  tags: AnyListen.Resource.TagGroupItem[]
-  hotTags: AnyListen.Resource.TagItem[]
+  tags: Koda.Resource.TagGroupItem[]
+  hotTags: Koda.Resource.TagItem[]
 }
 interface SonglistListParams extends CommonListParams {
   sort: string
   tag: string
 }
-interface SonglistDetailResult extends ListCommonResult<AnyListen.Music.MusicInfoOnline> {
-  info: AnyListen.Resource.SongListDetailInfo
+interface SonglistDetailResult extends ListCommonResult<Koda.Music.MusicInfoOnline> {
+  info: Koda.Resource.SongListDetailInfo
 }
 interface TopSongsDateParams extends CommonParams {
   id: string
@@ -675,11 +675,11 @@ interface TopSongsDetailParams extends CommonListParams {
   id: string
   date: string
 }
-interface TopSongsDetailResult extends ListCommonResult<AnyListen.Music.MusicInfoOnline> {
-  info: AnyListen.Resource.TopSongsDetailInfo
+interface TopSongsDetailResult extends ListCommonResult<Koda.Music.MusicInfoOnline> {
+  info: Koda.Resource.TopSongsDetailInfo
 }
 interface MusicCommentParams extends CommonListParams {
-  musicInfo: AnyListen.Music.MusicInfoOnline
+  musicInfo: Koda.Music.MusicInfoOnline
   id?: string
   type: 'hot' | 'new' | 'reply'
 }
@@ -691,11 +691,11 @@ export interface ListCommonResult<T> {
   // source: string
 }
 interface MusicCommonParams extends CommonParams {
-  musicInfo: AnyListen.Music.MusicInfoOnline
+  musicInfo: Koda.Music.MusicInfoOnline
 }
 interface MusicUrlParams extends MusicCommonParams {
   quality?: string
-  type?: AnyListen.Music.FileType
+  type?: Koda.Music.FileType
 }
 
 declare global {
@@ -742,19 +742,19 @@ declare global {
     type Platform = 'mac' | 'linux' | 'windows' | 'android' | 'ios'
     type Architecture = 'arm' | 'arm64' | 'x86' | 'x64'
     type ClientType = 'desktop' | 'web' | 'mobile'
-    type Quality = AnyListen.Music.Quality
-    type MusicInfo = AnyListen.Music.MusicInfo
-    type MusicInfoOnline = AnyListen.Music.MusicInfoOnline
-    type SongListItem = AnyListen.Resource.SongListItem
-    type SongListDetailInfo = AnyListen.Resource.SongListDetailInfo
-    type CommonItem = AnyListen.Resource.CommonItem
-    type TagItem = AnyListen.Resource.TagItem
-    type TagGroupItem = AnyListen.Resource.TagGroupItem
-    type TopSongsItem = AnyListen.Resource.TopSongsItem
-    type TopSongsDetailInfo = AnyListen.Resource.TopSongsDetailInfo
-    type MusicCommentItem = AnyListen.Resource.MusicCommentItem
-    type PlayInfo = AnyListen.IPCPlayer.PlayInfo
-    type ListDataFull = AnyListen.List.ListDataFull
+    type Quality = Koda.Music.Quality
+    type MusicInfo = Koda.Music.MusicInfo
+    type MusicInfoOnline = Koda.Music.MusicInfoOnline
+    type SongListItem = Koda.Resource.SongListItem
+    type SongListDetailInfo = Koda.Resource.SongListDetailInfo
+    type CommonItem = Koda.Resource.CommonItem
+    type TagItem = Koda.Resource.TagItem
+    type TagGroupItem = Koda.Resource.TagGroupItem
+    type TopSongsItem = Koda.Resource.TopSongsItem
+    type TopSongsDetailInfo = Koda.Resource.TopSongsDetailInfo
+    type MusicCommentItem = Koda.Resource.MusicCommentItem
+    type PlayInfo = Koda.IPCPlayer.PlayInfo
+    type ListDataFull = Koda.List.ListDataFull
 
     type ParamsData = Record<string, string | number | null | undefined | boolean>
     interface RequestOptions {
@@ -992,48 +992,48 @@ declare global {
       // getConnectedClient: () => Promise<string[]>
     }
     interface MusicList {
-      getAllUserLists: () => Promise<AnyListen.List.MyAllList>
-      getListMusics: (listId: string) => Promise<AnyListen.Music.MusicInfo[]>
-      listAction: (action: AnyListen.IPCList.ActionList) => Promise<void>
-      onListAction: (handler: (action: AnyListen.IPCList.ActionList) => unknown) => () => void
+      getAllUserLists: () => Promise<Koda.List.MyAllList>
+      getListMusics: (listId: string) => Promise<Koda.Music.MusicInfo[]>
+      listAction: (action: Koda.IPCList.ActionList) => Promise<void>
+      onListAction: (handler: (action: Koda.IPCList.ActionList) => unknown) => () => void
     }
 
     interface Player {
       /** 获取播放信息 */
-      getPlayInfo: () => Promise<AnyListen.IPCPlayer.PlayInfo>
-      playListAction: (action: AnyListen.IPCPlayer.PlayListAction) => Promise<void>
-      playerAction: (action: AnyListen.IPCPlayer.ActionPlayer) => Promise<void>
-      playHistoryListAction: (action: AnyListen.IPCPlayer.PlayHistoryListAction) => Promise<void>
-      onPlayerEvent: (callback: (event: AnyListen.IPCPlayer.PlayerEvent) => unknown) => () => void
-      onPlayListEvent: (callback: (action: AnyListen.IPCPlayer.PlayListAction) => unknown) => () => void
-      onPlayHistoryEvent: (callback: (action: AnyListen.IPCPlayer.PlayHistoryListAction) => unknown) => () => void
+      getPlayInfo: () => Promise<Koda.IPCPlayer.PlayInfo>
+      playListAction: (action: Koda.IPCPlayer.PlayListAction) => Promise<void>
+      playerAction: (action: Koda.IPCPlayer.ActionPlayer) => Promise<void>
+      playHistoryListAction: (action: Koda.IPCPlayer.PlayHistoryListAction) => Promise<void>
+      onPlayerEvent: (callback: (event: Koda.IPCPlayer.PlayerEvent) => unknown) => () => void
+      onPlayListEvent: (callback: (action: Koda.IPCPlayer.PlayListAction) => unknown) => () => void
+      onPlayHistoryEvent: (callback: (action: Koda.IPCPlayer.PlayHistoryListAction) => unknown) => () => void
     }
     interface MusicUrlInfo {
       url: string
       quality: string
     }
 
-    type MusicSearchResult = ListCommonResult<AnyListen.Music.MusicInfoOnline>
+    type MusicSearchResult = ListCommonResult<Koda.Music.MusicInfoOnline>
 
     interface ResourceAction {
       tipSearch: (params: TipSearchParams) => Promise<string[]>
       hotSearch: (params: CommonParams) => Promise<string[]>
-      musicSearch: (params: MusicSearchParams) => Promise<ListCommonResult<AnyListen.Music.MusicInfoOnline>>
+      musicSearch: (params: MusicSearchParams) => Promise<ListCommonResult<Koda.Music.MusicInfoOnline>>
       musicPic: (params: MusicCommonParams) => Promise<string>
       musicUrl: (params: MusicUrlParams) => Promise<MusicUrlInfo>
-      musicLyric: (params: MusicCommonParams) => Promise<AnyListen.Music.LyricInfo>
+      musicLyric: (params: MusicCommonParams) => Promise<Koda.Music.LyricInfo>
       musicPicSearch: (params: PicSearchParams) => Promise<string[]>
       lyricSearch: (params: LyricSearchParams) => Promise<LyricSearchResult[]>
-      lyricDetail: (params: LyricDetailParams) => Promise<AnyListen.Music.LyricInfo>
-      songlistSearch: (params: CommonSearchParams) => Promise<ListCommonResult<AnyListen.Resource.SongListItem>>
-      songlistSorts: (params: CommonParams) => Promise<AnyListen.Resource.TagItem[]>
+      lyricDetail: (params: LyricDetailParams) => Promise<Koda.Music.LyricInfo>
+      songlistSearch: (params: CommonSearchParams) => Promise<ListCommonResult<Koda.Resource.SongListItem>>
+      songlistSorts: (params: CommonParams) => Promise<Koda.Resource.TagItem[]>
       songlistTags: (params: CommonParams) => Promise<SonglistTagResult>
-      songlist: (params: SonglistListParams) => Promise<ListCommonResult<AnyListen.Resource.SongListItem>>
+      songlist: (params: SonglistListParams) => Promise<ListCommonResult<Koda.Resource.SongListItem>>
       songlistDetail: (params: ListDetailParams) => Promise<SonglistDetailResult>
-      topSongs: (params: CommonParams) => Promise<AnyListen.Resource.TopSongsItem[]>
-      topSongsDate: (params: TopSongsDateParams) => Promise<AnyListen.Resource.TagItem[]>
+      topSongs: (params: CommonParams) => Promise<Koda.Resource.TopSongsItem[]>
+      topSongsDate: (params: TopSongsDateParams) => Promise<Koda.Resource.TagItem[]>
       topSongsDetail: (params: TopSongsDetailParams) => Promise<TopSongsDetailResult>
-      musicComment: (params: MusicCommentParams) => Promise<ListCommonResult<AnyListen.Resource.MusicCommentItem>>
+      musicComment: (params: MusicCommentParams) => Promise<ListCommonResult<Koda.Resource.MusicCommentItem>>
     }
 
     interface BackupDataAction {

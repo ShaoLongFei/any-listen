@@ -1,8 +1,8 @@
 import type { InitState } from './state'
 import { partitionPlayList } from './successors'
 
-type PlayMusicInfo = AnyListen.Player.PlayMusicInfo
-type TogglePlayMethod = AnyListen.AppSetting['player.togglePlayMethod']
+type PlayMusicInfo = Koda.Player.PlayMusicInfo
+type TogglePlayMethod = Koda.AppSetting['player.togglePlayMethod']
 
 export interface RandomNextCache {
   info: PlayMusicInfo | null

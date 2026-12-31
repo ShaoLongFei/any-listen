@@ -1,4 +1,4 @@
-import { getSourceId } from '@any-listen/common/tools'
+import { getSourceId } from '@koda/common/tools'
 import { fromStore } from 'svelte/store'
 
 import { resourceList } from '@/modules/extension/reactive.svelte'
@@ -11,11 +11,11 @@ export const viewTypes = ['search', 'songlist', 'topSongs', 'album', 'singer'] a
 export type ViewType = (typeof viewTypes)[number]
 
 export const viewResourceMap = {
-  search: ['musicSearch', 'songlistSearch', 'albumSearch', 'singerSearch'] satisfies AnyListen.Extension.ResourceAction[],
-  songlist: ['songlist'] satisfies AnyListen.Extension.ResourceAction[],
-  topSongs: ['topSongs'] satisfies AnyListen.Extension.ResourceAction[],
-  album: ['album'] satisfies AnyListen.Extension.ResourceAction[],
-  singer: ['singer'] satisfies AnyListen.Extension.ResourceAction[],
+  search: ['musicSearch', 'songlistSearch', 'albumSearch', 'singerSearch'] satisfies Koda.Extension.ResourceAction[],
+  songlist: ['songlist'] satisfies Koda.Extension.ResourceAction[],
+  topSongs: ['topSongs'] satisfies Koda.Extension.ResourceAction[],
+  album: ['album'] satisfies Koda.Extension.ResourceAction[],
+  singer: ['singer'] satisfies Koda.Extension.ResourceAction[],
 } as const
 export type ViewResourceMap = typeof viewResourceMap
 
@@ -28,7 +28,7 @@ export const tabIcons: Record<(typeof viewTypes)[number], string> = {
 }
 
 export type ResourceListType = StoresValues<typeof resourceList>['resources']
-export type ResourceType = AnyListen.Extension.ResourceItem
+export type ResourceType = Koda.Extension.ResourceItem
 export { getSourceId }
 
 export const urlParamKeyMap = {

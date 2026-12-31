@@ -27,7 +27,7 @@ const readStreamText = async (body: NodeJS.ReadableStream | undefined): Promise<
   return Buffer.concat(chunks).toString('utf8')
 }
 
-const makeTrack = (source = 'wy', musicId = '101'): AnyListen.Music.MusicInfo =>
+const makeTrack = (source = 'wy', musicId = '101'): Koda.Music.MusicInfo =>
   ({
     id: `${source}_${musicId}`,
     name: 'Test Song',
@@ -41,7 +41,7 @@ const makeTrack = (source = 'wy', musicId = '101'): AnyListen.Music.MusicInfo =>
       updateTime: 0,
       picUrl: 'https://example.com/cover.jpg',
     },
-  }) as unknown as AnyListen.Music.MusicInfo
+  }) as unknown as Koda.Music.MusicInfo
 
 test('Review Focus #1 & #4: serves HTTP 206 Range for valid audio/cover, blocks path traversal, and falls back when file missing', async (t) => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'al-dl-asset-'))
@@ -162,7 +162,7 @@ test('resolveDownloadedPlaybackUrl and resolveDownloadedCoverUrl handle uninitia
   await fs.writeFile(path.join(dir, 'audio', audioKey), Buffer.from('flac-bytes'))
   await fs.writeFile(path.join(dir, 'covers', coverKey), Buffer.from('png-bytes'))
 
-  const records = new Map<string, AnyListen.DownloadV2.DownloadedTrackRecord>()
+  const records = new Map<string, Koda.DownloadV2.DownloadedTrackRecord>()
   const warnings: string[] = []
   setDownloadAssetRuntime({
     filePool,

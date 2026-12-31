@@ -3,7 +3,7 @@
   import lyric from './lyric.svelte'
   import { onMount } from 'svelte'
   import { settingEvent } from '@/modules/setting/store/event'
-  import { RGB_Alpha_Shade } from '@any-listen/theme/colorUtils'
+  import { RGB_Alpha_Shade } from '@koda/theme/colorUtils'
 
   let msDown = $state(false)
   let isZoomActiveLrc = $state(settingState.setting['desktopLyric.multiLine.style.isZoomActiveLrc'])

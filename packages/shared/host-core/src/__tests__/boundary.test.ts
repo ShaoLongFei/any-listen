@@ -59,7 +59,7 @@ const isNodeBuiltin = (specifier: string): boolean => {
   return NODE_BUILTINS.has(base) && specifier.includes('/')
 }
 
-test('host-core preload subpath has zero Node builtin or @any-listen/app imports', () => {
+test('host-core preload subpath has zero Node builtin or @koda/app imports', () => {
   const preloadFiles = collectTsFiles(preloadDir)
   assert.ok(preloadFiles.length >= 13, `Expected at least 13 preload files, got ${preloadFiles.length}`)
   const violations: string[] = []
@@ -67,7 +67,7 @@ test('host-core preload subpath has zero Node builtin or @any-listen/app imports
   for (const file of preloadFiles) {
     const content = fs.readFileSync(file, 'utf8')
     for (const specifier of extractImportSpecifiers(content)) {
-      if (isNodeBuiltin(specifier) || /^@any-listen\/app(?:\/|$)/.test(specifier)) {
+      if (isNodeBuiltin(specifier) || /^@koda\/app(?:\/|$)/.test(specifier)) {
         violations.push(`${path.relative(hostCoreSrcDir, file)} -> ${specifier}`)
       }
     }
@@ -93,11 +93,11 @@ test('host-core package has zero platform host imports (electron, koa, ws, log4j
   assert.deepEqual(violations, [], `Forbidden platform host imports in host-core/src:\n${violations.join('\n')}`)
 })
 
-test('@any-listen/app has zero reverse imports from @any-listen/host-core', () => {
+test('@koda/app has zero reverse imports from @koda/host-core', () => {
   const files = collectTsFiles(sharedAppDir)
-  assert.ok(files.length > 0, 'Expected @any-listen/app to contain TypeScript files')
+  assert.ok(files.length > 0, 'Expected @koda/app to contain TypeScript files')
 
-  const forbiddenPattern = /@any-listen\/host-core|@shared\/host-core/
+  const forbiddenPattern = /@koda\/host-core|@shared\/host-core/
   const violations: string[] = []
 
   for (const file of files) {
@@ -109,7 +109,7 @@ test('@any-listen/app has zero reverse imports from @any-listen/host-core', () =
     }
   }
 
-  assert.deepEqual(violations, [], `Forbidden reverse imports in @any-listen/app:\n${violations.join('\n')}`)
+  assert.deepEqual(violations, [], `Forbidden reverse imports in @koda/app:\n${violations.join('\n')}`)
 })
 
 test('mockAdapter enforces strict account isolation on broadcastToAccount when accountId is null', () => {

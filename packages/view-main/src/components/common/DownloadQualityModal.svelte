@@ -22,7 +22,7 @@
 
   let activeRequest = $state<DownloadModalRequest | null>(null)
   let visible = $state(false)
-  let selectedQuality = $state<AnyListen.DownloadV2.DownloadQuality>('320k')
+  let selectedQuality = $state<Koda.DownloadV2.DownloadQuality>('320k')
   let submitting = $state(false)
   let disabling = $state(false)
 
@@ -49,9 +49,9 @@
     },
   ]
 
-  const dedupeTracks = (tracks: AnyListen.Music.MusicInfo[]) => {
+  const dedupeTracks = (tracks: Koda.Music.MusicInfo[]) => {
     const seen = new Set<string>()
-    const out: Array<{ trackKey: string; track: AnyListen.Music.MusicInfo }> = []
+    const out: Array<{ trackKey: string; track: Koda.Music.MusicInfo }> = []
     for (const track of tracks) {
       const trackKey = buildTrackKey(track)
       if (seen.has(trackKey)) continue

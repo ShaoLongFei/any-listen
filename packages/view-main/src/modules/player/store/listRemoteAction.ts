@@ -8,7 +8,7 @@ import { playerState } from './state'
  * 覆盖列表
  * @param data
  */
-export const setPlayListMusic = async (data: AnyListen.IPCPlayer.PlayerActionSet) => {
+export const setPlayListMusic = async (data: Koda.IPCPlayer.PlayerActionSet) => {
   await sendPlayListAction({ action: 'set', data })
 }
 
@@ -16,7 +16,7 @@ export const setPlayListMusic = async (data: AnyListen.IPCPlayer.PlayerActionSet
  * 添加歌曲
  * @param data
  */
-export const addPlayListMusic = async (data: AnyListen.IPCPlayer.PlayerActionAdd) => {
+export const addPlayListMusic = async (data: Koda.IPCPlayer.PlayerActionAdd) => {
   await sendPlayListAction({ action: 'add', data })
 }
 
@@ -24,7 +24,7 @@ export const addPlayListMusic = async (data: AnyListen.IPCPlayer.PlayerActionAdd
  * 移除歌曲
  * @param data
  */
-export const removePlayListMusic = async (data: AnyListen.IPCPlayer.PlayerActionRemove) => {
+export const removePlayListMusic = async (data: Koda.IPCPlayer.PlayerActionRemove) => {
   await sendPlayListAction({ action: 'remove', data })
 }
 
@@ -32,7 +32,7 @@ export const removePlayListMusic = async (data: AnyListen.IPCPlayer.PlayerAction
  * 更新歌曲信息
  * @param data
  */
-export const updatePlayListMusic = async (data: AnyListen.IPCPlayer.PlayerActionUpdate) => {
+export const updatePlayListMusic = async (data: Koda.IPCPlayer.PlayerActionUpdate) => {
   await sendPlayListAction({ action: 'update', data })
 }
 
@@ -40,7 +40,7 @@ export const updatePlayListMusic = async (data: AnyListen.IPCPlayer.PlayerAction
  * 设置歌曲已播放
  * @param data
  */
-export const setPlayListMusicPlayed = async (data: AnyListen.IPCPlayer.PlayerActionPlayed) => {
+export const setPlayListMusicPlayed = async (data: Koda.IPCPlayer.PlayerActionPlayed) => {
   commit.updatePlayListMusicPlayed(true, data)
   await sendPlayListAction({ action: 'played', data })
 }
@@ -49,7 +49,7 @@ export const setPlayListMusicPlayed = async (data: AnyListen.IPCPlayer.PlayerAct
  * 设置歌曲未播放
  * @param data
  */
-export const setPlayListMusicUnplayed = async (data: AnyListen.IPCPlayer.PlayerActionUnplayed) => {
+export const setPlayListMusicUnplayed = async (data: Koda.IPCPlayer.PlayerActionUnplayed) => {
   commit.updatePlayListMusicPlayed(false, data)
   await sendPlayListAction({ action: 'unplayed', data })
 }
@@ -67,19 +67,19 @@ export const setPlayListMusicUnplayedAll = async () => {
  * 更新歌曲位置
  * @param data
  */
-export const updatePlayListMusicPos = async (data: AnyListen.IPCPlayer.PlayerActionPosUpdate) => {
+export const updatePlayListMusicPos = async (data: Koda.IPCPlayer.PlayerActionPosUpdate) => {
   await sendPlayListAction({ action: 'posUpdate', data })
 }
 
 export const registerRemoteListAction = () => {
-  const set = (info: AnyListen.IPCPlayer.PlayerActionSet) => {
+  const set = (info: Koda.IPCPlayer.PlayerActionSet) => {
     commit.setPlayListMusic(info.list)
     commit.setPlayListId(info.listId, info.source)
   }
-  const add = (data: AnyListen.IPCPlayer.PlayerActionAdd) => {
+  const add = (data: Koda.IPCPlayer.PlayerActionAdd) => {
     commit.addPlayListMusic(data.pos, data.musics)
   }
-  const update = (data: AnyListen.IPCPlayer.PlayerActionUpdate) => {
+  const update = (data: Koda.IPCPlayer.PlayerActionUpdate) => {
     commit.updatePlayListMusic(data)
     const playerMusic = playerState.playMusicInfo
     if (!playerMusic) return
@@ -91,16 +91,16 @@ export const registerRemoteListAction = () => {
       })
     }
   }
-  const remove = (data: AnyListen.IPCPlayer.PlayerActionRemove) => {
+  const remove = (data: Koda.IPCPlayer.PlayerActionRemove) => {
     commit.removePlayListMusic(data)
   }
-  const posUpdate = (data: AnyListen.IPCPlayer.PlayerActionPosUpdate) => {
+  const posUpdate = (data: Koda.IPCPlayer.PlayerActionPosUpdate) => {
     commit.updatePlayListMusicPosition(data.pos, data.musics)
   }
-  const played = (data: AnyListen.IPCPlayer.PlayerActionPlayed) => {
+  const played = (data: Koda.IPCPlayer.PlayerActionPlayed) => {
     commit.updatePlayListMusicPlayed(true, data)
   }
-  const unplayed = (data: AnyListen.IPCPlayer.PlayerActionUnplayed) => {
+  const unplayed = (data: Koda.IPCPlayer.PlayerActionUnplayed) => {
     commit.updatePlayListMusicPlayed(false, data)
   }
   const unplayedAll = () => {

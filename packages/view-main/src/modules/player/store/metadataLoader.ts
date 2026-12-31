@@ -1,5 +1,5 @@
-import { LIST_IDS } from '@any-listen/common/constants'
-import { checkPicUrl } from '@any-listen/web'
+import { LIST_IDS } from '@koda/common/constants'
+import { checkPicUrl } from '@koda/web'
 
 import { appState } from '@/modules/app/store/state'
 import { getListMusics } from '@/modules/musicLibrary/store/actions'
@@ -34,12 +34,12 @@ const loader = createMetadataLoader({
   lyricLoadErrorText: () => i18n.t('lyric__load_error'),
 })
 
-export const loadImageUrl = (info: AnyListen.Player.PlayMusicInfo, refresh?: boolean, retryCount = 0) =>
+export const loadImageUrl = (info: Koda.Player.PlayMusicInfo, refresh?: boolean, retryCount = 0) =>
   loader.loadImageUrl(info, refresh, retryCount)
 
-export const loadMusicLyric = (info: AnyListen.Player.PlayMusicInfo) => loader.loadMusicLyric(info)
+export const loadMusicLyric = (info: Koda.Player.PlayMusicInfo) => loader.loadMusicLyric(info)
 
-export const hydrateTrackMetadata = (info: AnyListen.Player.PlayMusicInfo) => loader.hydrate(info)
+export const hydrateTrackMetadata = (info: Koda.Player.PlayMusicInfo) => loader.hydrate(info)
 
 export const resetMetadataGeneration = () => {
   loader.nextGeneration()

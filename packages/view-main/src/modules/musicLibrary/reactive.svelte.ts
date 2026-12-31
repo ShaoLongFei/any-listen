@@ -1,4 +1,4 @@
-import { LIST_IDS } from '@any-listen/common/constants'
+import { LIST_IDS } from '@koda/common/constants'
 import { derived, get, readable } from 'svelte/store'
 
 import { i18n, languageChangeEvent } from '@/plugins/i18n'
@@ -11,13 +11,13 @@ const getDefaultLists = () => {
   return [
     { ...musicLibraryState.loveList, name: i18n.t('list_name__love') },
     { ...musicLibraryState.defaultList, name: i18n.t('list_name__default') },
-  ] as AnyListen.List.MyListInfo[]
+  ] as Koda.List.MyListInfo[]
 }
 // const getMyLists = () => {
 //   return [
 //     ...getDefaultLists(),
 //     ...(musicLibraryState.userLists ?? []),
-//   ] as AnyListen.List.MyListInfo[]
+//   ] as Koda.List.MyListInfo[]
 // }
 
 export const defaultLists = readable(getDefaultLists(), (set) => {
@@ -51,7 +51,7 @@ export const allUserLists = readable(musicLibraryState.userLists, (set) => {
 })
 
 // export const useUserLists = () => {
-//   let val = $state<AnyListen.List.MyListInfo[]>(getMyLists())
+//   let val = $state<Koda.List.MyListInfo[]>(getMyLists())
 //   const handleUpdate = () => {
 //     val = getMyLists()
 //   }
@@ -73,7 +73,7 @@ export const allUserLists = readable(musicLibraryState.userLists, (set) => {
 export const userListsAll = derived([defaultLists, allUserLists], ([defaultLists, allUserLists]) => {
   return [
     ...defaultLists,
-    { ...musicLibraryState.lastPlayList, name: i18n.t('list_name__last_play') } satisfies AnyListen.List.MyLastPlayListInfo,
+    { ...musicLibraryState.lastPlayList, name: i18n.t('list_name__last_play') } satisfies Koda.List.MyLastPlayListInfo,
     ...allUserLists,
   ]
 })
@@ -102,9 +102,9 @@ export const getUserListsAll = () => get(userListsAll)
 //   }
 // }
 
-export const useUserList = (parentId: AnyListen.List.ParentId) => {
+export const useUserList = (parentId: Koda.List.ParentId) => {
   let val = $state(getSubUserLists(parentId))
-  const handleUpdate = (ids: AnyListen.List.ParentId[]) => {
+  const handleUpdate = (ids: Koda.List.ParentId[]) => {
     if (!ids.includes(parentId)) return
     val = getSubUserLists(parentId)
   }
@@ -138,7 +138,7 @@ export const useFetchingListStatus = (id = '') => {
   }
 }
 
-export const useListCover = (listInfo?: AnyListen.List.MyListInfo) => {
+export const useListCover = (listInfo?: Koda.List.MyListInfo) => {
   let val = $state(listInfo ? listInfo.meta.pic || musicLibraryState.listCoverMap.get(listInfo.id) : null)
   $effect(() => {
     if (!listInfo || listInfo.type === 'default') return

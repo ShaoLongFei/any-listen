@@ -1,11 +1,11 @@
 /* eslint-disable @typescript-eslint/no-unnecessary-condition */
 import path from 'node:path'
 
-import { checkFile, extname, isAbsolute, joinPath } from '@any-listen/nodejs'
+import { checkFile, extname, isAbsolute, joinPath } from '@koda/nodejs'
 
 import { extensionState } from '../state'
-const GRANTS: AnyListen.Extension.Grant[] = ['music_list', 'player', 'internet', 'isolate_context']
-const RESOURCE: AnyListen.Extension.ResourceAction[] = [
+const GRANTS: Koda.Extension.Grant[] = ['music_list', 'player', 'internet', 'isolate_context']
+const RESOURCE: Koda.Extension.ResourceAction[] = [
   'tipSearch',
   'hotSearch',
   'musicSearch',
@@ -73,7 +73,7 @@ const trimOptionalString = (value: string | undefined, maxLength: number) => {
   return trimStringLength(value, maxLength)
 }
 
-const trimFormStringFields = (form: AnyListen.Extension.FormItems | AnyListen.Extension.ListProviderFormItems) => {
+const trimFormStringFields = (form: Koda.Extension.FormItems | Koda.Extension.ListProviderFormItems) => {
   switch (form.type) {
     case 'input':
       form.field = trimStringLength(form.field, MANIFEST_STRING_LIMIT.formField)
@@ -135,7 +135,7 @@ const trimFormStringFields = (form: AnyListen.Extension.FormItems | AnyListen.Ex
   }
 }
 
-const trimManifestStringFields = (manifest: AnyListen.Extension.Manifest) => {
+const trimManifestStringFields = (manifest: Koda.Extension.Manifest) => {
   manifest.id = trimStringLength(manifest.id, MANIFEST_STRING_LIMIT.id)
   manifest.name = trimStringLength(manifest.name, MANIFEST_STRING_LIMIT.name)
   manifest.description = trimOptionalString(manifest.description, MANIFEST_STRING_LIMIT.description)
@@ -196,7 +196,7 @@ const buildPath = async (extensionPath: string, _path: string) => {
   return enterFilePath
 }
 
-type Contributes = NonNullable<AnyListen.Extension.Manifest['contributes']>
+type Contributes = NonNullable<Koda.Extension.Manifest['contributes']>
 
 const parseResource = (resource: NonNullable<Contributes['resource']>): NonNullable<Contributes['resource']> => {
   return resource.map((resource) => {
@@ -219,7 +219,7 @@ const parseSettings = (settings: NonNullable<Contributes['settings']>): NonNulla
             description: String(s.description),
             textarea: Boolean(s.textarea),
             default: s.default == null ? undefined : String(s.default),
-          } satisfies AnyListen.Extension.FormInput
+          } satisfies Koda.Extension.FormInput
         case 'boolean':
           return {
             type: s.type,
@@ -227,7 +227,7 @@ const parseSettings = (settings: NonNullable<Contributes['settings']>): NonNulla
             name: String(s.name),
             description: String(s.description),
             default: s.default == null ? undefined : Boolean(s.default),
-          } satisfies AnyListen.Extension.FormBoolean
+          } satisfies Koda.Extension.FormBoolean
         case 'selection':
           return {
             type: s.type,
@@ -237,7 +237,7 @@ const parseSettings = (settings: NonNullable<Contributes['settings']>): NonNulla
             default: s.default == null ? undefined : String(s.default),
             enum: s.enum.map((e) => String(e)),
             enumName: s.enumName.map((e) => String(e)),
-          } satisfies AnyListen.Extension.FormSelection
+          } satisfies Koda.Extension.FormSelection
         case 'configCheckbox':
           return {
             type: s.type,
@@ -252,7 +252,7 @@ const parseSettings = (settings: NonNullable<Contributes['settings']>): NonNulla
             removeable: s.removeable ? Boolean(s.removeable) : undefined,
             actionCommands: Array.isArray(s.actionCommands) ? s.actionCommands.map((c) => String(c)) : undefined,
             actionCommandNames: Array.isArray(s.actionCommandNames) ? s.actionCommandNames.map((c) => String(c)) : undefined,
-          } satisfies AnyListen.Extension.FormConfigCheckbox
+          } satisfies Koda.Extension.FormConfigCheckbox
         case 'configCheckboxMultiple':
           return {
             type: s.type,
@@ -268,7 +268,7 @@ const parseSettings = (settings: NonNullable<Contributes['settings']>): NonNulla
             removeable: s.removeable ? Boolean(s.removeable) : undefined,
             actionCommands: s.actionCommands == null ? undefined : s.actionCommands.map((c) => String(c)),
             actionCommandNames: s.actionCommandNames == null ? undefined : s.actionCommandNames.map((c) => String(c)),
-          } satisfies AnyListen.Extension.FormConfigCheckboxMultiple
+          } satisfies Koda.Extension.FormConfigCheckboxMultiple
 
         // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check
         default:
@@ -301,7 +301,7 @@ const parseListProviders = (
               description: String(s.description),
               textarea: Boolean(s.textarea),
               default: s.default == null ? undefined : String(s.default),
-            } satisfies AnyListen.Extension.FormInput
+            } satisfies Koda.Extension.FormInput
           case 'boolean':
             return {
               type: s.type,
@@ -309,7 +309,7 @@ const parseListProviders = (
               name: String(s.name),
               description: String(s.description),
               default: s.default == null ? undefined : Boolean(s.default),
-            } satisfies AnyListen.Extension.FormBoolean
+            } satisfies Koda.Extension.FormBoolean
           case 'selection':
             return {
               type: s.type,
@@ -319,7 +319,7 @@ const parseListProviders = (
               default: s.default == null ? undefined : String(s.default),
               enum: s.enum.map((e) => String(e)),
               enumName: s.enumName.map((e) => String(e)),
-            } satisfies AnyListen.Extension.FormSelection
+            } satisfies Koda.Extension.FormSelection
           case 'configCheckbox':
             return {
               type: s.type,
@@ -334,7 +334,7 @@ const parseListProviders = (
               removeable: s.removeable ? Boolean(s.removeable) : undefined,
               actionCommands: Array.isArray(s.actionCommands) ? s.actionCommands.map((c) => String(c)) : undefined,
               actionCommandNames: Array.isArray(s.actionCommandNames) ? s.actionCommandNames.map((c) => String(c)) : undefined,
-            } satisfies AnyListen.Extension.FormConfigCheckbox
+            } satisfies Koda.Extension.FormConfigCheckbox
           case 'configCheckboxMultiple':
             return {
               type: s.type,
@@ -350,12 +350,12 @@ const parseListProviders = (
               removeable: s.removeable ? Boolean(s.removeable) : undefined,
               actionCommands: Array.isArray(s.actionCommands) ? s.actionCommands.map((c) => String(c)) : undefined,
               actionCommandNames: Array.isArray(s.actionCommandNames) ? s.actionCommandNames.map((c) => String(c)) : undefined,
-            } satisfies AnyListen.Extension.FormConfigCheckboxMultiple
+            } satisfies Koda.Extension.FormConfigCheckboxMultiple
           case 'lazzyParseMeta':
             return {
               type: s.type,
               default: s.default == null ? undefined : Boolean(s.default),
-            } satisfies AnyListen.Extension.FormLazzyParseMeta
+            } satisfies Koda.Extension.FormLazzyParseMeta
           // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check
           default:
             // eslint-disable-next-line @typescript-eslint/no-unused-vars, no-case-declarations
@@ -388,7 +388,7 @@ const parseCommands = (commands: NonNullable<Contributes['commands']>): NonNulla
   })
 }
 
-const parseContributes = (rawContributes: AnyListen.Extension.Manifest['contributes']): Contributes => {
+const parseContributes = (rawContributes: Koda.Extension.Manifest['contributes']): Contributes => {
   if (typeof rawContributes != 'object') return {}
   const contributes: Contributes = {}
 
@@ -406,7 +406,7 @@ const parseContributes = (rawContributes: AnyListen.Extension.Manifest['contribu
   return contributes
 }
 
-export const formatManifest = (manifest: AnyListen.Extension.Manifest) => {
+export const formatManifest = (manifest: Koda.Extension.Manifest) => {
   if (manifest.id != null) manifest.id = String(manifest.id)
   if (!manifest.id) throw new Error('Manifest id not defined')
   if (/[^\w-_.]/.test(manifest.id)) throw new Error('Manifest ID Invalid')
@@ -436,7 +436,7 @@ export const formatManifest = (manifest: AnyListen.Extension.Manifest) => {
   manifest.contributes = parseContributes(manifest.contributes)
 }
 
-export const verifyManifest = async (extensionPath: string, manifest: AnyListen.Extension.Manifest) => {
+export const verifyManifest = async (extensionPath: string, manifest: Koda.Extension.Manifest) => {
   formatManifest(manifest)
   trimManifestStringFields(manifest)
   manifest.icon = manifest.icon ? await buildPath(extensionPath, manifest.icon).catch(() => '') : ''

@@ -16,14 +16,14 @@ export const resetAllDate = () => {
   dateState.lists.clear()
 }
 
-const getCachedListInfo = (extId: string, source: string, id: string): Promise<AnyListen.Resource.TagItem[]> | null => {
+const getCachedListInfo = (extId: string, source: string, id: string): Promise<Koda.Resource.TagItem[]> | null => {
   const listInfo = dateState.lists.get(buildSourceKey(extId, source, id))
   if (listInfo && performance.now() - listInfo.cacheTime < CACHE_TIME) {
     return listInfo.requestPromise ?? null
   }
   return null
 }
-const setCachedListInfo = (extId: string, source: string, id: string, promise: Promise<AnyListen.Resource.TagItem[]>) => {
+const setCachedListInfo = (extId: string, source: string, id: string, promise: Promise<Koda.Resource.TagItem[]>) => {
   const sourceKey = buildSourceKey(extId, source, id)
 
   dateState.lists.set(sourceKey, {
@@ -36,7 +36,7 @@ const setCachedListInfo = (extId: string, source: string, id: string, promise: P
   })
 }
 
-export const getData = async (extensionId: string, source: string, id: string): Promise<AnyListen.Resource.TagItem[]> => {
+export const getData = async (extensionId: string, source: string, id: string): Promise<Koda.Resource.TagItem[]> => {
   console.log(extensionId, source, id)
   const cacheListInfo = getCachedListInfo(extensionId, source, id)
   if (cacheListInfo) return cacheListInfo

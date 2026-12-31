@@ -12,7 +12,7 @@ export const getDislikeListInfo = async () => {
   return dbService.getDislikeListInfo()
 }
 
-export const sendDislikeAction = async (action: AnyListen.IPCDislikeList.ActionList) => {
+export const sendDislikeAction = async (action: Koda.IPCDislikeList.ActionList) => {
   switch (action.action) {
     case 'dislike_data_overwrite':
       await dislikeListEvent.dislike_data_overwrite(action.data)
@@ -27,15 +27,15 @@ export const sendDislikeAction = async (action: AnyListen.IPCDislikeList.ActionL
 }
 
 export const onDislikeAction = (
-  dislikeAction: (action: AnyListen.IPCDislikeList.ActionList) => void | Promise<void>
+  dislikeAction: (action: Koda.IPCDislikeList.ActionList) => void | Promise<void>
 ): (() => void) => {
-  const dislike_music_add = async (listData: AnyListen.Dislike.DislikeMusicInfo[]) => {
+  const dislike_music_add = async (listData: Koda.Dislike.DislikeMusicInfo[]) => {
     return dislikeAction({
       action: 'dislike_music_add',
       data: listData,
     })
   }
-  const dislike_data_overwrite = async (rules: AnyListen.Dislike.DislikeRules) => {
+  const dislike_data_overwrite = async (rules: Koda.Dislike.DislikeRules) => {
     return dislikeAction({
       action: 'dislike_data_overwrite',
       data: rules,

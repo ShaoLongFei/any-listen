@@ -43,7 +43,7 @@ import {
   createUpsertTrackStatement,
 } from './statements'
 
-const QUALITY_RANK: Record<AnyListen.DownloadV2.DownloadQuality, number> = {
+const QUALITY_RANK: Record<Koda.DownloadV2.DownloadQuality, number> = {
   '128k': 1,
   '320k': 2,
   flac: 3,
@@ -51,9 +51,9 @@ const QUALITY_RANK: Record<AnyListen.DownloadV2.DownloadQuality, number> = {
 }
 
 const maxQuality = (
-  a: AnyListen.DownloadV2.DownloadQuality,
-  b: AnyListen.DownloadV2.DownloadQuality
-): AnyListen.DownloadV2.DownloadQuality => (QUALITY_RANK[a] >= QUALITY_RANK[b] ? a : b)
+  a: Koda.DownloadV2.DownloadQuality,
+  b: Koda.DownloadV2.DownloadQuality
+): Koda.DownloadV2.DownloadQuality => (QUALITY_RANK[a] >= QUALITY_RANK[b] ? a : b)
 
 const parseTargetCollections = (raw: string): string[] => {
   try {
@@ -85,13 +85,13 @@ const resolveLyricKey = (row: DownloadedTrackRow): string => {
   return row.music_id || row.track_key
 }
 
-const collectOrphansForTrackKeys = (trackKeys: string[]): AnyListen.DownloadV2.DownloadOrphanAsset[] => {
+const collectOrphansForTrackKeys = (trackKeys: string[]): Koda.DownloadV2.DownloadOrphanAsset[] => {
   const uniqueKeys = Array.from(new Set(trackKeys))
   const selectTrack = createSelectTrackByKeyStatement()
   const countCollectionRefs = createCountCollectionRefsForTrackStatement()
   const deleteTrack = createDeleteTrackStatement()
   const deleteLyric = createDeleteDownloadedLyricByMusicIdStatement()
-  const orphans: AnyListen.DownloadV2.DownloadOrphanAsset[] = []
+  const orphans: Koda.DownloadV2.DownloadOrphanAsset[] = []
 
   for (const trackKey of uniqueKeys) {
     const row = selectTrack.get(trackKey)
@@ -131,8 +131,8 @@ const detachCollectionFromTaskRow = (row: DownloadTaskRow, collectionId: string,
 
 export const querySingles = (): DownloadedTrackRow[] => createSelectSinglesStatement().all()
 
-export const queryDownloadedQualities = (): Record<string, AnyListen.DownloadV2.DownloadQuality> => {
-  const result: Record<string, AnyListen.DownloadV2.DownloadQuality> = {}
+export const queryDownloadedQualities = (): Record<string, Koda.DownloadV2.DownloadQuality> => {
+  const result: Record<string, Koda.DownloadV2.DownloadQuality> = {}
   for (const row of createSelectDownloadedQualitiesStatement().all()) {
     result[row.track_key] = row.actual_quality
   }
@@ -145,9 +145,9 @@ export const queryTotalBytes = (): number => createTotalBytesStatement().get()!.
 
 export const queryTrackByKey = (trackKey: string): DownloadedTrackRow | undefined => createSelectTrackByKeyStatement().get(trackKey)
 
-export const upsertTrackRow = (row: DownloadedTrackRow): AnyListen.DownloadV2.DownloadReplacedAssets => {
+export const upsertTrackRow = (row: DownloadedTrackRow): Koda.DownloadV2.DownloadReplacedAssets => {
   const db = getDB()
-  return db.transaction((incoming: DownloadedTrackRow): AnyListen.DownloadV2.DownloadReplacedAssets => {
+  return db.transaction((incoming: DownloadedTrackRow): Koda.DownloadV2.DownloadReplacedAssets => {
     const existing = createSelectTrackByKeyStatement().get(incoming.track_key)
     const isSingle = Boolean(existing?.is_single) || incoming.is_single === 1
     const singleAddedAt =
@@ -190,7 +190,7 @@ export const markTrackSingle = (trackKey: string, now: number): DownloadedTrackR
   return createSelectTrackByKeyStatement().get(trackKey)
 }
 
-export const removeSingleAndCollectOrphans = (trackKeys: string[]): AnyListen.DownloadV2.DownloadOrphanAsset[] => {
+export const removeSingleAndCollectOrphans = (trackKeys: string[]): Koda.DownloadV2.DownloadOrphanAsset[] => {
   if (trackKeys.length === 0) return []
   const db = getDB()
   const now = Date.now()
@@ -246,7 +246,7 @@ export const updateCollectionMetaRow = (
   collectionId: string,
   patch: {
     name?: string
-    preferredQuality?: AnyListen.DownloadV2.DownloadQuality
+    preferredQuality?: Koda.DownloadV2.DownloadQuality
     autoSync?: boolean
     totalCount?: number
     coverFileKey?: string | null
@@ -296,12 +296,12 @@ export const queryCollectionTracks = (collectionId: string): DownloadCollectionT
 export const updateCollectionTrackStatusRow = (
   collectionId: string,
   trackKey: string,
-  status: AnyListen.DownloadV2.DownloadCollectionTrackStatus
+  status: Koda.DownloadV2.DownloadCollectionTrackStatus
 ): void => {
   createUpdateCollectionTrackStatusStatement().run({ collection_id: collectionId, track_key: trackKey, status })
 }
 
-export const removeCollectionAndCollectOrphans = (collectionId: string): AnyListen.DownloadV2.DownloadOrphanAsset[] => {
+export const removeCollectionAndCollectOrphans = (collectionId: string): Koda.DownloadV2.DownloadOrphanAsset[] => {
   const db = getDB()
   const now = Date.now()
   return db.transaction((targetCollectionId: string) => {
@@ -325,7 +325,7 @@ export const removeCollectionAndCollectOrphans = (collectionId: string): AnyList
 export const detachTrackFromCollectionAndCollectOrphans = (
   collectionId: string,
   trackKey: string
-): AnyListen.DownloadV2.DownloadOrphanAsset[] => {
+): Koda.DownloadV2.DownloadOrphanAsset[] => {
   const db = getDB()
   const now = Date.now()
   return db.transaction(() => {
@@ -354,7 +354,7 @@ export const upsertTaskRow = (row: DownloadTaskRow): DownloadTaskRow => {
       new Set([...parseTargetCollections(existing.target_collections), ...parseTargetCollections(incoming.target_collections)])
     )
     const isActive = existing.status === 'resolving' || existing.status === 'downloading'
-    const nextStatus: AnyListen.DownloadV2.DownloadTaskStatus = isActive
+    const nextStatus: Koda.DownloadV2.DownloadTaskStatus = isActive
       ? existing.status
       : incoming.status === 'queued'
         ? 'queued'
@@ -395,7 +395,7 @@ export const updateTaskProgressRow = (taskId: string, progressBytes: number, tot
 export const updateTaskStatusRow = (
   taskId: string,
   patch: {
-    status: AnyListen.DownloadV2.DownloadTaskStatus
+    status: Koda.DownloadV2.DownloadTaskStatus
     errorMessage?: string | null
     retryCount?: number
     allowCellular?: boolean

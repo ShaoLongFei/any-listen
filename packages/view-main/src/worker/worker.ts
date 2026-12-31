@@ -1,7 +1,7 @@
 import { type WorkerMainTypes, createMainWorker } from './utils'
 
 let mainWorker: WorkerMainTypes
-// let downloadWorker: AnyListen.WorkerDownloadTypes
+// let downloadWorker: Koda.WorkerDownloadTypes
 
 export const workers = {
   get main() {

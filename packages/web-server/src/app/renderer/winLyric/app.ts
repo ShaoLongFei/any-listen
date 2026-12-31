@@ -1,4 +1,4 @@
-import { IPC_CHANNEL_NAMES } from '@any-listen/common/constants'
+import { IPC_CHANNEL_NAMES } from '@koda/common/constants'
 
 // 暴露给前端的方法
 export const createClientApp = () => {
@@ -11,5 +11,5 @@ export const createClientApp = () => {
       // TODO: dev and prod
       ;(window.opener as Window).postMessage(IPC_CHANNEL_NAMES.WIN_CHANNEL_PORT_REQUEST, '*')
     },
-  } satisfies Partial<AnyListen.IPC_Lyric.ServerIPC>
+  } satisfies Partial<Koda.IPC_Lyric.ServerIPC>
 }

@@ -1,4 +1,4 @@
-const defaultSetting: AnyListen.AppSetting = {
+const defaultSetting: Koda.AppSetting = {
   version: '1.0.3',
 
   'common.windowSizeId': 3,

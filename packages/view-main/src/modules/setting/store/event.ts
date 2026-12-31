@@ -1,4 +1,4 @@
-import _Event, { type EventType } from '@any-listen/web/Event'
+import _Event, { type EventType } from '@koda/web/Event'
 
 class Event extends _Event {
   emitEvent<K extends keyof EventMethods>(eventName: K, ...args: unknown[]) {
@@ -9,7 +9,7 @@ class Event extends _Event {
     this.emitEvent('inited')
   }
 
-  updated(keys: Array<keyof AnyListen.AppSetting>, setting: Partial<AnyListen.AppSetting>) {
+  updated(keys: Array<keyof Koda.AppSetting>, setting: Partial<Koda.AppSetting>) {
     this.emitEvent('updated', keys, setting)
   }
 }

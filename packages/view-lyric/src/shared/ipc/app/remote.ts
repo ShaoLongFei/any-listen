@@ -4,4 +4,4 @@ export default {
   async mouseLeave() {
     mouseLeaveEvent.emit()
   },
-} satisfies Partial<AnyListen.IPC_Lyric.ClientIPC>
+} satisfies Partial<Koda.IPC_Lyric.ClientIPC>

@@ -3,7 +3,7 @@
   import { musicInfo, playerPlaying, playing, statusText } from '@/modules/player/reactive.svelte'
   import { setShowPlayDetail } from '@/modules/playDetail/store/commit'
   import { useSettingValue } from '@/modules/setting/reactive.svelte'
-  import { buildMusicName } from '@any-listen/common/tools'
+  import { buildMusicName } from '@koda/common/tools'
   import { t } from '@/plugins/i18n'
 
   let nameFormat = useSettingValue('download.fileName')

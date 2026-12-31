@@ -8,7 +8,7 @@ import { rankCooccurringTrackIds, selectRoamBatch, type ScoredCandidate, type Se
 import { emptyRoamProfile, type RoamProfileData, type RoamSeedSnapshot } from './types'
 import type { WyGraphFetcher } from './wyGraphClient'
 
-const makeTrack = (id: string, name: string, singer: string, source = 'wy'): AnyListen.Music.MusicInfoOnline => ({
+const makeTrack = (id: string, name: string, singer: string, source = 'wy'): Koda.Music.MusicInfoOnline => ({
   id: `${source}_${id}`,
   name,
   singer,

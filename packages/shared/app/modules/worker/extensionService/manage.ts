@@ -1,8 +1,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
-import { arrUnshift } from '@any-listen/common/utils'
-import { checkAndCreateDir, removePath } from '@any-listen/nodejs'
+import { arrUnshift } from '@koda/common/utils'
+import { checkAndCreateDir, removePath } from '@koda/nodejs'
 
 import { extensionEvent } from './event'
 import {
@@ -45,25 +45,25 @@ export const loadLocalExtensions = async () => {
     const [settings, diskExtensions] = await Promise.all([
       fs.promises
         .readFile(extensionState.configFilePath)
-        .then((str) => JSON.parse(str.toString('utf-8')) as AnyListen.Extension.Setting[])
+        .then((str) => JSON.parse(str.toString('utf-8')) as Koda.Extension.Setting[])
         .catch((e: NodeJS.ErrnoException) => {
           if (e.code != 'ENOENT') console.warn('load extension setting failed: ', e)
           return []
         }),
       fs.promises.readdir(extensionState.extensionDir).then(async (fileNames) => {
-        const tasks: Array<Promise<AnyListen.Extension.Extension | null>> = []
+        const tasks: Array<Promise<Koda.Extension.Extension | null>> = []
         for (const name of fileNames) {
           if (name.startsWith('.')) continue
           tasks.push(parseExtension(path.join(extensionState.extensionDir, name)))
         }
-        return Promise.all(tasks).then((exts) => exts.filter(Boolean) as AnyListen.Extension.Extension[])
+        return Promise.all(tasks).then((exts) => exts.filter(Boolean) as Koda.Extension.Extension[])
       }),
     ])
 
     const settingMap = new Map(settings.map((ext) => [ext.id, ext]))
     extensionState.extensions = [...internalExtensions]
-    const tempList: AnyListen.Extension.Extension[] = []
-    const removedExtension: AnyListen.Extension.Extension[] = []
+    const tempList: Koda.Extension.Extension[] = []
+    const removedExtension: Koda.Extension.Extension[] = []
     for (const ext of diskExtensions) {
       // Built-in native modules (online-metadata, lx-api-source-loader)
       // supersede any legacy unpacked .alix directories on disk.
@@ -77,7 +77,7 @@ export const loadLocalExtensions = async () => {
             updatedTimestamp: setting.updatedTimestamp,
             removed: setting.removed,
             official: setting.official,
-          } satisfies AnyListen.Extension.Extension)
+          } satisfies Koda.Extension.Extension)
         : ext
 
       if (extension.removed) removedExtension.push(extension)
@@ -168,7 +168,7 @@ export const restartExtension = async (id: string) => {
 
 export const downloadAndParseExtension = async (
   url: string,
-  manifest?: AnyListen.IPCExtension.RemoteOnlineListItem | AnyListen.IPCExtension.RemoteOnlineDetail
+  manifest?: Koda.IPCExtension.RemoteOnlineListItem | Koda.IPCExtension.RemoteOnlineDetail
 ) => {
   const bundlePath = await downloadExtension(url, manifest)
 
@@ -191,7 +191,7 @@ export const downloadAndParseExtension = async (
   return extension
 }
 
-export const updateExtension = async (tempExtension: AnyListen.Extension.Extension) => {
+export const updateExtension = async (tempExtension: Koda.Extension.Extension) => {
   const targetExtensionIndex = extensionState.extensions.findIndex((ext) => ext.id == tempExtension.id)
   if (targetExtensionIndex < 0) {
     void removePath(tempExtension.directory)
@@ -234,7 +234,7 @@ export const updateExtension = async (tempExtension: AnyListen.Extension.Extensi
   }
 }
 
-export const installExtension = async (tempExtension: AnyListen.Extension.Extension) => {
+export const installExtension = async (tempExtension: Koda.Extension.Extension) => {
   if (extensionState.extensions.some((ext) => ext.id == tempExtension.id)) {
     void removePath(tempExtension.directory)
     throw new Error(`Repeated expansion: ${tempExtension.id}`)

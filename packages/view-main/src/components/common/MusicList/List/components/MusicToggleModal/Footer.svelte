@@ -7,13 +7,13 @@
     toggleMusicInfo,
     onconfirm,
   }: {
-    musicInfo: AnyListen.Music.MusicInfo
-    toggleMusicInfo: AnyListen.Music.MusicInfo | null
+    musicInfo: Koda.Music.MusicInfo
+    toggleMusicInfo: Koda.Music.MusicInfo | null
     onclose: () => void
     onconfirm: () => void
   } = $props()
 
-  const getMusicSourceLabel = (musicInfo: AnyListen.Music.MusicInfo) => musicInfo.meta.source
+  const getMusicSourceLabel = (musicInfo: Koda.Music.MusicInfo) => musicInfo.meta.source
   const confirmDisabled = $derived(!toggleMusicInfo || musicInfo.id == toggleMusicInfo.id)
 </script>
 

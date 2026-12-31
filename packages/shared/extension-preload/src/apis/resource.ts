@@ -1,17 +1,17 @@
 /* eslint-disable @typescript-eslint/no-unnecessary-condition */
-import { QUALITYS } from '@any-listen/common/constants'
-import { VIRTUAL_PROTOCOL } from '@any-listen/common/tools'
+import { QUALITYS } from '@koda/common/constants'
+import { VIRTUAL_PROTOCOL } from '@koda/common/tools'
 
 import type { ListCommonResult } from '@/types/api'
 
 import { console } from './global'
 
-let actions: Partial<AnyListen.IPCExtension.ResourceAction>
+let actions: Partial<Koda.IPCExtension.ResourceAction>
 export const registerResourceAction = (_actions: Partial<AnyListen_API.ResourceAction>) => {
   actions = _actions
 }
 
-const qualityFilter = (qualitys: AnyListen.Music.MusicInfoOnline['meta']['qualitys']) => {
+const qualityFilter = (qualitys: Koda.Music.MusicInfoOnline['meta']['qualitys']) => {
   return Object.fromEntries(
     (Object.entries(qualitys ?? {}) as EntriesObject<NonNullable<typeof qualitys>>)
       .filter(([quality]) => QUALITYS.includes(quality))
@@ -144,10 +144,10 @@ const verifyStringArray = (arr: string[], name: string): string[] => {
     .map((s) => substrLength(String(s)))
 }
 export const verifyOnlineMusicArray = (
-  list: AnyListen.Music.MusicInfoOnline[],
+  list: Koda.Music.MusicInfoOnline[],
   name: string,
   source: string
-): AnyListen.Music.MusicInfoOnline[] => {
+): Koda.Music.MusicInfoOnline[] => {
   if (!Array.isArray(list)) throw new Error(withErrorReason(`${name} result is not an array`, list))
   for (let i = list.length - 1; i >= 0; i--) {
     const musicInfo = list[i]
@@ -214,7 +214,7 @@ const verifyUrl = (url: string, name: string) => {
 }
 const verifyQuality = (quality: string) => {
   if (typeof quality != 'string') throw new Error(withErrorReason('quality is not a string', quality))
-  if (!QUALITYS.includes(quality as AnyListen.Music.Quality)) {
+  if (!QUALITYS.includes(quality as Koda.Music.Quality)) {
     throw new Error(withErrorReason('quality is not a valid quality', quality, `expected one of ${QUALITYS.join(', ')}`))
   }
 }
@@ -226,9 +226,9 @@ const verifyHotSearchAction = (result: string[]): string[] => {
   return result.filter((s) => s != null).map((s) => String(s))
 }
 const verifyMusicSearchAction = (
-  result: ListCommonResult<AnyListen.Music.MusicInfoOnline>,
+  result: ListCommonResult<Koda.Music.MusicInfoOnline>,
   source: string
-): ListCommonResult<AnyListen.Music.MusicInfoOnline> => {
+): ListCommonResult<Koda.Music.MusicInfoOnline> => {
   verifyListCommonResult(result, 'music search')
   verifyOnlineMusicArray(result.list, 'music search', source)
   return result
@@ -243,12 +243,12 @@ const verifyMusicPicAction = <T extends string | string[]>(result: T): T => {
   }
   return result
 }
-const verifyMusicUrlAction = (result: AnyListen.IPCExtension.MusicUrlInfo): AnyListen.IPCExtension.MusicUrlInfo => {
+const verifyMusicUrlAction = (result: Koda.IPCExtension.MusicUrlInfo): Koda.IPCExtension.MusicUrlInfo => {
   verifyUrl(result.url, 'music')
   verifyQuality(result.quality)
   return result
 }
-const verifyLyricInfo = (result: AnyListen.Music.LyricInfo, name: string): AnyListen.Music.LyricInfo => {
+const verifyLyricInfo = (result: Koda.Music.LyricInfo, name: string): Koda.Music.LyricInfo => {
   if (!result) throw new Error(withErrorReason(`${name} result is null`, result))
   const lyric = getRequiredString(result.lyric, `${name} lyric`, 1024 * 1024)
   const lyricName = getOptionalString(result.name) ?? ''
@@ -262,7 +262,7 @@ const verifyLyricInfo = (result: AnyListen.Music.LyricInfo, name: string): AnyLi
   const tlyric = getOptionalStringOrNull(result.tlyric, 1024 * 1024)
   const rlyric = getOptionalStringOrNull(result.rlyric, 1024 * 1024)
   const awlyric = getOptionalStringOrNull(result.awlyric, 1024 * 1024)
-  let rawlrcInfo: AnyListen.Music.LyricInfo['rawlrcInfo']
+  let rawlrcInfo: Koda.Music.LyricInfo['rawlrcInfo']
   if (result.rawlrcInfo != null) {
     if (typeof result.rawlrcInfo == 'object') {
       const rawLyric = getOptionalString(result.rawlrcInfo.lyric, 1024 * 1024)
@@ -288,8 +288,8 @@ const verifyLyricInfo = (result: AnyListen.Music.LyricInfo, name: string): AnyLi
   }
 }
 const verifyLyricSearchAction = (
-  result: AnyListen.IPCExtension.LyricSearchResult[]
-): AnyListen.IPCExtension.LyricSearchResult[] => {
+  result: Koda.IPCExtension.LyricSearchResult[]
+): Koda.IPCExtension.LyricSearchResult[] => {
   verifyArray(result, 'lyric search', (item, index) => {
     if (!item) throw new Error(withErrorReason('lyric search item is null', item, `index=${index}`))
     const id = getRequiredString(item.id, 'lyric search item id')
@@ -301,7 +301,7 @@ const verifyLyricSearchAction = (
         interval = Math.trunc(item.interval)
       }
     }
-    let lyric: AnyListen.Music.LyricInfo | undefined
+    let lyric: Koda.Music.LyricInfo | undefined
     if (item.lyric) {
       try {
         lyric = verifyLyricInfo(item.lyric, 'lyric search item lyric')
@@ -320,10 +320,10 @@ const verifyLyricSearchAction = (
   })
   return result
 }
-const verifyLyricAction = (result: AnyListen.Music.LyricInfo): AnyListen.Music.LyricInfo => {
+const verifyLyricAction = (result: Koda.Music.LyricInfo): Koda.Music.LyricInfo => {
   return verifyLyricInfo(result, 'lyric')
 }
-const verifySonglistItemArray = (list: AnyListen.Resource.SongListItem[], name: string): AnyListen.Resource.SongListItem[] => {
+const verifySonglistItemArray = (list: Koda.Resource.SongListItem[], name: string): Koda.Resource.SongListItem[] => {
   return verifyArray(list, name, (item, index) => {
     if (!item) throw new Error(withErrorReason(`${name} item is null`, item, `index=${index}`))
     list[index] = {
@@ -338,7 +338,7 @@ const verifySonglistItemArray = (list: AnyListen.Resource.SongListItem[], name: 
     }
   })
 }
-const verifyTagItemArray = (list: AnyListen.Resource.TagItem[], name: string): AnyListen.Resource.TagItem[] => {
+const verifyTagItemArray = (list: Koda.Resource.TagItem[], name: string): Koda.Resource.TagItem[] => {
   return verifyArray(list, name, (item, index) => {
     if (!item) throw new Error(withErrorReason(`${name} item is null`, item, `index=${index}`))
     list[index] = {
@@ -347,7 +347,7 @@ const verifyTagItemArray = (list: AnyListen.Resource.TagItem[], name: string): A
     }
   })
 }
-const verifyTagGroupItemArray = (list: AnyListen.Resource.TagGroupItem[], name: string): AnyListen.Resource.TagGroupItem[] => {
+const verifyTagGroupItemArray = (list: Koda.Resource.TagGroupItem[], name: string): Koda.Resource.TagGroupItem[] => {
   return verifyArray(list, name, (item, index) => {
     if (!item) throw new Error(withErrorReason(`${name} item is null`, item, `index=${index}`))
     list[index] = {
@@ -356,7 +356,7 @@ const verifyTagGroupItemArray = (list: AnyListen.Resource.TagGroupItem[], name: 
     }
   })
 }
-const verifyTopSongsItemArray = (list: AnyListen.Resource.TopSongsItem[], name: string): AnyListen.Resource.TopSongsItem[] => {
+const verifyTopSongsItemArray = (list: Koda.Resource.TopSongsItem[], name: string): Koda.Resource.TopSongsItem[] => {
   return verifyArray(list, name, (item, index) => {
     if (!item) throw new Error(withErrorReason(`${name} item is null`, item, `index=${index}`))
     list[index] = {
@@ -367,17 +367,17 @@ const verifyTopSongsItemArray = (list: AnyListen.Resource.TopSongsItem[], name: 
   })
 }
 const verifySonglistSearchAction = (
-  result: ListCommonResult<AnyListen.Resource.SongListItem>
-): ListCommonResult<AnyListen.Resource.SongListItem> => {
+  result: ListCommonResult<Koda.Resource.SongListItem>
+): ListCommonResult<Koda.Resource.SongListItem> => {
   verifyListCommonResult(result, 'songlist search')
   verifySonglistItemArray(result.list, 'songlist search')
   return result
 }
-const verifySonglistSortsAction = (result: AnyListen.Resource.TagItem[]): AnyListen.Resource.TagItem[] => {
+const verifySonglistSortsAction = (result: Koda.Resource.TagItem[]): Koda.Resource.TagItem[] => {
   verifyTagItemArray(result, 'songlist sorts')
   return result
 }
-const verifySonglistTagsAction = (result: AnyListen.IPCExtension.SonglistTagResult): AnyListen.IPCExtension.SonglistTagResult => {
+const verifySonglistTagsAction = (result: Koda.IPCExtension.SonglistTagResult): Koda.IPCExtension.SonglistTagResult => {
   if (!result) throw new Error(withErrorReason('songlist tags result is null', result))
   return {
     tags: verifyTagGroupItemArray(Array.isArray(result.tags) ? result.tags : [], 'songlist tags'),
@@ -385,16 +385,16 @@ const verifySonglistTagsAction = (result: AnyListen.IPCExtension.SonglistTagResu
   }
 }
 const verifySonglistAction = (
-  result: ListCommonResult<AnyListen.Resource.SongListItem>
-): ListCommonResult<AnyListen.Resource.SongListItem> => {
+  result: ListCommonResult<Koda.Resource.SongListItem>
+): ListCommonResult<Koda.Resource.SongListItem> => {
   verifyListCommonResult(result, 'songlist')
   verifySonglistItemArray(result.list, 'songlist')
   return result
 }
 const verifySonglistDetailInfo = (
-  info: AnyListen.Resource.SongListDetailInfo,
+  info: Koda.Resource.SongListDetailInfo,
   name: string
-): AnyListen.Resource.SongListDetailInfo => {
+): Koda.Resource.SongListDetailInfo => {
   if (!info) throw new Error(withErrorReason(`${name} is null`, info))
   return {
     name: getRequiredString(info.name, `${name} name`),
@@ -406,9 +406,9 @@ const verifySonglistDetailInfo = (
   }
 }
 const verifySonglistDetailAction = (
-  result: AnyListen.IPCExtension.SonglistDetailResult,
+  result: Koda.IPCExtension.SonglistDetailResult,
   source: string
-): AnyListen.IPCExtension.SonglistDetailResult => {
+): Koda.IPCExtension.SonglistDetailResult => {
   verifyListCommonResult(result, 'songlist detail')
   const list = verifyOnlineMusicArray(result.list, 'songlist detail', source)
   const info = verifySonglistDetailInfo(result.info, 'songlist detail info')
@@ -420,17 +420,17 @@ const verifySonglistDetailAction = (
     info,
   }
 }
-const verifyTopSongsAction = (result: AnyListen.Resource.TopSongsItem[]): AnyListen.Resource.TopSongsItem[] => {
+const verifyTopSongsAction = (result: Koda.Resource.TopSongsItem[]): Koda.Resource.TopSongsItem[] => {
   return verifyTopSongsItemArray(result, 'topSongs')
 }
-const verifyTopSongsDateAction = (result: AnyListen.Resource.TagItem[], source: string): AnyListen.Resource.TagItem[] => {
+const verifyTopSongsDateAction = (result: Koda.Resource.TagItem[], source: string): Koda.Resource.TagItem[] => {
   verifyTagItemArray(result, 'topSongs date')
   return result
 }
 const verifyTopSongsDetailInfo = (
-  info: AnyListen.Resource.TopSongsDetailInfo,
+  info: Koda.Resource.TopSongsDetailInfo,
   name: string
-): AnyListen.Resource.TopSongsDetailInfo => {
+): Koda.Resource.TopSongsDetailInfo => {
   if (!info) throw new Error(withErrorReason(`${name} is null`, info))
   return {
     name: getRequiredString(info.name, `${name} name`),
@@ -440,9 +440,9 @@ const verifyTopSongsDetailInfo = (
   }
 }
 const verifyTopSongsDetailAction = (
-  result: AnyListen.IPCExtension.TopSongsDetailResult,
+  result: Koda.IPCExtension.TopSongsDetailResult,
   source: string
-): AnyListen.IPCExtension.TopSongsDetailResult => {
+): Koda.IPCExtension.TopSongsDetailResult => {
   verifyListCommonResult(result, 'topSongs detail')
   const list = verifyOnlineMusicArray(result.list, 'topSongs detail', source)
   const info = verifyTopSongsDetailInfo(result.info, 'topSongs detail info')
@@ -455,10 +455,10 @@ const verifyTopSongsDetailAction = (
   }
 }
 const verifyMusicCommentArray = (
-  list: AnyListen.Resource.MusicCommentItem[],
+  list: Koda.Resource.MusicCommentItem[],
   name: string,
   depth = 0
-): AnyListen.Resource.MusicCommentItem[] => {
+): Koda.Resource.MusicCommentItem[] => {
   return verifyArray(list, name, (item, index) => {
     if (!item) throw new Error(withErrorReason(`${name} item is null`, item, `index=${index}`))
     const id = getRequiredString(item.id, `${name} item id`)
@@ -507,7 +507,7 @@ const verifyMusicCommentArray = (
     let replySkipPage: boolean | undefined
     if (item.replySkipPage != null && typeof item.replySkipPage == 'boolean') replySkipPage = item.replySkipPage
 
-    let reply: AnyListen.Resource.MusicCommentItem[] | undefined
+    let reply: Koda.Resource.MusicCommentItem[] | undefined
     if (item.reply != null && Array.isArray(item.reply) && depth < 5) {
       const replyList = verifyMusicCommentArray(item.reply, `${name} item reply`, depth + 1)
       if (replyList.length) reply = replyList
@@ -531,14 +531,14 @@ const verifyMusicCommentArray = (
   })
 }
 const verifyMusicCommentAction = (
-  result: ListCommonResult<AnyListen.Resource.MusicCommentItem>
-): ListCommonResult<AnyListen.Resource.MusicCommentItem> => {
+  result: ListCommonResult<Koda.Resource.MusicCommentItem>
+): ListCommonResult<Koda.Resource.MusicCommentItem> => {
   verifyListCommonResult(result, 'music comment')
   verifyMusicCommentArray(result.list, 'music comment')
   return result
 }
 
-type RA = AnyListen.IPCExtension.ResourceAction
+type RA = Koda.IPCExtension.ResourceAction
 const actionHandles: RA = {
   async tipSearch(params) {
     return verifyTipSearchAction(await actions.tipSearch!(params))

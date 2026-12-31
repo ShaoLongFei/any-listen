@@ -1,19 +1,19 @@
-import { cloneData } from '@any-listen/common/utils'
+import { cloneData } from '@koda/common/utils'
 
 import { extensionState } from '../state'
-export const createPlayer = (extension: AnyListen.Extension.Extension) => {
+export const createPlayer = (extension: Koda.Extension.Extension) => {
   const player = {
     async getPlayInfo() {
       const data = await extensionState.remoteFuncs.getPlayInfo()
       return cloneData(data)
     },
-    async playListAction(action: AnyListen.IPCPlayer.PlayListAction) {
+    async playListAction(action: Koda.IPCPlayer.PlayListAction) {
       await extensionState.remoteFuncs.playListAction(cloneData(action))
     },
-    async playHistoryListAction(action: AnyListen.IPCPlayer.PlayHistoryListAction) {
+    async playHistoryListAction(action: Koda.IPCPlayer.PlayHistoryListAction) {
       await extensionState.remoteFuncs.playHistoryListAction(cloneData(action))
     },
-    async playerAction(action: AnyListen.IPCPlayer.ActionPlayer) {
+    async playerAction(action: Koda.IPCPlayer.ActionPlayer) {
       await extensionState.remoteFuncs.playerAction(cloneData(action))
     },
   } as const

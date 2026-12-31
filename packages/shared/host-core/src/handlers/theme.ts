@@ -1,7 +1,7 @@
-import { themeState } from '@any-listen/app/modules/theme'
+import { themeState } from '@koda/app/modules/theme'
 
 export interface ThemeHandlerOptions {
-  getThemeSetting?: () => AnyListen.ThemeSetting
+  getThemeSetting?: () => Koda.ThemeSetting
 }
 
 export function createExposeTheme<TSession>(options: ThemeHandlerOptions = {}) {

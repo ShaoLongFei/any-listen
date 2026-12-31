@@ -1,6 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises'
 
-type Track = AnyListen.Music.MusicInfo
+type Track = Koda.Music.MusicInfo
 type Status = 'idle' | 'resolving' | 'buffering' | 'ready' | 'failed'
 export type AudioResolveStage = 'primary' | 'alternatives' | 'buffering'
 

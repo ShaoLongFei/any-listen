@@ -1,7 +1,7 @@
 <script lang="ts">
   import { link, location, query } from '@/plugins/routes'
   import { t } from '@/plugins/i18n'
-  import { LIST_IDS } from '@any-listen/common/constants'
+  import { LIST_IDS } from '@koda/common/constants'
   import { defaultLists } from '@/modules/musicLibrary/reactive.svelte'
   import { downloadStore } from '@/modules/download/store.svelte'
   import { playMusicInfo } from '@/modules/player/reactive.svelte'
@@ -15,7 +15,7 @@
     onopenmenu,
   }: {
     activeMenuListId?: string | null
-    onopenmenu?: (item: AnyListen.List.MyListInfo, position: Position) => void
+    onopenmenu?: (item: Koda.List.MyListInfo, position: Position) => void
   } = $props()
 
   const discoverItems = $derived<Array<{ url: string; name: string; icon: string; navIconKey: SkinNavIconKey }>>([
@@ -53,7 +53,7 @@
       icon: 'memories',
       navIconKey: 'history' as SkinNavIconKey | undefined,
       count: undefined as number | undefined,
-      listInfo: undefined as AnyListen.List.MyListInfo | undefined,
+      listInfo: undefined as Koda.List.MyListInfo | undefined,
       offlineSynced: false,
       activeDot: false,
     },
@@ -64,7 +64,7 @@
       icon: 'download',
       navIconKey: 'downloads' as SkinNavIconKey | undefined,
       count: downloadedTotalCount > 0 ? downloadedTotalCount : undefined,
-      listInfo: undefined as AnyListen.List.MyListInfo | undefined,
+      listInfo: undefined as Koda.List.MyListInfo | undefined,
       offlineSynced: false,
       activeDot: hasActiveDownloads,
     },
@@ -77,7 +77,7 @@
     return $location
   })
 
-  const openListMenuAtButton = (event: MouseEvent, listInfo: AnyListen.List.MyListInfo) => {
+  const openListMenuAtButton = (event: MouseEvent, listInfo: Koda.List.MyListInfo) => {
     event.preventDefault()
     event.stopPropagation()
     const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()

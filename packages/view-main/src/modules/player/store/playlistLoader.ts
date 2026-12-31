@@ -1,4 +1,4 @@
-import { createPlayMusicInfo, createPlayMusicInfoList } from '@any-listen/common/tools'
+import { createPlayMusicInfo, createPlayMusicInfoList } from '@koda/common/tools'
 
 import { songlistDetailAll } from '@/modules/resource/songlist/detail/actions'
 import { topSongsDetailAll } from '@/modules/resource/topSongs/detail/actions'
@@ -17,15 +17,15 @@ export interface OnlineListMetaInfo {
 }
 
 export interface PlaylistLoaderDeps {
-  setPlayMusicInfo: (info: AnyListen.Player.PlayMusicInfo | null, index?: number | null, historyListIndex?: number) => void
+  setPlayMusicInfo: (info: Koda.Player.PlayMusicInfo | null, index?: number | null, historyListIndex?: number) => void
   handlePlay: () => void
 }
 
 const getOnlineListAll = async (
   listId: string,
-  source: AnyListen.Player.SourceType,
+  source: Koda.Player.SourceType,
   metaInfo: OnlineListMetaInfo
-): Promise<AnyListen.Music.MusicInfo[] | null> => {
+): Promise<Koda.Music.MusicInfo[] | null> => {
   switch (source) {
     case 'songlist':
       return songlistDetailAll(metaInfo.extensionId, metaInfo.source, listId)
@@ -39,16 +39,16 @@ const getOnlineListAll = async (
 
 const fetchOnlineListDetailAll = async (
   listId: string,
-  source: AnyListen.Player.SourceType,
+  source: Koda.Player.SourceType,
   metaInfo: OnlineListMetaInfo,
-  targetList: AnyListen.Music.MusicInfo[]
+  targetList: Koda.Music.MusicInfo[]
 ) => {
   if (source !== 'songlist' && source !== 'topSongs') return
   const list = await getOnlineListAll(listId, source, metaInfo)
   if (!list) return
   if (playerState.playInfo.listId != listId || playerState.playInfo.source != source) return
   if (list.length == targetList.length && list.every((m, idx) => m.id == targetList[idx].id)) return
-  const musicMap = new Map<string, AnyListen.Player.PlayMusicInfo>()
+  const musicMap = new Map<string, Koda.Player.PlayMusicInfo>()
   const newList = playerState.playList.filter((m) => {
     musicMap.set(m.itemId, m)
     return m.playLater
@@ -76,15 +76,15 @@ const fetchOnlineListDetailAll = async (
 export function createPlaylistLoader(deps: PlaylistLoaderDeps) {
   const handlePlayList = async (
     listId: string,
-    source: AnyListen.Player.SourceType,
-    targetList: AnyListen.Music.MusicInfo[],
+    source: Koda.Player.SourceType,
+    targetList: Koda.Music.MusicInfo[],
     index: number,
     isClianHistory = false
   ) => {
     const prevListId = playerState.playInfo.listId
     setPause()
     const targetMusicInfo = targetList[index]
-    let targetPlayMusicInfo: AnyListen.Player.PlayMusicInfo | undefined
+    let targetPlayMusicInfo: Koda.Player.PlayMusicInfo | undefined
     if (prevListId == listId) {
       if (playerState.playInfo.isLinkedList) {
         targetPlayMusicInfo = playerState.playList.find((m) => !m.playLater && m.musicInfo.id == targetMusicInfo.id)
@@ -132,7 +132,7 @@ export function createPlaylistLoader(deps: PlaylistLoaderDeps) {
    */
   const playList = async (
     listId: string,
-    targetList: AnyListen.Music.MusicInfo[],
+    targetList: Koda.Music.MusicInfo[],
     index: number,
     isClianHistory = false
   ) => {
@@ -144,9 +144,9 @@ export function createPlaylistLoader(deps: PlaylistLoaderDeps) {
    */
   const playOnlineList = async (
     listId: string,
-    targetList: AnyListen.Music.MusicInfo[],
+    targetList: Koda.Music.MusicInfo[],
     index: number,
-    source: AnyListen.Player.SourceType,
+    source: Koda.Player.SourceType,
     metaInfo: OnlineListMetaInfo,
     isClianHistory = false
   ) => {

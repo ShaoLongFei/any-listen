@@ -210,7 +210,7 @@ const resolveRuleForPath = (
 }
 
 const extractClientIp = (ctx: Koa.Context): string => {
-  const userIp = (ctx as Partial<AnyListen.RequestContext>).userIp
+  const userIp = (ctx as Partial<Koda.RequestContext>).userIp
   if (typeof userIp === 'string' && userIp.length > 0) {
     return userIp
   }

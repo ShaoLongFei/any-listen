@@ -1,4 +1,4 @@
-declare namespace AnyListen {
+declare namespace Koda {
   interface ThemeColors {
     '--color-000': string
     '--color-050': string

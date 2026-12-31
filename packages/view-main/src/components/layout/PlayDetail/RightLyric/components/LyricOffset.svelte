@@ -66,7 +66,7 @@
     originOffset = getOffset(info.rawlyric)
   })
 
-  const saveLyric = debounce((id: string, info: AnyListen.Music.LyricInfo) => {
+  const saveLyric = debounce((id: string, info: Koda.Music.LyricInfo) => {
     void setMusicLyric(id, info)
   })
   const removeLyric = debounce((id: string) => {

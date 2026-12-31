@@ -1,4 +1,4 @@
-import { hotKeyEvent, hotKeyState } from '@any-listen/app/modules/hotkey'
+import { hotKeyEvent, hotKeyState } from '@koda/app/modules/hotkey'
 import { app } from 'electron'
 
 import { appEvent } from '@/app'
@@ -21,7 +21,7 @@ export const initHotKey = async () => {
   app.on('will-quit', unRegisterHotkeyAll)
 }
 
-export const handleHotkeyConfigAction = async (action: AnyListen.HotKey.HotKeyActions) => {
+export const handleHotkeyConfigAction = async (action: Koda.HotKey.HotKeyActions) => {
   switch (action.action) {
     case 'config':
       hotKeyState.config[action.data.type].keys = action.data.config
@@ -43,4 +43,4 @@ export const handleHotkeyConfigAction = async (action: AnyListen.HotKey.HotKeyAc
 
 export { hotKeyState, hotKeyEvent }
 export { getHotKeyConfig } from './data'
-export { getHotkeyStatus } from '@any-listen/app/modules/hotkey'
+export { getHotkeyStatus } from '@koda/app/modules/hotkey'

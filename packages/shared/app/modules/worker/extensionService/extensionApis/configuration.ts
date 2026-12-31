@@ -1,4 +1,4 @@
-import { cloneData } from '@any-listen/common/utils'
+import { cloneData } from '@koda/common/utils'
 
 import { updateExtensionSettings } from '../shared'
 import { getConfig } from '../shared/configStore'
@@ -6,7 +6,7 @@ import { getConfig } from '../shared/configStore'
 type WithUndefined<T extends readonly unknown[]> = {
   [K in keyof T]: T[K] | undefined
 }
-export const createConfigurationStore = (extension: AnyListen.Extension.Extension) => {
+export const createConfigurationStore = (extension: Koda.Extension.Extension) => {
   return {
     async getConfigs<T extends unknown[] = []>(keys: string[]) {
       const store = await getConfig(extension)

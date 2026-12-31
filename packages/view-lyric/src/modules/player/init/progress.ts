@@ -1,4 +1,4 @@
-import { getDocumentHidden, onVisibilityChange } from '@any-listen/web'
+import { getDocumentHidden, onVisibilityChange } from '@koda/web'
 
 import { onWinMainIPCDisconnected } from '@/modules/app/shared'
 import { createUnsubscriptionSet } from '@/shared'

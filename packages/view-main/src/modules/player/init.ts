@@ -51,7 +51,7 @@ const init = async (isInited: boolean) => {
   // setPlayListId(listId, source)
   setCollectStatus(isCollect)
   initPlayHistoryList(historyList)
-  const targetMusicInfo = list[info.index] as AnyListen.Player.PlayMusicInfo | undefined
+  const targetMusicInfo = list[info.index] as Koda.Player.PlayMusicInfo | undefined
   if (targetMusicInfo && (!isInited || !playerState.playing)) {
     setPlayMusicInfo(targetMusicInfo, null, info.historyIndex)
     if (settingState.setting['player.isSavePlayTime']) {

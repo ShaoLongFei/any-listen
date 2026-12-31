@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDomSizeChanged } from '@any-listen/web'
+  import { onDomSizeChanged } from '@koda/web'
   import { onMount } from 'svelte'
   let contentDom = $state<HTMLElement>()
   let size = $state('52%')

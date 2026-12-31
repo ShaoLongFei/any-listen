@@ -1,10 +1,10 @@
-import { getSourceId } from '@any-listen/common/tools'
+import { getSourceId } from '@koda/common/tools'
 
 import { extensionEvent } from '@/modules/extension/store/event'
 import { extensionState } from '@/modules/extension/store/state'
 
 export const useCommentSources = () => {
-  const buildCommentSources = (): AnyListen.IPCResource.SourceItem[] => {
+  const buildCommentSources = (): Koda.IPCResource.SourceItem[] => {
     const res = extensionState.resourceList.resources
     const searchSources = res.musicSearch ?? []
     const commentSources = res.musicComment ?? []

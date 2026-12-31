@@ -1,5 +1,5 @@
 {
-  "extends": "@any-listen/eslint/tsconfig.node.json",
+  "extends": "@koda/eslint/tsconfig.node.json",
   "compilerOptions": {
     "target": "ESNext",
     "allowJs": true,
@@ -7,7 +7,7 @@
     "isolatedModules": true,
     "moduleResolution": "bundler",
     "rootDir": "./",
-    "types": ["@any-listen/nodejs/node_modules/@types/node"],
+    "types": ["@koda/nodejs/node_modules/@types/node"],
     "outDir": "./dist"
   }
 }

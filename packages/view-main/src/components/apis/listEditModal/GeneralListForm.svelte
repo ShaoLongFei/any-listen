@@ -7,11 +7,11 @@
     item,
     targetId,
   }: {
-    item?: AnyListen.List.GeneralListInfo | null
-    targetId?: AnyListen.List.ParentId
+    item?: Koda.List.GeneralListInfo | null
+    targetId?: Koda.List.ParentId
   } = $props()
 
-  const initData: AnyListen.List.GeneralListInfo = {
+  const initData: Koda.List.GeneralListInfo = {
     id: '',
     name: '',
     parentId: null,
@@ -26,7 +26,7 @@
       songCount: 0,
     },
   }
-  let listInfo = $state<AnyListen.List.GeneralListInfo>({
+  let listInfo = $state<Koda.List.GeneralListInfo>({
     ...initData,
     meta: { ...initData.meta },
   })

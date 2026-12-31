@@ -57,17 +57,17 @@ export async function getEnabledMusicUrlCandidates(): Promise<MusicUrlSourceCand
 
 export async function resolveMusicUrlByScriptId(params: {
   scriptId: string
-  musicInfo: AnyListen.Music.MusicInfoOnline
+  musicInfo: Koda.Music.MusicInfoOnline
   quality?: string
-  type?: AnyListen.Music.FileType
+  type?: Koda.Music.FileType
   signal?: AbortSignal
-}): Promise<AnyListen.IPCExtension.MusicUrlInfo & { rawUrl: string; scriptId: string }> {
+}): Promise<Koda.IPCExtension.MusicUrlInfo & { rawUrl: string; scriptId: string }> {
   params.signal?.throwIfAborted()
   const candidate = (await getEnabledMusicUrlCandidates()).find(
     (c) => c.scriptId === params.scriptId && c.sourceId === params.musicInfo.meta.source
   )
   if (!candidate) throw new Error(`Music URL source not found or disabled: ${params.scriptId}`)
-  let result: AnyListen.IPCExtension.MusicUrlInfo
+  let result: Koda.IPCExtension.MusicUrlInfo
   if (candidate.sourceScriptId) {
     const ext = extensionState.extensions.find((e) => e.id === candidate.extensionId)
     if (ext?.internal && ext.id === SOURCE_ENGINE_EXTENSION_ID) {
@@ -76,13 +76,13 @@ export async function resolveMusicUrlByScriptId(params: {
         params.musicInfo,
         params.quality || '128k'
       )
-      result = { url: resolved.url, quality: resolved.quality as AnyListen.Music.Quality }
+      result = { url: resolved.url, quality: resolved.quality as Koda.Music.Quality }
     } else {
       result = (await executeCommand(candidate.extensionId, 'resolve', [
         candidate.sourceScriptId,
         params.musicInfo,
         params.quality || '128k',
-      ])) as AnyListen.IPCExtension.MusicUrlInfo
+      ])) as Koda.IPCExtension.MusicUrlInfo
     }
   } else {
     const context = internalExtensionContextState.contexts.get(candidate.extensionId)

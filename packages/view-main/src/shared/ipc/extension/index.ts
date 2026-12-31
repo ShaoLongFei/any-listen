@@ -8,78 +8,78 @@ export const getExtensionList = async () => {
   return ipc.getExtensionList()
 }
 
-export const getOnlineExtensionList: AnyListen.IPC.ServerIPC['getOnlineExtensionList'] = async (opts) => {
+export const getOnlineExtensionList: Koda.IPC.ServerIPC['getOnlineExtensionList'] = async (opts) => {
   return ipc.getOnlineExtensionList(opts)
 }
-export const getOnlineExtensionDetail: AnyListen.IPC.ServerIPC['getOnlineExtensionDetail'] = async (id) => {
+export const getOnlineExtensionDetail: Koda.IPC.ServerIPC['getOnlineExtensionDetail'] = async (id) => {
   return ipc.getOnlineExtensionDetail(id)
 }
-export const getOnlineCategories: AnyListen.IPC.ServerIPC['getOnlineCategories'] = async () => {
+export const getOnlineCategories: Koda.IPC.ServerIPC['getOnlineCategories'] = async () => {
   return ipc.getOnlineCategories()
 }
-export const getOnlineTags: AnyListen.IPC.ServerIPC['getOnlineTags'] = async () => {
+export const getOnlineTags: Koda.IPC.ServerIPC['getOnlineTags'] = async () => {
   return ipc.getOnlineTags()
 }
 
-export const downloadAndParseExtension: AnyListen.IPC.ServerIPC['downloadAndParseExtension'] = async (url, manifest) => {
+export const downloadAndParseExtension: Koda.IPC.ServerIPC['downloadAndParseExtension'] = async (url, manifest) => {
   return ipc.downloadAndParseExtension(url, manifest)
 }
 
-export const installExtension: AnyListen.IPC.ServerIPC['installExtension'] = async (tempExtension) => {
+export const installExtension: Koda.IPC.ServerIPC['installExtension'] = async (tempExtension) => {
   return ipc.installExtension(tempExtension)
 }
 
-export const updateExtension: AnyListen.IPC.ServerIPC['updateExtension'] = async (tempExtension) => {
+export const updateExtension: Koda.IPC.ServerIPC['updateExtension'] = async (tempExtension) => {
   return ipc.updateExtension(tempExtension)
 }
 
-export const startExtension: AnyListen.IPC.ServerIPC['startExtension'] = async (id) => {
+export const startExtension: Koda.IPC.ServerIPC['startExtension'] = async (id) => {
   return ipc.startExtension(id)
 }
 
-export const enableExtension: AnyListen.IPC.ServerIPC['enableExtension'] = async (id) => {
+export const enableExtension: Koda.IPC.ServerIPC['enableExtension'] = async (id) => {
   return ipc.enableExtension(id)
 }
 
-export const disableExtension: AnyListen.IPC.ServerIPC['disableExtension'] = async (id) => {
+export const disableExtension: Koda.IPC.ServerIPC['disableExtension'] = async (id) => {
   return ipc.disableExtension(id)
 }
 
-export const restartExtension: AnyListen.IPC.ServerIPC['restartExtension'] = async (id) => {
+export const restartExtension: Koda.IPC.ServerIPC['restartExtension'] = async (id) => {
   return ipc.restartExtension(id)
 }
 
-export const uninstallExtension: AnyListen.IPC.ServerIPC['uninstallExtension'] = async (id) => {
+export const uninstallExtension: Koda.IPC.ServerIPC['uninstallExtension'] = async (id) => {
   return ipc.uninstallExtension(id)
 }
 
-export const restartExtensionHost: AnyListen.IPC.ServerIPC['restartExtensionHost'] = async () => {
+export const restartExtensionHost: Koda.IPC.ServerIPC['restartExtensionHost'] = async () => {
   return ipc.restartExtensionHost()
 }
 
-export const getResourceList: AnyListen.IPC.ServerIPC['getResourceList'] = async () => {
+export const getResourceList: Koda.IPC.ServerIPC['getResourceList'] = async () => {
   return ipc.getResourceList()
 }
 
-export const getNewVersionInfo: AnyListen.IPC.ServerIPC['getNewVersionInfo'] = async () => {
+export const getNewVersionInfo: Koda.IPC.ServerIPC['getNewVersionInfo'] = async () => {
   return ipc.getNewVersionInfo()
 }
 
-export const getAllExtensionSettings: AnyListen.IPC.ServerIPC['getAllExtensionSettings'] = async () => {
+export const getAllExtensionSettings: Koda.IPC.ServerIPC['getAllExtensionSettings'] = async () => {
   return ipc.getAllExtensionSettings()
 }
 
-export const getExtensionConfigValues: AnyListen.IPC.ServerIPC['getExtensionConfigValues'] = async (extId, fields) => {
+export const getExtensionConfigValues: Koda.IPC.ServerIPC['getExtensionConfigValues'] = async (extId, fields) => {
   return ipc.getExtensionConfigValues(extId, fields)
 }
 
-export const updateExtensionSettings: AnyListen.IPC.ServerIPC['updateExtensionSettings'] = async (extId, config) => {
+export const updateExtensionSettings: Koda.IPC.ServerIPC['updateExtensionSettings'] = async (extId, config) => {
   return ipc.updateExtensionSettings(extId, config)
 }
 
-export const getExtensionLastLogs: AnyListen.IPC.ServerIPC['getExtensionLastLogs'] = async (extId) => {
+export const getExtensionLastLogs: Koda.IPC.ServerIPC['getExtensionLastLogs'] = async (extId) => {
   return ipc.getExtensionLastLogs(extId)
 }
-export const clearExtensionLogs: AnyListen.IPC.ServerIPC['clearExtensionLogs'] = async (extId) => {
+export const clearExtensionLogs: Koda.IPC.ServerIPC['clearExtensionLogs'] = async (extId) => {
   return ipc.clearExtensionLogs(extId)
 }

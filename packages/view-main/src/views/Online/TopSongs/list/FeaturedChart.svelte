@@ -16,12 +16,12 @@
     item,
     source,
   }: {
-    item: AnyListen.Resource.TopSongsItem
+    item: Koda.Resource.TopSongsItem
     source: SourceType
   } = $props()
 
   let cardEl = $state<HTMLElement | null>(null)
-  let tracks = $state.raw<AnyListen.Music.MusicInfoOnline[]>([])
+  let tracks = $state.raw<Koda.Music.MusicInfoOnline[]>([])
   let status = $state<'idle' | 'loading' | 'ready' | 'error'>('idle')
   let triggered = false
 

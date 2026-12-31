@@ -13,7 +13,7 @@ import {
  */
 export const queryDownloadList = () => {
   const queryStatement = createQueryStatement()
-  return queryStatement.all() as AnyListen.DBService.DownloadMusicInfo[]
+  return queryStatement.all() as Koda.DBService.DownloadMusicInfo[]
 }
 
 /**
@@ -21,13 +21,13 @@ export const queryDownloadList = () => {
  * @param mInfos 列表
  */
 export const inertDownloadList = (
-  mInfos: AnyListen.DBService.DownloadMusicInfo[],
+  mInfos: Koda.DBService.DownloadMusicInfo[],
   listPositions: Array<{ id: string; position: number }>
 ) => {
   const db = getDB()
   const insertStatement = createInsertStatement()
   const updatePositionStatement = createUpdatePositionStatement()
-  db.transaction((mInfos: AnyListen.DBService.DownloadMusicInfo[]) => {
+  db.transaction((mInfos: Koda.DBService.DownloadMusicInfo[]) => {
     for (const info of mInfos) insertStatement.run(info)
     for (const info of listPositions) updatePositionStatement.run(info)
   })(mInfos)
@@ -49,10 +49,10 @@ export const deleteDownloadList = (ids: string[]) => {
  * 批量更新下载歌曲
  * @param urlInfo 列表
  */
-export const updateDownloadList = (urlInfo: AnyListen.DBService.DownloadMusicInfo[]) => {
+export const updateDownloadList = (urlInfo: Koda.DBService.DownloadMusicInfo[]) => {
   const db = getDB()
   const updateStatement = createUpdateStatement()
-  db.transaction((urlInfo: AnyListen.DBService.DownloadMusicInfo[]) => {
+  db.transaction((urlInfo: Koda.DBService.DownloadMusicInfo[]) => {
     for (const info of urlInfo) updateStatement.run(info)
   })(urlInfo)
 }

@@ -1,9 +1,9 @@
-import { SPLIT_CHAR } from '@any-listen/common/constants'
+import { SPLIT_CHAR } from '@koda/common/constants'
 
 import { dislikeListEvent } from './event'
 import { dislikeListState } from './state'
 
-export const initInfo = ({ musicNames, rules, names, singerNames }: AnyListen.Dislike.DislikeInfo) => {
+export const initInfo = ({ musicNames, rules, names, singerNames }: Koda.Dislike.DislikeInfo) => {
   dislikeListState.names = new Set(names)
   dislikeListState.singerNames = new Set(singerNames)
   dislikeListState.musicNames = new Set(musicNames)
@@ -41,7 +41,7 @@ const initNameSet = () => {
   dislikeListState.count = dislikeListState.musicNames.size + dislikeListState.singerNames.size + dislikeListState.names.size
 }
 
-export const addDislikeInfo = (infos: AnyListen.Dislike.DislikeMusicInfo[]) => {
+export const addDislikeInfo = (infos: Koda.Dislike.DislikeMusicInfo[]) => {
   dislikeListState.rules += `\n${infos.map((info) => `${info.name ?? ''}${SPLIT_CHAR.DISLIKE_NAME}${info.singer ?? ''}`).join('\n')}`
   initNameSet()
   dislikeListEvent.updated()

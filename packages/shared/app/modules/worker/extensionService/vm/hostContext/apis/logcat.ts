@@ -1,9 +1,9 @@
-import { logFormat } from '@any-listen/common/tools'
-import { dateFormat } from '@any-listen/common/utils'
+import { logFormat } from '@koda/common/tools'
+import { dateFormat } from '@koda/common/utils'
 
 import { extensionEvent } from '../../../event'
 
-export const createLogcat = (extension: AnyListen.Extension.Extension, logcat: (message: string) => void) => {
+export const createLogcat = (extension: Koda.Extension.Extension, logcat: (message: string) => void) => {
   return {
     logcat: (info) => {
       if (info.message.length > 50000) {
@@ -17,5 +17,5 @@ export const createLogcat = (extension: AnyListen.Extension.Extension, logcat: (
       logcat(logFormat(info))
       extensionEvent.logOutput(info)
     },
-  } satisfies Pick<AnyListen.IPCExtension.PreloadIPCActions, 'logcat'>
+  } satisfies Pick<Koda.IPCExtension.PreloadIPCActions, 'logcat'>
 }

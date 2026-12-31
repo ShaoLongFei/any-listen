@@ -11,7 +11,7 @@ export interface CommentPlatformDescriptor {
 
 export interface PlatformCommentBatch {
   source: string
-  list: AnyListen.Resource.MusicCommentItem[]
+  list: Koda.Resource.MusicCommentItem[]
 }
 
 const normalizeCommentText = (text: string): string => text.replace(/\s+/g, ' ').trim()
@@ -42,13 +42,13 @@ export const mergePlatformHotComments = (
     maxTotal?: number
     primarySource?: string
   } = {}
-): AnyListen.Resource.MusicCommentItem[] => {
+): Koda.Resource.MusicCommentItem[] => {
   const perPlatformLimit = Math.max(1, options.perPlatformLimit ?? PER_PLATFORM_HOT_LIMIT)
   const maxTotal = Math.max(1, options.maxTotal ?? AGGREGATED_HOT_LIMIT)
   const primarySource = options.primarySource ?? ''
 
   interface Candidate {
-    item: AnyListen.Resource.MusicCommentItem
+    item: Koda.Resource.MusicCommentItem
     source: string
     likes: number
     rankInPlatform: number
@@ -73,7 +73,7 @@ export const mergePlatformHotComments = (
       seenIds.add(id)
 
       const likes = toLikedCount(raw.likedCount)
-      const item: AnyListen.Resource.MusicCommentItem = {
+      const item: Koda.Resource.MusicCommentItem = {
         ...raw,
         id,
         text: cleanText,
@@ -140,13 +140,13 @@ export interface AggregatedHotCommentDeps {
   sources: ReadonlyArray<CommentPlatformDescriptor>
   findOnPlatform: (
     platform: CommentPlatformDescriptor,
-    musicInfo: AnyListen.Music.MusicInfoOnline
-  ) => Promise<AnyListen.Music.MusicInfoOnline | null>
+    musicInfo: Koda.Music.MusicInfoOnline
+  ) => Promise<Koda.Music.MusicInfoOnline | null>
   fetchPlatformHotComments: (
     platform: CommentPlatformDescriptor,
-    targetMusic: AnyListen.Music.MusicInfoOnline,
+    targetMusic: Koda.Music.MusicInfoOnline,
     limit: number
-  ) => Promise<AnyListen.Resource.MusicCommentItem[]>
+  ) => Promise<Koda.Resource.MusicCommentItem[]>
   perPlatformLimit?: number
   maxTotal?: number
   timeoutMs?: number
@@ -157,9 +157,9 @@ export interface AggregatedHotCommentDeps {
  * merge & deduplicate, and return global Top 50 sorted by `likedCount` descending.
  */
 export const fetchAggregatedHotComments = async (
-  musicInfo: AnyListen.Music.MusicInfoOnline,
+  musicInfo: Koda.Music.MusicInfoOnline,
   deps: AggregatedHotCommentDeps
-): Promise<AnyListen.IPCResource.MusicCommentResult> => {
+): Promise<Koda.IPCResource.MusicCommentResult> => {
   const perPlatformLimit = deps.perPlatformLimit ?? PER_PLATFORM_HOT_LIMIT
   const maxTotal = deps.maxTotal ?? AGGREGATED_HOT_LIMIT
   const timeoutMs = deps.timeoutMs ?? PLATFORM_COMMENT_TIMEOUT_MS

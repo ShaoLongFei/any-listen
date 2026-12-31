@@ -23,7 +23,7 @@
   }
 
   const handleResetAll = () => {
-    const patch: Partial<AnyListen.AppSetting> = {
+    const patch: Partial<Koda.AppSetting> = {
       'player.soundEffect.jamesdsp.enable': false,
       'player.soundEffect.jamesdsp.bassGainDb': 0,
       'player.soundEffect.jamesdsp.stereoLevel': 0,

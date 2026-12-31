@@ -2,9 +2,9 @@ import fsConstants from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 
-import { extensionState } from '@any-listen/app/modules/extension/state'
-import { proxyServerState } from '@any-listen/app/modules/proxyServer/state'
-import { workers } from '@any-listen/app/modules/worker'
+import { extensionState } from '@koda/app/modules/extension/state'
+import { proxyServerState } from '@koda/app/modules/proxyServer/state'
+import { workers } from '@koda/app/modules/worker'
 
 const CATALOG_EXTENSION_ID = 'online-metadata'
 

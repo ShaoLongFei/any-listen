@@ -2,12 +2,12 @@
   "name": "@shared/web",
   "type": "module",
   "dependencies": {
-    "@any-listen/common": "workspace:@shared/common@*",
+    "@koda/common": "workspace:@shared/common@*",
     "@simonwep/pickr": "^1.10.3",
     "js-sha256": "^1.1.0"
   },
   "devDependencies": {
-    "@any-listen/eslint": "workspace:@shared/eslint@*",
-    "@any-listen/types": "workspace:@shared/types@*"
+    "@koda/eslint": "workspace:@shared/eslint@*",
+    "@koda/types": "workspace:@shared/types@*"
   }
 }

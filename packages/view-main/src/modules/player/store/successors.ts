@@ -1,6 +1,6 @@
 import type { InitState } from './state'
 
-type Info = AnyListen.Player.PlayMusicInfo
+type Info = Koda.Player.PlayMusicInfo
 export interface Successor {
   info: Info
   historyIndex: number
@@ -12,12 +12,12 @@ export interface Successor {
  * disliked entries except the currently playing track.
  */
 export function partitionPlayList(
-  playList: AnyListen.Player.PlayMusicInfo[],
-  playMusicInfo: AnyListen.Player.PlayMusicInfo | null,
+  playList: Koda.Player.PlayMusicInfo[],
+  playMusicInfo: Koda.Player.PlayMusicInfo | null,
   dislikeIds: Set<string>
-): readonly [playLaterList: AnyListen.Player.PlayMusicInfo[], regularList: AnyListen.Player.PlayMusicInfo[]] {
-  const playLaterList: AnyListen.Player.PlayMusicInfo[] = []
-  const regularList: AnyListen.Player.PlayMusicInfo[] = []
+): readonly [playLaterList: Koda.Player.PlayMusicInfo[], regularList: Koda.Player.PlayMusicInfo[]] {
+  const playLaterList: Koda.Player.PlayMusicInfo[] = []
+  const regularList: Koda.Player.PlayMusicInfo[] = []
   const curId = playMusicInfo?.itemId
   for (const m of playList) {
     if (m.playLater) playLaterList.push(m)
@@ -31,7 +31,7 @@ export function partitionPlayList(
 // Model the same removal of consumed play-later entries that the host broadcasts.
 export function planSuccessors(
   state: Pick<InitState, 'playList' | 'playMusicInfo' | 'playHistoryList' | 'playInfo' | 'dislikeIds' | 'isPlayedStop'>,
-  mode: AnyListen.AppSetting['player.togglePlayMethod'],
+  mode: Koda.AppSetting['player.togglePlayMethod'],
   reserved: Successor[] = [],
   limit = 3
 ): Successor[] {

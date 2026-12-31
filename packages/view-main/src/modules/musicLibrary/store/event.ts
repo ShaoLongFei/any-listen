@@ -1,4 +1,4 @@
-import _Event, { type EventType } from '@any-listen/web/Event'
+import _Event, { type EventType } from '@koda/web/Event'
 
 class Event extends _Event {
   emitEvent<K extends keyof EventMethods>(eventName: K, ...args: unknown[]) {
@@ -13,7 +13,7 @@ class Event extends _Event {
     this.emitEvent('anyListChanged', ids)
   }
 
-  listSubListChanged(ids: AnyListen.List.ParentId[]) {
+  listSubListChanged(ids: Koda.List.ParentId[]) {
     if (!ids.length) return
     this.emitEvent('listSubListChanged', ids)
   }
@@ -33,7 +33,7 @@ class Event extends _Event {
     this.emitEvent('listMusicChanged', ids)
   }
 
-  listMusicUpdated(updateInfo: Map<string, AnyListen.Music.MusicInfo[]>) {
+  listMusicUpdated(updateInfo: Map<string, Koda.Music.MusicInfo[]>) {
     if (!updateInfo.size) return
     this.emitEvent('listMusicUpdated', updateInfo)
   }

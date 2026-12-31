@@ -4,11 +4,11 @@ const isMac = appState.os == 'mac'
 
 const downKeys = new Set<string>()
 
-export type KeyActionType = AnyListen.KeyDownEevent['type']
-export type Keys = AnyListen.KeyDownEevent['keys']
-export type Key = AnyListen.KeyDownEevent['key']
-export type EventKey = AnyListen.KeyDownEevent['eventKey']
-export type Event = AnyListen.KeyDownEevent['event']
+export type KeyActionType = Koda.KeyDownEevent['type']
+export type Keys = Koda.KeyDownEevent['keys']
+export type Key = Koda.KeyDownEevent['key']
+export type EventKey = Koda.KeyDownEevent['eventKey']
+export type Event = Koda.KeyDownEevent['event']
 
 export type Modifiers = 'ctrl' | 'shift' | 'alt' | 'meta' | 'mod'
 export type KeyAction = 'down' | 'up'

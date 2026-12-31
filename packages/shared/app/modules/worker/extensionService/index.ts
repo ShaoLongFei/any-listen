@@ -1,5 +1,5 @@
-import { setGHMirrorHosts } from '@any-listen/nodejs/mirrorReuqest'
-import { setProxyByHost } from '@any-listen/nodejs/request'
+import { setGHMirrorHosts } from '@koda/nodejs/mirrorReuqest'
+import { setProxyByHost } from '@koda/nodejs/request'
 
 import { exposeWorker } from '../utils/worker'
 import { registerErrorHandler } from './errorHandler'
@@ -49,8 +49,8 @@ const extension = {
   uninstallExtension,
   updateExtension,
   setExtensionState(state: {
-    clientType: AnyListen.ClientType
-    locale: AnyListen.Locale
+    clientType: Koda.ClientType
+    locale: Koda.Locale
     'proxy.host': string
     'proxy.port': string
     configFilePath: string
@@ -78,7 +78,7 @@ const extension = {
     setGHMirrorHosts(state.gHMirrorHosts)
     initI18n()
   },
-  async updateLocale(locale: AnyListen.Locale) {
+  async updateLocale(locale: Koda.Locale) {
     extensionState.locale = locale
     extensionState.extensionSettings = null
     await updateExtensionI18nMessages()
@@ -100,7 +100,7 @@ const extension = {
   updateEnableDebug(enable: boolean) {
     extensionState.enableDebug = enable
   },
-  async getOnlineExtensionList(_filter: AnyListen.IPCExtension.OnlineListFilterOptions) {
+  async getOnlineExtensionList(_filter: Koda.IPCExtension.OnlineListFilterOptions) {
     return { list: [], total: 0, page: 1, limit: 0 }
   },
   async getOnlineCategories() {
@@ -115,16 +115,16 @@ const extension = {
   getLocalExtensionList() {
     return extensionState.extensions
   },
-  musicListAction(action: AnyListen.IPCList.ActionList) {
+  musicListAction(action: Koda.IPCList.ActionList) {
     extensionEvent.musicListAction(action)
   },
-  playerEvent(event: AnyListen.IPCPlayer.PlayerEvent) {
+  playerEvent(event: Koda.IPCPlayer.PlayerEvent) {
     extensionEvent.playerEvent(event)
   },
-  playListAction(action: AnyListen.IPCPlayer.PlayListAction) {
+  playListAction(action: Koda.IPCPlayer.PlayListAction) {
     extensionEvent.playListAction(action)
   },
-  playHistoryListAction(action: AnyListen.IPCPlayer.PlayHistoryListAction) {
+  playHistoryListAction(action: Koda.IPCPlayer.PlayHistoryListAction) {
     extensionEvent.playHistoryListAction(action)
   },
   getResourceList() {
@@ -138,9 +138,9 @@ const extension = {
   /** Resolve one source by `<extensionId>:<resourceId>` and preserve its raw URL. */
   async resolveMusicUrlByScriptId(params: {
     scriptId: string
-    musicInfo: AnyListen.Music.MusicInfoOnline
+    musicInfo: Koda.Music.MusicInfoOnline
     quality?: string
-    type?: AnyListen.Music.FileType
+    type?: Koda.Music.FileType
   }) {
     await extensionReady()
     return resolveMusicUrlByScriptId(params)
@@ -166,10 +166,10 @@ const extension = {
   // async resourceAction(extId: string, config: Record<string, unknown>) {
   //   await updateExtensionSettings(extId, config)
   // },
-  async resourceAction<T extends keyof AnyListen.IPCExtension.ResourceAction>(
+  async resourceAction<T extends keyof Koda.IPCExtension.ResourceAction>(
     action: T,
-    params: Parameters<AnyListen.IPCExtension.ResourceAction[T]>[0]
-  ): Promise<Awaited<ReturnType<AnyListen.IPCExtension.ResourceAction[T]>>> {
+    params: Parameters<Koda.IPCExtension.ResourceAction[T]>[0]
+  ): Promise<Awaited<ReturnType<Koda.IPCExtension.ResourceAction[T]>>> {
     await extensionReady()
     const context = internalExtensionContextState.contexts.get(params.extensionId)
     if (context) return context.context.resourceAction!(action, params)
@@ -187,13 +187,13 @@ const extension = {
 } as const
 
 void exposeWorker<
-  AnyListen.IPCExtension.MainIPCActions & {
+  Koda.IPCExtension.MainIPCActions & {
     inited: () => void
   }
 >(extension).then(({ remote }) => {
   extensionState.remoteFuncs = remote
   // console.log('object', remote.ini())
-  extensionEvent.on('extensionEvent', (action: AnyListen.IPCExtension.EventExtension) => {
+  extensionEvent.on('extensionEvent', (action: Koda.IPCExtension.EventExtension) => {
     void remote.onExtensionEvent(action)
   })
   extensionEvent.on('loaded', () => {

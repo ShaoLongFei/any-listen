@@ -1,5 +1,5 @@
 {
-  "extends": "@any-listen/eslint/tsconfig.json",
+  "extends": "@koda/eslint/tsconfig.json",
   "compilerOptions": {
     "lib": ["dom", "dom.iterable", "esnext"],
     "target": "ESNext",
@@ -25,7 +25,7 @@
     "paths": {
       "@/*": ["./src/*"]
     },
-    "types": ["@any-listen/types"]
+    "types": ["@koda/types"]
   },
   "include": ["src/**/*.d.ts", "src/**/*.ts", "src/**/*.js", "src/**/*.svelte"],
   "references": [{ "path": "./tsconfig.node.json" }]

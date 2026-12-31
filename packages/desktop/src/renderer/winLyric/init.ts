@@ -1,6 +1,6 @@
-import { winLyricReadyEvent } from '@any-listen/app/common/event'
-import { commandEvent } from '@any-listen/app/modules/command/event'
-import { IPC_CHANNEL_NAMES } from '@any-listen/common/constants'
+import { winLyricReadyEvent } from '@koda/app/common/event'
+import { commandEvent } from '@koda/app/modules/command/event'
+import { IPC_CHANNEL_NAMES } from '@koda/common/constants'
 import { MessageChannelMain } from 'electron'
 
 // import initUpdate from './autoUpdate'

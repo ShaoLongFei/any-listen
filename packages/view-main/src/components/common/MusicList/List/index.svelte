@@ -29,8 +29,8 @@
     onscroll,
   }: {
     listinfo: ListInfo
-    list: AnyListen.Music.MusicInfo[]
-    source: AnyListen.Player.SourceType
+    list: Koda.Music.MusicInfo[]
+    source: Koda.Player.SourceType
     multimode: boolean
     finding: boolean
     duplicate: boolean
@@ -39,7 +39,7 @@
     onscroll?: (pos: number) => void
   } = $props()
 
-  let virtualizedList = $state<ComponentExports<typeof VirtualizedList<AnyListen.Music.MusicInfo>> | null>(null)
+  let virtualizedList = $state<ComponentExports<typeof VirtualizedList<Koda.Music.MusicInfo>> | null>(null)
 
   let playingIndex = $derived(
     $playMusicInfo?.listId == listinfo.id ? list.findIndex((m) => m.id == $playMusicInfo.musicInfo.id) : -1

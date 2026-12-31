@@ -3,7 +3,7 @@ import { ipc } from '@/shared/ipcMain/ipc'
 
 import * as commit from './commit'
 
-export const applyTheme = (theme?: Pick<AnyListen.ThemeSetting, 'id'> | null) => {
+export const applyTheme = (theme?: Pick<Koda.ThemeSetting, 'id'> | null) => {
   if (typeof window !== 'undefined' && typeof window.applySkin === 'function') {
     window.applySkin(theme?.id)
   }
@@ -13,7 +13,7 @@ export const setThemePreview = (_preview: boolean) => {
   commit.setThemePreview(false)
 }
 
-export const themePreview = (_colors: AnyListen.ThemeSetting['colors'] | null) => {
+export const themePreview = (_colors: Koda.ThemeSetting['colors'] | null) => {
   commit.setThemePreview(false)
 }
 

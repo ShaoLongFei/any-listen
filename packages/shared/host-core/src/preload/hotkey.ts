@@ -1,6 +1,6 @@
 import type { PreloadRemoteChannels } from '.'
 
-export const createExposeHotkey = (client: AnyListen.IPC.ClientIPC) => {
+export const createExposeHotkey = (client: Koda.IPC.ClientIPC) => {
   return {
     async hotKeyEnabled(_event, config) {
       return client.hotKeyEnabled(config)
@@ -8,7 +8,7 @@ export const createExposeHotkey = (client: AnyListen.IPC.ClientIPC) => {
     async hotKeyConfigUpdated(_event, config) {
       return client.hotKeyConfigUpdated(config)
     },
-  } satisfies Partial<AnyListen.IPC.ClientIPCActions<unknown>>
+  } satisfies Partial<Koda.IPC.ClientIPCActions<unknown>>
 }
 
 export const createClientHotkey = (channels: PreloadRemoteChannels) => {
@@ -20,5 +20,5 @@ export const createClientHotkey = (channels: PreloadRemoteChannels) => {
     async hotkeyConfigAction(action) {
       return remote.hotkeyConfigAction(action)
     },
-  } satisfies Partial<AnyListen.IPC.ServerIPC>
+  } satisfies Partial<Koda.IPC.ServerIPC>
 }

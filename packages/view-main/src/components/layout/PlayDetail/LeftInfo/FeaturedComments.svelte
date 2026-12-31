@@ -8,8 +8,8 @@
     comments,
     musicInfo,
   }: {
-    comments: AnyListen.Resource.MusicCommentItem[]
-    musicInfo: AnyListen.Music.MusicInfo | null
+    comments: Koda.Resource.MusicCommentItem[]
+    musicInfo: Koda.Music.MusicInfo | null
   } = $props()
 
   const featured = $derived(comments.slice(0, 8))

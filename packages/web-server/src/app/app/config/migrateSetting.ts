@@ -1,8 +1,8 @@
-import { migrateCommonSetting } from '@any-listen/host-core/modules'
+import { migrateCommonSetting } from '@koda/host-core/modules'
 
 export const migrateSetting = (
-  setting: Partial<AnyListen.AppSetting> | Record<string, unknown>
-): Partial<AnyListen.AppSetting> => {
+  setting: Partial<Koda.AppSetting> | Record<string, unknown>
+): Partial<Koda.AppSetting> => {
   return migrateCommonSetting({ ...setting }, {
     migrateHostVersion(next) {
       next['extension.ghMirrorHosts'] = global.anylisten.config['extension.ghMirrorHosts'].join('\n')
@@ -17,5 +17,5 @@ export const migrateSetting = (
         next['network.proxy.port'] = ''
       }
     },
-  }) as Partial<AnyListen.AppSetting>
+  }) as Partial<Koda.AppSetting>
 }

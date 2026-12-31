@@ -4,8 +4,8 @@ import {
   initMusicList as defaultInitMusicList,
   musicListEvent as defaultMusicListEvent,
   runSyncUserListTask as defaultRunSyncUserListTask,
-} from '@any-listen/app/modules/musicList'
-import { STORE_NAMES } from '@any-listen/common/constants'
+} from '@koda/app/modules/musicList'
+import { STORE_NAMES } from '@koda/common/constants'
 
 import type { HostAdapter } from '../../adapter'
 import type { createMusicModule } from '../music'
@@ -49,7 +49,7 @@ export const createMusicListModule = (
       clearListCoverCacheFn()
     }
 
-    const handleListAction = async (action: AnyListen.IPCList.ActionList) => {
+    const handleListAction = async (action: Koda.IPCList.ActionList) => {
       switch (action.action) {
         case 'list_data_overwrite':
           clearListCoverCacheFn()

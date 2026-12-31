@@ -1,11 +1,11 @@
 import type { PreloadRemoteChannels } from '.'
 
-export const createExposeExtension = (client: AnyListen.IPC.ClientIPC) => {
+export const createExposeExtension = (client: Koda.IPC.ClientIPC) => {
   return {
     async extensionEvent(_event, action) {
       return client.extensionEvent(action)
     },
-  } satisfies Partial<AnyListen.IPC.ClientIPCActions<unknown>>
+  } satisfies Partial<Koda.IPC.ClientIPCActions<unknown>>
 }
 
 export const createClientExtension = (channels: PreloadRemoteChannels) => {
@@ -80,5 +80,5 @@ export const createClientExtension = (channels: PreloadRemoteChannels) => {
     async executeCommand(commandName, args) {
       return extension.executeCommand(commandName, args)
     },
-  } satisfies Partial<AnyListen.IPC.ServerIPC>
+  } satisfies Partial<Koda.IPC.ServerIPC>
 }

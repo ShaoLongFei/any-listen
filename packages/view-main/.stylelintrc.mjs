@@ -1,4 +1,4 @@
-import config from '@any-listen/eslint/stylelintrc.mjs'
+import config from '@koda/eslint/stylelintrc.mjs'
 
 export default {
   ...config,

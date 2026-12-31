@@ -1,4 +1,4 @@
-import { musicListEvent as defaultMusicListEvent, sendMusicListAction as defaultSendMusicListAction } from '@any-listen/app/modules/musicList'
+import { musicListEvent as defaultMusicListEvent, sendMusicListAction as defaultSendMusicListAction } from '@koda/app/modules/musicList'
 import {
   getPlayInfo as defaultGetPlayInfo,
   getPlayMusicInfo as defaultGetPlayMusicInfo,
@@ -8,8 +8,8 @@ import {
   setPlayMusic as defaultSetPlayMusic,
   setPlayMusicInfo as defaultSetPlayMusicInfo,
   setPlayTime as defaultSetPlayTime,
-} from '@any-listen/app/modules/player'
-import { LIST_IDS } from '@any-listen/common/constants'
+} from '@koda/app/modules/player'
+import { LIST_IDS } from '@koda/common/constants'
 
 import type { HostAdapter } from '../../adapter'
 
@@ -40,12 +40,12 @@ export const createPlayerModule = (host: HostAdapter, deps: PlayerModuleDeps = {
   const musicListEvent = deps.musicListEvent ?? defaultMusicListEvent
   const sendMusicListAction = deps.sendMusicListAction ?? defaultSendMusicListAction
 
-  const updateLatestPlayList = async (info: AnyListen.Player.PlayMusicInfo) => {
+  const updateLatestPlayList = async (info: Koda.Player.PlayMusicInfo) => {
     if (info.listId == LIST_IDS.LAST_PLAYED) return
     const list = await host.workers.dbService.getListMusics(LIST_IDS.LAST_PLAYED)
     const mId = info.musicInfo.id
     const addType = host.getSetting()['list.addMusicLocationType']
-    if (list.some((m: AnyListen.Music.MusicInfo) => m.id == mId)) {
+    if (list.some((m: Koda.Music.MusicInfo) => m.id == mId)) {
       if (list[addType == 'top' ? 0 : list.length - 1].id != mId) {
         await sendMusicListAction({
           action: 'list_music_update_position',
@@ -57,13 +57,13 @@ export const createPlayerModule = (host: HostAdapter, deps: PlayerModuleDeps = {
         })
       }
     } else {
-      const newInfo: AnyListen.Music.MusicInfo = {
+      const newInfo: Koda.Music.MusicInfo = {
         ...info.musicInfo,
         meta: {
           ...info.musicInfo.meta,
           createTime: Date.now(),
         },
-      } as AnyListen.Music.MusicInfo
+      } as Koda.Music.MusicInfo
       await sendMusicListAction({
         action: 'list_music_add',
         data: {
@@ -84,22 +84,22 @@ export const createPlayerModule = (host: HostAdapter, deps: PlayerModuleDeps = {
     }
   }
 
-  const checkCollect = async (minfo: AnyListen.Player.PlayMusicInfo) => {
+  const checkCollect = async (minfo: Koda.Player.PlayMusicInfo) => {
     return minfo.listId == LIST_IDS.LOVE
       ? true
       : host.workers.dbService.checkListExistMusic(LIST_IDS.LOVE, minfo.musicInfo.id)
   }
 
-  const getPlayerMusic = async (): Promise<AnyListen.Player.PlayMusicInfo | null> => {
+  const getPlayerMusic = async (): Promise<Koda.Player.PlayMusicInfo | null> => {
     const playInfo = await getPlayInfoRaw()
     const list = await host.workers.dbService.getPlayList()
     return list[playInfo.index] ?? null
   }
 
-  const getPlayInfo = async (): Promise<AnyListen.IPCPlayer.PlayInfo> => {
+  const getPlayInfo = async (): Promise<Koda.IPCPlayer.PlayInfo> => {
     const playInfo = await getPlayInfoRaw()
     const [[list, isCollect], { listId, source }, historyList] = await Promise.all([
-      host.workers.dbService.getPlayList().then(async (list: AnyListen.Player.PlayMusicInfo[]) => {
+      host.workers.dbService.getPlayList().then(async (list: Koda.Player.PlayMusicInfo[]) => {
         const minfo = list[playInfo.index]
         // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
         if (!minfo) return [list, false] as const
@@ -167,16 +167,16 @@ export const createPlayerModule = (host: HostAdapter, deps: PlayerModuleDeps = {
       }
     }
 
-    const handlePlayInfoUpdated = (info: Partial<AnyListen.Player.PlayInfo>) => {
+    const handlePlayInfoUpdated = (info: Partial<Koda.Player.PlayInfo>) => {
       void setPlayInfoFn(info.duration, info.index, info.lastTrackId, info.isLinkedList)
     }
 
-    const handleProgress = async (progress: AnyListen.IPCPlayer.Progress) => {
+    const handleProgress = async (progress: Koda.IPCPlayer.Progress) => {
       if (!host.getSetting()['player.isSavePlayTime']) return
       void setPlayTimeFn(progress.nowPlayTime)
     }
 
-    const handlePlayListAction = async (action: AnyListen.IPCPlayer.PlayListAction) => {
+    const handlePlayListAction = async (action: Koda.IPCPlayer.PlayListAction) => {
       if (action.action == 'set') {
         if (!action.data.isSync) {
           const historyList = await host.workers.dbService.queryMetadataPlayHistoryList()
@@ -188,7 +188,7 @@ export const createPlayerModule = (host: HostAdapter, deps: PlayerModuleDeps = {
         const historyList = await host.workers.dbService.queryMetadataPlayHistoryList()
         if (!historyList.length) return
         const idxs: number[] = []
-        historyList.forEach((item: AnyListen.IPCPlayer.PlayHistoryListItem, idx: number) => {
+        historyList.forEach((item: Koda.IPCPlayer.PlayHistoryListItem, idx: number) => {
           if (ids.includes(item.id)) idxs.push(idx)
         })
         if (idxs.length) void playerEvent.playHistoryListAction({ action: 'removeIdx', data: idxs })
@@ -234,12 +234,12 @@ export const createPlayerModule = (host: HostAdapter, deps: PlayerModuleDeps = {
     host.events.onConfigUpdated((keys) => {
       if (disposed) return
       if (keys.includes('player.togglePlayMethod')) {
-        void host.workers.dbService.getPlayList().then((playList: AnyListen.Player.PlayMusicInfo[]) => {
-          if (playList.some((m: AnyListen.Player.PlayMusicInfo) => m.played)) {
+        void host.workers.dbService.getPlayList().then((playList: Koda.Player.PlayMusicInfo[]) => {
+          if (playList.some((m: Koda.Player.PlayMusicInfo) => m.played)) {
             void playerEvent.playListAction({ action: 'unplayedAll' })
           }
         })
-        void host.workers.dbService.queryMetadataPlayHistoryList().then((historyList: AnyListen.IPCPlayer.PlayHistoryListItem[]) => {
+        void host.workers.dbService.queryMetadataPlayHistoryList().then((historyList: Koda.IPCPlayer.PlayHistoryListItem[]) => {
           if (!historyList.length) return
           void playerEvent.playHistoryListAction({ action: 'setList', data: [] })
         })

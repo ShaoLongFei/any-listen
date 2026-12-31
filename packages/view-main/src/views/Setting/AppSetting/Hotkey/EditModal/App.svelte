@@ -66,7 +66,7 @@
     })
   }
 
-  const onAnyKey = (event: AnyListen.KeyDownEevent) => {
+  const onAnyKey = (event: Koda.KeyDownEevent) => {
     if (!recording) return
     event.event?.preventDefault()
     if (event.type !== 'down' || event.event?.repeat) return

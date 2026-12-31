@@ -1,15 +1,15 @@
-import _Event, { type EventType } from '@any-listen/web/Event'
+import _Event, { type EventType } from '@koda/web/Event'
 
 class Event extends _Event {
   emitEvent<K extends keyof EventMethods>(eventName: K, ...args: any[]) {
     this.emit(eventName, ...args)
   }
 
-  userEqPresetListUpdated(list: AnyListen.SoundEffect.EQPreset[]) {
+  userEqPresetListUpdated(list: Koda.SoundEffect.EQPreset[]) {
     this.emitEvent('userEqPresetListUpdated', list)
   }
 
-  userConvolutionPresetListUpdated(list: AnyListen.SoundEffect.ConvolutionPreset[]) {
+  userConvolutionPresetListUpdated(list: Koda.SoundEffect.ConvolutionPreset[]) {
     this.emitEvent('userConvolutionPresetListUpdated', list)
   }
 }

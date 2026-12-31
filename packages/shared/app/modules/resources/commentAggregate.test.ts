@@ -3,7 +3,7 @@ import test from 'node:test'
 
 import { fetchAggregatedHotComments, mergePlatformHotComments } from './commentAggregate'
 
-const makeTrack = (source = 'kg', id = 'kg_1'): AnyListen.Music.MusicInfoOnline => ({
+const makeTrack = (source = 'kg', id = 'kg_1'): Koda.Music.MusicInfoOnline => ({
   id,
   name: '晴天',
   singer: '周杰伦',
@@ -19,7 +19,7 @@ const makeTrack = (source = 'kg', id = 'kg_1'): AnyListen.Music.MusicInfoOnline 
   },
 })
 
-const makeComment = (id: string, text: string, likedCount: number, time = 1000): AnyListen.Resource.MusicCommentItem => ({
+const makeComment = (id: string, text: string, likedCount: number, time = 1000): Koda.Resource.MusicCommentItem => ({
   id,
   userName: `User_${id}`,
   text,

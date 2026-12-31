@@ -1,6 +1,6 @@
 // 可调用的主窗口方法
 
-declare namespace AnyListen {
+declare namespace Koda {
   namespace IPCWinMainActions {
     type IPCWinMainActions = WarpPromiseRecord<{
       /** 获取配置 */

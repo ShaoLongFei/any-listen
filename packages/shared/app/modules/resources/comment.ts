@@ -8,12 +8,12 @@ import {
 import { findMusic as findMusicByExt } from './search/music'
 import { resourceState, services } from './shared'
 
-const inFlightAggregated = new Map<string, Promise<AnyListen.IPCResource.MusicCommentResult>>()
+const inFlightAggregated = new Map<string, Promise<Koda.IPCResource.MusicCommentResult>>()
 
 const fetchMultiPlatformHotComments = async (
-  musicInfo: AnyListen.Music.MusicInfoOnline,
+  musicInfo: Koda.Music.MusicInfoOnline,
   limit?: number
-): Promise<AnyListen.IPCResource.MusicCommentResult> => {
+): Promise<Koda.IPCResource.MusicCommentResult> => {
   const targetLimit = limit ?? AGGREGATED_HOT_LIMIT
   const cached = trackCacheStore.getHotComments(musicInfo, Date.now(), {
     requireAggregated: true,
@@ -82,12 +82,12 @@ export const musicComment = async ({
 }: {
   extensionId: string
   source: string
-  musicInfo: AnyListen.Music.MusicInfoOnline
-  type: AnyListen.IPCExtension.MusicCommentParams['type']
+  musicInfo: Koda.Music.MusicInfoOnline
+  type: Koda.IPCExtension.MusicCommentParams['type']
   id?: string
   page: number
   limit?: number
-}): Promise<AnyListen.IPCResource.MusicCommentResult> => {
+}): Promise<Koda.IPCResource.MusicCommentResult> => {
   if (source === 'all' && type === 'hot' && page === 1 && !id) {
     return fetchMultiPlatformHotComments(musicInfo, limit)
   }

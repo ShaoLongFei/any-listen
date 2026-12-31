@@ -1,4 +1,4 @@
-import _Event, { type EventType } from '@any-listen/nodejs/Event'
+import _Event, { type EventType } from '@koda/nodejs/Event'
 
 class Event extends _Event {
   emitEvent<K extends keyof EventMethods>(eventName: K, ...args: unknown[]) {

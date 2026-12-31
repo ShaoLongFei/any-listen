@@ -17,8 +17,8 @@ export const useAppLog = (data: {
   let isUnmount = false
   const i18n = useI18n()
   // eslint-disable-next-line svelte/prefer-svelte-reactivity
-  const appLogs = new Map<AnyListen.LogType, string>()
-  const appTypes: AnyListen.LogType[] = ['App', 'ExtensionService', 'ProxyService']
+  const appLogs = new Map<Koda.LogType, string>()
+  const appTypes: Koda.LogType[] = ['App', 'ExtensionService', 'ProxyService']
   // i18n.t(`logs.type_ProxyService`)
   let appLogTabs = $derived(appTypes.map((type) => ({ name: i18n.t(`logs.type_${type}`), value: type })))
 
@@ -35,7 +35,7 @@ export const useAppLog = (data: {
     data.avtiveLog
     untrack(() => {
       if (data.activeLogType !== 'app') return
-      const type = data.avtiveLog as AnyListen.LogType
+      const type = data.avtiveLog as Koda.LogType
       if (appLogs.has(type)) {
         requestAnimationFrame(() => {
           data.activeLogContent = appLogs.get(type) ?? ''
@@ -93,7 +93,7 @@ export const useAppLog = (data: {
     get appLogTabs() {
       return appLogTabs
     },
-    clearAppLog: async (type: AnyListen.LogType) => {
+    clearAppLog: async (type: Koda.LogType) => {
       appLogs.set(type, '')
       if (data.activeLogType === 'app' && data.avtiveLog === type) data.activeLogContent = ''
       void clearAppLog(type)

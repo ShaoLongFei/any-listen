@@ -1,7 +1,7 @@
-import type { Langs } from '@any-listen/i18n'
+import type { Langs } from '@koda/i18n'
 
 declare global {
-  namespace AnyListen {
+  namespace Koda {
     type AddMusicLocationType = 'top' | 'bottom'
 
     interface AppSetting {

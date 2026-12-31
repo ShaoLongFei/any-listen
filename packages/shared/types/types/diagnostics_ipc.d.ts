@@ -1,4 +1,4 @@
-declare namespace AnyListen.IPCDiagnostics {
+declare namespace Koda.IPCDiagnostics {
   interface Snapshot {
     interruptions: number
     sources: Array<{ attempts: number; winners: number }>

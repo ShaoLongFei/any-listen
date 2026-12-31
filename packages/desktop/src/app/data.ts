@@ -1,4 +1,4 @@
-import { STORE_NAMES } from '@any-listen/common/constants'
+import { STORE_NAMES } from '@koda/common/constants'
 
 import defaultSetting from '@/shared/defaultSetting'
 import { getStore } from '@/shared/store'
@@ -9,24 +9,24 @@ import { appState } from './state'
 const primitiveType = ['string', 'boolean', 'number']
 const checkPrimitiveType = (val: unknown): boolean => val === null || primitiveType.includes(typeof val)
 const mergeSetting = (
-  originSetting: AnyListen.AppSetting,
-  targetSetting?: Partial<AnyListen.AppSetting> | null
+  originSetting: Koda.AppSetting,
+  targetSetting?: Partial<Koda.AppSetting> | null
 ): {
-  setting: AnyListen.AppSetting
-  updatedSettingKeys: Array<keyof AnyListen.AppSetting>
-  updatedSetting: Partial<AnyListen.AppSetting>
+  setting: Koda.AppSetting
+  updatedSettingKeys: Array<keyof Koda.AppSetting>
+  updatedSetting: Partial<Koda.AppSetting>
 } => {
-  let originSettingCopy: AnyListen.AppSetting = { ...originSetting }
+  let originSettingCopy: Koda.AppSetting = { ...originSetting }
   // const defaultVersion = targetSettingCopy.version
-  const updatedSettingKeys: Array<keyof AnyListen.AppSetting> = []
-  const updatedSetting: Partial<AnyListen.AppSetting> = {}
+  const updatedSettingKeys: Array<keyof Koda.AppSetting> = []
+  const updatedSetting: Partial<Koda.AppSetting> = {}
 
   if (targetSetting) {
     const originSettingKeys = Object.keys(originSettingCopy)
     const targetSettingKeys = Object.keys(targetSetting)
 
     if (originSettingKeys.length > targetSettingKeys.length) {
-      for (const key of targetSettingKeys as Array<keyof AnyListen.AppSetting>) {
+      for (const key of targetSettingKeys as Array<keyof Koda.AppSetting>) {
         const targetValue: unknown = targetSetting[key]
         const isPrimitive = checkPrimitiveType(targetValue)
         // if (checkPrimitiveType(value)) {
@@ -41,7 +41,7 @@ const mergeSetting = (
         // }
       }
     } else {
-      for (const key of originSettingKeys as Array<keyof AnyListen.AppSetting>) {
+      for (const key of originSettingKeys as Array<keyof Koda.AppSetting>) {
         const targetValue: unknown = targetSetting[key]
         const isPrimitive = checkPrimitiveType(targetValue)
         // if (checkPrimitiveType(value)) {
@@ -65,10 +65,10 @@ const mergeSetting = (
   }
 }
 
-export const saveSetting = (setting?: Partial<AnyListen.AppSetting>, isInit = false) => {
+export const saveSetting = (setting?: Partial<Koda.AppSetting>, isInit = false) => {
   const storeConfig = getStore(STORE_NAMES.APP_SETTINGS)
 
-  let originSetting: AnyListen.AppSetting
+  let originSetting: Koda.AppSetting
   if (isInit) {
     setting &&= migrateSetting(setting)
     originSetting = { ...defaultSetting }
@@ -88,7 +88,7 @@ export const saveSetting = (setting?: Partial<AnyListen.AppSetting>, isInit = fa
 export const initAppSetting = async () => {
   const storeConfig = getStore(STORE_NAMES.APP_SETTINGS)
 
-  let setting = storeConfig.get('setting') as AnyListen.AppSetting | undefined
+  let setting = storeConfig.get('setting') as Koda.AppSetting | undefined
 
   // migrate setting
 

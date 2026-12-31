@@ -1,9 +1,9 @@
-import { LIST_IDS } from '@any-listen/common/constants'
+import { LIST_IDS } from '@koda/common/constants'
 
 import { createUserList as createUserListRemote, getSubUserLists, updateUserList } from '@/modules/musicLibrary/store/actions'
 import { musicLibraryState } from '@/modules/musicLibrary/store/state'
 
-export const createUserList = async (listInfo: AnyListen.List.UserListInfo) => {
+export const createUserList = async (listInfo: Koda.List.UserListInfo) => {
   const lists = getSubUserLists(null)
   let position: number
   if (listInfo.id) {
@@ -19,6 +19,6 @@ export const createUserList = async (listInfo: AnyListen.List.UserListInfo) => {
   await createUserListRemote(position, listInfo)
 }
 
-export const editUserList = async (listInfo: AnyListen.List.UserListInfo) => {
+export const editUserList = async (listInfo: Koda.List.UserListInfo) => {
   await updateUserList(listInfo)
 }

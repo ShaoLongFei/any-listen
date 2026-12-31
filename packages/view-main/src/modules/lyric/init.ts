@@ -71,7 +71,7 @@ const watchSettings = [
   'player.isShowLyricRoma',
   'player.isSwapLyricTranslationAndRoma',
   'player.isPlayAwlrc',
-] satisfies Array<keyof AnyListen.AppSetting>
+] satisfies Array<keyof Koda.AppSetting>
 
 const unregistered = createUnsubscriptionSet()
 export const initLyric = () => {

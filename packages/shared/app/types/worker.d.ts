@@ -6,7 +6,7 @@ declare global {
   // interface WorkerDBSeriveTypes {
   //   list: typeof list
   // }
-  namespace AnyListen {
+  namespace Koda {
     type WorkerDBSeriveListTypes = workerDBSeriveTypes
     type WorkerUtilSeriveTypes = workerUtilSeriveTypes
     type WorkerUtilSeriveExposedTypes = ExposedWorkerUtilService

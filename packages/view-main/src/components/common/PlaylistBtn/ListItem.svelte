@@ -2,7 +2,7 @@
   import Badge from '@/components/base/Badge.svelte'
   import Image from '@/components/base/Image.svelte'
   import { fade } from 'svelte/transition'
-  import { buildSourceLabel } from '@any-listen/common/tools'
+  import { buildSourceLabel } from '@koda/common/tools'
   import type { MouseEventHandler } from 'svelte/elements'
   import SvgIcon from '@/components/base/SvgIcon.svelte'
   import { t } from '@/plugins/i18n'
@@ -22,7 +22,7 @@
     oncontextmenu,
     onclick,
   }: {
-    info: AnyListen.Player.PlayMusicInfo
+    info: Koda.Player.PlayMusicInfo
     index: number
     picstyle: string
     playing: boolean

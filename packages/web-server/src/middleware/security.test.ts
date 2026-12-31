@@ -8,7 +8,7 @@ import { PassThrough } from 'node:stream'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
-import { IPC_CODE, PROXY_URL_PATH } from '@any-listen/common/constants'
+import { IPC_CODE, PROXY_URL_PATH } from '@koda/common/constants'
 import Router from '@koa/router'
 import Koa from 'koa'
 
@@ -480,8 +480,8 @@ test('registerSecurityMiddleware sets CSP/security headers, enforces per-route 4
   const app = new Koa()
   // Simulate createServerApp() order: reqInitMiddleware + logHttpMiddleware + route handlers BEFORE registerSecurityMiddleware()
   const reqInitMiddleware: Koa.Middleware = async (ctx, next) => {
-    ;(ctx as AnyListen.RequestContext).userIp = ctx.get('x-test-ip') || '10.1.1.1'
-    ;(ctx as AnyListen.RequestContext).now = Date.now()
+    ;(ctx as Koda.RequestContext).userIp = ctx.get('x-test-ip') || '10.1.1.1'
+    ;(ctx as Koda.RequestContext).now = Date.now()
     return next()
   }
   const logHttpMiddleware: Koa.Middleware = async (_ctx, next) => next()

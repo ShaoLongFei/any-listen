@@ -51,5 +51,5 @@ export const createClientResource = (channels: PreloadRemoteChannels) => {
     async musicComment(info) {
       return remote.musicComment(info)
     },
-  } satisfies Partial<AnyListen.IPC.ServerIPC>
+  } satisfies Partial<Koda.IPC.ServerIPC>
 }

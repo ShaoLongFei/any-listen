@@ -4,4 +4,4 @@ export default {
   async extensionEvent(action) {
     extensionEvent.emit(action)
   },
-} satisfies Partial<AnyListen.IPC.ClientIPC>
+} satisfies Partial<Koda.IPC.ClientIPC>

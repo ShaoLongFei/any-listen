@@ -10,4 +10,4 @@ export default {
   async playHistoryListAction(action) {
     playHistoryListActionEvent.emit(action)
   },
-} satisfies Partial<AnyListen.IPC.ClientIPC>
+} satisfies Partial<Koda.IPC.ClientIPC>

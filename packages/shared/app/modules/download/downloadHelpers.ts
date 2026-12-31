@@ -1,4 +1,4 @@
-import { LIST_IDS } from '@any-listen/common/constants'
+import { LIST_IDS } from '@koda/common/constants'
 
 import { buildDownloadTrackKey } from './quality'
 
@@ -48,7 +48,7 @@ export const workerKey = (scope: string, taskId: string): string => `${scope}\0$
 
 export const isForbiddenCollectionId = (id: string): boolean => id === LIST_IDS.DEFAULT || id === LIST_IDS.LAST_PLAYED
 
-export const isActiveTaskStatus = (status: AnyListen.DownloadV2.DownloadTaskStatus): boolean =>
+export const isActiveTaskStatus = (status: Koda.DownloadV2.DownloadTaskStatus): boolean =>
   status === 'queued' || status === 'resolving' || status === 'downloading'
 
 export const toFriendlyErrorMessage = (err: unknown): string => {
@@ -62,14 +62,14 @@ export const toFriendlyErrorMessage = (err: unknown): string => {
 
 export const parseMusicInfo = (
   trackJson: string,
-  fallback?: AnyListen.DownloadV2.DownloadedTrackRecord | null
-): AnyListen.Music.MusicInfo | null => {
+  fallback?: Koda.DownloadV2.DownloadedTrackRecord | null
+): Koda.Music.MusicInfo | null => {
   try {
-    return JSON.parse(trackJson) as AnyListen.Music.MusicInfo
+    return JSON.parse(trackJson) as Koda.Music.MusicInfo
   } catch {
     if (!fallback) return null
     try {
-      return JSON.parse(fallback.trackJson) as AnyListen.Music.MusicInfo
+      return JSON.parse(fallback.trackJson) as Koda.Music.MusicInfo
     } catch {
       return null
     }
@@ -77,15 +77,15 @@ export const parseMusicInfo = (
 }
 
 export const resolveTrackLyricKey = (
-  track: AnyListen.Music.MusicInfo | null | undefined,
+  track: Koda.Music.MusicInfo | null | undefined,
   fallback: string
 ): string => (track?.id?.trim() ? track.id.trim() : fallback)
 
 export const dedupeTracks = (
-  tracks: AnyListen.Music.MusicInfo[]
-): Array<{ trackKey: string; track: AnyListen.Music.MusicInfo }> => {
+  tracks: Koda.Music.MusicInfo[]
+): Array<{ trackKey: string; track: Koda.Music.MusicInfo }> => {
   const seen = new Set<string>()
-  const out: Array<{ trackKey: string; track: AnyListen.Music.MusicInfo }> = []
+  const out: Array<{ trackKey: string; track: Koda.Music.MusicInfo }> = []
   for (const track of tracks) {
     const trackKey = buildDownloadTrackKey(track)
     if (seen.has(trackKey)) continue

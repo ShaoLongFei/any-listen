@@ -7,7 +7,7 @@ import App from './App.svelte'
 export const showDataMergeModeModal = async <T extends 'list' | 'dislike'>(
   syncType: T,
   hideRemoteOverwriteOption?: boolean
-): Promise<T extends 'list' ? AnyListen.List.MergeMode : AnyListen.Dislike.MergeMode> => {
+): Promise<T extends 'list' ? Koda.List.MergeMode : Koda.Dislike.MergeMode> => {
   const app = mount(App, {
     target: document.getElementById('root')!,
     props: {
@@ -25,7 +25,7 @@ export const showDataMergeModeModal = async <T extends 'list' | 'dislike'>(
   await tick()
   return (
     app.show(syncType, hideRemoteOverwriteOption) as Promise<
-      T extends 'list' ? AnyListen.List.MergeMode : AnyListen.Dislike.MergeMode
+      T extends 'list' ? Koda.List.MergeMode : Koda.Dislike.MergeMode
     >
   ).finally(() => {
     unsub()

@@ -1,4 +1,4 @@
-import { onDomScrollSizeChanged, onDomSizeChanged } from '@any-listen/web'
+import { onDomScrollSizeChanged, onDomSizeChanged } from '@koda/web'
 
 export const verticalScrollbar = ({
   scrollbarWidth = '6px',

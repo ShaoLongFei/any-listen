@@ -1,4 +1,4 @@
-import { buildUrl, checkPicUrl } from '@any-listen/web'
+import { buildUrl, checkPicUrl } from '@koda/web'
 
 import emptyAudioSource from '@/assets/medias/Silence02s.mp3'
 import { onRelease } from '@/modules/app/shared'

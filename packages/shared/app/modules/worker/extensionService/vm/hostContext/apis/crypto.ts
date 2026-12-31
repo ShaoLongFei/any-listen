@@ -1,21 +1,21 @@
-import { randomBytes as getRandomBytes, toMD5, toSha1, toSha256, toSha512 } from '@any-listen/nodejs'
+import { randomBytes as getRandomBytes, toMD5, toSha1, toSha256, toSha512 } from '@koda/nodejs'
 
 import { utils_aes_decrypt, utils_aes_encrypt, utils_rsa_decrypt, utils_rsa_encrypt } from '../hostFuncs'
 
-const availableEncoding: AnyListen.ExtensionVM.EncryptEncoding[] = ['base64', 'binary', 'utf-8']
+const availableEncoding: Koda.ExtensionVM.EncryptEncoding[] = ['base64', 'binary', 'utf-8']
 
-export const createCrypto = (extension: AnyListen.Extension.Extension) => {
+export const createCrypto = (extension: Koda.Extension.Extension) => {
   return {
     async aesEncrypt(
-      mode: AnyListen.ExtensionVM.AES_MODE,
+      mode: Koda.ExtensionVM.AES_MODE,
       data: Uint8Array | string,
       key: Uint8Array | string,
       iv: Uint8Array | string
     ) {
       return utils_aes_encrypt(mode, data, key, iv)
     },
-    async aesDecrypt<T extends AnyListen.ExtensionVM.EncryptEncoding = 'binary'>(
-      mode: AnyListen.ExtensionVM.AES_MODE,
+    async aesDecrypt<T extends Koda.ExtensionVM.EncryptEncoding = 'binary'>(
+      mode: Koda.ExtensionVM.AES_MODE,
       data: Uint8Array | string,
       key: Uint8Array | string,
       iv: Uint8Array | string,
@@ -26,11 +26,11 @@ export const createCrypto = (extension: AnyListen.Extension.Extension) => {
       }
       return utils_aes_decrypt(mode, data, key, iv, encoding) as T extends 'binary' ? Uint8Array : string
     },
-    async rsaEncrypt(mode: AnyListen.ExtensionVM.RSA_PADDING, data: Uint8Array | string, key: Uint8Array | string) {
+    async rsaEncrypt(mode: Koda.ExtensionVM.RSA_PADDING, data: Uint8Array | string, key: Uint8Array | string) {
       return utils_rsa_encrypt(mode, data, key)
     },
-    async rsaDecrypt<T extends AnyListen.ExtensionVM.EncryptEncoding = 'binary'>(
-      mode: AnyListen.ExtensionVM.RSA_PADDING,
+    async rsaDecrypt<T extends Koda.ExtensionVM.EncryptEncoding = 'binary'>(
+      mode: Koda.ExtensionVM.RSA_PADDING,
       data: Uint8Array | string,
       key: Uint8Array | string,
       encoding?: T

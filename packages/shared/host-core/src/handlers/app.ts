@@ -3,8 +3,8 @@ import {
   deleteResourceCacheItem as defaultDeleteResourceCacheItem,
   getCacheSize as defaultGetCacheSize,
   getResourceCacheDetail as defaultGetResourceCacheDetail,
-} from '@any-listen/app/cache'
-import { logs as defaultLogs } from '@any-listen/app/modules/logs'
+} from '@koda/app/cache'
+import { logs as defaultLogs } from '@koda/app/modules/logs'
 
 import type { HostAdapter } from '../adapter'
 import type { SharedHostModules } from '../modules'
@@ -50,7 +50,7 @@ export function createExposeApp<TSession>(
     async getSetting(_session: TSession) {
       return host.getSetting()
     },
-    async setSetting(_session: TSession, setting: Partial<AnyListen.AppSetting>) {
+    async setSetting(_session: TSession, setting: Partial<Koda.AppSetting>) {
       await host.updateSetting(setting)
     },
     async getCurrentVersionInfo(_session: TSession) {
@@ -83,10 +83,10 @@ export function createExposeApp<TSession>(
       }
       notifyResourceCacheUpdated()
     },
-    async getAppLogs(_session: TSession, type: AnyListen.LogType) {
+    async getAppLogs(_session: TSession, type: Koda.LogType) {
       return logs[type].getLogs()
     },
-    async clearAppLog(_session: TSession, type: AnyListen.LogType) {
+    async clearAppLog(_session: TSession, type: Koda.LogType) {
       await logs[type].clearLog()
     },
     async executeCommand(_session: TSession, commandName: string, args: unknown[]) {

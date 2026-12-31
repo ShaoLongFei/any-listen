@@ -1,7 +1,7 @@
 import { unlink } from 'node:fs/promises'
 import path from 'node:path'
 
-import { DB_NAME } from '@any-listen/common/constants'
+import { DB_NAME } from '@koda/common/constants'
 
 import { toMD5 } from '.'
 
@@ -12,7 +12,7 @@ export const removeDB = async (dataPath: string) => {
   } catch {}
 }
 
-export const getListDataMD5 = (listData: AnyListen.List.ListDataFull) => {
+export const getListDataMD5 = (listData: Koda.List.ListDataFull) => {
   return toMD5(JSON.stringify(listData))
 }
 

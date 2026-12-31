@@ -19,7 +19,7 @@
   let removingId = $state<string | null>(null)
   const collections = $derived(downloadStore.overview.collections)
 
-  const handleRemove = async (col: AnyListen.DownloadV2.DownloadCollectionRecord) => {
+  const handleRemove = async (col: Koda.DownloadV2.DownloadCollectionRecord) => {
     if (removingId) return
     const confirmed = await showSimpleConfirmModal(
       $t('download.actions.remove_collection_confirm', { name: col.name }),

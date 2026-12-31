@@ -1,4 +1,4 @@
-import _Event, { type EventType } from '@any-listen/web/Event'
+import _Event, { type EventType } from '@koda/web/Event'
 
 import type { InitState } from './state'
 
@@ -44,7 +44,7 @@ class Event extends _Event {
     this.emitEvent('picUpdated', pic)
   }
 
-  lyricUpdated(lyricInfo: AnyListen.Music.LyricInfo) {
+  lyricUpdated(lyricInfo: Koda.Music.LyricInfo) {
     this.emitEvent('lyricUpdated', lyricInfo)
   }
 

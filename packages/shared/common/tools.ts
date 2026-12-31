@@ -1,7 +1,7 @@
 import { QUALITYS, SINGERS_RXP } from './constants'
 import { dateFormat, generateIdByPerf } from './utils'
 
-export const getMusicInfo = (musicInfo: AnyListen.Download.ListItem | AnyListen.Music.MusicInfo) => {
+export const getMusicInfo = (musicInfo: Koda.Download.ListItem | Koda.Music.MusicInfo) => {
   return 'progress' in musicInfo ? musicInfo.metadata.musicInfo : musicInfo
 }
 
@@ -13,13 +13,13 @@ export const createPlayMusicInfo = ({
   played = false,
   linked = false,
 }: {
-  musicInfo: AnyListen.Music.MusicInfo
+  musicInfo: Koda.Music.MusicInfo
   listId: string
-  source: AnyListen.Player.SourceType
+  source: Koda.Player.SourceType
   playLater: boolean
   played?: boolean
   linked?: boolean
-}): AnyListen.Player.PlayMusicInfo => ({
+}): Koda.Player.PlayMusicInfo => ({
   itemId: linked ? `${listId}_${musicInfo.id}` : `${generateIdByPerf()}_${musicInfo.id}`,
   listId,
   source,
@@ -36,9 +36,9 @@ export const createPlayMusicInfoList = ({
   played = false,
   linked = false,
 }: {
-  musicInfos: AnyListen.Music.MusicInfo[]
+  musicInfos: Koda.Music.MusicInfo[]
   listId: string
-  source: AnyListen.Player.SourceType
+  source: Koda.Player.SourceType
   playLater: boolean
   played?: boolean
   linked?: boolean
@@ -55,11 +55,11 @@ export const createPlayMusicInfoList = ({
   )
 }
 
-export const buildMusicName = (setting: AnyListen.AppSetting['download.fileName'], name: string, singer: string) => {
+export const buildMusicName = (setting: Koda.AppSetting['download.fileName'], name: string, singer: string) => {
   return singer ? setting.replace('%name%', name).replace('%singer%', singer) : name
 }
 
-const labelMap: Record<AnyListen.Music.Quality, string> = {
+const labelMap: Record<Koda.Music.Quality, string> = {
   master: 'MASTER',
   dolby: 'ATMOS',
   flac24bit: 'HR',
@@ -92,7 +92,7 @@ const getFileLabel = (ext?: string, bitrateLabel?: string | null) => {
     }
     default: {
       if (bitrateLabel) {
-        label = labelMap[bitrateLabel.toLowerCase() as AnyListen.Music.Quality]
+        label = labelMap[bitrateLabel.toLowerCase() as Koda.Music.Quality]
         label ||= bitrateLabel.toUpperCase()
       }
       break
@@ -100,7 +100,7 @@ const getFileLabel = (ext?: string, bitrateLabel?: string | null) => {
   }
   return label
 }
-export const buildSourceLabel = (musicinfo: AnyListen.Music.MusicInfo): string[] => {
+export const buildSourceLabel = (musicinfo: Koda.Music.MusicInfo): string[] => {
   const quality = QUALITYS_REV.find((q) => !!musicinfo.meta.qualitys?.[q])
   let label: string | undefined
   if (quality) label = labelMap[quality]
@@ -110,14 +110,14 @@ export const buildSourceLabel = (musicinfo: AnyListen.Music.MusicInfo): string[]
   return [musicinfo.meta.source.toLowerCase(), label ?? ''].filter((s) => s)
 }
 
-export const logFormat = (log: AnyListen.LogInfo | AnyListen.Extension.LogInfo) => {
+export const logFormat = (log: Koda.LogInfo | Koda.Extension.LogInfo) => {
   return `${dateFormat(log.timestamp)} ${log.type.toUpperCase()} ${log.message}`
 }
 
-export const buildMusicCacheId = (musicInfo: AnyListen.Music.MusicInfo, quality: string) => {
+export const buildMusicCacheId = (musicInfo: Koda.Music.MusicInfo, quality: string) => {
   return `${musicInfo.id}_${quality}`
 }
-export const getFileType = (quality: string): AnyListen.Music.FileType => {
+export const getFileType = (quality: string): Koda.Music.FileType => {
   switch (quality) {
     case '128k':
     case '192k':
@@ -141,7 +141,7 @@ const existTimeExp = /\[\d{1,2}:.*\d{1,4}\]/
  */
 export const isValidLyric = (lrc?: string | null | number) => typeof lrc == 'string' && existTimeExp.test(lrc)
 
-export const getLatestVersion = (info: AnyListen.UpdateInfo, allowPreRelease = false) => {
+export const getLatestVersion = (info: Koda.UpdateInfo, allowPreRelease = false) => {
   const latest = { version: info.version, desc: info.desc, time: info.time }
   if (!allowPreRelease || !info.beta?.length) return latest
   return info.beta[0]
@@ -196,7 +196,7 @@ export const buildRealPublicPath = (virtualPath: string, host: string) => {
   return virtualPath.replace(VIRTUAL_PROTOCOL, host)
 }
 
-export const deduplicationList = <T extends AnyListen.Music.MusicInfo>(list: T[]): T[] => {
+export const deduplicationList = <T extends Koda.Music.MusicInfo>(list: T[]): T[] => {
   const ids = new Set<string>()
   return list.filter((s) => {
     if (ids.has(s.id)) return false
@@ -215,7 +215,7 @@ export const getSourceId = <T extends ResourceType | undefined | null>(source: T
 }
 
 export const buildUserListInfoFull = <
-  T extends AnyListen.List.MyDefaultListInfoFull | AnyListen.List.MyLoveListInfoFull | AnyListen.List.UserListInfoFull,
+  T extends Koda.List.MyDefaultListInfoFull | Koda.List.MyLoveListInfoFull | Koda.List.UserListInfoFull,
 >(
   info: T
 ): T => {
@@ -230,7 +230,7 @@ export const buildUserListInfoFull = <
   return newInfo as T
 }
 
-export const buildListDataFull = (data: AnyListen.List.ListDataFull): AnyListen.List.ListDataFull => {
+export const buildListDataFull = (data: Koda.List.ListDataFull): Koda.List.ListDataFull => {
   const lists = {
     defaultList: buildUserListInfoFull(data.defaultList),
     loveList: buildUserListInfoFull(data.loveList),

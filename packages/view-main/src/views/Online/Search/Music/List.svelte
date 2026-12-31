@@ -6,13 +6,13 @@
   import { urlParamKeyMap, type SourceType } from '../../shared.svelte'
   import { tick, untrack, type ComponentExports } from 'svelte'
   import { pushRoute, replaceRoute } from '@/modules/resource/actions'
-  import { generateId } from '@any-listen/common/common'
+  import { generateId } from '@koda/common/common'
 
   import { latestRequest, resultState } from '../../catalog'
   import ResultNotice from '../ResultNotice.svelte'
 
   let { source }: { source?: SourceType } = $props()
-  let list = $state.raw<AnyListen.Music.MusicInfoOnline[]>([])
+  let list = $state.raw<Koda.Music.MusicInfoOnline[]>([])
   let listInfo = $state<{
     total: number
     page: number

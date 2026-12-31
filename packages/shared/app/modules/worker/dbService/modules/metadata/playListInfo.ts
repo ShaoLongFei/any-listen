@@ -2,7 +2,7 @@ import { dbPrepare, getDbScopedState } from '../../db'
 
 interface PlayListInfo {
   listId: null | string
-  source: AnyListen.Player.SourceType
+  source: Koda.Player.SourceType
 }
 const STATE_KEY = Symbol('playListInfoState')
 interface PlayListInfoState {
@@ -48,7 +48,7 @@ export const queryMetadataPlayListInfo = () => {
  * 保存播放列表id
  * @param id
  */
-export const saveMetadataPlayListInfo = (id: string | null, source: AnyListen.Player.SourceType) => {
+export const saveMetadataPlayListInfo = (id: string | null, source: Koda.Player.SourceType) => {
   const playListInfo = initPlayListInfo()
   if (playListInfo.listId == id) return
   playListInfo.listId = id

@@ -1,7 +1,7 @@
 <script lang="ts">
   import Portal from '@/components/base/Portal.svelte'
   import { appState } from '@/modules/app/store/state'
-  import { onDomSizeChanged } from '@any-listen/web'
+  import { onDomSizeChanged } from '@koda/web'
   import { type Snippet, tick } from 'svelte'
   import type { MouseEventHandler, TransitionEventHandler } from 'svelte/elements'
 

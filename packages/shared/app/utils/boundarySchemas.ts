@@ -1,5 +1,5 @@
-import { QUALITYS } from '@any-listen/common/constants'
-import { VIRTUAL_PROTOCOL } from '@any-listen/common/tools'
+import { QUALITYS } from '@koda/common/constants'
+import { VIRTUAL_PROTOCOL } from '@koda/common/tools'
 
 export type ValidationResult<T> =
   | { ok: true; value: T }
@@ -631,7 +631,7 @@ export interface PersistedTrackCacheBundle {
   playUrlKeys: string[]
   coverUrl?: string
   hasLyric: boolean
-  hotComments?: AnyListen.IPCResource.MusicCommentResult
+  hotComments?: Koda.IPCResource.MusicCommentResult
   hotCommentsAggregated?: boolean
   createdAt: number
   lastAccess: number
@@ -691,11 +691,11 @@ export const parsePersistedTrackCacheBundles = (
       if (urlRes.ok) coverUrl = urlRes.value
     }
 
-    let hotComments: AnyListen.IPCResource.MusicCommentResult | undefined
+    let hotComments: Koda.IPCResource.MusicCommentResult | undefined
     if (isPlainObject(item.hotComments) && Array.isArray(item.hotComments.list)) {
       const safeComments = sanitizeJsonValue(item.hotComments, 6, 0)
       if (safeComments.valid) {
-        hotComments = safeComments.value as AnyListen.IPCResource.MusicCommentResult
+        hotComments = safeComments.value as Koda.IPCResource.MusicCommentResult
       }
     }
 

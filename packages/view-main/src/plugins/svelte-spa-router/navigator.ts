@@ -1,4 +1,4 @@
-import SimpleSingleEvent from '@any-listen/web/SimpleSingleEvent'
+import SimpleSingleEvent from '@koda/web/SimpleSingleEvent'
 import { tick } from 'svelte'
 import { derived, readable } from 'svelte/store'
 

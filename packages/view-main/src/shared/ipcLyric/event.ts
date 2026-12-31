@@ -1,4 +1,4 @@
-import SingleEvent from '@any-listen/web/SimpleSingleEvent'
+import SingleEvent from '@koda/web/SimpleSingleEvent'
 
-export const desktopLyricInitedEvent = new SingleEvent<[ipc: AnyListen.IPCWinLyricActions.IPCWinLyricActions]>()
+export const desktopLyricInitedEvent = new SingleEvent<[ipc: Koda.IPCWinLyricActions.IPCWinLyricActions]>()
 export const desktopLyricDestroyedEvent = new SingleEvent()

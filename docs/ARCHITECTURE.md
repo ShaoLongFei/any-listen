@@ -19,7 +19,7 @@ Koda is a dual-target music player built as a pnpm monorepo with a fixed **B1「
 | `packages/desktop` | Electron host: main window, desktop lyric window, system tray, global hotkeys, native file dialogs. |
 | `packages/shared/app` | Core services: `proxyServer` (shared audio download cache), `resources` (8-way source racing, quality scoring, 4-tier prefetcher, diagnostics), `worker/dbService` (SQLite), `worker/extensionService` (online catalog & source engines). |
 | `packages/shared/theme` | Canonical B1 Journal design tokens (`journal-tokens.css`, `journal.js`). |
-| `packages/shared/types` | Global `AnyListen.*` TypeScript definitions for IPC, music models, and settings. |
+| `packages/shared/types` | Global `Koda.*` TypeScript definitions for IPC, music models, and settings. |
 | `packages/shared/scripts` | Unified Vite/esbuild bundlers (`pack-web.ts`, `pack-desktop.ts`), dev runners, test suite runner, canary harness, and production deployment script. |
 
 ## Data & Cache Boundaries

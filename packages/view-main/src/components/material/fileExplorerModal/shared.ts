@@ -1,4 +1,4 @@
-export interface File extends AnyListen.FileSystem.File {
+export interface File extends Koda.FileSystem.File {
   id: string
   musicFile: boolean
 }
@@ -12,8 +12,8 @@ export interface FileExplorerOptions {
   openDir?: boolean
   multi?: boolean
   confirmText?: string
-  onReadRootDir: (refresh?: boolean) => Promise<AnyListen.FileSystem.File[]>
-  onReadDir: (path: string, refresh?: boolean) => Promise<AnyListen.FileSystem.File[]>
+  onReadRootDir: (refresh?: boolean) => Promise<Koda.FileSystem.File[]>
+  onReadDir: (path: string, refresh?: boolean) => Promise<Koda.FileSystem.File[]>
 }
 export interface FileSaveOptions {
   key?: string
@@ -24,8 +24,8 @@ export interface FileSaveOptions {
   filters?: string[]
   confirmText?: string
   selectFolder?: boolean
-  onReadRootDir: (refresh?: boolean) => Promise<AnyListen.FileSystem.File[]>
-  onReadDir: (path: string, refresh?: boolean) => Promise<AnyListen.FileSystem.File[]>
+  onReadRootDir: (refresh?: boolean) => Promise<Koda.FileSystem.File[]>
+  onReadDir: (path: string, refresh?: boolean) => Promise<Koda.FileSystem.File[]>
   onCreateDir: (path: string, name: string) => Promise<string>
 }
 
@@ -43,7 +43,7 @@ export const formatPath = (path: string) => {
   }
   return path
 }
-export const getParentDir = (dir: string, rootDirs: AnyListen.FileSystem.File[]) => {
+export const getParentDir = (dir: string, rootDirs: Koda.FileSystem.File[]) => {
   const sep = getSep(dir)
   const index = formatPath(dir).lastIndexOf(sep)
   if (index === -1 || dir == sep) return ''

@@ -1,5 +1,5 @@
-import { LIST_IDS } from '@any-listen/common/constants'
-import { throttle, getRandom } from '@any-listen/common/utils'
+import { LIST_IDS } from '@koda/common/constants'
+import { throttle, getRandom } from '@koda/common/utils'
 
 import { getCurrentAccountScope, runInAccountScope } from '../../common/accountScope'
 import {
@@ -13,8 +13,8 @@ import { initMusicListEvent, musicListEvent } from './event'
 let dbService: DBSeriveTypes
 const scrollInfos = new Map<string, Map<string, number>>()
 const saveScrollInfoThrottles = new Map<string, () => void>()
-let getScrollInfo: () => Promise<AnyListen.List.ListPositionInfo>
-let saveScrollInfo: (scrollInfo: AnyListen.List.ListPositionInfo) => Promise<void>
+let getScrollInfo: () => Promise<Koda.List.ListPositionInfo>
+let saveScrollInfo: (scrollInfo: Koda.List.ListPositionInfo) => Promise<void>
 
 export const initMusicList = async (
   _dbService: DBSeriveTypes,
@@ -59,7 +59,7 @@ const getCacheListCovers = () => {
 export const getListsCover = async (
   ids: string[],
   getMusicPic: (params: {
-    musicInfo: AnyListen.Music.MusicInfo
+    musicInfo: Koda.Music.MusicInfo
     listId: string
     isRefresh?: boolean
   }) => Promise<{ url: string | null | undefined }>
@@ -177,7 +177,7 @@ const updateSongCount = async (listIds: string[]) => {
       await runInAccountScope(scope, async () => {
         const set = waitUpdateListIdsMap.get(scope)
         if (!set || !set.size) return
-        const updatedLists: AnyListen.List.MyListInfo[] = []
+        const updatedLists: Koda.List.MyListInfo[] = []
         const listIds = Array.from(set)
         set.clear()
         const targetLists = await dbService.getListInfos(listIds)
@@ -193,7 +193,7 @@ const updateSongCount = async (listIds: string[]) => {
   }
   throttled()
 }
-export const sendMusicListAction = async (action: AnyListen.IPCList.ActionList) => {
+export const sendMusicListAction = async (action: Koda.IPCList.ActionList) => {
   await musicListEvent.listAction(action)
   switch (action.action) {
     case 'list_music_overwrite':
@@ -224,21 +224,21 @@ export const sendMusicListAction = async (action: AnyListen.IPCList.ActionList) 
   }
 }
 
-export const updateMusicPic = async (listId: string, musicInfo: AnyListen.Music.MusicInfo) => {
+export const updateMusicPic = async (listId: string, musicInfo: Koda.Music.MusicInfo) => {
   await musicListEvent.list_music_update_pic(listId, musicInfo)
 }
 
-// export const updateMusicPicIfNeeded = ({ listId, source, musicInfo }: AnyListen.IPCMusic.GetMusicPicInfo, picUrl: string) => {
+// export const updateMusicPicIfNeeded = ({ listId, source, musicInfo }: Koda.IPCMusic.GetMusicPicInfo, picUrl: string) => {
 //   if (!listId || !picUrl || musicInfo.meta.picUrl == picUrl) return
 //   musicInfo.meta.picUrl = picUrl
 //   void updateMusicPic(listId, musicInfo)
 // }
 
-export const updateMusicBaseInfo = async (listId: string, musicInfos: AnyListen.Music.MusicInfo[]) => {
+export const updateMusicBaseInfo = async (listId: string, musicInfos: Koda.Music.MusicInfo[]) => {
   await musicListEvent.list_music_base_info_update(listId, musicInfos)
 }
 
-export const onMusicListAction = (listAction: (action: AnyListen.IPCList.ActionList) => Promise<void>): (() => void) => {
+export const onMusicListAction = (listAction: (action: Koda.IPCList.ActionList) => Promise<void>): (() => void) => {
   musicListEvent.on('listAction', listAction)
   return () => {
     musicListEvent.off('listAction', listAction)

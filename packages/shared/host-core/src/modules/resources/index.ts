@@ -1,6 +1,6 @@
-import { initResources as defaultInitResources } from '@any-listen/app/modules/resources'
-import { initSourceScores as defaultInitSourceScores } from '@any-listen/app/modules/resources/sourceScoreStore'
-import { initRoamEngine as defaultInitRoamEngine } from '@any-listen/app/modules/roam'
+import { initResources as defaultInitResources } from '@koda/app/modules/resources'
+import { initSourceScores as defaultInitSourceScores } from '@koda/app/modules/resources/sourceScoreStore'
+import { initRoamEngine as defaultInitRoamEngine } from '@koda/app/modules/roam'
 
 import type { HostAdapter } from '../../adapter'
 

@@ -1,4 +1,4 @@
-import { trackCacheStore as defaultTrackCacheStore } from '@any-listen/app/cache'
+import { trackCacheStore as defaultTrackCacheStore } from '@koda/app/cache'
 import {
   getMusicLyric as defaultGetMusicLyricResource,
   getMusicLyricByExtensionSource as defaultGetMusicLyricByExtensionSource,
@@ -6,18 +6,18 @@ import {
   getMusicPicByExtensionSource as defaultGetMusicPicByExtensionSource,
   getMusicUrl as defaultGetMusicUrlResource,
   getMusicUrlByExtensionSource as defaultGetMusicUrlByExtensionSource,
-} from '@any-listen/app/modules/resources'
-import { normalizeCoverUrl } from '@any-listen/common/coverUrl'
-import { buildMusicCacheId, getFileType } from '@any-listen/common/tools'
+} from '@koda/app/modules/resources'
+import { normalizeCoverUrl } from '@koda/common/coverUrl'
+import { buildMusicCacheId, getFileType } from '@koda/common/tools'
 
 import type { HostAdapter } from '../../adapter'
 import type { createMusicShared } from './shared'
 
 export interface MusicTrackCacheStore {
-  recordPlayUrl(musicInfo: AnyListen.Music.MusicInfo, playUrlKey: string, quality?: string): unknown
-  recordCover(musicInfo: AnyListen.Music.MusicInfo, coverUrl: string): unknown
-  recordLyric(musicInfo: AnyListen.Music.MusicInfo): unknown
-  getCoverUrl(musicInfo: AnyListen.Music.MusicInfo): string | null
+  recordPlayUrl(musicInfo: Koda.Music.MusicInfo, playUrlKey: string, quality?: string): unknown
+  recordCover(musicInfo: Koda.Music.MusicInfo, coverUrl: string): unknown
+  recordLyric(musicInfo: Koda.Music.MusicInfo): unknown
+  getCoverUrl(musicInfo: Koda.Music.MusicInfo): string | null
 }
 
 export interface MusicOnlineDeps {
@@ -50,12 +50,12 @@ export const createMusicOnline = (
     extensionId,
     source,
   }: {
-    musicInfo: AnyListen.Music.MusicInfoOnline
+    musicInfo: Koda.Music.MusicInfoOnline
     extensionId: string
     source: string
     isRefresh?: boolean
     quality?: string
-  }): Promise<AnyListen.IPCMusic.MusicUrlInfo> => {
+  }): Promise<Koda.IPCMusic.MusicUrlInfo> => {
     const targetQuality = quality ?? host.getSetting()['player.playQuality']
     const cachedUrl = await host.workers.dbService.getMusicUrl(buildMusicCacheId(musicInfo, targetQuality))
     if (cachedUrl && !isRefresh) return { isFromCache: true, quality: targetQuality, url: cachedUrl }
@@ -79,11 +79,11 @@ export const createMusicOnline = (
     traceId,
     isRefresh = false,
   }: {
-    musicInfo: AnyListen.Music.MusicInfo
+    musicInfo: Koda.Music.MusicInfo
     isRefresh?: boolean
     quality?: string
     traceId?: string
-  }): Promise<AnyListen.IPCMusic.MusicUrlInfo> => {
+  }): Promise<Koda.IPCMusic.MusicUrlInfo> => {
     const targetQuality = quality ?? host.getSetting()['player.playQuality']
     const id = buildMusicCacheId(musicInfo, targetQuality)
     const cachedUrl = await host.workers.dbService.getMusicUrl(id)
@@ -116,12 +116,12 @@ export const createMusicOnline = (
     extensionId,
     source,
   }: {
-    musicInfo: AnyListen.Music.MusicInfoOnline
+    musicInfo: Koda.Music.MusicInfoOnline
     extensionId: string
     source: string
     isRefresh?: boolean
     quality?: string
-  }): Promise<AnyListen.IPCMusic.MusicPicInfo> => {
+  }): Promise<Koda.IPCMusic.MusicPicInfo> => {
     if (musicInfo.meta.picUrl && !isRefresh) {
       return {
         isFromCache: true,
@@ -143,9 +143,9 @@ export const createMusicOnline = (
     musicInfo,
     isRefresh = false,
   }: {
-    musicInfo: AnyListen.Music.MusicInfo
+    musicInfo: Koda.Music.MusicInfo
     isRefresh?: boolean
-  }): Promise<AnyListen.IPCMusic.MusicPicInfo> => {
+  }): Promise<Koda.IPCMusic.MusicPicInfo> => {
     const existingPic = normalizeCoverUrl(musicInfo.meta.picUrl)
     const cachedCover = normalizeCoverUrl(cacheStore.getCoverUrl(musicInfo))
 
@@ -191,12 +191,12 @@ export const createMusicOnline = (
     extensionId,
     source,
   }: {
-    musicInfo: AnyListen.Music.MusicInfoOnline
+    musicInfo: Koda.Music.MusicInfoOnline
     extensionId: string
     source: string
     isRefresh?: boolean
     quality?: string
-  }): Promise<AnyListen.IPCMusic.MusicLyricInfo> => {
+  }): Promise<Koda.IPCMusic.MusicLyricInfo> => {
     if (!isRefresh) {
       const lyricInfo = await shared.getCachedLyricInfo(musicInfo)
       if (lyricInfo) return { info: lyricInfo, isFromCache: false }
@@ -217,10 +217,10 @@ export const createMusicOnline = (
     musicInfo,
     isRefresh = false,
   }: {
-    musicInfo: AnyListen.Music.MusicInfo
+    musicInfo: Koda.Music.MusicInfo
     listId?: string | null
     isRefresh?: boolean
-  }): Promise<AnyListen.IPCMusic.MusicLyricInfo> => {
+  }): Promise<Koda.IPCMusic.MusicLyricInfo> => {
     if (!isRefresh) {
       const local = await shared.getCachedLyricInfo(musicInfo)
       if (local) {

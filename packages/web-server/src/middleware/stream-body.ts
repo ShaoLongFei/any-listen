@@ -2,7 +2,7 @@ import { ReadStream } from 'node:fs'
 
 import { appLog } from '@/shared/log4js'
 
-export default async (ctx: AnyListen.RequestContext, next: AnyListen.Next) => {
+export default async (ctx: Koda.RequestContext, next: Koda.Next) => {
   await next()
   // https://github.com/koajs/koa/pull/1861
   // check if the object is a stream

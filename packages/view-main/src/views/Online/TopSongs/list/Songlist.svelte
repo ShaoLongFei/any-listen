@@ -22,7 +22,7 @@
     sId,
     onreload,
   }: {
-    list: AnyListen.Resource.TopSongsItem[]
+    list: Koda.Resource.TopSongsItem[]
     listInfo: {
       loading: boolean
       error: boolean

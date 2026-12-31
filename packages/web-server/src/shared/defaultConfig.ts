@@ -1,6 +1,6 @@
 import defaultSetting from './defaultClientSetting'
 
-const config: AnyListen.Config = {
+const config: Koda.Config = {
   port: '9500', // 绑定的端口
   bindIp: '127.0.0.1', // 要绑定的IP， 0.0.0.0 接受所有IP的请求
 

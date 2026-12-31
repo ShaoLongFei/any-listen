@@ -7,4 +7,4 @@ export default {
   async hotKeyEnabled(config) {
     hotKeyEnabledEvent.emit(config)
   },
-} satisfies Partial<AnyListen.IPC.ClientIPC>
+} satisfies Partial<Koda.IPC.ClientIPC>

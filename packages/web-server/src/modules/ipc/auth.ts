@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto'
 import type http from 'node:http'
 import querystring from 'node:querystring'
 
-import { getProxyUrlKey } from '@any-listen/app/modules/proxyServer'
-import { IPC_CODE, PROXY_URL_KEY_COOKIE_NAME } from '@any-listen/common/constants'
+import { getProxyUrlKey } from '@koda/app/modules/proxyServer'
+import { IPC_CODE, PROXY_URL_KEY_COOKIE_NAME } from '@koda/common/constants'
 
 import { getCurrentAccountId, sanitizeAccountId } from '@/app/shared/accountContext'
 import { checkClientInfo, createClientInfo, getServerName, getTokenSecret, saveClientInfo, updateLastActive } from '@/shared/data'
@@ -25,7 +25,7 @@ const verifyByKey = async (token: string, ip: string, userAgent: string) => {
   return null
 }
 
-const issueDeviceSession = async (ctx: AnyListen.RequestContext, rawDeviceId?: unknown) => {
+const issueDeviceSession = async (ctx: Koda.RequestContext, rawDeviceId?: unknown) => {
   const accountId = sanitizeAccountId(rawDeviceId) ?? randomUUID()
   const keyInfo = createClientInfo(ctx, accountId)
   const token = await createToken(
@@ -40,7 +40,7 @@ const issueDeviceSession = async (ctx: AnyListen.RequestContext, rawDeviceId?: u
   return token
 }
 
-export const authCode = async (ctx: AnyListen.RequestContext, pwd: string) => {
+export const authCode = async (ctx: Koda.RequestContext, pwd: string) => {
   let code = 401
   let msg: string = IPC_CODE.msgAuthFailed
 

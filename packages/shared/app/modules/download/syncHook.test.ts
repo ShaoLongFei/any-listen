@@ -7,7 +7,7 @@ import path from 'node:path'
 import { Readable } from 'node:stream'
 import test, { type TestContext } from 'node:test'
 
-import { LIST_IDS } from '@any-listen/common/constants'
+import { LIST_IDS } from '@koda/common/constants'
 
 import { setAccountScopeProvider } from '../../common/accountScope'
 import { GlobalDownloadFilePool } from './filePool'
@@ -20,7 +20,7 @@ const makeTrack = (
   source: string,
   musicId: string,
   opts: { id?: string; name?: string } = {}
-): AnyListen.Music.MusicInfo =>
+): Koda.Music.MusicInfo =>
   ({
     id: opts.id ?? `${source}_${musicId}`,
     name: opts.name ?? `Track ${musicId}`,
@@ -35,18 +35,18 @@ const makeTrack = (
       updateTime: 0,
       posTime: 0,
     },
-  }) as AnyListen.Music.MusicInfo
+  }) as Koda.Music.MusicInfo
 
-const makeGeneralList = (id: string, name = `List ${id}`): AnyListen.List.GeneralListInfo =>
+const makeGeneralList = (id: string, name = `List ${id}`): Koda.List.GeneralListInfo =>
   ({
     id,
     name,
     type: 'general',
     parentId: null,
     meta: { songCount: 0, createTime: 0, updateTime: 0, posTime: 0 },
-  }) as AnyListen.List.GeneralListInfo
+  }) as Koda.List.GeneralListInfo
 
-const makeOnlineList = (id: string, name = `Online ${id}`): AnyListen.List.OnlineListInfo =>
+const makeOnlineList = (id: string, name = `Online ${id}`): Koda.List.OnlineListInfo =>
   ({
     id,
     name,
@@ -63,12 +63,12 @@ const makeOnlineList = (id: string, name = `Online ${id}`): AnyListen.List.Onlin
       syncId: 'sync-1',
       autoSync: true,
     },
-  }) as AnyListen.List.OnlineListInfo
+  }) as Koda.List.OnlineListInfo
 
 const makeCollection = (
   sourceListId: string,
-  overrides: Partial<AnyListen.DownloadV2.DownloadCollectionRecord> = {}
-): AnyListen.DownloadV2.DownloadCollectionRecord => ({
+  overrides: Partial<Koda.DownloadV2.DownloadCollectionRecord> = {}
+): Koda.DownloadV2.DownloadCollectionRecord => ({
   collectionId: `user:${sourceListId}`,
   kind: 'user',
   sourceListId,
@@ -88,10 +88,10 @@ const makeCollection = (
 
 const makeCollectionTrack = (
   collectionId: string,
-  track: AnyListen.Music.MusicInfo,
+  track: Koda.Music.MusicInfo,
   position = 0,
-  status: AnyListen.DownloadV2.DownloadCollectionTrackStatus = 'completed'
-): AnyListen.DownloadV2.DownloadCollectionTrackRecord => ({
+  status: Koda.DownloadV2.DownloadCollectionTrackStatus = 'completed'
+): Koda.DownloadV2.DownloadCollectionTrackRecord => ({
   collectionId,
   trackKey: buildDownloadTrackKey(track),
   position,
@@ -130,8 +130,8 @@ interface RecordedCall {
 }
 
 const createMockManager = (options: {
-  collectionsByScope?: Record<string, Record<string, AnyListen.DownloadV2.DownloadCollectionRecord>>
-  tracksByScope?: Record<string, Record<string, AnyListen.DownloadV2.DownloadCollectionTrackRecord[]>>
+  collectionsByScope?: Record<string, Record<string, Koda.DownloadV2.DownloadCollectionRecord>>
+  tracksByScope?: Record<string, Record<string, Koda.DownloadV2.DownloadCollectionTrackRecord[]>>
   delayMs?: number
 } = {}) => {
   const calls: RecordedCall[] = []
@@ -237,7 +237,7 @@ test('auto-syncs love playlist on add and remove (matching musicInfo.id without 
 
   const enqueueCalls = calls.filter((c) => c.method === 'enqueueCollection')
   assert.equal(enqueueCalls.length, 1)
-  const req = enqueueCalls[0].args[0] as AnyListen.DownloadV2.EnqueueCollectionRequest
+  const req = enqueueCalls[0].args[0] as Koda.DownloadV2.EnqueueCollectionRequest
   assert.equal(req.collection.collectionId, 'user:love')
   assert.equal(req.collection.kind, 'user')
   assert.equal(req.collection.sourceListId, LIST_IDS.LOVE)
@@ -259,7 +259,7 @@ test('auto-syncs general user playlists on add/rename/overwrite/move/clear/delet
   const t2 = makeTrack('kw', '2')
   const t3 = makeTrack('kw', '3')
 
-  const lists = new Map<string, AnyListen.List.MyListInfo>([
+  const lists = new Map<string, Koda.List.MyListInfo>([
     ['custom_1', makeGeneralList('custom_1', 'Old Name')],
     ['custom_2', makeGeneralList('custom_2', 'Second List')],
   ])
@@ -317,25 +317,25 @@ test('auto-syncs general user playlists on add/rename/overwrite/move/clear/delet
   assert.deepEqual(metaCalls[0].args, ['user:custom_1', { name: 'Renamed List' }])
 
   const overwriteEnqueues = calls.filter(
-    (c) => c.method === 'enqueueCollection' && (c.args[0] as AnyListen.DownloadV2.EnqueueCollectionRequest).collection.collectionId === 'user:custom_1'
+    (c) => c.method === 'enqueueCollection' && (c.args[0] as Koda.DownloadV2.EnqueueCollectionRequest).collection.collectionId === 'user:custom_1'
   )
   assert.equal(overwriteEnqueues.length, 1)
   assert.deepEqual(
-    (overwriteEnqueues[0].args[0] as AnyListen.DownloadV2.EnqueueCollectionRequest).tracks.map((tr) => tr.id),
+    (overwriteEnqueues[0].args[0] as Koda.DownloadV2.EnqueueCollectionRequest).tracks.map((tr) => tr.id),
     [t3.id]
   )
-  assert.equal((overwriteEnqueues[0].args[0] as AnyListen.DownloadV2.EnqueueCollectionRequest).quality, 'flac')
-  assert.equal((overwriteEnqueues[0].args[0] as AnyListen.DownloadV2.EnqueueCollectionRequest).merge, true)
+  assert.equal((overwriteEnqueues[0].args[0] as Koda.DownloadV2.EnqueueCollectionRequest).quality, 'flac')
+  assert.equal((overwriteEnqueues[0].args[0] as Koda.DownloadV2.EnqueueCollectionRequest).merge, true)
 
   const moveEnqueues = calls.filter(
-    (c) => c.method === 'enqueueCollection' && (c.args[0] as AnyListen.DownloadV2.EnqueueCollectionRequest).collection.collectionId === 'user:custom_2'
+    (c) => c.method === 'enqueueCollection' && (c.args[0] as Koda.DownloadV2.EnqueueCollectionRequest).collection.collectionId === 'user:custom_2'
   )
   assert.equal(moveEnqueues.length, 1)
   assert.deepEqual(
-    (moveEnqueues[0].args[0] as AnyListen.DownloadV2.EnqueueCollectionRequest).tracks.map((tr) => tr.id),
+    (moveEnqueues[0].args[0] as Koda.DownloadV2.EnqueueCollectionRequest).tracks.map((tr) => tr.id),
     [t1.id]
   )
-  assert.equal((moveEnqueues[0].args[0] as AnyListen.DownloadV2.EnqueueCollectionRequest).quality, '320k')
+  assert.equal((moveEnqueues[0].args[0] as Koda.DownloadV2.EnqueueCollectionRequest).quality, '320k')
 
   const detachKeysForCustom1 = calls
     .filter((c) => c.method === 'detachTrackFromCollection' && c.args[0] === 'user:custom_1')
@@ -353,7 +353,7 @@ test('Review Focus #5: strictly ignores online playlists, default, last_played, 
   const onlineList = makeOnlineList('online_saved_1', 'Online Playlist')
   const manualGeneral = makeGeneralList('manual_1', 'Manual List')
 
-  const lists = new Map<string, AnyListen.List.MyListInfo>([
+  const lists = new Map<string, Koda.List.MyListInfo>([
     ['online_saved_1', onlineList],
     ['manual_1', manualGeneral],
   ])
@@ -487,14 +487,14 @@ test('captures originating accountScope synchronously at event-firing time acros
   const beta = enqueues.find((c) => c.scope === 'device_beta')
   assert.ok(alpha, 'expected device_alpha enqueue')
   assert.ok(beta, 'expected device_beta enqueue')
-  assert.equal((alpha.args[0] as AnyListen.DownloadV2.EnqueueCollectionRequest).quality, 'flac')
+  assert.equal((alpha.args[0] as Koda.DownloadV2.EnqueueCollectionRequest).quality, 'flac')
   assert.deepEqual(
-    (alpha.args[0] as AnyListen.DownloadV2.EnqueueCollectionRequest).tracks.map((tr) => tr.id),
+    (alpha.args[0] as Koda.DownloadV2.EnqueueCollectionRequest).tracks.map((tr) => tr.id),
     ['kw_101']
   )
-  assert.equal((beta.args[0] as AnyListen.DownloadV2.EnqueueCollectionRequest).quality, '128k')
+  assert.equal((beta.args[0] as Koda.DownloadV2.EnqueueCollectionRequest).quality, '128k')
   assert.deepEqual(
-    (beta.args[0] as AnyListen.DownloadV2.EnqueueCollectionRequest).tracks.map((tr) => tr.id),
+    (beta.args[0] as Koda.DownloadV2.EnqueueCollectionRequest).tracks.map((tr) => tr.id),
     ['kw_202']
   )
 })
@@ -523,7 +523,7 @@ test('unsubscribe stops all subsequent playlist sync events', async (t) => {
 test('deleting a folder cascades removal to auto-synced child playlists missing from getAllUserLists', async (t) => {
   const child = makeGeneralList('child_1', 'Child Playlist')
   const survivor = makeGeneralList('keep_1', 'Survivor Playlist')
-  const remainingUserLists = new Map<string, AnyListen.List.MyListInfo>([
+  const remainingUserLists = new Map<string, Koda.List.MyListInfo>([
     ['child_1', child],
     ['keep_1', survivor],
   ])
@@ -547,10 +547,10 @@ test('deleting a folder cascades removal to auto-synced child playlists missing 
   const detach = attachPlaylistDownloadSync(manager, listEvents, {
     getUserListById: (id) => remainingUserLists.get(id),
     getAllUserLists: () => ({
-      defaultList: { id: LIST_IDS.DEFAULT, name: 'default' } as AnyListen.List.MyDefaultListInfo,
-      loveList: { id: LIST_IDS.LOVE, name: 'love' } as AnyListen.List.MyLoveListInfo,
-      lastPlayList: { id: LIST_IDS.LAST_PLAYED, name: 'last' } as AnyListen.List.MyLastPlayListInfo,
-      userList: [...remainingUserLists.values()] as AnyListen.List.UserListInfo[],
+      defaultList: { id: LIST_IDS.DEFAULT, name: 'default' } as Koda.List.MyDefaultListInfo,
+      loveList: { id: LIST_IDS.LOVE, name: 'love' } as Koda.List.MyLoveListInfo,
+      lastPlayList: { id: LIST_IDS.LAST_PLAYED, name: 'last' } as Koda.List.MyLastPlayListInfo,
+      userList: [...remainingUserLists.values()] as Koda.List.UserListInfo[],
     }),
   })
   t.after(detach)
@@ -568,12 +568,12 @@ test('deleting a folder cascades removal to auto-synced child playlists missing 
 })
 
 const createAsyncInMemoryDb = () => {
-  const tracks = new Map<string, AnyListen.DownloadV2.DownloadedTrackRecord>()
-  const collections = new Map<string, AnyListen.DownloadV2.DownloadCollectionRecord>()
-  const collectionTracks = new Map<string, Map<string, AnyListen.DownloadV2.DownloadCollectionTrackRecord>>()
-  const tasks = new Map<string, AnyListen.DownloadV2.DownloadTaskRecord>()
+  const tracks = new Map<string, Koda.DownloadV2.DownloadedTrackRecord>()
+  const collections = new Map<string, Koda.DownloadV2.DownloadCollectionRecord>()
+  const collectionTracks = new Map<string, Map<string, Koda.DownloadV2.DownloadCollectionTrackRecord>>()
+  const tasks = new Map<string, Koda.DownloadV2.DownloadTaskRecord>()
 
-  const buildCollectionSummary = (c: AnyListen.DownloadV2.DownloadCollectionRecord) => {
+  const buildCollectionSummary = (c: Koda.DownloadV2.DownloadCollectionRecord) => {
     const entries = [...(collectionTracks.get(c.collectionId)?.values() ?? [])]
     return {
       ...c,

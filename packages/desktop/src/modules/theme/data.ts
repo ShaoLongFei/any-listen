@@ -4,6 +4,6 @@ import { resolveDesktopTheme, type DesktopResolvedTheme } from './resolveDesktop
 
 export { resolveDesktopTheme, type DesktopResolvedTheme }
 
-export const getTheme = (skinId?: string | null): AnyListen.ThemeSetting => {
+export const getTheme = (skinId?: string | null): Koda.ThemeSetting => {
   return resolveDesktopTheme(skinId ?? appState.appSetting['theme.id']).theme
 }

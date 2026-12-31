@@ -1,4 +1,4 @@
-import { URL_SCHEME_RXP } from '@any-listen/common/constants'
+import { URL_SCHEME_RXP } from '@koda/common/constants'
 
 export const parseEnvParams = <T extends object>(): { cmdParams: T; deeplink: string | null } => {
   const cmdParams: T = {} as T

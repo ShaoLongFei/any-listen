@@ -1,5 +1,5 @@
 {
-  "extends": "@any-listen/eslint/tsconfig.node.json",
+  "extends": "@koda/eslint/tsconfig.node.json",
   "compilerOptions": {
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuildinfo",
     "checkJs": false,
@@ -10,7 +10,7 @@
     "paths": {
       "@/*": ["./src/*"]
     },
-    "types": ["@any-listen/types", "@any-listen/app", "@any-listen/nodejs/node_modules/@types/node"]
+    "types": ["@koda/types", "@koda/app", "@koda/nodejs/node_modules/@types/node"]
   },
   "include": ["src/**/*.d.ts", "src/**/*.ts", "src/**/*.js"],
   "references": [{ "path": "./tsconfig.node.json" }]

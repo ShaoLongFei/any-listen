@@ -1,8 +1,8 @@
-import { logs } from '@any-listen/app/modules/logs'
-import { proxyServerState } from '@any-listen/app/modules/proxyServer/state'
-import { workers } from '@any-listen/app/modules/worker'
-import type { HostAdapter } from '@any-listen/host-core/adapter'
-import { joinPath } from '@any-listen/nodejs'
+import { logs } from '@koda/app/modules/logs'
+import { proxyServerState } from '@koda/app/modules/proxyServer/state'
+import { workers } from '@koda/app/modules/worker'
+import type { HostAdapter } from '@koda/host-core/adapter'
+import { joinPath } from '@koda/nodejs'
 
 import { appEvent } from '@/app/event'
 import { appState } from '@/app/state'
@@ -16,7 +16,7 @@ import { getDesktopHostBridge } from './hostBridge'
 
 export { assertDesktopMainSession }
 
-const safeInvoke = (invoke: (client: AnyListen.IPC.ClientIPC) => Promise<unknown> | void) => {
+const safeInvoke = (invoke: (client: Koda.IPC.ClientIPC) => Promise<unknown> | void) => {
   const ipc = getDesktopHostBridge().getRendererIPC()
   if (!ipc) return
   try {
@@ -122,14 +122,14 @@ export function createDesktopHostAdapter(): HostAdapter<Electron.IpcMainEvent> {
         }
       },
       async restartExtensionWorker(exposedFuncs) {
-        await startExtensionServiceWorker(exposedFuncs as AnyListen.IPCExtension.MainIPCActions)
+        await startExtensionServiceWorker(exposedFuncs as Koda.IPCExtension.MainIPCActions)
       },
       ui: {
         async showMessageBox(extId, options) {
           const { boxTools, getRendererIPC } = getDesktopHostBridge()
           const ipc = getRendererIPC()
           if (!ipc) throw new Error('Desktop renderer IPC not initialized')
-          const opts = options as AnyListen.IPCCommon.MessageDialogOptions
+          const opts = options as Koda.IPCCommon.MessageDialogOptions
           if (opts.modal) {
             return boxTools.showBox('', extId, async () => {
               return ipc.showMessageBox('', extId, opts)
@@ -155,7 +155,7 @@ export function createDesktopHostAdapter(): HostAdapter<Electron.IpcMainEvent> {
           const { boxTools, getRendererIPC } = getDesktopHostBridge()
           const ipc = getRendererIPC()
           if (!ipc) throw new Error('Desktop renderer IPC not initialized')
-          const opts = options as Omit<AnyListen.IPCCommon.InputDialogOptions, 'validateInput'>
+          const opts = options as Omit<Koda.IPCCommon.InputDialogOptions, 'validateInput'>
           return boxTools.showBox('', extId, async () => {
             return ipc.showInputBox('', extId, opts, undefined)
           })
@@ -172,7 +172,7 @@ export function createDesktopHostAdapter(): HostAdapter<Electron.IpcMainEvent> {
           const { boxTools, getRendererIPC } = getDesktopHostBridge()
           const ipc = getRendererIPC()
           if (!ipc) throw new Error('Desktop renderer IPC not initialized')
-          const opts = options as AnyListen.IPCCommon.OpenDialogOptions
+          const opts = options as Koda.IPCCommon.OpenDialogOptions
           return boxTools.showBox('', extId, async () => {
             return ipc.showOpenBox('', extId, opts)
           })
@@ -189,7 +189,7 @@ export function createDesktopHostAdapter(): HostAdapter<Electron.IpcMainEvent> {
           const { boxTools, getRendererIPC } = getDesktopHostBridge()
           const ipc = getRendererIPC()
           if (!ipc) throw new Error('Desktop renderer IPC not initialized')
-          const opts = options as AnyListen.IPCCommon.SaveDialogOptions
+          const opts = options as Koda.IPCCommon.SaveDialogOptions
           return boxTools.showBox('', extId, async () => {
             return ipc.showSaveBox('', extId, opts)
           })

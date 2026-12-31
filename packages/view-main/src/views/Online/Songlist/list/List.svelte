@@ -5,10 +5,10 @@
   import { untrack } from 'svelte'
   import Songlist from './Songlist.svelte'
   import { songlistUrlParamKeyMap } from '../shared.svelte'
-  import { generateId } from '@any-listen/common/common'
+  import { generateId } from '@koda/common/common'
 
   let { source }: { source?: SourceType } = $props()
-  let list = $state.raw<AnyListen.Resource.SongListItem[]>([])
+  let list = $state.raw<Koda.Resource.SongListItem[]>([])
   let listInfo = $state<{
     total: number
     page: number

@@ -4,7 +4,7 @@ log.transports.file.level = 'info'
 
 export { log }
 
-export const logger: AnyListen.Logger = {
+export const logger: Koda.Logger = {
   debug(message, ...args) {
     log.debug(message, ...args)
   },

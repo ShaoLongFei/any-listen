@@ -80,7 +80,7 @@ export class DownloadWorker {
     this.assetTracker = opts.assetTracker
   }
 
-  async runWorker(worker: ActiveWorker, task: AnyListen.DownloadV2.DownloadTaskRecord): Promise<void> {
+  async runWorker(worker: ActiveWorker, task: Koda.DownloadV2.DownloadTaskRecord): Promise<void> {
     const { scope, controller } = worker
     let adoptedAudioKey: string | null = null
     let adoptedCoverKey: string | null = null
@@ -105,7 +105,7 @@ export class DownloadWorker {
       const candidates = qualityFallbackChain(task.requestedQuality)
       let downloaded: {
         audioFileKey: string
-        actualQuality: AnyListen.DownloadV2.DownloadQuality
+        actualQuality: Koda.DownloadV2.DownloadQuality
         audioExt: string
         audioSizeBytes: number
       } | null = null
@@ -359,7 +359,7 @@ export class DownloadWorker {
 
   private async finishWithoutOverwrite(
     scope: string,
-    task: AnyListen.DownloadV2.DownloadTaskRecord,
+    task: Koda.DownloadV2.DownloadTaskRecord,
     currentWorkerKey?: string
   ): Promise<void> {
     await this.scheduler.withScopeMutationLock(scope, async () => {
@@ -387,7 +387,7 @@ export class DownloadWorker {
 
   private async handleWorkerFailure(
     scope: string,
-    task: AnyListen.DownloadV2.DownloadTaskRecord,
+    task: Koda.DownloadV2.DownloadTaskRecord,
     err: unknown,
     currentWorkerKey?: string
   ): Promise<void> {
@@ -419,7 +419,7 @@ export class DownloadWorker {
           status: 'failed',
           errorMessage: message,
         })
-        const colStatus: AnyListen.DownloadV2.DownloadCollectionTrackStatus = existingHasValidFile
+        const colStatus: Koda.DownloadV2.DownloadCollectionTrackStatus = existingHasValidFile
           ? 'completed'
           : 'failed'
         for (const colId of latestTask.targetCollections) {

@@ -16,7 +16,7 @@ import { createPlayerModule, type PlayerModuleDeps } from './player'
 import { createResourcesModule, type ResourcesModuleDeps } from './resources'
 
 export interface SharedHostModulesOptions {
-  defaultHotKey: AnyListen.HotKey.HotKeyConfigAll
+  defaultHotKey: Koda.HotKey.HotKeyConfigAll
   music?: MusicModuleDeps
   player?: PlayerModuleDeps
   musicList?: MusicListModuleDeps

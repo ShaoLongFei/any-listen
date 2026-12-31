@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import type { request as rawRequest } from '@any-listen/nodejs/request'
+import type { request as rawRequest } from '@koda/nodejs/request'
 
 import catalog from '../../../scripts/sourceCatalog/manifest.json'
 import { assertValidBoundary, parseUpstreamMusicUrl } from '../../utils/boundarySchemas'
@@ -16,7 +16,7 @@ export interface SourceScriptDescriptor {
   sources: Record<string, string[]>
 }
 
-export const toLXMusicInfo = (minfo: AnyListen.Music.MusicInfoOnline): Record<string, unknown> => {
+export const toLXMusicInfo = (minfo: Koda.Music.MusicInfoOnline): Record<string, unknown> => {
   const oInfo: Record<string, unknown> = {
     name: minfo.name,
     singer: minfo.singer,
@@ -76,7 +76,7 @@ export const resolveLxSourceRoot = (customRoot?: string): string => {
   throw new Error(`Built-in LX source assets not found (searched: ${candidates.join(', ')})`)
 }
 
-const QUALITY_ORDER: AnyListen.Music.Quality[] = ['128k', '192k', '320k', 'wav', 'flac', 'flac24bit', 'dolby', 'master']
+const QUALITY_ORDER: Koda.Music.Quality[] = ['128k', '192k', '320k', 'wav', 'flac', 'flac24bit', 'dolby', 'master']
 
 export interface BuiltInSourceEngineOptions {
   assetsRoot?: string
@@ -171,7 +171,7 @@ export class BuiltInSourceEngine {
 
   async resolve(
     scriptId: string,
-    musicInfo: AnyListen.Music.MusicInfoOnline,
+    musicInfo: Koda.Music.MusicInfoOnline,
     quality = '128k'
   ): Promise<{ url: string; quality: string }> {
     await this.init()
@@ -186,11 +186,11 @@ export class BuiltInSourceEngine {
   }
 
   async getMusicUrl(
-    musicInfo: AnyListen.Music.MusicInfoOnline,
+    musicInfo: Koda.Music.MusicInfoOnline,
     requestedQuality = '128k'
   ): Promise<{ url: string; quality: string }> {
     await this.init()
-    const startIdx = Math.max(0, QUALITY_ORDER.indexOf(requestedQuality as AnyListen.Music.Quality))
+    const startIdx = Math.max(0, QUALITY_ORDER.indexOf(requestedQuality as Koda.Music.Quality))
     const qualitiesToTry = QUALITY_ORDER.slice(0, startIdx + 1).reverse()
     const tried = new Set<string>()
     let lastError: unknown = new Error('No built-in source script available')

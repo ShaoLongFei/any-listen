@@ -1,8 +1,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
-import { STORE_NAMES } from '@any-listen/common/constants'
-import Store from '@any-listen/nodejs/Store'
+import { STORE_NAMES } from '@koda/common/constants'
+import Store from '@koda/nodejs/Store'
 
 import { appState } from '@/app/app'
 import { log } from '@/app/shared/log'

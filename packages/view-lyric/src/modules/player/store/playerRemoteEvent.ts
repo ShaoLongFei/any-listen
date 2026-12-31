@@ -4,7 +4,7 @@ import * as commit from './commit'
 import { playerEvent } from './event'
 
 export const registerPlayerRemoteEvent = () => {
-  let preStatus: AnyListen.IPCPlayer.PlayerStatus = 'stopped'
+  let preStatus: Koda.IPCPlayer.PlayerStatus = 'stopped'
   return playerEventRemote.on((action): void => {
     switch (action.action) {
       case 'status': {

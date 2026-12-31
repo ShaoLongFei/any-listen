@@ -95,7 +95,7 @@ export class DownloadManager {
     this.scheduler.notifyForegroundPlaybackActive(active)
   }
 
-  async getOverview(scope: string): Promise<AnyListen.DownloadV2.DownloadOverview> {
+  async getOverview(scope: string): Promise<Koda.DownloadV2.DownloadOverview> {
     const overview = await this.scheduler.runInScope(scope, () => this.deps.db.dlGetOverview())
     return {
       ...overview,
@@ -108,14 +108,14 @@ export class DownloadManager {
   async getCollection(
     scope: string,
     collectionId: string
-  ): Promise<AnyListen.DownloadV2.DownloadCollectionRecord | null> {
+  ): Promise<Koda.DownloadV2.DownloadCollectionRecord | null> {
     return this.scheduler.runInScope(scope, () => this.deps.db.dlGetCollection(collectionId))
   }
 
   async findAutoSyncCollectionByUserListId(
     scope: string,
     userListId: string
-  ): Promise<AnyListen.DownloadV2.DownloadCollectionRecord | null> {
+  ): Promise<Koda.DownloadV2.DownloadCollectionRecord | null> {
     return this.scheduler.runInScope(scope, () => this.deps.db.dlFindAutoSyncCollectionByUserListId(userListId))
   }
 
@@ -124,13 +124,13 @@ export class DownloadManager {
     collectionId: string,
     patch: {
       name?: string
-      preferredQuality?: AnyListen.DownloadV2.DownloadQuality
+      preferredQuality?: Koda.DownloadV2.DownloadQuality
       autoSync?: boolean
       totalCount?: number
       coverFileKey?: string | null
       coverUrl?: string | null
     }
-  ): Promise<AnyListen.DownloadV2.DownloadCollectionRecord | null> {
+  ): Promise<Koda.DownloadV2.DownloadCollectionRecord | null> {
     const updated = await this.scheduler.withScopeMutationLock(scope, () =>
       this.deps.db.dlUpdateCollectionMeta(collectionId, patch)
     )
@@ -143,7 +143,7 @@ export class DownloadManager {
   async getCollectionTracks(
     scope: string,
     collectionId: string
-  ): Promise<AnyListen.DownloadV2.DownloadCollectionTrackRecord[]> {
+  ): Promise<Koda.DownloadV2.DownloadCollectionTrackRecord[]> {
     const tracks = await this.scheduler.runInScope(scope, () => this.deps.db.dlGetCollectionTracks(collectionId))
     return tracks.map((ct) =>
       ct.track && this.assetTracker.isMissing(scope, ct.trackKey)
@@ -152,7 +152,7 @@ export class DownloadManager {
     )
   }
 
-  async enqueueTracks(scope: string, req: AnyListen.DownloadV2.EnqueueTracksRequest): Promise<void> {
+  async enqueueTracks(scope: string, req: Koda.DownloadV2.EnqueueTracksRequest): Promise<void> {
     const asSingle = req.asSingle !== false
     const items = dedupeTracks(req.tracks)
     if (items.length === 0) return
@@ -174,7 +174,7 @@ export class DownloadManager {
     }
   }
 
-  async enqueueCollection(scope: string, req: AnyListen.DownloadV2.EnqueueCollectionRequest): Promise<void> {
+  async enqueueCollection(scope: string, req: Koda.DownloadV2.EnqueueCollectionRequest): Promise<void> {
     const { collection, quality } = req
     if (isForbiddenCollectionId(collection.sourceListId) || isForbiddenCollectionId(collection.collectionId)) {
       throw new Error(`Collection "${collection.sourceListId}" cannot be downloaded`)
@@ -190,7 +190,7 @@ export class DownloadManager {
         const newItems = items.filter(({ trackKey }) => !existingKeys.has(trackKey))
         if (newItems.length === 0) return []
         const nextPos = existingTracks.reduce((max, t) => Math.max(max, t.position), -1) + 1
-        const colRecord: AnyListen.DownloadV2.DownloadCollectionRecord = {
+        const colRecord: Koda.DownloadV2.DownloadCollectionRecord = {
           ...existingCol,
           name: collection.name || existingCol.name,
           author: collection.author ?? existingCol.author ?? null,
@@ -201,7 +201,7 @@ export class DownloadManager {
           totalCount: existingTracks.length + newItems.length,
           updatedAt: now,
         }
-        const trackRecords: AnyListen.DownloadV2.DownloadCollectionTrackRecord[] = newItems.map(
+        const trackRecords: Koda.DownloadV2.DownloadCollectionTrackRecord[] = newItems.map(
           ({ trackKey, track }, index) => ({
             collectionId: collection.collectionId,
             trackKey,
@@ -215,7 +215,7 @@ export class DownloadManager {
         return newItems
       }
 
-      const colRecord: AnyListen.DownloadV2.DownloadCollectionRecord = {
+      const colRecord: Koda.DownloadV2.DownloadCollectionRecord = {
         collectionId: collection.collectionId,
         kind: collection.kind,
         sourceListId: collection.sourceListId,
@@ -231,7 +231,7 @@ export class DownloadManager {
         createdAt: existingCol?.createdAt ?? now,
         updatedAt: now,
       }
-      const trackRecords: AnyListen.DownloadV2.DownloadCollectionTrackRecord[] = items.map(({ trackKey, track }, index) => ({
+      const trackRecords: Koda.DownloadV2.DownloadCollectionTrackRecord[] = items.map(({ trackKey, track }, index) => ({
         collectionId: collection.collectionId,
         trackKey,
         position: index,
@@ -272,7 +272,7 @@ export class DownloadManager {
   async upgradeCollectionQuality(
     scope: string,
     collectionId: string,
-    newQuality: AnyListen.DownloadV2.DownloadQuality
+    newQuality: Koda.DownloadV2.DownloadQuality
   ): Promise<void> {
     const colTracks = await this.scheduler.withScopeMutationLock(scope, async () => {
       const col = await this.deps.db.dlGetCollection(collectionId)
@@ -427,11 +427,11 @@ export class DownloadManager {
   private async upsertQueuedTask(
     scope: string,
     trackKey: string,
-    track: AnyListen.Music.MusicInfo,
-    quality: AnyListen.DownloadV2.DownloadQuality,
+    track: Koda.Music.MusicInfo,
+    quality: Koda.DownloadV2.DownloadQuality,
     targetSingle: boolean,
     targetCollections: string[]
-  ): Promise<AnyListen.DownloadV2.DownloadTaskRecord> {
+  ): Promise<Koda.DownloadV2.DownloadTaskRecord> {
     const now = Date.now()
     return this.scheduler.withScopeMutationLock(scope, () =>
       this.deps.db.dlUpsertTask({
@@ -457,7 +457,7 @@ export class DownloadManager {
     )
   }
 
-  private async releaseOrphanAssets(scope: string, orphans: AnyListen.DownloadV2.DownloadOrphanAsset[]): Promise<void> {
+  private async releaseOrphanAssets(scope: string, orphans: Koda.DownloadV2.DownloadOrphanAsset[]): Promise<void> {
     for (const orphan of orphans) {
       this.assetTracker.clearMissing(scope, orphan.trackKey)
       if (orphan.audioFileKey) {

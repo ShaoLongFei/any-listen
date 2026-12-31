@@ -1,4 +1,4 @@
-import _Event, { type EventType } from '@any-listen/nodejs/Event'
+import _Event, { type EventType } from '@koda/nodejs/Event'
 
 import type { DBSeriveTypes } from '../worker/utils'
 
@@ -37,7 +37,7 @@ export class Event extends _Event {
    * @param listData 列表数据
    * @param isRemote 是否属于远程操作
    */
-  async list_data_overwrite(listData: AnyListen.List.ListDataFull, isRemote = false) {
+  async list_data_overwrite(listData: Koda.List.ListDataFull, isRemote = false) {
     await dbService.breakChangeBackup()
     await dbService.listDataOverwrite(listData)
     this.emitEvent('list_data_overwrite', listData, isRemote)
@@ -51,7 +51,7 @@ export class Event extends _Event {
    * @param lists 列表信息
    * @param isRemote 是否属于远程操作
    */
-  async list_create(position: number, lists: AnyListen.List.UserListInfo[], isRemote = false) {
+  async list_create(position: number, lists: Koda.List.UserListInfo[], isRemote = false) {
     await dbService.createUserLists(position, lists)
     this.emitEvent('list_create', position, lists, isRemote)
     this.list_changed()
@@ -74,7 +74,7 @@ export class Event extends _Event {
    * @param isSync 是否为同步操作
    * @param isRemote 是否属于远程操作
    */
-  async list_update(lists: AnyListen.List.MyListInfo[], isSync = false, isRemote = false) {
+  async list_update(lists: Koda.List.MyListInfo[], isSync = false, isRemote = false) {
     if (!isSync && !isRemote) {
       await dbService.updateUserLists(lists)
     }
@@ -147,7 +147,7 @@ export class Event extends _Event {
    * @param musicInfos 音乐信息
    * @param isRemote 是否属于远程操作
    */
-  async list_music_overwrite(listId: string, musicInfos: AnyListen.Music.MusicInfo[], isRemote = false) {
+  async list_music_overwrite(listId: string, musicInfos: Koda.Music.MusicInfo[], isRemote = false) {
     await dbService.musicOverwrite(listId, musicInfos)
     this.emitEvent('list_music_overwrite', listId, musicInfos, isRemote)
     this.list_music_changed([listId])
@@ -163,8 +163,8 @@ export class Event extends _Event {
    */
   async list_music_add(
     listId: string,
-    musicInfos: AnyListen.Music.MusicInfo[],
-    addMusicLocationType: AnyListen.AddMusicLocationType,
+    musicInfos: Koda.Music.MusicInfo[],
+    addMusicLocationType: Koda.AddMusicLocationType,
     isRemote = false
   ) {
     await dbService.musicsAdd(listId, musicInfos, addMusicLocationType)
@@ -184,8 +184,8 @@ export class Event extends _Event {
   async list_music_move(
     fromId: string,
     toId: string,
-    musicInfos: AnyListen.Music.MusicInfo[],
-    addMusicLocationType: AnyListen.AddMusicLocationType,
+    musicInfos: Koda.Music.MusicInfo[],
+    addMusicLocationType: Koda.AddMusicLocationType,
     isRemote = false
   ) {
     await dbService.musicsMove(fromId, toId, musicInfos, addMusicLocationType)
@@ -214,7 +214,7 @@ export class Event extends _Event {
    * @param musicInfos 歌曲&列表信息
    * @param isRemote 是否属于远程操作
    */
-  async list_music_update(musicInfos: AnyListen.IPCList.ListActionMusicUpdate, isRemote = false) {
+  async list_music_update(musicInfos: Koda.IPCList.ListActionMusicUpdate, isRemote = false) {
     await dbService.musicsUpdate(musicInfos)
     this.emitEvent('list_music_update', musicInfos, isRemote)
     this.list_changed()
@@ -226,9 +226,9 @@ export class Event extends _Event {
    * @param musicId
    * @param pic
    */
-  async list_music_update_pic(listId: string, musicInfo: AnyListen.Music.MusicInfo) {
+  async list_music_update_pic(listId: string, musicInfo: Koda.Music.MusicInfo) {
     const newInfo = await dbService.musicPicUpdate(listId, musicInfo.id, musicInfo.meta.picUrl || '')
-    const info: AnyListen.IPCList.ListActionMusicUpdate = [{ id: listId, musicInfo: newInfo || musicInfo }]
+    const info: Koda.IPCList.ListActionMusicUpdate = [{ id: listId, musicInfo: newInfo || musicInfo }]
     this.emitEvent('list_music_update_pic', info, false)
     this.list_changed()
     this.emitEvent('listAction', { action: 'list_music_update', data: info })
@@ -239,9 +239,9 @@ export class Event extends _Event {
    * @param listId
    * @param musicInfo
    */
-  async list_music_base_info_update(listId: string, musicInfos: AnyListen.Music.MusicInfo[]) {
+  async list_music_base_info_update(listId: string, musicInfos: Koda.Music.MusicInfo[]) {
     const newInfos = await dbService.musicBaseInfosUpdate(listId, musicInfos)
-    const info: AnyListen.IPCList.ListActionMusicUpdate = newInfos.map((musicInfo) => ({ id: listId, musicInfo }))
+    const info: Koda.IPCList.ListActionMusicUpdate = newInfos.map((musicInfo) => ({ id: listId, musicInfo }))
     this.emitEvent('list_music_update', info, false)
     this.list_changed()
     this.emitEvent('listAction', { action: 'list_music_update', data: info })
@@ -276,7 +276,7 @@ export class Event extends _Event {
    * 列表操作
    * @param action
    */
-  async listAction(action: AnyListen.IPCList.ActionList) {
+  async listAction(action: Koda.IPCList.ActionList) {
     switch (action.action) {
       case 'list_data_overwrite':
         await this.list_data_overwrite(action.data)

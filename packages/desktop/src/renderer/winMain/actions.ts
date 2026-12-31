@@ -1,4 +1,4 @@
-import { IPC_CHANNEL_NAMES } from '@any-listen/common/constants'
+import { IPC_CHANNEL_NAMES } from '@koda/common/constants'
 
 import { getWebContents } from './main'
 import { rendererIPC } from './rendererEvent'

@@ -1,4 +1,4 @@
-declare namespace AnyListen {
+declare namespace Koda {
   namespace IPCResource {
     interface MusicListResult {
       list: Music.MusicInfoOnline[]

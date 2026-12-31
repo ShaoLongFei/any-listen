@@ -1,4 +1,4 @@
-import WebEvent, { type EventType } from '@any-listen/web/Event'
+import WebEvent, { type EventType } from '@koda/web/Event'
 
 class Event extends WebEvent {
   emitEvent<K extends keyof EventMethods>(eventName: K, ...args: unknown[]) {
@@ -45,7 +45,7 @@ class Event extends WebEvent {
     this.emitEvent('scrollListTo', listId, musicId)
   }
 
-  localeChanged(locale: AnyListen.AppSetting['common.langId']) {
+  localeChanged(locale: Koda.AppSetting['common.langId']) {
     this.emitEvent('localeChanged', locale)
   }
 }

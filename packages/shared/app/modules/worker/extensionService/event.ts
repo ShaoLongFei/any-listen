@@ -1,15 +1,15 @@
-import _Event, { type EventType2 } from '@any-listen/nodejs/Event'
+import _Event, { type EventType2 } from '@koda/nodejs/Event'
 
 export class Event extends _Event {
   emitEvent<K extends keyof EventMethods>(eventName: K, ...args: unknown[]) {
     this.emit(eventName, ...args)
   }
 
-  localeChanged(locale: AnyListen.Locale) {
+  localeChanged(locale: Koda.Locale) {
     this.emit('localeChanged', locale)
   }
 
-  extensionEvent(action: AnyListen.IPCExtension.EventExtension) {
+  extensionEvent(action: Koda.IPCExtension.EventExtension) {
     this.emit('extensionEvent', action)
   }
 
@@ -77,7 +77,7 @@ export class Event extends _Event {
     this.emitEvent('listChanged')
   }
 
-  listAdd(extension: AnyListen.Extension.Extension) {
+  listAdd(extension: Koda.Extension.Extension) {
     this.emitEvent('listAdd', extension)
     this.extensionEvent({ action: 'listAdd', data: extension })
     this.listChanged()
@@ -89,24 +89,24 @@ export class Event extends _Event {
     this.listChanged()
   }
 
-  listUpdate(extension: AnyListen.Extension.Extension) {
+  listUpdate(extension: Koda.Extension.Extension) {
     this.emitEvent('listUpdate', extension)
     this.extensionEvent({ action: 'listUpdate', data: extension })
     this.listChanged()
   }
 
-  listSet(extensions: AnyListen.Extension.Extension[]) {
+  listSet(extensions: Koda.Extension.Extension[]) {
     this.emitEvent('listSet', extensions)
     this.extensionEvent({ action: 'listSet', data: extensions })
     this.listChanged()
   }
 
-  logOutput(info: AnyListen.Extension.LogInfo) {
+  logOutput(info: Koda.Extension.LogInfo) {
     this.emitEvent('logOutput', info)
     this.extensionEvent({ action: 'logOutput', data: info })
   }
 
-  resourceUpdated(list: AnyListen.Extension.ResourceList) {
+  resourceUpdated(list: Koda.Extension.ResourceList) {
     this.emitEvent('resourceUpdated', list)
     this.extensionEvent({ action: 'resourceUpdated', data: list })
   }
@@ -116,19 +116,19 @@ export class Event extends _Event {
     this.extensionEvent({ action: 'extenstionSettingUpdated', data: { id: extId, keys, setting } })
   }
 
-  musicListAction(action: AnyListen.IPCList.ActionList) {
+  musicListAction(action: Koda.IPCList.ActionList) {
     this.emitEvent('musicListAction', action)
   }
 
-  playerEvent(event: AnyListen.IPCPlayer.PlayerEvent) {
+  playerEvent(event: Koda.IPCPlayer.PlayerEvent) {
     this.emitEvent('playerEvent', event)
   }
 
-  playListAction(action: AnyListen.IPCPlayer.PlayListAction) {
+  playListAction(action: Koda.IPCPlayer.PlayListAction) {
     this.emitEvent('playListAction', action)
   }
 
-  playHistoryListAction(action: AnyListen.IPCPlayer.PlayHistoryListAction) {
+  playHistoryListAction(action: Koda.IPCPlayer.PlayHistoryListAction) {
     this.emitEvent('playHistoryListAction', action)
   }
 
@@ -144,7 +144,7 @@ export class Event extends _Event {
     this.extensionEvent({ action: 'newVersionInfoUpdated', data: info })
   }
 
-  trustListUpdated(info: AnyListen.IPCExtension.OnlineTrustListResult['data']) {
+  trustListUpdated(info: Koda.IPCExtension.OnlineTrustListResult['data']) {
     this.emitEvent('trustListUpdated', info)
   }
 }

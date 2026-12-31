@@ -14,7 +14,7 @@ export interface RoamTrackReason {
 }
 
 export interface RoamTrackItem {
-  musicInfo: AnyListen.Music.MusicInfo
+  musicInfo: Koda.Music.MusicInfo
   reason: RoamTrackReason
   score: number
 }
@@ -67,12 +67,12 @@ export interface RoamPlayCountRow {
   count: number
   time: number
   updatedAt?: number
-  musicInfo?: AnyListen.Music.MusicInfo | null
+  musicInfo?: Koda.Music.MusicInfo | null
 }
 
 export interface RoamSeedSnapshot {
-  loveTracks: AnyListen.Music.MusicInfo[]
-  libraryTracks: AnyListen.Music.MusicInfo[]
+  loveTracks: Koda.Music.MusicInfo[]
+  libraryTracks: Koda.Music.MusicInfo[]
   playCounts: RoamPlayCountRow[]
   dislikeRules: RoamDislikeRule[]
   profile: RoamProfileData
@@ -91,7 +91,7 @@ export interface RoamProfileSummary {
 
 export interface RoamStartRequest {
   mode?: RoamMode
-  seedTrack?: AnyListen.Music.MusicInfo | null
+  seedTrack?: Koda.Music.MusicInfo | null
   coldStartTags?: string[]
 }
 
@@ -112,7 +112,7 @@ export interface RoamNextBatchRequest {
 
 export interface RoamFeedbackRequest {
   sessionId?: string
-  musicInfo: AnyListen.Music.MusicInfo
+  musicInfo: Koda.Music.MusicInfo
   event: RoamFeedbackType
   listenedSeconds?: number
   durationSeconds?: number

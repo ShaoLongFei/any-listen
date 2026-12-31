@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { VIRTUAL_PROTOCOL } from '@any-listen/common/tools'
+import { VIRTUAL_PROTOCOL } from '@koda/common/tools'
 
 import {
   assertValidBoundary,

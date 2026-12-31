@@ -1,5 +1,5 @@
 {
-  "extends": "@any-listen/eslint/tsconfig.node.json",
+  "extends": "@koda/eslint/tsconfig.node.json",
   "compilerOptions": {
     // "typeRoots": [
     //   "./types"
@@ -11,7 +11,7 @@
     "module": "nodenext",
     "target": "ESNext",
     "checkJs": true,
-    "types": ["@any-listen/types", "@any-listen/nodejs/node_modules/@types/node"]
+    "types": ["@koda/types", "@koda/nodejs/node_modules/@types/node"]
   },
   "include": ["**/*.d.ts", "**/*.ts", "**/*.js"]
 }

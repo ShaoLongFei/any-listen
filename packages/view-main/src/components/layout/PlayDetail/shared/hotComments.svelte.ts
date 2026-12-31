@@ -6,16 +6,16 @@ import { isShowPlayDetail } from '@/modules/playDetail/reactive.svelte'
 export interface TrackHotCommentsState {
   trackId: string
   loading: boolean
-  comments: AnyListen.Resource.MusicCommentItem[]
-  musicInfo: AnyListen.Music.MusicInfo | null
+  comments: Koda.Resource.MusicCommentItem[]
+  musicInfo: Koda.Music.MusicInfo | null
 }
 
-const memoryCache = new Map<string, AnyListen.Resource.MusicCommentItem[]>()
+const memoryCache = new Map<string, Koda.Resource.MusicCommentItem[]>()
 const MAX_CACHE = 30
 
-const sanitizeComments = (items: AnyListen.Resource.MusicCommentItem[]): AnyListen.Resource.MusicCommentItem[] => {
+const sanitizeComments = (items: Koda.Resource.MusicCommentItem[]): Koda.Resource.MusicCommentItem[] => {
   const seen = new Set<string>()
-  const out: AnyListen.Resource.MusicCommentItem[] = []
+  const out: Koda.Resource.MusicCommentItem[] = []
   for (const item of items) {
     const cleanText = (item.text || '').replace(/\s+/g, ' ').trim()
     if (!cleanText || seen.has(item.id)) continue

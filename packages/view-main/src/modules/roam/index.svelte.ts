@@ -1,4 +1,4 @@
-import { createPlayMusicInfoList } from '@any-listen/common/tools'
+import { createPlayMusicInfoList } from '@koda/common/tools'
 
 import { onRelease } from '@/modules/app/shared'
 import { onPlayerCreated } from '@/modules/player/shared'
@@ -29,22 +29,22 @@ export const isRoamListId = (listId: string | null | undefined): listId is strin
 
 export const roamState = $state({
   sessionId: '',
-  mode: 'default' as AnyListen.IPCPlayer.RoamMode,
+  mode: 'default' as Koda.IPCPlayer.RoamMode,
   loading: false,
   replenishing: false,
   error: '',
   seedSummary: '',
   degraded: false,
   pivotedNotice: '',
-  profile: null as AnyListen.IPCPlayer.RoamProfileSummary | null,
+  profile: null as Koda.IPCPlayer.RoamProfileSummary | null,
   selectedColdTags: [] as string[],
-  reasonByTrackId: {} as Record<string, AnyListen.IPCPlayer.RoamTrackReason>,
+  reasonByTrackId: {} as Record<string, Koda.IPCPlayer.RoamTrackReason>,
 })
 
 let pivotNoticeTimer: ReturnType<typeof setTimeout> | null = null
 let activeTrackTracker: {
   trackId: string
-  musicInfo: AnyListen.Music.MusicInfo | null
+  musicInfo: Koda.Music.MusicInfo | null
   listenedSec: number
   durationSec: number
   lastTime: number
@@ -69,7 +69,7 @@ const flashPivotNotice = (text: string) => {
   }, 4200)
 }
 
-const registerTrackReasons = (items: AnyListen.IPCPlayer.RoamTrackItem[]) => {
+const registerTrackReasons = (items: Koda.IPCPlayer.RoamTrackItem[]) => {
   const next = { ...roamState.reasonByTrackId }
   for (const item of items) {
     next[item.musicInfo.id] = item.reason
@@ -84,12 +84,12 @@ const registerTrackReasons = (items: AnyListen.IPCPlayer.RoamTrackItem[]) => {
   roamState.reasonByTrackId = next
 }
 
-export const getTrackRoamReason = (musicId: string | null | undefined): AnyListen.IPCPlayer.RoamTrackReason | null => {
+export const getTrackRoamReason = (musicId: string | null | undefined): Koda.IPCPlayer.RoamTrackReason | null => {
   if (!musicId) return null
   return roamState.reasonByTrackId[musicId] ?? null
 }
 
-export const loadRoamProfile = async (): Promise<AnyListen.IPCPlayer.RoamProfileSummary | null> => {
+export const loadRoamProfile = async (): Promise<Koda.IPCPlayer.RoamProfileSummary | null> => {
   try {
     const profile = await roamGetProfile()
     roamState.profile = profile
@@ -112,12 +112,12 @@ export const toggleColdTag = (tag: string) => {
 }
 
 export const startRoam = async (options?: {
-  mode?: AnyListen.IPCPlayer.RoamMode
-  seedTrack?: AnyListen.Music.MusicInfo | null
+  mode?: Koda.IPCPlayer.RoamMode
+  seedTrack?: Koda.Music.MusicInfo | null
   coldStartTags?: string[]
 }): Promise<boolean> => {
   if (roamState.loading) return false
-  const targetMode: AnyListen.IPCPlayer.RoamMode = options?.seedTrack ? 'seed' : options?.mode ?? roamState.mode
+  const targetMode: Koda.IPCPlayer.RoamMode = options?.seedTrack ? 'seed' : options?.mode ?? roamState.mode
   roamState.loading = true
   roamState.error = ''
 
@@ -157,7 +157,7 @@ export const startRoam = async (options?: {
   }
 }
 
-export const switchRoamMode = async (mode: Exclude<AnyListen.IPCPlayer.RoamMode, 'seed'>) => {
+export const switchRoamMode = async (mode: Exclude<Koda.IPCPlayer.RoamMode, 'seed'>) => {
   const prevMode = roamState.mode
   roamState.mode = mode
   if (isRoamListId(playerState.playInfo.listId)) {
@@ -233,11 +233,11 @@ export const roamDislikeCurrent = async () => {
 }
 
 export const getUpcomingRoamTracks = (
-  playList: AnyListen.Player.PlayMusicInfo[],
-  playMusicInfo: AnyListen.Player.PlayMusicInfo | null,
+  playList: Koda.Player.PlayMusicInfo[],
+  playMusicInfo: Koda.Player.PlayMusicInfo | null,
   dislikeIds: Set<string>,
   limit = 3
-): AnyListen.Music.MusicInfo[] => {
+): Koda.Music.MusicInfo[] => {
   if (!playList.length) return []
   const regular = playList.filter((m) => !m.playLater && !dislikeIds.has(m.itemId))
   if (!regular.length) return []
@@ -342,11 +342,11 @@ const refreshUpcomingAfterPivot = async () => {
   }
 }
 
-const flushTrackerFeedback = (forcedEvent?: AnyListen.IPCPlayer.RoamFeedbackType) => {
+const flushTrackerFeedback = (forcedEvent?: Koda.IPCPlayer.RoamFeedbackType) => {
   const tracker = activeTrackTracker
   if (tracker.reported || !tracker.musicInfo) return
 
-  let event: AnyListen.IPCPlayer.RoamFeedbackType | null = forcedEvent ?? null
+  let event: Koda.IPCPlayer.RoamFeedbackType | null = forcedEvent ?? null
   if (!event) {
     const ratio = tracker.durationSec > 0 ? tracker.listenedSec / tracker.durationSec : 0
     if (ratio >= 0.8 || (tracker.durationSec === 0 && tracker.listenedSec >= 90)) {

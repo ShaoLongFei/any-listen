@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
-import { getMimeType } from '@any-listen/common/mime'
+import { getMimeType } from '@koda/common/mime'
 
 interface Range {
   start: number
@@ -51,7 +51,7 @@ const parseRange = (range: string, total: number): Range | null => {
   return { start, end, total }
 }
 
-const headRequest = (ctx: AnyListen.RequestContext, filepath: string, stats: fs.Stats, options: Options) => {
+const headRequest = (ctx: Koda.RequestContext, filepath: string, stats: fs.Stats, options: Options) => {
   ctx.set('Content-Length', String(stats.size))
   ctx.set('Content-Type', options.contentType ?? getMimeType(filepath))
   ctx.set('Accept-Ranges', 'bytes')
@@ -63,13 +63,13 @@ const headRequest = (ctx: AnyListen.RequestContext, filepath: string, stats: fs.
   ctx.status = 200
 }
 
-const endRequest = (ctx: AnyListen.RequestContext, size: number) => {
+const endRequest = (ctx: Koda.RequestContext, size: number) => {
   ctx.set('Content-Range', `bytes */${size}`)
   ctx.body = null
   ctx.status = 416
 }
 
-const sendFile = (ctx: AnyListen.RequestContext, filepath: string, stats: fs.Stats, options: Options) => {
+const sendFile = (ctx: Koda.RequestContext, filepath: string, stats: fs.Stats, options: Options) => {
   ctx.set('Content-Type', options.contentType ?? getMimeType(filepath))
   ctx.set('Content-Length', String(stats.size))
   ctx.set('Accept-Ranges', 'bytes')
@@ -88,7 +88,7 @@ const sendFile = (ctx: AnyListen.RequestContext, filepath: string, stats: fs.Sta
 }
 
 const streamRange = (
-  ctx: AnyListen.RequestContext,
+  ctx: Koda.RequestContext,
   body: fs.ReadStream,
   range: Range,
   contentType: string,
@@ -114,7 +114,7 @@ const streamRange = (
   ctx.body = body
 }
 
-const handleFileStream = (ctx: AnyListen.RequestContext, range: Range, filepath: string, stat: fs.Stats, options: Options) => {
+const handleFileStream = (ctx: Koda.RequestContext, range: Range, filepath: string, stat: fs.Stats, options: Options) => {
   let stream = fs.createReadStream(filepath, { start: range.start, end: range.end })
   let contentType = options.contentType ?? getMimeType(filepath)
   streamRange(ctx, stream, range, contentType, stat, options)
@@ -144,7 +144,7 @@ export const isHiddenPath = (filepath: string, root?: string) => {
   return target.split(/\/|\\/).some((s) => s.startsWith('.'))
 }
 
-export const handleRequest = async (ctx: AnyListen.RequestContext, filepath: string, options: Options) => {
+export const handleRequest = async (ctx: Koda.RequestContext, filepath: string, options: Options) => {
   const stat = await getFileStat(filepath)
   if (!stat) return
 
@@ -170,7 +170,7 @@ export const handleRequest = async (ctx: AnyListen.RequestContext, filepath: str
   handleFileStream(ctx, range, filepath, stat, options)
 }
 
-export const sendFileStream = async (ctx: AnyListen.RequestContext, filepath: string, options: Partial<Options>) => {
+export const sendFileStream = async (ctx: Koda.RequestContext, filepath: string, options: Partial<Options>) => {
   if (!options.hidden && isHiddenPath(filepath, options.root)) return
   return handleRequest(ctx, filepath, {
     hidden: options.hidden ?? false,

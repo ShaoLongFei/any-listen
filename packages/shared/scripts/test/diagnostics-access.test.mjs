@@ -56,7 +56,7 @@ test('public HTTP router has no diagnostics endpoint', async (t) => {
       export { registerProxyRouter } from './packages/web-server/src/modules/proxyServer'
     ` }, bundle: true, write: false, platform: 'node', format: 'esm',
     plugins: [{name:'unused-services', setup(b) {
-      b.onResolve({filter:/^(?:@\/shared\/data|\.\/(?:ipc\/)?auth|@any-listen\/app\/modules\/(?:logs|proxyServer))$/}, args => ({path:args.path, namespace:'fixture'}))
+      b.onResolve({filter:/^(?:@\/shared\/data|\.\/(?:ipc\/)?auth|@koda\/app\/modules\/(?:logs|proxyServer))$/}, args => ({path:args.path, namespace:'fixture'}))
       b.onLoad({filter:/.*/, namespace:'fixture'}, () => ({ contents:'export const getLoginPassword = null, getServerId = null, authCode = null, authConnect = null, logs = null, proxyDownloadAsset = null, proxyRequest = null, proxyRequestByUrl = null, getProxyUrlKey = null' }))
     }}],
   })

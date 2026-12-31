@@ -7,7 +7,7 @@ import App from './App.svelte'
 
 export const showConfirmModal = async (
   message: string,
-  buttons: readonly AnyListen.IPCCommon.MessageButton[],
+  buttons: readonly Koda.IPCCommon.MessageButton[],
   select = false
 ) => {
   const app = mount(App, {

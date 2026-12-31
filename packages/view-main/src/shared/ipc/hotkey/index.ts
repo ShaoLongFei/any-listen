@@ -1,12 +1,12 @@
 import { ipc } from '../ipc'
 
-export const getHotKey: AnyListen.IPC.ServerIPC['getHotKey'] = async () => {
+export const getHotKey: Koda.IPC.ServerIPC['getHotKey'] = async () => {
   return ipc.getHotKey()
 }
 
-export const getHotkeyStatus: AnyListen.IPC.ServerIPC['getHotkeyStatus'] = async () => {
+export const getHotkeyStatus: Koda.IPC.ServerIPC['getHotkeyStatus'] = async () => {
   return ipc.getHotkeyStatus()
 }
-export const hotkeyConfigAction: AnyListen.IPC.ServerIPC['hotkeyConfigAction'] = async (action) => {
+export const hotkeyConfigAction: Koda.IPC.ServerIPC['hotkeyConfigAction'] = async (action) => {
   return ipc.hotkeyConfigAction(action)
 }

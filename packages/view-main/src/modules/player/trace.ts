@@ -1,4 +1,4 @@
-import { generateId } from '@any-listen/common/common'
+import { generateId } from '@koda/common/common'
 import { writable } from 'svelte/store'
 
 interface Trace {

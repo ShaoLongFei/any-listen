@@ -1,11 +1,11 @@
-import { joinPath } from '@any-listen/nodejs'
-import Store from '@any-listen/nodejs/Store'
+import { joinPath } from '@koda/nodejs'
+import Store from '@koda/nodejs/Store'
 
 import { extensionEvent } from '../event'
 
 const stores = new Map<string, Store>()
 
-const getStore = (extension: AnyListen.Extension.Extension) => {
+const getStore = (extension: Koda.Extension.Extension) => {
   let store = stores.get(extension.id)
   if (store) return store
   try {
@@ -18,16 +18,16 @@ const getStore = (extension: AnyListen.Extension.Extension) => {
   return store
 }
 
-export const getConfig = async (extension: AnyListen.Extension.Extension) => {
+export const getConfig = async (extension: Koda.Extension.Extension) => {
   const store = getStore(extension)
   return store.getAll<Record<string, unknown>>()
 }
 
-export const saveConfig = async (extension: AnyListen.Extension.Extension, config: Record<string, unknown>) => {
+export const saveConfig = async (extension: Koda.Extension.Extension, config: Record<string, unknown>) => {
   const store = getStore(extension)
   store.override(config)
 }
 
-export const unloadConfig = async (extension: AnyListen.Extension.Extension) => {
+export const unloadConfig = async (extension: Koda.Extension.Extension) => {
   stores.delete(extension.id)
 }

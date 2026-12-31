@@ -17,7 +17,7 @@ import { rendererIPC } from './rendererEvent'
 import { winLyricState } from './state'
 import { getClassicWindowSize, getLyricWindowBounds, initWindowSize } from './utils'
 
-export const handleConfigUpdated = (keys: Array<keyof AnyListen.AppSetting>, setting: Partial<AnyListen.AppSetting>) => {
+export const handleConfigUpdated = (keys: Array<keyof Koda.AppSetting>, setting: Partial<Koda.AppSetting>) => {
   if (!keys.some((key) => key.startsWith('desktopLyric.'))) return
 
   if (isExistWindow()) {

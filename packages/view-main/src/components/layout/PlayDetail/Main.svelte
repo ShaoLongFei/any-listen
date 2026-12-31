@@ -8,8 +8,8 @@
     musicInfo = null,
   }: {
     introend: boolean
-    comments?: AnyListen.Resource.MusicCommentItem[]
-    musicInfo?: AnyListen.Music.MusicInfo | null
+    comments?: Koda.Resource.MusicCommentItem[]
+    musicInfo?: Koda.Music.MusicInfo | null
   } = $props()
 </script>
 

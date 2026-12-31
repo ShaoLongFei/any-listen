@@ -1,7 +1,7 @@
-import defaultSetting from '@any-listen/common/defaultSetting'
+import defaultSetting from '@koda/common/defaultSetting'
 
 export interface InitState {
-  setting: AnyListen.AppSetting
+  setting: Koda.AppSetting
 }
 
 // const empty = {}

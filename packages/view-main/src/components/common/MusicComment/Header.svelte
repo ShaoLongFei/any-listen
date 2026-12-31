@@ -10,14 +10,14 @@
     onsourcechange,
   }: {
     onrefresh: () => void
-    onsourcechange: (source: AnyListen.IPCResource.SourceItem | null) => void
+    onsourcechange: (source: Koda.IPCResource.SourceItem | null) => void
   } = $props()
-  let musicInfo = $state.raw<AnyListen.Music.MusicInfo | null>(null)
+  let musicInfo = $state.raw<Koda.Music.MusicInfo | null>(null)
   let selectedSourceId = $state<string>('')
   let sourceList = useCommentSources()
-  let currentSource: AnyListen.IPCResource.SourceItem | null = null
+  let currentSource: Koda.IPCResource.SourceItem | null = null
   // let sourceGroup = $derived.by(() => {
-  //   let group: Record<string, AnyListen.IPCResource.SourceItem[]> = {}
+  //   let group: Record<string, Koda.IPCResource.SourceItem[]> = {}
   //   for (let item of sourceList.val) {
   //     let id = item.id
   //     group[id] ||= []
@@ -51,7 +51,7 @@
     })
   })
 
-  export const setMusicInfo = (_musicInfo: AnyListen.Music.MusicInfo, onrefresh?: () => AnyListen.Music.MusicInfo) => {
+  export const setMusicInfo = (_musicInfo: Koda.Music.MusicInfo, onrefresh?: () => Koda.Music.MusicInfo) => {
     musicInfo = _musicInfo
     if (!sourceList.val.length) {
       onsourcechange(null)

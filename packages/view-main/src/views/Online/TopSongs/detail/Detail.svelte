@@ -17,13 +17,13 @@
   import { saveList, saveListAsGeneral } from './action'
   import { topSongsUrlParamKeyMap } from '../shared.svelte'
   import { pushRoute, replaceRoute, setLastHistory } from '@/modules/resource/actions'
-  import { generateId } from '@any-listen/common/common'
+  import { generateId } from '@koda/common/common'
 
   const prefetch = useSettingValue('player.audioPrefetch')
   const activeSource = useActiveSource('topSongs', 'topSongs')
 
-  let list = $state.raw<AnyListen.Music.MusicInfoOnline[]>([])
-  let info = $state<AnyListen.Resource.TopSongsDetailInfo | null>(null)
+  let list = $state.raw<Koda.Music.MusicInfoOnline[]>([])
+  let info = $state<Koda.Resource.TopSongsDetailInfo | null>(null)
   let listInfo = $state<{
     total: number
     page: number

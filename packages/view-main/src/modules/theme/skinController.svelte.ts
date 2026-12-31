@@ -1,5 +1,5 @@
-import { resolveSkinThemeSetting } from '@any-listen/theme/journal.js'
-import { DEFAULT_SKIN_ID, resolveSkinMeta, type SkinMeta } from '@any-listen/theme/skins-meta.js'
+import { resolveSkinThemeSetting } from '@koda/theme/journal.js'
+import { DEFAULT_SKIN_ID, resolveSkinMeta, type SkinMeta } from '@koda/theme/skins-meta.js'
 
 import { onSettingChanged } from '@/modules/setting/shared'
 import { updateSetting } from '@/modules/setting/store/action'

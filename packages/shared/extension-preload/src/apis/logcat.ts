@@ -1,6 +1,6 @@
 import { hostContext } from '@/host/state'
 
-const sendLog = (type: AnyListen.Extension.LogInfo['type'], messages: unknown[]) => {
+const sendLog = (type: Koda.Extension.LogInfo['type'], messages: unknown[]) => {
   void hostContext.hostFuncs.logcat({
     type,
     timestamp: Date.now(),

@@ -24,7 +24,7 @@ const { outputFiles: [bundle] } = await build({
   stdin: {
     resolveDir: dbServiceDir,
     contents: `
-      export { DB_NAME } from '@any-listen/common/constants'
+      export { DB_NAME } from '@koda/common/constants'
       export { getDB, init } from './db'
       export { getPlayerLyric, getRawLyric, rawLyricCount, rawLyricSave } from './modules/lyric'
       export { getMusicUrl, musicUrlCount, musicUrlSave } from './modules/music_url'

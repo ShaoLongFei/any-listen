@@ -26,10 +26,10 @@
   }: {
     loading?: boolean
     error?: boolean
-    source?: AnyListen.Player.SourceType
+    source?: Koda.Player.SourceType
     showheader?: boolean
     miniheader?: boolean
-    list: AnyListen.Music.MusicInfo[]
+    list: Koda.Music.MusicInfo[]
     listinfo: ListInfo
     extraActions?: Snippet
     onscroll?: (pos: number) => void

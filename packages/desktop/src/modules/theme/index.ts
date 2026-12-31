@@ -1,11 +1,11 @@
-import { themeState } from '@any-listen/app/modules/theme'
+import { themeState } from '@koda/app/modules/theme'
 import { nativeTheme } from 'electron'
 
 import { appState } from '@/app'
 
 import { resolveDesktopTheme } from './data'
 
-export const refreshTheme = (skinId?: string | null): AnyListen.ThemeSetting => {
+export const refreshTheme = (skinId?: string | null): Koda.ThemeSetting => {
   const resolved = resolveDesktopTheme(skinId ?? appState.appSetting['theme.id'])
   Object.assign(themeState, resolved.theme)
   nativeTheme.themeSource = resolved.nativeThemeSource

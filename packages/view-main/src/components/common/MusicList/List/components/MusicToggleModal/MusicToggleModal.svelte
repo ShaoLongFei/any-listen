@@ -12,7 +12,7 @@
   import { addListMusics, getListMusics, removeListMusics, updateListMusicsPosition } from '@/modules/musicLibrary/actions'
   import { showSimpleConfirmModal } from '@/components/apis/dialog'
   import { playerEvent } from '@/modules/player/store/event'
-  import { generateId } from '@any-listen/common/common'
+  import { generateId } from '@koda/common/common'
 
   let {
     onafterleave,
@@ -33,13 +33,13 @@
   )
 
   let activeSource = $state('')
-  let lists = $state.raw<Record<string, AnyListen.Music.MusicInfoOnline[]>>({})
+  let lists = $state.raw<Record<string, Koda.Music.MusicInfoOnline[]>>({})
   let isError = $state(false)
   let loading = $state(false)
   let visible = $state(false)
-  let musicInfo = $state.raw<AnyListen.Music.MusicInfo | null>(null)
+  let musicInfo = $state.raw<Koda.Music.MusicInfo | null>(null)
   let listId = ''
-  let toggleMusicInfo = $state.raw<AnyListen.Music.MusicInfo | null>(null)
+  let toggleMusicInfo = $state.raw<Koda.Music.MusicInfo | null>(null)
   let searchId = ''
 
   const list = $derived(lists[activeSource] ?? [])
@@ -93,8 +93,8 @@
 
   const toggleSource = async (
     listId: string,
-    oldMusicInfo: AnyListen.Music.MusicInfo,
-    toggleMusicInfo: AnyListen.Music.MusicInfo
+    oldMusicInfo: Koda.Music.MusicInfo,
+    toggleMusicInfo: Koda.Music.MusicInfo
   ) => {
     const oldId = oldMusicInfo.id
     const list = await getListMusics(listId)
@@ -145,7 +145,7 @@
     handleClose()
   }
 
-  const handlePlay = async (music: AnyListen.Music.MusicInfoOnline) => {
+  const handlePlay = async (music: Koda.Music.MusicInfoOnline) => {
     console.log(music)
     toggleMusicInfo = music
     await addPlayLaterMusic([music], `${musicInfo?.name || ''} ${musicInfo?.singer || ''}`.trim(), 'search', true)
@@ -178,7 +178,7 @@
     handleClose()
   }
 
-  export const show = async (_musicInfo: AnyListen.Music.MusicInfo, _listId: string) => {
+  export const show = async (_musicInfo: Koda.Music.MusicInfo, _listId: string) => {
     musicInfo = _musicInfo
     listId = _listId
     visible = true

@@ -17,7 +17,7 @@ export interface TrackCacheBundle {
   playUrlKeys: string[]
   coverUrl?: string
   hasLyric: boolean
-  hotComments?: AnyListen.IPCResource.MusicCommentResult
+  hotComments?: Koda.IPCResource.MusicCommentResult
   hotCommentsAggregated?: boolean
   createdAt: number
   lastAccess: number
@@ -34,7 +34,7 @@ export interface TrackCacheDbHooks {
   listAudioEntries?: () => SharedCacheEntrySummary[]
 }
 
-export const buildTrackBundleKey = (musicInfo: AnyListen.Music.MusicInfo): string => {
+export const buildTrackBundleKey = (musicInfo: Koda.Music.MusicInfo): string => {
   return `${musicInfo.meta.source}:${musicInfo.meta.musicId || musicInfo.id}`
 }
 
@@ -119,7 +119,7 @@ export class UnifiedTrackCacheStore {
     }
   }
 
-  private ensureBundle(musicInfo: AnyListen.Music.MusicInfo, now = Date.now()): TrackCacheBundle {
+  private ensureBundle(musicInfo: Koda.Music.MusicInfo, now = Date.now()): TrackCacheBundle {
     const trackKey = buildTrackBundleKey(musicInfo)
     let bundle = this.bundles.get(trackKey)
     if (!bundle) {
@@ -151,7 +151,7 @@ export class UnifiedTrackCacheStore {
     return bundle
   }
 
-  recordAudio(musicInfo: AnyListen.Music.MusicInfo, audioKey: string, quality?: string, now = Date.now()): TrackCacheBundle {
+  recordAudio(musicInfo: Koda.Music.MusicInfo, audioKey: string, quality?: string, now = Date.now()): TrackCacheBundle {
     const bundle = this.ensureBundle(musicInfo, now)
     if (audioKey && !bundle.audioKeys.includes(audioKey)) bundle.audioKeys.push(audioKey)
     if (quality) bundle.quality = quality
@@ -160,7 +160,7 @@ export class UnifiedTrackCacheStore {
     return bundle
   }
 
-  recordPlayUrl(musicInfo: AnyListen.Music.MusicInfo, playUrlKey: string, quality?: string, now = Date.now()): TrackCacheBundle {
+  recordPlayUrl(musicInfo: Koda.Music.MusicInfo, playUrlKey: string, quality?: string, now = Date.now()): TrackCacheBundle {
     const bundle = this.ensureBundle(musicInfo, now)
     if (playUrlKey && !bundle.playUrlKeys.includes(playUrlKey)) bundle.playUrlKeys.push(playUrlKey)
     if (quality && !bundle.quality) bundle.quality = quality
@@ -168,14 +168,14 @@ export class UnifiedTrackCacheStore {
     return bundle
   }
 
-  recordCover(musicInfo: AnyListen.Music.MusicInfo, coverUrl: string, now = Date.now()): TrackCacheBundle {
+  recordCover(musicInfo: Koda.Music.MusicInfo, coverUrl: string, now = Date.now()): TrackCacheBundle {
     const bundle = this.ensureBundle(musicInfo, now)
     if (coverUrl) bundle.coverUrl = coverUrl
     this.schedulePersist()
     return bundle
   }
 
-  recordLyric(musicInfo: AnyListen.Music.MusicInfo, now = Date.now()): TrackCacheBundle {
+  recordLyric(musicInfo: Koda.Music.MusicInfo, now = Date.now()): TrackCacheBundle {
     const bundle = this.ensureBundle(musicInfo, now)
     bundle.hasLyric = true
     this.schedulePersist()
@@ -183,8 +183,8 @@ export class UnifiedTrackCacheStore {
   }
 
   recordHotComments(
-    musicInfo: AnyListen.Music.MusicInfo,
-    comments: AnyListen.IPCResource.MusicCommentResult,
+    musicInfo: Koda.Music.MusicInfo,
+    comments: Koda.IPCResource.MusicCommentResult,
     now = Date.now(),
     aggregated = false
   ): TrackCacheBundle {
@@ -212,16 +212,16 @@ export class UnifiedTrackCacheStore {
     return bundle
   }
 
-  getCoverUrl(musicInfo: AnyListen.Music.MusicInfo, now = Date.now()): string | null {
+  getCoverUrl(musicInfo: Koda.Music.MusicInfo, now = Date.now()): string | null {
     const bundle = this.getBundle(buildTrackBundleKey(musicInfo), now)
     return bundle?.coverUrl || null
   }
 
   getHotComments(
-    musicInfo: AnyListen.Music.MusicInfo,
+    musicInfo: Koda.Music.MusicInfo,
     now = Date.now(),
     options?: { requireAggregated?: boolean; minLimit?: number }
-  ): AnyListen.IPCResource.MusicCommentResult | null {
+  ): Koda.IPCResource.MusicCommentResult | null {
     const bundle = this.getBundle(buildTrackBundleKey(musicInfo), now)
     if (!bundle?.hotComments) return null
     if (options?.requireAggregated && !bundle.hotCommentsAggregated) return null
@@ -229,7 +229,7 @@ export class UnifiedTrackCacheStore {
     return bundle.hotComments
   }
 
-  hasCompleteAssets(musicInfo: AnyListen.Music.MusicInfo, now = Date.now()): {
+  hasCompleteAssets(musicInfo: Koda.Music.MusicInfo, now = Date.now()): {
     cover: boolean
     lyric: boolean
     comments: boolean
@@ -379,9 +379,9 @@ export class UnifiedTrackCacheStore {
     legacySize: number
     legacyCount: number
     items: SharedCacheEntrySummary[]
-  }): Promise<AnyListen.ResourceCacheDetail> {
+  }): Promise<Koda.ResourceCacheDetail> {
     const dbCounts = (await this.hooks.getDbCounts?.().catch(() => null)) ?? { lyricCount: 0, urlCount: 0 }
-    const mergedByKey = new Map<string, AnyListen.ResourceCacheItem>()
+    const mergedByKey = new Map<string, Koda.ResourceCacheItem>()
 
     // 1. Start with all live audio files in SharedDownloadCache
     for (const audio of base.items) {

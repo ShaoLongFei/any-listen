@@ -15,7 +15,7 @@ import { createLogcat } from './logcat'
 import { createUtils } from './utils'
 // import { extensionState } from '../../../state'
 
-export const createExposeObject = (extension: AnyListen.Extension.Extension, logcat: (message: string) => void) => {
+export const createExposeObject = (extension: Koda.Extension.Extension, logcat: (message: string) => void) => {
   return {
     ...createCommon(extension),
     ...createRequest(extension),
@@ -35,5 +35,5 @@ export const createExposeObject = (extension: AnyListen.Extension.Extension, log
     // async getConnectedClients() {
     //   return extensionState.remoteFuncs.getConnectedClients()
     // },
-  } satisfies AnyListen.IPCExtension.PreloadIPCActions
+  } satisfies Koda.IPCExtension.PreloadIPCActions
 }

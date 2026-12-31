@@ -23,7 +23,7 @@ export const initPlayer = (_dbService: DBSeriveTypes, dataPath: string) => {
   initPlayTimeStore(dataPath)
 }
 
-export const onPlayListAction = (listAction: (action: AnyListen.IPCPlayer.PlayListAction) => Promise<void>): (() => void) => {
+export const onPlayListAction = (listAction: (action: Koda.IPCPlayer.PlayListAction) => Promise<void>): (() => void) => {
   playerEvent.on('playListAction', listAction)
   return () => {
     playerEvent.off('playListAction', listAction)
@@ -31,7 +31,7 @@ export const onPlayListAction = (listAction: (action: AnyListen.IPCPlayer.PlayLi
 }
 
 export const onPlayHistoryListAction = (
-  listAction: (action: AnyListen.IPCPlayer.PlayHistoryListAction) => Promise<void>
+  listAction: (action: Koda.IPCPlayer.PlayHistoryListAction) => Promise<void>
 ): (() => void) => {
   playerEvent.on('playHistoryListAction', listAction)
   return () => {

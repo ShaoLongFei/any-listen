@@ -3,14 +3,14 @@
   "type": "module",
   "types": "./types.d.ts",
   "scripts": {
-    "check": "node ./node_modules/@any-listen/eslint/node_modules/typescript/bin/tsc -p ./tsconfig.json --noEmit"
+    "check": "node ./node_modules/@koda/eslint/node_modules/typescript/bin/tsc -p ./tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@any-listen/common": "workspace:@shared/common@*",
-    "@any-listen/i18n": "workspace:@shared/i18n@*",
-    "@any-listen/nodejs": "workspace:@shared/nodejs@*",
-    "@any-listen/theme": "workspace:@shared/theme@*",
-    "@any-listen/web": "workspace:@shared/web@*",
+    "@koda/common": "workspace:@shared/common@*",
+    "@koda/i18n": "workspace:@shared/i18n@*",
+    "@koda/nodejs": "workspace:@shared/nodejs@*",
+    "@koda/theme": "workspace:@shared/theme@*",
+    "@koda/web": "workspace:@shared/web@*",
     "better-sqlite3": "^13.2.0",
     "iconv-lite": "^0.7.3",
     "jschardet": "^4.1.0",
@@ -19,8 +19,8 @@
     "ws": "^8.23.1"
   },
   "devDependencies": {
-    "@any-listen/eslint": "workspace:@shared/eslint@*",
-    "@any-listen/types": "workspace:@shared/types@*",
+    "@koda/eslint": "workspace:@shared/eslint@*",
+    "@koda/types": "workspace:@shared/types@*",
     "@types/better-sqlite3": "^9.6.0",
     "vite": "^8.4.1"
   }

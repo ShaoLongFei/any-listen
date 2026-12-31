@@ -29,10 +29,10 @@
     onduplicate,
     onsort,
   }: {
-    source: AnyListen.Player.SourceType
+    source: Koda.Player.SourceType
     disabled: boolean
     listinfo: ListInfo
-    tracks?: AnyListen.Music.MusicInfo[]
+    tracks?: Koda.Music.MusicInfo[]
     extraActions?: Snippet
     musiccount: number
     multimode: boolean

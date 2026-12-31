@@ -2,7 +2,7 @@ import {
   createSharedPreloadClient,
   createSharedPreloadExpose,
   type PreloadExtensionChannel,
-} from '@any-listen/host-core/preload'
+} from '@koda/host-core/preload'
 
 import { createIPC } from '@/preload/ipc'
 import type { IPCSocket } from '@/preload/ws'
@@ -11,9 +11,9 @@ import { createClientDesktopLyric } from './desktopLyric'
 
 console.log('preload win main')
 
-export type ExposeFunctions = AnyListen.IPC.ClientIPCActions<IPCSocket>
+export type ExposeFunctions = Koda.IPC.ClientIPCActions<IPCSocket>
 export type ExposeServerFunctions = Omit<
-  AnyListen.IPC.ServerIPC,
+  Koda.IPC.ServerIPC,
   | 'exitApp'
   | 'showOpenDialog'
   | 'showSaveDialog'
@@ -23,12 +23,12 @@ export type ExposeServerFunctions = Omit<
   | 'minWindow'
   | 'fullscreenWindow'
 >
-export type ClientCall = AnyListen.IPC.ClientIPC
+export type ClientCall = Koda.IPC.ClientIPC
 
 let host = `${location.origin}${location.pathname}`
 if (import.meta.env.DEV) host = 'http://localhost:9500'
 
-const connectIPCService: AnyListen.IPC.ConnectIPCSrivice = ({
+const connectIPCService: Koda.IPC.ConnectIPCSrivice = ({
   onConnected,
   onDisconnected,
   onFailed,
@@ -48,7 +48,7 @@ const connectIPCService: AnyListen.IPC.ConnectIPCSrivice = ({
     onConnected(ipcSocket) {
       const ipc = {
         ...createSharedPreloadClient({
-          remote: ipcSocket.remote as AnyListen.IPC.ServerIPC,
+          remote: ipcSocket.remote as Koda.IPC.ServerIPC,
           queuePlayer: ipcSocket.remoteQueuePlayer,
           queueList: ipcSocket.remoteQueueList,
           queueDislike: ipcSocket.remoteQueueDislike,
@@ -85,8 +85,8 @@ const connectIPCService: AnyListen.IPC.ConnectIPCSrivice = ({
           return new Map()
         },
         ...createClientDesktopLyric(ipcSocket),
-      } satisfies ExposeServerFunctions & Pick<AnyListen.IPC.ServerIPC, 'openDirInExplorer'>
-      onConnected(ipc as AnyListen.IPC.ServerIPC)
+      } satisfies ExposeServerFunctions & Pick<Koda.IPC.ServerIPC, 'openDirInExplorer'>
+      onConnected(ipc as Koda.IPC.ServerIPC)
     },
   })
 }

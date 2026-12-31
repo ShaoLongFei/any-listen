@@ -1,6 +1,6 @@
 export interface InitState {
-  userEqPresetList: AnyListen.SoundEffect.EQPreset[] | null
-  userConvolutionPresetList: AnyListen.SoundEffect.ConvolutionPreset[] | null
+  userEqPresetList: Koda.SoundEffect.EQPreset[] | null
+  userConvolutionPresetList: Koda.SoundEffect.ConvolutionPreset[] | null
 }
 
 export const soundEffectState: InitState = {

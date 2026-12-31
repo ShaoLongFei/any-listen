@@ -1,7 +1,7 @@
 import type { ExtensionContext, Logcat } from './extensions/type'
 
 export interface ExtensionState {
-  extension: AnyListen.Extension.Extension
+  extension: Koda.Extension.Extension
   context: ExtensionContext
   logcat: Logcat
 }

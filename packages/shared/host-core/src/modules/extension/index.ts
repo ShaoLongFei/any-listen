@@ -1,24 +1,24 @@
-import { commandEvent as defaultCommandEvent } from '@any-listen/app/modules/command/event'
+import { commandEvent as defaultCommandEvent } from '@koda/app/modules/command/event'
 import {
   extensionEvent as defaultExtensionEvent,
   extensionState as defaultExtensionState,
   initExtensionModule as defaultInitExtensionModule,
-} from '@any-listen/app/modules/extension'
-import { musicListEvent as defaultMusicListEvent } from '@any-listen/app/modules/musicList'
-import type { playerEvent as defaultPlayerEvent } from '@any-listen/app/modules/player'
-import { DEFAULT_LANG, EXTENSION, STORE_NAMES } from '@any-listen/common/constants'
+} from '@koda/app/modules/extension'
+import { musicListEvent as defaultMusicListEvent } from '@koda/app/modules/musicList'
+import type { playerEvent as defaultPlayerEvent } from '@koda/app/modules/player'
+import { DEFAULT_LANG, EXTENSION, STORE_NAMES } from '@koda/common/constants'
 import {
   checkAndCreateDir as defaultCheckAndCreateDir,
   joinPath,
   readFile as defaultReadFile,
-} from '@any-listen/nodejs'
+} from '@koda/nodejs'
 
 import type { HostAdapter } from '../../adapter'
 import { createExtensionExposeFuncs, type ExtensionExposeFuncsDeps } from './exposeFuncs'
 
 export interface ExtensionModuleDeps extends Omit<ExtensionExposeFuncsDeps, 'getPlayInfo' | 'playerEvent' | 'extensionEvent'> {
   playerEvent: Pick<typeof defaultPlayerEvent, 'on' | 'off' | 'playerAction' | 'playListAction' | 'playHistoryListAction'>
-  getPlayInfo?: () => Promise<AnyListen.IPCPlayer.PlayInfo>
+  getPlayInfo?: () => Promise<Koda.IPCPlayer.PlayInfo>
   musicListEvent?: Pick<typeof defaultMusicListEvent, 'on' | 'off'>
   commandEvent?: Pick<typeof defaultCommandEvent, 'register'>
   extensionEvent?: typeof defaultExtensionEvent
@@ -37,7 +37,7 @@ export const createExtensionModule = (host: HostAdapter, deps: ExtensionModuleDe
   const checkAndCreateDirFn = deps.checkAndCreateDir ?? defaultCheckAndCreateDir
   const readFileFn = deps.readFile ?? defaultReadFile
 
-  const getPlayInfoFallback = async (): Promise<AnyListen.IPCPlayer.PlayInfo> => {
+  const getPlayInfoFallback = async (): Promise<Koda.IPCPlayer.PlayInfo> => {
     throw new Error('ExtensionModule: getPlayInfo dependency is required')
   }
 
@@ -94,31 +94,31 @@ export const createExtensionModule = (host: HostAdapter, deps: ExtensionModuleDe
 
     let disposed = false
 
-    const handleExtensionEvent = (event: AnyListen.IPCExtension.EventExtension) => {
+    const handleExtensionEvent = (event: Koda.IPCExtension.EventExtension) => {
       if (event.action === 'logOutput') {
         host.extension.onLogOutput?.(event.data)
       }
     }
 
-    const handlePlayerEvent = (event: AnyListen.IPCPlayer.PlayerEvent) => {
+    const handlePlayerEvent = (event: Koda.IPCPlayer.PlayerEvent) => {
       try {
         void host.workers.extensionService.playerEvent(event)
       } catch {}
     }
 
-    const handlePlayListAction = async (action: AnyListen.IPCPlayer.PlayListAction) => {
+    const handlePlayListAction = async (action: Koda.IPCPlayer.PlayListAction) => {
       try {
         void host.workers.extensionService.playListAction(action)
       } catch {}
     }
 
-    const handlePlayHistoryListAction = async (action: AnyListen.IPCPlayer.PlayHistoryListAction) => {
+    const handlePlayHistoryListAction = async (action: Koda.IPCPlayer.PlayHistoryListAction) => {
       try {
         void host.workers.extensionService.playHistoryListAction(action)
       } catch {}
     }
 
-    const handleMusicListAction = async (action: AnyListen.IPCList.ActionList) => {
+    const handleMusicListAction = async (action: Koda.IPCList.ActionList) => {
       try {
         void host.workers.extensionService.musicListAction(action)
       } catch {}
@@ -192,16 +192,16 @@ export const createExtensionModule = (host: HostAdapter, deps: ExtensionModuleDe
 
   const downloadAndParseExtension = async (
     url: string,
-    manifest?: AnyListen.IPCExtension.RemoteOnlineListItem | AnyListen.IPCExtension.RemoteOnlineDetail
+    manifest?: Koda.IPCExtension.RemoteOnlineListItem | Koda.IPCExtension.RemoteOnlineDetail
   ) => {
     return host.workers.extensionService.downloadAndParseExtension(url, manifest)
   }
 
-  const installExtension = async (tempExtension: AnyListen.Extension.Extension) => {
+  const installExtension = async (tempExtension: Koda.Extension.Extension) => {
     return host.workers.extensionService.installExtension(tempExtension)
   }
 
-  const updateExtension = async (extension: AnyListen.Extension.Extension) => {
+  const updateExtension = async (extension: Koda.Extension.Extension) => {
     return host.workers.extensionService.updateExtension(extension)
   }
 
@@ -233,7 +233,7 @@ export const createExtensionModule = (host: HostAdapter, deps: ExtensionModuleDe
     return extensionState.crashMessage
   }
 
-  const getOnlineExtensionList = async (filter: AnyListen.IPCExtension.OnlineListFilterOptions) => {
+  const getOnlineExtensionList = async (filter: Koda.IPCExtension.OnlineListFilterOptions) => {
     return host.workers.extensionService.getOnlineExtensionList(filter)
   }
 

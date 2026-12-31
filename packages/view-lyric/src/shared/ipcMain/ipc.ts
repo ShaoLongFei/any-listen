@@ -1,11 +1,11 @@
-import { IPC_CHANNEL_NAMES } from '@any-listen/common/constants'
+import { IPC_CHANNEL_NAMES } from '@koda/common/constants'
 import { createMessage2Call } from 'message2call'
 
 import { sendWinMainIPCConnected, sendWinMainIPCDisconnected } from '@/modules/app/store/action'
 
 import { exposeObj } from './exposeObj'
 
-let msg2call: ReturnType<typeof createMessage2Call<AnyListen.IPCWinMainActions.IPCWinMainActions>> | null = null
+let msg2call: ReturnType<typeof createMessage2Call<Koda.IPCWinMainActions.IPCWinMainActions>> | null = null
 
 const heartbeatTools = {
   port: null as MessagePort | null,
@@ -52,7 +52,7 @@ const handleInitIpc = (port: MessagePort) => {
   if (import.meta.env.VITE_IS_WEB) {
     heartbeatTools.stop()
   }
-  msg2call = createMessage2Call<AnyListen.IPCWinMainActions.IPCWinMainActions>({
+  msg2call = createMessage2Call<Koda.IPCWinMainActions.IPCWinMainActions>({
     exposeObj,
     isSendErrorStack: true,
     timeout: 0,
@@ -90,9 +90,9 @@ const _ipc = new Proxy(
   {},
   {
     get(target, property, receiver) {
-      return msg2call?.remote[property as keyof AnyListen.IPCWinMainActions.IPCWinMainActions]
+      return msg2call?.remote[property as keyof Koda.IPCWinMainActions.IPCWinMainActions]
     },
   }
-) as AnyListen.IPCWinMainActions.IPCWinMainActions
+) as Koda.IPCWinMainActions.IPCWinMainActions
 
 export { _ipc as ipc }

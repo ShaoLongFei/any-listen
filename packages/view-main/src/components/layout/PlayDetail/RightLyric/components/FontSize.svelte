@@ -2,7 +2,7 @@
   import { t } from '@/plugins/i18n'
   import { useSettingValue } from '@/modules/setting/reactive.svelte'
   import { updateSetting } from '@/modules/setting/store/action'
-  import defaultSetting from '@any-listen/common/defaultSetting'
+  import defaultSetting from '@koda/common/defaultSetting'
   const defaultFontSize = defaultSetting['playDetail.style.fontSize']
   const fontSize = useSettingValue('playDetail.style.fontSize')
 

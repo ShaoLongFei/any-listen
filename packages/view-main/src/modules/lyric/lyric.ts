@@ -1,4 +1,4 @@
-import Lyric from '@any-listen/web/lyric-font-player'
+import Lyric from '@koda/web/lyric-font-player'
 
 // import { setStatusText } from '@/modules/player/store/actions'
 import { clearTimeoutBg, setTimeoutBg } from '@/shared/tools'

@@ -5,9 +5,9 @@ import { createMessage2Call, createProxyCallback } from 'message2call'
 
 // import dbService from '../dbService/index'
 
-export declare type DBSeriveTypes = WarpPromiseRecord<AnyListen.WorkerDBSeriveListTypes>
-export declare type UtilSeriveTypes = WarpPromiseRecord<AnyListen.WorkerUtilSeriveTypes>
-export declare type ExtensionSeriveTypes = WarpPromiseRecord<AnyListen.WorkerExtensionSeriveTypes>
+export declare type DBSeriveTypes = WarpPromiseRecord<Koda.WorkerDBSeriveListTypes>
+export declare type UtilSeriveTypes = WarpPromiseRecord<Koda.WorkerUtilSeriveTypes>
+export declare type ExtensionSeriveTypes = WarpPromiseRecord<Koda.WorkerExtensionSeriveTypes>
 
 let dbAccountResolver: (() => string | undefined) | null = null
 const ACCOUNT_BYPASS_METHODS = new Set<string | symbol>(['init', 'backupDB', 'setBackupPath', '__withAccount', 'then'])
@@ -62,7 +62,7 @@ export const createDBServiceWorker = (onInited: () => void): DBSeriveTypes => {
 
 export const createUtilServiceWorker = (
   onInited: () => void,
-  exposedFuncs: Omit<AnyListen.WorkerUtilSeriveExposedTypes, 'inited'>
+  exposedFuncs: Omit<Koda.WorkerUtilSeriveExposedTypes, 'inited'>
 ): UtilSeriveTypes => {
   const worker: Worker = new Worker(path.join(__dirname, './util-service.worker'))
   const subChannel = new MessageChannel()
@@ -110,7 +110,7 @@ export const createUtilServiceWorker = (
 
 export const createExtensionServiceWorker = (
   onInited: () => void,
-  exposedFuncs: AnyListen.IPCExtension.MainIPCActions
+  exposedFuncs: Koda.IPCExtension.MainIPCActions
 ): {
   worker: Worker
   service: ExtensionSeriveTypes

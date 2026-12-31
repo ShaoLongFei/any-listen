@@ -1,4 +1,4 @@
-import { throttle } from '@any-listen/common/utils'
+import { throttle } from '@koda/common/utils'
 import Pickr from '@simonwep/pickr'
 
 // @ts-ignore

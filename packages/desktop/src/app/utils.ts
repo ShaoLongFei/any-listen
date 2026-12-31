@@ -1,7 +1,7 @@
-// import { URL_SCHEME_RXP } from '@any-listen/common/constants'
+// import { URL_SCHEME_RXP } from '@koda/common/constants'
 
-// export const parseEnvParams = (): { cmdParams: AnyListen.CmdParams; deeplink: string | null } => {
-//   const cmdParams: AnyListen.CmdParams = {}
+// export const parseEnvParams = (): { cmdParams: Koda.CmdParams; deeplink: string | null } => {
+//   const cmdParams: Koda.CmdParams = {}
 //   let deeplink = null
 //   const rx = /^-\w+/
 //   for (let param of process.argv) {

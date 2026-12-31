@@ -5,9 +5,9 @@
 //     albumName: string
 //     interval: string | null
 //   },
-//   action: AnyListen.Extension.ResourceAction,
+//   action: Koda.Extension.ResourceAction,
 //   excludeList: string[] = []
-// ): Promise<AnyListen.Music.MusicInfoOnline[]> => {
+// ): Promise<Koda.Music.MusicInfoOnline[]> => {
 //   const searchSources = getExtSourceAll('musicSearch', excludeList)
 //   let sources = searchSources
 //   if (action !== 'musicSearch') {
@@ -18,7 +18,7 @@
 //     sources = sources.filter((s) => supportSources.has(s.id))
 //   }
 //   if (!sources.length) return []
-//   const sourceGroup = new Map<string, AnyListen.IPCResource.SourceItem[]>()
+//   const sourceGroup = new Map<string, Koda.IPCResource.SourceItem[]>()
 //   for (const s of sources) {
 //     if (!sourceGroup.has(s.extensionId)) {
 //       sourceGroup.set(s.extensionId, [])
@@ -37,7 +37,7 @@
 //   return results.filter((r) => r != null)
 // }
 
-// export const findMusicByAction = async (musicInfo: AnyListen.Music.MusicInfo, action: AnyListen.Extension.ResourceAction) => {
+// export const findMusicByAction = async (musicInfo: Koda.Music.MusicInfo, action: Koda.Extension.ResourceAction) => {
 //   const sources = getExtSourceAll(action)
 //   if (musicInfo.isLocal) {
 //     return findMusicByLocal(musicInfo, async (info) => info)

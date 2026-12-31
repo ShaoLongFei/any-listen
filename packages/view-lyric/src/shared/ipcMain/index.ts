@@ -4,6 +4,6 @@ export const getPlayerInfo = async () => {
   return ipc.getPlayerInfo()
 }
 
-export const playerAction = async (action: AnyListen.IPCPlayer.ActionPlayer) => {
+export const playerAction = async (action: Koda.IPCPlayer.ActionPlayer) => {
   return ipc.playerAction(action)
 }

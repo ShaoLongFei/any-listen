@@ -28,8 +28,8 @@ export class DownloadReuse {
   async trySatisfyWithoutNetwork(
     scope: string,
     trackKey: string,
-    track: AnyListen.Music.MusicInfo,
-    requestedQuality: AnyListen.DownloadV2.DownloadQuality,
+    track: Koda.Music.MusicInfo,
+    requestedQuality: Koda.DownloadV2.DownloadQuality,
     target: { asSingle: boolean; collectionId?: string }
   ): Promise<boolean> {
     const requestedRank = qualityRank(requestedQuality)
@@ -101,15 +101,15 @@ export class DownloadReuse {
   private async adoptExistingMatchInScope(
     scope: string,
     trackKey: string,
-    track: AnyListen.Music.MusicInfo,
-    requestedQuality: AnyListen.DownloadV2.DownloadQuality,
+    track: Koda.Music.MusicInfo,
+    requestedQuality: Koda.DownloadV2.DownloadQuality,
     opts: {
       audioFileKey: string
-      actualQuality: AnyListen.DownloadV2.DownloadQuality
+      actualQuality: Koda.DownloadV2.DownloadQuality
       audioExt: string
       audioSizeBytes: number
       target: { asSingle: boolean; collectionId?: string }
-      existingSnapshot: AnyListen.DownloadV2.DownloadedTrackRecord | null
+      existingSnapshot: Koda.DownloadV2.DownloadedTrackRecord | null
     }
   ): Promise<string | null> {
     const existingHasFile =
@@ -169,7 +169,7 @@ export class DownloadReuse {
 
   private async cleanupSatisfiedTaskInScope(
     trackKey: string,
-    actualQuality: AnyListen.DownloadV2.DownloadQuality
+    actualQuality: Koda.DownloadV2.DownloadQuality
   ): Promise<void> {
     const task = (await this.deps.db.dlListTasks()).find((t) => t.trackKey === trackKey)
     if (!task) return

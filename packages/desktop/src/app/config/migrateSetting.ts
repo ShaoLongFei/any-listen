@@ -1,4 +1,4 @@
-import { migrateCommonSetting } from '@any-listen/host-core/modules'
+import { migrateCommonSetting } from '@koda/host-core/modules'
 
 const DESKTOP_LYRIC_MULTI_LINE_KEY_MAP: Record<string, string> = {
   'desktopLyric.width': 'desktopLyric.multiLine.width',
@@ -22,7 +22,7 @@ const DESKTOP_LYRIC_MULTI_LINE_KEY_MAP: Record<string, string> = {
   'desktopLyric.style.isFontWeightExtended': 'desktopLyric.multiLine.style.isFontWeightExtended',
 }
 
-export default (setting: Record<string, unknown>): Partial<AnyListen.AppSetting> => {
+export default (setting: Record<string, unknown>): Partial<Koda.AppSetting> => {
   return migrateCommonSetting(setting, {
     migrateHostVersion(next) {
       if (next.version !== '1.0.2') return
@@ -33,5 +33,5 @@ export default (setting: Record<string, unknown>): Partial<AnyListen.AppSetting>
         }
       }
     },
-  }) as Partial<AnyListen.AppSetting>
+  }) as Partial<Koda.AppSetting>
 }

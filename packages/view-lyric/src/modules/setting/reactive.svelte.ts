@@ -25,7 +25,7 @@ export const useSetting = () => {
   }
 }
 
-export const useSettingValue = <T extends keyof AnyListen.AppSetting>(key: T) => {
+export const useSettingValue = <T extends keyof Koda.AppSetting>(key: T) => {
   let val = $state.raw(settingState.setting[key])
 
   $effect(() => {

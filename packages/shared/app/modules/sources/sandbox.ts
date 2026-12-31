@@ -1,6 +1,6 @@
 import vm from 'node:vm'
 
-import { request as rawRequest } from '@any-listen/nodejs/request'
+import { request as rawRequest } from '@koda/nodejs/request'
 import { createMessage2Call } from 'message2call'
 
 export interface LXScriptInfo {

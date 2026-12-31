@@ -1,6 +1,6 @@
-import { winMainReadyEvent } from '@any-listen/app/common/event'
-import { commandEvent } from '@any-listen/app/modules/command/event'
-import { bindSharedServerPush } from '@any-listen/host-core/handlers'
+import { winMainReadyEvent } from '@koda/app/common/event'
+import { commandEvent } from '@koda/app/modules/command/event'
+import { bindSharedServerPush } from '@koda/host-core/handlers'
 
 import { actions } from '@/actions'
 import { appEvent, updateSetting } from '@/app'

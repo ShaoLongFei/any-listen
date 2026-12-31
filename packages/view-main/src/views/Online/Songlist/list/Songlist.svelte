@@ -23,7 +23,7 @@
     sId,
     onreload,
   }: {
-    list: AnyListen.Resource.SongListItem[]
+    list: Koda.Resource.SongListItem[]
     listInfo: {
       total: number
       page: number

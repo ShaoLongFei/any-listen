@@ -1,8 +1,8 @@
-import { logs } from '@any-listen/app/modules/logs'
-import { proxyServerState } from '@any-listen/app/modules/proxyServer/state'
-import { workers } from '@any-listen/app/modules/worker'
-import type { HostAdapter, HostBroadcastChannel } from '@any-listen/host-core/adapter'
-import { joinPath } from '@any-listen/nodejs'
+import { logs } from '@koda/app/modules/logs'
+import { proxyServerState } from '@koda/app/modules/proxyServer/state'
+import { workers } from '@koda/app/modules/worker'
+import type { HostAdapter, HostBroadcastChannel } from '@koda/host-core/adapter'
+import { joinPath } from '@koda/nodejs'
 
 import { appEvent, appState, getAppSetting, updateSetting as updateSettingRaw } from '@/app/app'
 import { boxTools } from '@/app/modules/extension/clientTools'
@@ -18,7 +18,7 @@ import { assertWebMainSession } from './assertWebMainSession'
 
 export { assertWebMainSession }
 
-const IGINORE_KEYS: Array<keyof AnyListen.AppSetting> = [
+const IGINORE_KEYS: Array<keyof Koda.AppSetting> = [
   'network.proxy.enable',
   'network.proxy.host',
   'network.proxy.port',
@@ -28,25 +28,25 @@ const IGINORE_KEYS: Array<keyof AnyListen.AppSetting> = [
 const getChannelClient = (
   socket: ServerSocketWinMain,
   channel: HostBroadcastChannel
-): AnyListen.IPC.ClientIPC => {
+): Koda.IPC.ClientIPC => {
   switch (channel) {
     case 'player':
-      return socket.remoteQueuePlayer as unknown as AnyListen.IPC.ClientIPC
+      return socket.remoteQueuePlayer as unknown as Koda.IPC.ClientIPC
     case 'list':
-      return socket.remoteQueueList as unknown as AnyListen.IPC.ClientIPC
+      return socket.remoteQueueList as unknown as Koda.IPC.ClientIPC
     case 'dislike':
-      return socket.remoteQueueDislike as unknown as AnyListen.IPC.ClientIPC
+      return socket.remoteQueueDislike as unknown as Koda.IPC.ClientIPC
     case 'download':
-      return socket.remoteQueueDownload as unknown as AnyListen.IPC.ClientIPC
+      return socket.remoteQueueDownload as unknown as Koda.IPC.ClientIPC
     case 'extension_q':
-      return socket.remoteQueueExtension as unknown as AnyListen.IPC.ClientIPC
+      return socket.remoteQueueExtension as unknown as Koda.IPC.ClientIPC
     case 'default':
     default:
-      return socket.remote as unknown as AnyListen.IPC.ClientIPC
+      return socket.remote as unknown as Koda.IPC.ClientIPC
   }
 }
 
-const handleExtensionLog = (info: AnyListen.Extension.LogInfo) => {
+const handleExtensionLog = (info: Koda.Extension.LogInfo) => {
   switch (info.type) {
     case 'info':
       extensionLog.info(`[${info.id}] ${info.message}`)
@@ -79,8 +79,8 @@ export function createWebHostAdapter(): HostAdapter<ServerSocketWinMain> {
     }),
     getSetting: () => getAppSetting(),
     async updateSetting(setting) {
-      const filtered: Partial<AnyListen.AppSetting> = { ...setting }
-      for (const key of Object.keys(filtered) as Array<keyof AnyListen.AppSetting>) {
+      const filtered: Partial<Koda.AppSetting> = { ...setting }
+      for (const key of Object.keys(filtered) as Array<keyof Koda.AppSetting>) {
         // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
         if (IGINORE_KEYS.includes(key)) delete filtered[key]
       }
@@ -186,14 +186,14 @@ export function createWebHostAdapter(): HostAdapter<ServerSocketWinMain> {
         }
       },
       async restartExtensionWorker(exposedFuncs) {
-        await startExtensionServiceWorker(exposedFuncs as AnyListen.IPCExtension.MainIPCActions)
+        await startExtensionServiceWorker(exposedFuncs as Koda.IPCExtension.MainIPCActions)
       },
       createIconPublicPath: (extDir, filePath) => createExtensionIconPublicPath(extDir, filePath),
       removeIconPublicPath: (filePath) => removeExtensionIconPublicPath(filePath),
       onLogOutput: handleExtensionLog,
       ui: {
         async showMessageBox(extId, options) {
-          const opts = options as AnyListen.IPCCommon.MessageDialogOptions
+          const opts = options as Koda.IPCCommon.MessageDialogOptions
           return boxTools.showBox('', extId, opts.modal === true, async (socket) => {
             return socket.remote.showMessageBox('', extId, opts)
           })
@@ -207,7 +207,7 @@ export function createWebHostAdapter(): HostAdapter<ServerSocketWinMain> {
           boxTools.closeBox(key)
         },
         async showInputBox(extId, options) {
-          const opts = options as Omit<AnyListen.IPCCommon.InputDialogOptions, 'validateInput'>
+          const opts = options as Omit<Koda.IPCCommon.InputDialogOptions, 'validateInput'>
           return boxTools.showBox('', extId, true, async (socket) => {
             return socket.remote.showInputBox('', extId, opts, undefined)
           })
@@ -218,7 +218,7 @@ export function createWebHostAdapter(): HostAdapter<ServerSocketWinMain> {
           })
         },
         async showOpenBox(extId, options) {
-          const opts = options as AnyListen.IPCCommon.OpenDialogOptions
+          const opts = options as Koda.IPCCommon.OpenDialogOptions
           return boxTools.showBox('', extId, true, async (socket) => {
             return socket.remote.showOpenBox('', extId, opts)
           })
@@ -229,7 +229,7 @@ export function createWebHostAdapter(): HostAdapter<ServerSocketWinMain> {
           })
         },
         async showSaveBox(extId, options) {
-          const opts = options as AnyListen.IPCCommon.SaveDialogOptions
+          const opts = options as Koda.IPCCommon.SaveDialogOptions
           return boxTools.showBox('', extId, true, async (socket) => {
             return socket.remote.showSaveBox('', extId, opts)
           })

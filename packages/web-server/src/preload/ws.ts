@@ -1,5 +1,5 @@
-import { IPC_CLOSE_CODE, IPC_CODE } from '@any-listen/common/constants'
-import { dateFormat } from '@any-listen/common/utils'
+import { IPC_CLOSE_CODE, IPC_CODE } from '@koda/common/constants'
+import { dateFormat } from '@koda/common/utils'
 import { createMessage2Call } from 'message2call'
 
 import handleAuth from './auth'
@@ -28,7 +28,7 @@ export interface IPCSocket extends WebSocket {
   data: {
     keyInfo: KeyInfo
     urlInfo: UrlInfo
-    winType: AnyListen.IPC.WinType
+    winType: Koda.IPC.WinType
   }
   // moduleReadys: {
   //   list: boolean
@@ -38,13 +38,13 @@ export interface IPCSocket extends WebSocket {
   onClose: (handler: (err: Error) => void | Promise<void>) => () => void
   logout: () => Promise<void>
 
-  remote: AnyListen.IPC.ServerCommonActions
-  remoteQueuePlayer: AnyListen.IPCPlayer.ServerIPCActions
-  remoteQueueList: AnyListen.IPCList.ServerIPCActions
-  remoteQueueDislike: AnyListen.IPCDislikeList.ServerIPCActions
-  remoteQueueDownload: AnyListen.IPCDownload.ServerIPCActions
-  remoteQueueExtension: AnyListen.IPCExtension.ServerIPCActions
-  remoteExtension: AnyListen.IPCExtension.ServerIPCActions
+  remote: Koda.IPC.ServerCommonActions
+  remoteQueuePlayer: Koda.IPCPlayer.ServerIPCActions
+  remoteQueueList: Koda.IPCList.ServerIPCActions
+  remoteQueueDislike: Koda.IPCDislikeList.ServerIPCActions
+  remoteQueueDownload: Koda.IPCDownload.ServerIPCActions
+  remoteQueueExtension: Koda.IPCExtension.ServerIPCActions
+  remoteExtension: Koda.IPCExtension.ServerIPCActions
 }
 
 let client: IPCSocket | null
@@ -74,7 +74,7 @@ const heartbeatTools = {
   connectTimeout: null as number | null,
   pingTimeout: null as number | null,
   delayRetryTimeout: null as number | null,
-  exposeObj: null as AnyListen.IPC.ClientICPCommonActions<IPCSocket> | null,
+  exposeObj: null as Koda.IPC.ClientICPCommonActions<IPCSocket> | null,
   socket: null as IPCSocket | null,
   isError: false,
   heartbeat() {
@@ -170,7 +170,7 @@ const heartbeatTools = {
   handleError() {
     heartbeatTools.isError = true
   },
-  connect(socket: IPCSocket, exposeObj: AnyListen.IPC.ClientICPCommonActions<IPCSocket>) {
+  connect(socket: IPCSocket, exposeObj: Koda.IPC.ClientICPCommonActions<IPCSocket>) {
     console.log('heartbeatTools connect')
     this.disconnect()
     this.exposeObj = exposeObj
@@ -225,10 +225,10 @@ const heartbeatTools = {
 
 // let listSyncPromise: Promise<void>
 export const connect = async (
-  exposeObj: AnyListen.IPC.ClientICPCommonActions<IPCSocket>,
+  exposeObj: Koda.IPC.ClientICPCommonActions<IPCSocket>,
   urlInfo: UrlInfo,
   keyInfo: KeyInfo,
-  winType: AnyListen.IPC.WinType
+  winType: Koda.IPC.WinType
 ) => {
   // let pending = true
   return new Promise<void>((resolve, reject) => {
@@ -244,7 +244,7 @@ export const connect = async (
     let closeEvents: Array<(err: Error) => void | Promise<void>> = []
     let disconnected = true
 
-    const message2read = createMessage2Call<AnyListen.IPC.ServerCommonActions>({
+    const message2read = createMessage2Call<Koda.IPC.ServerCommonActions>({
       exposeObj,
       timeout: 0,
       isSendErrorStack: true,

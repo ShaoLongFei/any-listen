@@ -1,6 +1,6 @@
 import { playerEvent, settingChangedEvent, themeChangedEvent } from './event'
 
-export const exposeObj: AnyListen.IPCWinLyricActions.IPCWinLyricActions = {
+export const exposeObj: Koda.IPCWinLyricActions.IPCWinLyricActions = {
   async ping() {},
   async settingChanged(keys, setting) {
     settingChangedEvent.emit(keys, setting)

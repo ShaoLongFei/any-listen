@@ -12,8 +12,8 @@ export declare type ServerCommonActions = WarpPromiseRecord<{
   /** 全屏窗口 */
   fullscreenWindow: (isFull: boolean) => void
 
-  showOpenDialog: (options: AnyListen.OpenDialogOptions) => Promise<AnyListen.OpenDialogResult>
-  showSaveDialog: (options: AnyListen.SaveDialogOptions) => Promise<AnyListen.SaveDialogResult>
+  showOpenDialog: (options: Koda.OpenDialogOptions) => Promise<Koda.OpenDialogResult>
+  showSaveDialog: (options: Koda.SaveDialogOptions) => Promise<Koda.SaveDialogResult>
   openDirInExplorer: (path: string) => void
   clipboardReadText: () => string
   clipboardWriteText: (text: string) => void
@@ -24,24 +24,24 @@ export declare type ServerCommonActions = WarpPromiseRecord<{
   /** 获取应用信息 */
   getAppInfo: () => { machineId: string; proxyServerHost: string }
   /** 获取配置 */
-  getSetting: () => AnyListen.AppSetting
+  getSetting: () => Koda.AppSetting
   /** 更新配置 */
-  setSetting: (setting: Partial<AnyListen.AppSetting>) => void
+  setSetting: (setting: Partial<Koda.AppSetting>) => void
 
   /** 获取快捷键配置 */
-  getHotKey: () => AnyListen.HotKey.HotKeyConfigAll
+  getHotKey: () => Koda.HotKey.HotKeyConfigAll
   /** 获取快捷键状态（是否占用） */
-  getHotkeyStatus: () => AnyListen.HotKey.HotKeyState
+  getHotkeyStatus: () => Koda.HotKey.HotKeyState
   /** 快捷键配置更新操作 */
-  hotkeyConfigAction: (action: AnyListen.HotKey.HotKeyActions) => void
+  hotkeyConfigAction: (action: Koda.HotKey.HotKeyActions) => void
 
   /** 获取 web 登录的设备 */
-  getLoginDevices: () => Promise<{ list: AnyListen.LoginDevice[]; currentId: string }>
+  getLoginDevices: () => Promise<{ list: Koda.LoginDevice[]; currentId: string }>
   /** 移除 web 登录设备 */
   removeLoginDevice: (id: string) => void
 
   /** 获取上一次启动的版本号 */
-  getLastStartInfo: () => AnyListen.LastStartInfo | null
+  getLastStartInfo: () => Koda.LastStartInfo | null
   /** 保存上一次启动的版本号 */
   saveLastStartInfo: () => void
   /** 获取上一次选中的列表id */
@@ -49,28 +49,28 @@ export declare type ServerCommonActions = WarpPromiseRecord<{
   /** 保存上一次选中的列表id */
   saveListPrevSelectId: (id: string) => void
   /** 获取搜索历史列表 */
-  getSearchHistoryList: () => AnyListen.List.SearchHistoryList | null
+  getSearchHistoryList: () => Koda.List.SearchHistoryList | null
   /** 保存搜索历史列表 */
-  saveSearchHistoryList: (list: AnyListen.List.SearchHistoryList) => void
+  saveSearchHistoryList: (list: Koda.List.SearchHistoryList) => void
 
   /** 文件系统操作 */
-  fileSystemAction: <T extends keyof AnyListen.FileSystem.Actions>(
-    action: AnyListen.FileSystem.Actions[T][0]
-  ) => Promise<AnyListen.FileSystem.Actions[T][1]>
+  fileSystemAction: <T extends keyof Koda.FileSystem.Actions>(
+    action: Koda.FileSystem.Actions[T][0]
+  ) => Promise<Koda.FileSystem.Actions[T][1]>
 
   /** 获取当前版本信息 */
-  getCurrentVersionInfo: () => AnyListen.CurrentVersionInfo
+  getCurrentVersionInfo: () => Koda.CurrentVersionInfo
   /** 获取系统字体列表 */
   getSystemFonts: () => string[]
   /** 获取缓存大小 */
   getCacheSize: () => number
   /** 获取资源缓存详情与曲目清单 */
-  getResourceCacheDetail: () => AnyListen.ResourceCacheDetail
+  getResourceCacheDetail: () => Koda.ResourceCacheDetail
   /** 删除单条资源缓存 */
   deleteResourceCacheItem: (key: string) => boolean
   /** 清理缓存 */
   clearCache: () => void
-  getAppLogs: (type: AnyListen.LogType) => Promise<string>
-  clearAppLog: (type: AnyListen.LogType) => Promise<void>
+  getAppLogs: (type: Koda.LogType) => Promise<string>
+  clearAppLog: (type: Koda.LogType) => Promise<void>
   executeCommand: (commandName: string, args: unknown[]) => Promise<unknown>
 }>

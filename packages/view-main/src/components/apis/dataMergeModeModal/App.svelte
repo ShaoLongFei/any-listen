@@ -3,7 +3,7 @@
   import Btn from '@/components/base/Btn.svelte'
   import Checkbox from '@/components/base/Checkbox.svelte'
   import { t } from '@/plugins/i18n'
-  import { CANCELED_ERROR_MSG } from '@any-listen/common/constants'
+  import { CANCELED_ERROR_MSG } from '@koda/common/constants'
 
   let {
     onafterleave,
@@ -15,7 +15,7 @@
   let currentType = $state<'list' | 'dislike'>('list')
   let isOverwrite = $state(false)
   let hideRemoteOverwriteOption = $state(false)
-  let promise: [(result: AnyListen.List.MergeMode | AnyListen.Dislike.MergeMode) => void, (error: Error) => void] | null = null
+  let promise: [(result: Koda.List.MergeMode | Koda.Dislike.MergeMode) => void, (error: Error) => void] | null = null
 
   const closeModal = () => {
     visible = false
@@ -31,16 +31,16 @@
     currentPromise?.[1](new Error(CANCELED_ERROR_MSG))
   }
 
-  const resolvePending = (mode: AnyListen.List.MergeMode | AnyListen.Dislike.MergeMode) => {
+  const resolvePending = (mode: Koda.List.MergeMode | Koda.Dislike.MergeMode) => {
     const currentPromise = promise
     promise = null
     currentPromise?.[0](mode)
   }
 
-  const handleSelectMode = (mode: AnyListen.List.MergeMode | AnyListen.Dislike.MergeMode) => {
+  const handleSelectMode = (mode: Koda.List.MergeMode | Koda.Dislike.MergeMode) => {
     let selectedMode = mode
     if (currentType == 'list' && selectedMode.startsWith('overwrite') && isOverwrite) {
-      selectedMode = `${selectedMode}_full` as AnyListen.List.MergeMode
+      selectedMode = `${selectedMode}_full` as Koda.List.MergeMode
     }
     resolvePending(selectedMode)
     closeModal()
@@ -51,7 +51,7 @@
     hideRemoteOverwriteOption = _hideRemoteOverwriteOption
     isOverwrite = false
     visible = true
-    return new Promise<AnyListen.List.MergeMode | AnyListen.Dislike.MergeMode>((resolve, reject) => {
+    return new Promise<Koda.List.MergeMode | Koda.Dislike.MergeMode>((resolve, reject) => {
       promise = [resolve, reject]
     })
   }

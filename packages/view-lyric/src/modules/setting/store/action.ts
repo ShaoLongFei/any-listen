@@ -3,7 +3,7 @@ import { ipc } from '@/shared/ipcMain/ipc'
 
 import * as commit from './commit'
 
-export const updateSetting = async (setting: Partial<AnyListen.AppSetting>) => {
+export const updateSetting = async (setting: Partial<Koda.AppSetting>) => {
   await ipc.setSetting(setting)
 }
 

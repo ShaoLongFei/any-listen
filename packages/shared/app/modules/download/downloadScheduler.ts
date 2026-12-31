@@ -15,8 +15,8 @@ import type { DownloadDependencies, DownloadStateListener } from './types'
 
 export interface DownloadSchedulerOptions {
   deps: DownloadDependencies
-  getOverview: (scope: string) => Promise<AnyListen.DownloadV2.DownloadOverview>
-  onDispatchWorker: (worker: ActiveWorker, task: AnyListen.DownloadV2.DownloadTaskRecord) => Promise<void>
+  getOverview: (scope: string) => Promise<Koda.DownloadV2.DownloadOverview>
+  onDispatchWorker: (worker: ActiveWorker, task: Koda.DownloadV2.DownloadTaskRecord) => Promise<void>
 }
 
 export class DownloadScheduler {
@@ -27,8 +27,8 @@ export class DownloadScheduler {
   readonly foregroundDeferMaxMs: number
 
   private readonly deps: DownloadDependencies
-  private readonly getOverview: (scope: string) => Promise<AnyListen.DownloadV2.DownloadOverview>
-  private readonly onDispatchWorker: (worker: ActiveWorker, task: AnyListen.DownloadV2.DownloadTaskRecord) => Promise<void>
+  private readonly getOverview: (scope: string) => Promise<Koda.DownloadV2.DownloadOverview>
+  private readonly onDispatchWorker: (worker: ActiveWorker, task: Koda.DownloadV2.DownloadTaskRecord) => Promise<void>
   private readonly getFreeDiskBytesFn: () => Promise<number>
 
   private readonly activeWorkers = new Map<string, ActiveWorker>()
@@ -447,7 +447,7 @@ export class DownloadScheduler {
         this.rrCursor = (idx + 1) % activeScopes.length
 
         // Probe 1 Call #2: claim task and mark resolving/downloading outside scopeMutationLock.
-        let claimedTask: AnyListen.DownloadV2.DownloadTaskRecord | null = null
+        let claimedTask: Koda.DownloadV2.DownloadTaskRecord | null = null
         try {
           claimedTask = await this.runInScope(scope, async () => {
             const latestTask = (await this.deps.db.dlListTasks()).find((t) => t.taskId === nextTask.taskId)

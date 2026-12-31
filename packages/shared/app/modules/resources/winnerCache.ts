@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto'
 
-import { QUALITYS } from '@any-listen/common/constants'
-import { buildVirtualPublicPath } from '@any-listen/common/tools'
-import { toSha256 } from '@any-listen/nodejs'
+import { QUALITYS } from '@koda/common/constants'
+import { buildVirtualPublicPath } from '@koda/common/tools'
+import { toSha256 } from '@koda/nodejs'
 
 import { trackCacheStore } from '../cache/trackCacheStore'
 import { isKnownPlaceholderAudioHash, SMALL_STUB_MAX_BYTES, type SharedCacheMeta } from '../proxyServer/cache'
@@ -40,7 +40,7 @@ const text = (value: unknown, fallback = '') => (value == null ? fallback : Stri
 /** Monotonic numeric rank for quality tiers: 128k < 192k < 320k < wav < flac < flac24bit < dolby < master. */
 export const qualityRank = (quality?: string | null): number => {
   if (!quality) return -1
-  return QUALITYS.indexOf(quality as AnyListen.Music.Quality)
+  return QUALITYS.indexOf(quality as Koda.Music.Quality)
 }
 
 /** Stable identity deliberately excludes signed URL query parameters. */
@@ -59,7 +59,7 @@ export const winnerCacheKey = (url: string, metadata: WinnerMetadata = {}) => {
   return `${hash}.${ext}`
 }
 
-export const preparationKey = (track: AnyListen.Music.MusicInfoOnline, quality?: string, sourceVersions?: string[]) =>
+export const preparationKey = (track: Koda.Music.MusicInfoOnline, quality?: string, sourceVersions?: string[]) =>
   toSha256(JSON.stringify([track.meta.source, track.meta.musicId || track.id, quality, track.meta.contentVersion ?? track.meta.version, track.meta.contentId, sourceVersions])).slice(0, 32)
 
 export const recoveredWinner = (requestKey: string, minBytes = 0) => {
@@ -211,7 +211,7 @@ export const writeWinnerToCache = async (url: string, stream: RaceStream, metada
           albumName: '',
           qualitys: {},
         },
-      } as AnyListen.Music.MusicInfoOnline,
+      } as Koda.Music.MusicInfoOnline,
       key,
       wonQuality || undefined
     )

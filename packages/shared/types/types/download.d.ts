@@ -1,4 +1,4 @@
-declare namespace AnyListen {
+declare namespace Koda {
   namespace DownloadV2 {
     type DownloadQuality = '128k' | '320k' | 'flac' | 'flac24bit'
 

@@ -1,6 +1,6 @@
 import type { PreloadRemoteChannels } from '.'
 
-export const createExposeApp = (client: AnyListen.IPC.ClientIPC) => {
+export const createExposeApp = (client: Koda.IPC.ClientIPC) => {
   return {
     async settingChanged(_event, keys, setting) {
       return client.settingChanged(keys, setting)
@@ -35,7 +35,7 @@ export const createExposeApp = (client: AnyListen.IPC.ClientIPC) => {
     async executeCommand(_event, commandName, args) {
       return client.executeCommand(commandName, args)
     },
-  } satisfies Partial<AnyListen.IPC.ClientIPCActions<unknown>>
+  } satisfies Partial<Koda.IPC.ClientIPCActions<unknown>>
 }
 
 // Note: executeCommand is intentionally owned solely by preload/extension.ts
@@ -76,5 +76,5 @@ export const createClientApp = (channels: PreloadRemoteChannels) => {
     async clearAppLog(type) {
       return remote.clearAppLog(type)
     },
-  } satisfies Partial<AnyListen.IPC.ServerIPC>
+  } satisfies Partial<Koda.IPC.ServerIPC>
 }

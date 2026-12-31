@@ -8,7 +8,7 @@
   import { verticalScrollbar } from '@/shared/compositions/verticalScrollbar.svelte'
   import { addMusic, moveMusic } from './shared'
   import { GENERAL_LIST_TYPES } from '@/shared/constants'
-  import { LIST_IDS } from '@any-listen/common/constants'
+  import { LIST_IDS } from '@koda/common/constants'
 
   let {
     onafterleave,
@@ -22,7 +22,7 @@
   let visible = $state(false)
   let isMove = $state(false)
   let listId = ''
-  let musicInfos = $state.raw<AnyListen.Music.MusicInfo[]>([])
+  let musicInfos = $state.raw<Koda.Music.MusicInfo[]>([])
   let existListIds = $state.raw<string[]>([])
   let title = $derived(
     musicInfos.length > 1
@@ -54,7 +54,7 @@
     closeModal()
   }
 
-  export const show = (_isMove: boolean, _listId: string, _musicInfos: AnyListen.Music.MusicInfo[]) => {
+  export const show = (_isMove: boolean, _listId: string, _musicInfos: Koda.Music.MusicInfo[]) => {
     isMove = _isMove
     listId = _listId
     musicInfos = _musicInfos

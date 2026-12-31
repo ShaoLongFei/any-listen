@@ -15,5 +15,5 @@ export const createClientSoundEffect = (channels: PreloadRemoteChannels) => {
     async saveUserSoundEffectConvolutionPresetList(list) {
       return remote.saveUserSoundEffectConvolutionPresetList(list)
     },
-  } satisfies Partial<AnyListen.IPC.ServerIPC>
+  } satisfies Partial<Koda.IPC.ServerIPC>
 }

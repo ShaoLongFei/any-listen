@@ -2,7 +2,7 @@
   "name": "@shared/host-core",
   "type": "module",
   "scripts": {
-    "check": "node ./node_modules/@any-listen/eslint/node_modules/typescript/bin/tsc -p ./tsconfig.json --noEmit"
+    "check": "node ./node_modules/@koda/eslint/node_modules/typescript/bin/tsc -p ./tsconfig.json --noEmit"
   },
   "exports": {
     "./adapter": "./src/adapter/index.ts",
@@ -12,15 +12,15 @@
     "./modules/*": "./src/modules/*.ts"
   },
   "dependencies": {
-    "@any-listen/app": "workspace:@shared/app@*",
-    "@any-listen/common": "workspace:@shared/common@*",
-    "@any-listen/i18n": "workspace:@shared/i18n@*",
-    "@any-listen/nodejs": "workspace:@shared/nodejs@*",
-    "@any-listen/theme": "workspace:@shared/theme@*",
+    "@koda/app": "workspace:@shared/app@*",
+    "@koda/common": "workspace:@shared/common@*",
+    "@koda/i18n": "workspace:@shared/i18n@*",
+    "@koda/nodejs": "workspace:@shared/nodejs@*",
+    "@koda/theme": "workspace:@shared/theme@*",
     "message2call": "^2.0.3"
   },
   "devDependencies": {
-    "@any-listen/eslint": "workspace:@shared/eslint@*",
-    "@any-listen/types": "workspace:@shared/types@*"
+    "@koda/eslint": "workspace:@shared/eslint@*",
+    "@koda/types": "workspace:@shared/types@*"
   }
 }

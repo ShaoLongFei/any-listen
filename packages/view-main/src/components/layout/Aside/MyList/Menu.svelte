@@ -2,7 +2,7 @@
   import { onMount, tick } from 'svelte'
   import { t } from '@/plugins/i18n'
   import Menu, { type MenuItem, type MenuList } from '@/components/base/Menu.svelte'
-  import { LIST_IDS } from '@any-listen/common/constants'
+  import { LIST_IDS } from '@koda/common/constants'
   import { removeUserList, syncUserList } from './action'
   import { showListEditModal } from '@/components/apis/listEditModal'
   import { musicLibraryEvent } from '@/modules/musicLibrary/store/event'
@@ -32,7 +32,7 @@
   let menuVisible = $state.raw(false)
   let menuLocation = $state.raw({ x: 0, y: 0 })
   let menus = $state.raw<MenuList<MenuType>>([])
-  let info: AnyListen.List.MyListInfo | null
+  let info: Koda.List.MyListInfo | null
   // eslint-disable-next-line svelte/prefer-svelte-reactivity
   let fetchingListStatus = new Set<string>()
 
@@ -45,13 +45,13 @@
     // let update = false
     let remove = false
     // let local_file = !listState.fetchingListStatus[listInfo.id]
-    // let userList: AnyListen.List.UserListInfo
+    // let userList: Koda.List.UserListInfo
     switch (info.id) {
       case LIST_IDS.DEFAULT:
       case LIST_IDS.LOVE:
         break
       default:
-        // userList = info as AnyListen.List.UserListInfo
+        // userList = info as Koda.List.UserListInfo
         edit = true
         remove = true
         break
@@ -85,7 +85,7 @@
     ).filter((m) => m !== false)
   }
 
-  export const show = async (selectInfo: AnyListen.List.MyListInfo | null, position: { x: number; y: number }) => {
+  export const show = async (selectInfo: Koda.List.MyListInfo | null, position: { x: number; y: number }) => {
     info = selectInfo
     menuLocation = position
     setMenu()

@@ -6,6 +6,6 @@
     "build:skins": "node skins/generateSkins.mjs"
   },
   "devDependencies": {
-    "@any-listen/eslint": "workspace:@shared/eslint@*"
+    "@koda/eslint": "workspace:@shared/eslint@*"
   }
 }

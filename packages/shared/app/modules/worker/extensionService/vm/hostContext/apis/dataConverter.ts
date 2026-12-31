@@ -1,10 +1,10 @@
-const availableFromFormats: AnyListen.ExtensionVM.ConverterFormatFrom[] = ['base64', 'hex', 'utf-8']
-const availableToFormats: AnyListen.ExtensionVM.ConverterFormatTo[] = ['binary', 'base64', 'hex', 'utf-8']
-const availableBinaryToFormats: AnyListen.ExtensionVM.ConverterBinaryFormatTo[] = ['base64', 'hex', 'utf-8']
+const availableFromFormats: Koda.ExtensionVM.ConverterFormatFrom[] = ['base64', 'hex', 'utf-8']
+const availableToFormats: Koda.ExtensionVM.ConverterFormatTo[] = ['binary', 'base64', 'hex', 'utf-8']
+const availableBinaryToFormats: Koda.ExtensionVM.ConverterBinaryFormatTo[] = ['base64', 'hex', 'utf-8']
 
-export const createDataConverter = (extension: AnyListen.Extension.Extension) => {
+export const createDataConverter = (extension: Koda.Extension.Extension) => {
   return {
-    dataConverterBinary: async <R extends AnyListen.ExtensionVM.ConverterBinaryFormatTo>(
+    dataConverterBinary: async <R extends Koda.ExtensionVM.ConverterBinaryFormatTo>(
       input: Uint8Array,
       toEncoding: R
     ): Promise<R extends 'binary' ? Uint8Array : string> => {
@@ -13,9 +13,9 @@ export const createDataConverter = (extension: AnyListen.Extension.Extension) =>
       }
       return Buffer.from(new Uint8Array(input)).toString(toEncoding) as R extends 'binary' ? Uint8Array : string
     },
-    dataConverterString: async <R extends AnyListen.ExtensionVM.ConverterFormatTo>(
+    dataConverterString: async <R extends Koda.ExtensionVM.ConverterFormatTo>(
       input: string,
-      fromEncoding: AnyListen.ExtensionVM.ConverterFormatFrom,
+      fromEncoding: Koda.ExtensionVM.ConverterFormatFrom,
       toEncoding: R
     ): Promise<R extends 'binary' ? Uint8Array : string> => {
       if (!availableFromFormats.includes(fromEncoding)) {

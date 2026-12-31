@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
-import { getNativeName } from '@any-listen/nodejs'
+import { getNativeName } from '@koda/nodejs'
 
 import type { Target } from './utils'
 

@@ -1,4 +1,4 @@
-declare namespace AnyListen {
+declare namespace Koda {
   namespace List {
     interface UserListInfoBaseMeta {
       songCount: number
@@ -83,7 +83,7 @@ declare namespace AnyListen {
     //   data: Partial<MyAllList>
     // } | {
     //   type: 'downloadList'
-    //   data: AnyListen.Download.ListItem[]
+    //   data: Koda.Download.ListItem[]
     // }
 
     // interface ListActionAdd {
@@ -105,15 +105,15 @@ declare namespace AnyListen {
 
     // interface ListActionMusicAdd {
     //   id: string
-    //   musicInfos: AnyListen.Music.MusicInfo[]
-    //   addMusicLocationType: AnyListen.AddMusicLocationType
+    //   musicInfos: Koda.Music.MusicInfo[]
+    //   addMusicLocationType: Koda.AddMusicLocationType
     // }
 
     // interface ListActionMusicMove {
     //   fromId: string
     //   toId: string
-    //   musicInfos: AnyListen.Music.MusicInfo[]
-    //   addMusicLocationType: AnyListen.AddMusicLocationType
+    //   musicInfos: Koda.Music.MusicInfo[]
+    //   addMusicLocationType: Koda.AddMusicLocationType
     // }
 
     // interface ListActionCheckMusicExistList {
@@ -128,7 +128,7 @@ declare namespace AnyListen {
 
     // type ListActionMusicUpdate = Array<{
     //   id: string
-    //   musicInfo: AnyListen.Music.MusicInfo
+    //   musicInfo: Koda.Music.MusicInfo
     // }>
 
     // interface ListActionMusicUpdatePosition {
@@ -139,7 +139,7 @@ declare namespace AnyListen {
 
     // interface ListActionMusicOverwrite {
     //   listId: string
-    //   musicInfos: AnyListen.Music.MusicInfo[]
+    //   musicInfos: Koda.Music.MusicInfo[]
     // }
 
     // type ListActionMusicClear = string[]

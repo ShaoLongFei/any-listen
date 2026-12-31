@@ -1,6 +1,6 @@
 // 可调用的主窗口方法
 
-declare namespace AnyListen {
+declare namespace Koda {
   namespace IPCWinLyricActions {
     type IPCWinLyricActions = WarpPromiseRecord<{
       ping: () => void

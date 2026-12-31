@@ -1,4 +1,4 @@
-import { EXTENSION } from '@any-listen/common/constants'
+import { EXTENSION } from '@koda/common/constants'
 
 export const constants: AnyListen_API.Constants = {
   storageDir: EXTENSION.storageDirPrefix,

@@ -1,10 +1,10 @@
-import { arrPush } from '@any-listen/common/utils'
+import { arrPush } from '@koda/common/utils'
 
 import { dbPrepare, getDbScopedState } from '../../db'
 
 const STATE_KEY = Symbol('playHistoryListState')
 interface PlayHistoryState {
-  playHistoryList: AnyListen.IPCPlayer.PlayHistoryListItem[] | undefined
+  playHistoryList: Koda.IPCPlayer.PlayHistoryListItem[] | undefined
 }
 const getState = () => getDbScopedState<PlayHistoryState>(STATE_KEY, () => ({ playHistoryList: undefined }))
 
@@ -26,7 +26,7 @@ const initPlayHistoryList = () => {
     return state
   }
   try {
-    state.playHistoryList = (JSON.parse(result.field_value) as AnyListen.IPCPlayer.PlayHistoryListItem[] | null) ?? []
+    state.playHistoryList = (JSON.parse(result.field_value) as Koda.IPCPlayer.PlayHistoryListItem[] | null) ?? []
   } catch {
     state.playHistoryList = []
   }
@@ -50,7 +50,7 @@ export const queryMetadataPlayHistoryList = () => {
 /**
  * 覆盖播放历史列表
  */
-export const setMetadataPlayHistoryList = (ids: AnyListen.IPCPlayer.PlayHistoryListItem[]) => {
+export const setMetadataPlayHistoryList = (ids: Koda.IPCPlayer.PlayHistoryListItem[]) => {
   const state = initPlayHistoryList()
   if (!state.playHistoryList!.length && !ids.length) return
   state.playHistoryList = ids
@@ -60,7 +60,7 @@ export const setMetadataPlayHistoryList = (ids: AnyListen.IPCPlayer.PlayHistoryL
 /**
  * 添加播放历史列表
  */
-export const addMetadataPlayHistoryList = (ids: AnyListen.IPCPlayer.PlayHistoryListItem[]) => {
+export const addMetadataPlayHistoryList = (ids: Koda.IPCPlayer.PlayHistoryListItem[]) => {
   const state = initPlayHistoryList()
   arrPush(state.playHistoryList!, ids)
   savePlayHistoryList()

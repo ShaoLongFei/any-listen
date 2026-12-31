@@ -10,7 +10,7 @@
   const nextTogglePlay = useNextTogglePlay()
 
   const modes: ReadonlyArray<{
-    id: AnyListen.AppSetting['player.togglePlayMethod']
+    id: Koda.AppSetting['player.togglePlayMethod']
     icon: string
     viewBox: string
     labelKey: Parameters<typeof $t>[0]
@@ -24,7 +24,7 @@
 
   const currentMode = $derived(modes.find((m) => m.id === togglePlayMethod.val) ?? modes[0])
 
-  const toggleMode = (mode: AnyListen.AppSetting['player.togglePlayMethod']) => {
+  const toggleMode = (mode: Koda.AppSetting['player.togglePlayMethod']) => {
     popup.hide()
     nextTogglePlay.toggleMode(mode)
   }

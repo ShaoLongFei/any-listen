@@ -69,7 +69,7 @@ export function createPlaybackDriver() {
     state.traceId !== traceId ||
     state.trackId !== trackId
 
-  const runResolve = (musicInfo: AnyListen.Music.MusicInfo, traceId: string, isRefresh: boolean, isRetryed = false) => {
+  const runResolve = (musicInfo: Koda.Music.MusicInfo, traceId: string, isRefresh: boolean, isRetryed = false) => {
     void getMusicUrl({ musicInfo, isRefresh, traceId }).then(
       (result) => {
         if (isStaleResolve(musicInfo.id, traceId)) return
@@ -203,7 +203,7 @@ export function createPlaybackDriver() {
     }
   }
 
-  const startTrackPlayback = (musicInfo: AnyListen.Music.MusicInfo) => {
+  const startTrackPlayback = (musicInfo: Koda.Music.MusicInfo) => {
     const prewarmedUrl = peekPrewarmedUrl(musicInfo.id)
     const traceId = beginTrace()
     dispatch({
@@ -215,7 +215,7 @@ export function createPlaybackDriver() {
     })
   }
 
-  const requestMusicUrl = (musicInfo: AnyListen.Music.MusicInfo, isRefresh = false) => {
+  const requestMusicUrl = (musicInfo: Koda.Music.MusicInfo, isRefresh = false) => {
     if (!state.intentPlaying) return
     if (state.phase === 'resolving' && state.trackId === musicInfo.id) return
     const prewarmedUrl = !isRefresh ? peekPrewarmedUrl(musicInfo.id) : null

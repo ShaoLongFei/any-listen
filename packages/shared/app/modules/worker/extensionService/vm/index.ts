@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import vm from 'node:vm'
 
-import { cloneData } from '@any-listen/common/utils'
+import { cloneData } from '@koda/common/utils'
 
 import { verifyLoaderCode } from '../bundledLoader'
 import { extensionEvent } from '../event'
@@ -30,15 +30,15 @@ import type { VMState } from './hostContext/state'
 // }
 
 export interface Env {
-  clientType: AnyListen.ClientType
+  clientType: Koda.ClientType
   platform: NodeJS.Platform
   arch: NodeJS.Architecture
-  locale: AnyListen.Locale
+  locale: Koda.Locale
   i18nMessages: Record<string, string>
   version: string
 }
 
-export const createVmConetxt = async (extension: AnyListen.Extension.Extension, preloadScript: string) => {
+export const createVmConetxt = async (extension: Koda.Extension.Extension, preloadScript: string) => {
   const vmState = await createContext(extension)
   vm.runInContext(preloadScript, vmState.vmContext, {
     filename: 'preload.js',
@@ -57,7 +57,7 @@ export const setupVmContext = async (vmState: VMState) => {
       homepage: vmState.extension.homepage,
       grant: vmState.extension.grant,
       publicKey: vmState.extension.publicKey,
-    } satisfies AnyListen.ExtensionVM.Extension)}, ${JSON.stringify({
+    } satisfies Koda.ExtensionVM.Extension)}, ${JSON.stringify({
       clientType: extensionState.clientType,
       platform: process.platform,
       arch: process.arch,
@@ -75,24 +75,24 @@ export const setupVmContext = async (vmState: VMState) => {
     switch (grant) {
       case 'music_list':
         vmState.unsubscribeEvents.push(
-          extensionEvent.on('musicListAction', (action: AnyListen.IPCList.ActionList) => {
+          extensionEvent.on('musicListAction', (action: Koda.IPCList.ActionList) => {
             void vmState.preloadFuncs.musicListAction(cloneData(action))
           })
         )
         break
       case 'player':
         vmState.unsubscribeEvents.push(
-          extensionEvent.on('playerEvent', (event: AnyListen.IPCPlayer.PlayerEvent) => {
+          extensionEvent.on('playerEvent', (event: Koda.IPCPlayer.PlayerEvent) => {
             void vmState.preloadFuncs.playerEvent(cloneData(event))
           })
         )
         vmState.unsubscribeEvents.push(
-          extensionEvent.on('playListAction', (action: AnyListen.IPCPlayer.PlayListAction) => {
+          extensionEvent.on('playListAction', (action: Koda.IPCPlayer.PlayListAction) => {
             void vmState.preloadFuncs.playListAction(cloneData(action))
           })
         )
         vmState.unsubscribeEvents.push(
-          extensionEvent.on('playHistoryListAction', (action: AnyListen.IPCPlayer.PlayHistoryListAction) => {
+          extensionEvent.on('playHistoryListAction', (action: Koda.IPCPlayer.PlayHistoryListAction) => {
             void vmState.preloadFuncs.playHistoryListAction(cloneData(action))
           })
         )
@@ -103,7 +103,7 @@ export const setupVmContext = async (vmState: VMState) => {
   }
 }
 
-export const runExtension = async (vmContext: AnyListen.ExtensionVM.VMContext, extension: AnyListen.Extension.Extension) => {
+export const runExtension = async (vmContext: Koda.ExtensionVM.VMContext, extension: Koda.Extension.Extension) => {
   const bytes = await fs.promises.readFile(extension.enter)
   verifyLoaderCode(extension, bytes, false)
   const code = bytes.toString('utf8')
@@ -115,7 +115,7 @@ export const runExtension = async (vmContext: AnyListen.ExtensionVM.VMContext, e
   })
   return Math.round(performance.now() - runStartTime)
 }
-// export const runExtension = async(preloadScript: string, extension: AnyListen.Extension.Extension) => {
+// export const runExtension = async(preloadScript: string, extension: Koda.Extension.Extension) => {
 //   const vmInfo = await initContextEnv(preloadScript, extension)
 
 //   const code = (await fs.promises.readFile(extension.enter, 'utf-8')).toString()

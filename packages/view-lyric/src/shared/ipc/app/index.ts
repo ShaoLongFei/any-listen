@@ -8,6 +8,6 @@ export const mouseEnterLeave = async (isEnter: boolean) => {
   return ipc.mouseEnterLeave(isEnter)
 }
 
-export const setWinBounds = async (bounds: AnyListen.DesktopLyric.NewBounds) => {
+export const setWinBounds = async (bounds: Koda.DesktopLyric.NewBounds) => {
   return ipc.setWinBounds(bounds)
 }

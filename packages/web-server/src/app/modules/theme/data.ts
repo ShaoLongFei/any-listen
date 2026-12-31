@@ -1,5 +1,5 @@
-import { getJournalThemeSetting } from '@any-listen/theme/journal.js'
+import { getJournalThemeSetting } from '@koda/theme/journal.js'
 
-export const getTheme = (): AnyListen.ThemeSetting => {
+export const getTheme = (): Koda.ThemeSetting => {
   return getJournalThemeSetting()
 }

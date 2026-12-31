@@ -21,7 +21,7 @@ export const services = {
 export const resourceState: {
   resources: Partial<
     Record<
-      AnyListen.Extension.ResourceAction,
+      Koda.Extension.ResourceAction,
       Array<{
         id: string
         name: string

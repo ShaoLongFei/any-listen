@@ -1,4 +1,4 @@
-import { logFormat } from '@any-listen/common/tools'
+import { logFormat } from '@koda/common/tools'
 import { onMount, untrack, type ComponentExports } from 'svelte'
 
 import { extI18n } from '@/modules/extension/i18n'

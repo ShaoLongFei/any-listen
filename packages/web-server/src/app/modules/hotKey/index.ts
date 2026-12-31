@@ -1,4 +1,4 @@
-import { hotKeyState, hotKeyEvent } from '@any-listen/app/modules/hotkey'
+import { hotKeyState, hotKeyEvent } from '@koda/app/modules/hotkey'
 
 import { getHotKeyConfig as getStoredHotKeyConfig, saveHotKeyConfig } from './data'
 
@@ -12,12 +12,12 @@ export const initHotKey = async () => {
   await initHotKeyState()
 }
 
-export const getHotKeyConfig = async (): Promise<AnyListen.HotKey.HotKeyConfigAll> => {
+export const getHotKeyConfig = async (): Promise<Koda.HotKey.HotKeyConfigAll> => {
   return getStoredHotKeyConfig()
 }
 
 const keyTypes = ['local', 'global'] as const
-export const handleHotkeyConfigAction = async (action: AnyListen.HotKey.HotKeyActions) => {
+export const handleHotkeyConfigAction = async (action: Koda.HotKey.HotKeyActions) => {
   switch (action.action) {
     case 'config': {
       if (!keyTypes.includes(action.data.type)) return
@@ -41,4 +41,4 @@ export const handleHotkeyConfigAction = async (action: AnyListen.HotKey.HotKeyAc
 }
 
 export { hotKeyState, hotKeyEvent }
-export { getHotkeyStatus } from '@any-listen/app/modules/hotkey'
+export { getHotkeyStatus } from '@koda/app/modules/hotkey'

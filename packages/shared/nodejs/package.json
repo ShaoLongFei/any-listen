@@ -2,7 +2,7 @@
   "name": "@shared/nodejs",
   "type": "module",
   "dependencies": {
-    "@any-listen/common": "workspace:@shared/common@*",
+    "@koda/common": "workspace:@shared/common@*",
     "chokidar": "^6.0.0",
     "fast-xml-parser": "^5.12.1",
     "iconv-lite": "^0.7.3",
@@ -13,8 +13,8 @@
     "undici": "^7.30.3"
   },
   "devDependencies": {
-    "@any-listen/eslint": "workspace:@shared/eslint@*",
-    "@any-listen/types": "workspace:@shared/types@*",
+    "@koda/eslint": "workspace:@shared/eslint@*",
+    "@koda/types": "workspace:@shared/types@*",
     "@types/node": "^24.19.4",
     "@types/tunnel": "^0.0.7"
   }

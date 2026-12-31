@@ -5,11 +5,11 @@
     value = $bindable(),
     disabled,
   }: {
-    value: AnyListen.List.UserListType
+    value: Koda.List.UserListType
     disabled: boolean
   } = $props()
 
-  const listType: AnyListen.List.UserListType[] = ['general', 'online']
+  const listType: Koda.List.UserListType[] = ['general', 'online']
 </script>
 
 <div class="container">

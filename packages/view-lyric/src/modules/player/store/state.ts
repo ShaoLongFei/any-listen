@@ -1,5 +1,5 @@
 export interface InitState {
-  musicInfo: AnyListen.Player.MusicInfo
+  musicInfo: Koda.Player.MusicInfo
   playerPlaying: boolean
   playing: boolean
   statusText: string

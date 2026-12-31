@@ -1,8 +1,8 @@
-import type { Cache } from '@any-listen/common/cache'
+import type { Cache } from '@koda/common/cache'
 import type Koa from 'koa'
 
 declare global {
-  namespace AnyListen {
+  namespace Koda {
     type RequestContext<ResponseBodyT = unknown> = Koa.ParameterizedContext<
       Koa.DefaultState,
       {
@@ -16,7 +16,7 @@ declare global {
 
   interface Anylisten {
     dataPath: string
-    config: AnyListen.Config
+    config: Koda.Config
     publicStaticPaths: Cache<string>
   }
 

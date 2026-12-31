@@ -4,9 +4,9 @@ import type { IncomingHttpHeaders } from 'node:http'
 import path from 'node:path'
 import type { Readable } from 'node:stream'
 
-import { DOWNLOAD_ASSET_PATH, MEDIA_FILE_TYPES, PIC_FILE_TYPES, PROXY_SERVER_PATH } from '@any-listen/common/constants'
-import { getMimeType } from '@any-listen/common/mime'
-import { buildVirtualPublicPath } from '@any-listen/common/tools'
+import { DOWNLOAD_ASSET_PATH, MEDIA_FILE_TYPES, PIC_FILE_TYPES, PROXY_SERVER_PATH } from '@koda/common/constants'
+import { getMimeType } from '@koda/common/mime'
+import { buildVirtualPublicPath } from '@koda/common/tools'
 
 import { getCurrentAccountScope } from '../../common/accountScope'
 import { parseRange } from '../proxyServer/shared'
@@ -222,12 +222,12 @@ export const proxyDownloadAsset = async (
 }
 
 export const resolveDownloadedPlaybackUrl = async (
-  musicInfo: AnyListen.Music.MusicInfo
+  musicInfo: Koda.Music.MusicInfo
 ): Promise<{ url: string; quality: string } | null> => {
   if (!runtime) return null
   const scope = getCurrentAccountScope()
   const trackKey = buildDownloadTrackKey(musicInfo)
-  let record: AnyListen.DownloadV2.DownloadedTrackRecord | null
+  let record: Koda.DownloadV2.DownloadedTrackRecord | null
   try {
     record = await runtime.db.dlGetTrack(trackKey)
   } catch {
@@ -249,11 +249,11 @@ export const resolveDownloadedPlaybackUrl = async (
   }
 }
 
-export const resolveDownloadedCoverUrl = async (musicInfo: AnyListen.Music.MusicInfo): Promise<string | null> => {
+export const resolveDownloadedCoverUrl = async (musicInfo: Koda.Music.MusicInfo): Promise<string | null> => {
   if (!runtime) return null
   const scope = getCurrentAccountScope()
   const trackKey = buildDownloadTrackKey(musicInfo)
-  let record: AnyListen.DownloadV2.DownloadedTrackRecord | null
+  let record: Koda.DownloadV2.DownloadedTrackRecord | null
   try {
     record = await runtime.db.dlGetTrack(trackKey)
   } catch {

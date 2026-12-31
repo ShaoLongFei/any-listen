@@ -1,8 +1,8 @@
-import { cloneData } from '@any-listen/common/utils'
+import { cloneData } from '@koda/common/utils'
 
 import { extensionState } from '../state'
 
-export const createMusicList = (extension: AnyListen.Extension.Extension) => {
+export const createMusicList = (extension: Koda.Extension.Extension) => {
   const musicList = {
     async getAllUserLists() {
       const data = await extensionState.remoteFuncs.getAllUserLists()
@@ -12,7 +12,7 @@ export const createMusicList = (extension: AnyListen.Extension.Extension) => {
       const data = await extensionState.remoteFuncs.getListMusics(id)
       return cloneData(data)
     },
-    async listAction(action: AnyListen.IPCList.ActionList) {
+    async listAction(action: Koda.IPCList.ActionList) {
       await extensionState.remoteFuncs.musicListAction(cloneData(action))
     },
   } as const

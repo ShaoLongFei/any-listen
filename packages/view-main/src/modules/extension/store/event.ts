@@ -1,4 +1,4 @@
-import WebEvent, { type EventType } from '@any-listen/web/Event'
+import WebEvent, { type EventType } from '@koda/web/Event'
 
 import type { InitState } from './state'
 
@@ -27,15 +27,15 @@ class Event extends WebEvent {
     this.emitEvent('onlineExtensionListUpdated', list)
   }
 
-  extenstionSettingUpdated(setting: AnyListen.IPCExtension.EventExtensionSettingUpdated) {
+  extenstionSettingUpdated(setting: Koda.IPCExtension.EventExtensionSettingUpdated) {
     this.emitEvent('extenstionSettingUpdated', setting)
   }
 
-  newVersionInfoUpdated(info: AnyListen.IPCExtension.EventVersionInfoUpdated) {
+  newVersionInfoUpdated(info: Koda.IPCExtension.EventVersionInfoUpdated) {
     this.emitEvent('newVersionInfoUpdated', info)
   }
 
-  logOutput(info: AnyListen.Extension.LogInfo) {
+  logOutput(info: Koda.Extension.LogInfo) {
     this.emitEvent('logOutput', info)
   }
 }

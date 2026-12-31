@@ -1,15 +1,15 @@
-import { arrPush, arrUnshift } from '@any-listen/common/utils'
+import { arrPush, arrUnshift } from '@koda/common/utils'
 
 import { getDbScopedState } from '../../db'
 import { clearDownloadList, deleteDownloadList, inertDownloadList, queryDownloadList, updateDownloadList } from './dbHelper'
 
 const STATE_KEY = Symbol('downloadListState')
 interface DownloadListState {
-  list: AnyListen.Download.ListItem[] | undefined
+  list: Koda.Download.ListItem[] | undefined
 }
 const getState = () => getDbScopedState<DownloadListState>(STATE_KEY, () => ({ list: undefined }))
 
-const toDBDownloadInfo = (musicInfos: AnyListen.Download.ListItem[], offset = 0): AnyListen.DBService.DownloadMusicInfo[] => {
+const toDBDownloadInfo = (musicInfos: Koda.Download.ListItem[], offset = 0): Koda.DBService.DownloadMusicInfo[] => {
   return musicInfos.map((info, index) => {
     return {
       id: info.id,
@@ -32,7 +32,7 @@ const toDBDownloadInfo = (musicInfos: AnyListen.Download.ListItem[], offset = 0)
 const initDownloadList = () => {
   const state = getState()
   state.list = queryDownloadList().map((item) => {
-    const musicInfo = JSON.parse(item.musicInfo) as AnyListen.Music.MusicInfoOnline
+    const musicInfo = JSON.parse(item.musicInfo) as Koda.Music.MusicInfoOnline
     return {
       id: item.id,
       isComplate: item.isComplate == 1,
@@ -60,7 +60,7 @@ const initDownloadList = () => {
  * 获取下载列表
  * @returns 下载列表
  */
-export const getDownloadList = (): AnyListen.Download.ListItem[] => {
+export const getDownloadList = (): Koda.Download.ListItem[] => {
   const state = getState()
   return state.list ?? initDownloadList()
 }
@@ -70,8 +70,8 @@ export const getDownloadList = (): AnyListen.Download.ListItem[] => {
  * @param downloadInfos url信息
  */
 export const downloadInfoSave = (
-  downloadInfos: AnyListen.Download.ListItem[],
-  addMusicLocationType: AnyListen.AddMusicLocationType
+  downloadInfos: Koda.Download.ListItem[],
+  addMusicLocationType: Koda.AddMusicLocationType
 ) => {
   const state = getState()
   const list = state.list ?? initDownloadList()
@@ -95,7 +95,7 @@ export const downloadInfoSave = (
  * 批量更新列表信息
  * @param lists 列表信息
  */
-export const downloadInfoUpdate = (lists: AnyListen.Download.ListItem[]) => {
+export const downloadInfoUpdate = (lists: Koda.Download.ListItem[]) => {
   updateDownloadList(toDBDownloadInfo(lists))
   const list = getState().list
   if (list) {

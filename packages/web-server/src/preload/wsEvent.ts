@@ -1,4 +1,4 @@
-import WebEvent, { type EventType } from '@any-listen/web/Event'
+import WebEvent, { type EventType } from '@koda/web/Event'
 
 import type { IPCSocket } from './ws'
 

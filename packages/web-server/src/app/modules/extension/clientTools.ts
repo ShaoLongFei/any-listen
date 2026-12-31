@@ -1,5 +1,5 @@
-import { extensionEvent } from '@any-listen/app/modules/extension'
-import { CANCELED_ERROR_MSG } from '@any-listen/common/constants'
+import { extensionEvent } from '@koda/app/modules/extension'
+import { CANCELED_ERROR_MSG } from '@koda/common/constants'
 
 import { appEvent } from '@/app/app/event'
 import { broadcastAll, getSockets, type ServerSocketWinMain } from '@/modules/ipc/websocket'

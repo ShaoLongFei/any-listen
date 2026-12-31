@@ -1,4 +1,4 @@
-import _Event, { type EventType } from '@any-listen/nodejs/Event'
+import _Event, { type EventType } from '@koda/nodejs/Event'
 
 import type { DBSeriveTypes } from '../worker/utils'
 
@@ -9,11 +9,11 @@ export class Event extends _Event {
     this.emit(eventName, ...args)
   }
 
-  playerAction(action: AnyListen.IPCPlayer.ActionPlayer) {
+  playerAction(action: Koda.IPCPlayer.ActionPlayer) {
     this.emitEvent('playerAction', action)
   }
 
-  async playListAction(action: AnyListen.IPCPlayer.PlayListAction): Promise<void> {
+  async playListAction(action: Koda.IPCPlayer.PlayListAction): Promise<void> {
     switch (action.action) {
       case 'set':
         await Promise.all([
@@ -50,7 +50,7 @@ export class Event extends _Event {
     this.emitEvent('playListAction', action)
   }
 
-  async playHistoryListAction(action: AnyListen.IPCPlayer.PlayHistoryListAction): Promise<void> {
+  async playHistoryListAction(action: Koda.IPCPlayer.PlayHistoryListAction): Promise<void> {
     switch (action.action) {
       case 'setList':
         await dbService.setMetadataPlayHistoryList(action.data)
@@ -68,7 +68,7 @@ export class Event extends _Event {
     this.emitEvent('playHistoryListAction', action)
   }
 
-  playerEvent(event: AnyListen.IPCPlayer.PlayerEvent) {
+  playerEvent(event: Koda.IPCPlayer.PlayerEvent) {
     this.emitEvent('playerEvent', event)
   }
 
@@ -76,15 +76,15 @@ export class Event extends _Event {
     this.emitEvent('musicChanged', index, historyIndex, lastTrackId)
   }
 
-  musicInfoUpdated(info: Partial<AnyListen.Player.MusicInfo>) {
+  musicInfoUpdated(info: Partial<Koda.Player.MusicInfo>) {
     this.emitEvent('musicInfoUpdated', info)
   }
 
-  playInfoUpdated(info: Partial<AnyListen.Player.PlayInfo>) {
+  playInfoUpdated(info: Partial<Koda.Player.PlayInfo>) {
     this.emitEvent('playInfoUpdated', info)
   }
 
-  progress(progress: AnyListen.IPCPlayer.Progress) {
+  progress(progress: Koda.IPCPlayer.Progress) {
     this.emitEvent('progress', progress)
   }
 
@@ -92,7 +92,7 @@ export class Event extends _Event {
     this.emitEvent('playbackRate', playbackRate)
   }
 
-  status(status: AnyListen.IPCPlayer.Status) {
+  status(status: Koda.IPCPlayer.Status) {
     this.emitEvent('status', status)
   }
 
@@ -112,7 +112,7 @@ export class Event extends _Event {
     this.emitEvent('picUpdated', url)
   }
 
-  lyricUpdated(info: AnyListen.Music.LyricInfo) {
+  lyricUpdated(info: Koda.Music.LyricInfo) {
     this.emitEvent('lyricUpdated', info)
   }
 

@@ -10,9 +10,9 @@
     "dev:web": "vite --mode web"
   },
   "dependencies": {
-    "@any-listen/common": "workspace:@shared/common@*",
-    "@any-listen/i18n": "workspace:@shared/i18n@*",
-    "@any-listen/web": "workspace:@shared/web@*",
+    "@koda/common": "workspace:@shared/common@*",
+    "@koda/i18n": "workspace:@shared/i18n@*",
+    "@koda/web": "workspace:@shared/web@*",
     "dompurify": "^3.5.1",
     "hast-util-to-html": "^9.0.7",
     "marked": "^18.4.0",
@@ -22,8 +22,8 @@
     "sortablejs": "^1.15.7"
   },
   "devDependencies": {
-    "@any-listen/eslint": "workspace:@shared/eslint@*",
-    "@any-listen/types": "workspace:@shared/types@*",
+    "@koda/eslint": "workspace:@shared/eslint@*",
+    "@koda/types": "workspace:@shared/types@*",
     "@sveltejs/vite-plugin-svelte": "^7.3.2",
     "@swc/html": "1.16.2",
     "@types/postcss-pxtorem": "^6.1.0",

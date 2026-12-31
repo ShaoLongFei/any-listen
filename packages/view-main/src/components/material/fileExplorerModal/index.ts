@@ -5,14 +5,14 @@ import type { FileExplorerOptions, FileSaveOptions } from './shared'
 export const showFileExplorerModal = async (options: FileExplorerOptions) => {
   const App = (await import('./Open.svelte')).default
 
-  return new Promise<AnyListen.OpenDialogResult>((resolve, reject) => {
+  return new Promise<Koda.OpenDialogResult>((resolve, reject) => {
     const app = mount(App, {
       target: document.getElementById('root')!,
       props: {
         onafterleave() {
           void unmount(app, { outro: true })
         },
-        onsubmit(result: AnyListen.OpenDialogResult) {
+        onsubmit(result: Koda.OpenDialogResult) {
           resolve(result)
         },
       },
@@ -26,14 +26,14 @@ export const showFileExplorerModal = async (options: FileExplorerOptions) => {
 export const showFileSaveModal = async (options: FileSaveOptions) => {
   const App = (await import('./Save.svelte')).default
 
-  return new Promise<AnyListen.SaveDialogResult>((resolve, reject) => {
+  return new Promise<Koda.SaveDialogResult>((resolve, reject) => {
     const app = mount(App, {
       target: document.getElementById('root')!,
       props: {
         onafterleave() {
           void unmount(app, { outro: true })
         },
-        onsubmit(result: AnyListen.SaveDialogResult) {
+        onsubmit(result: Koda.SaveDialogResult) {
           resolve(result)
         },
       },

@@ -10,8 +10,8 @@
     onchange,
     onremove,
   }: {
-    item: AnyListen.Extension.FormConfigValue<
-      AnyListen.Extension.FormConfigCheckbox | AnyListen.Extension.FormConfigCheckboxMultiple
+    item: Koda.Extension.FormConfigValue<
+      Koda.Extension.FormConfigCheckbox | Koda.Extension.FormConfigCheckboxMultiple
     >
     multiple?: boolean
     onchange: (value: string, checked: boolean) => void
@@ -24,7 +24,7 @@
 </script>
 
 {#snippet CheckBoxItem(
-  checkboxItem: AnyListen.Extension.ConfigEnum,
+  checkboxItem: Koda.Extension.ConfigEnum,
   removeable: boolean,
   checked: boolean,
   onchange: (checked: boolean) => void

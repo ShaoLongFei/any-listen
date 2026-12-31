@@ -7,7 +7,7 @@ import {
   saveListScrollPosition,
   sendMusicListAction,
   syncUserList,
-} from '@any-listen/app/modules/musicList'
+} from '@koda/app/modules/musicList'
 
 import type { SharedHostModules } from '../modules'
 
@@ -28,7 +28,7 @@ export function createExposeList<TSession>(services: Pick<SharedHostModules, 'mu
     async checkListExistMusic(_session: TSession, listId: string, musicId: string) {
       return checkListExistMusic(listId, musicId)
     },
-    async listAction(_session: TSession, action: AnyListen.IPCList.ActionList) {
+    async listAction(_session: TSession, action: Koda.IPCList.ActionList) {
       return sendMusicListAction(action)
     },
     async getListScrollPosition(_session: TSession) {

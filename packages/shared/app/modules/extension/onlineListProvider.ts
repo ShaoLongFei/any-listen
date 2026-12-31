@@ -1,4 +1,4 @@
-import { throttle } from '@any-listen/common/utils'
+import { throttle } from '@koda/common/utils'
 
 import { winMainReadyEvent } from '../../common/event'
 import { musicListEvent, sendMusicListAction } from '../../modules/musicList'
@@ -11,10 +11,10 @@ const state = {
   initing: false,
   loadedExtensions: [] as string[],
   syncing: false,
-  waitingSyncLists: [] as AnyListen.List.OnlineListInfo[],
+  waitingSyncLists: [] as Koda.List.OnlineListInfo[],
 }
 
-const detailAll = async (list: AnyListen.List.OnlineListInfo) => {
+const detailAll = async (list: Koda.List.OnlineListInfo) => {
   switch (list.meta.sourceType) {
     case 'songlist':
       return songlistDetailAll(list.meta.extensionId, list.meta.source, list.meta.syncId)
@@ -25,15 +25,15 @@ const detailAll = async (list: AnyListen.List.OnlineListInfo) => {
   }
 }
 
-export const syncList = async (list: AnyListen.List.OnlineListInfo) => {
+export const syncList = async (list: Koda.List.OnlineListInfo) => {
   // logs.App.logcat.debug(`[Online List]Sync: ${list.name} (${list.id})`)
   // console.log(`Sync list: ${list.name} (${list.id})`)
   try {
     const [localMusics, onlineMusics] = await Promise.all([
-      workers.dbService.getListMusics(list.id) as Promise<AnyListen.Music.MusicInfoOnline[]>,
+      workers.dbService.getListMusics(list.id) as Promise<Koda.Music.MusicInfoOnline[]>,
       detailAll(list),
     ])
-    const localMusicMap = new Map<string, AnyListen.Music.MusicInfoOnline>()
+    const localMusicMap = new Map<string, Koda.Music.MusicInfoOnline>()
     for (const m of localMusics) localMusicMap.set(m.id, m)
     let isUpdated = false
     const newList = onlineMusics.map((m, i) => {
@@ -111,7 +111,7 @@ export const syncAllList = throttle(async () => {
         if (!ids) return false
         if (ids.has(l.meta.source)) return true
         return false
-      }) as AnyListen.List.OnlineListInfo[]),
+      }) as Koda.List.OnlineListInfo[]),
     ])
   )
   void handleSyncList()
@@ -145,7 +145,7 @@ const runSyncLoadedExtensionList = throttle(async () => {
         if (!ids) return false
         if (ids.has(l.meta.source)) return true
         return false
-      }) as AnyListen.List.OnlineListInfo[]),
+      }) as Koda.List.OnlineListInfo[]),
     ])
   )
   // console.log('state.waitingSyncLists.length', state.waitingSyncLists.length)

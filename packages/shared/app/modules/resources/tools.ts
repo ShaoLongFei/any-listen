@@ -9,7 +9,7 @@ const findSourceMusic = async <T>(
     albumName: string
     interval: string | null
   },
-  handler: (info: AnyListen.Music.MusicInfoOnline) => Promise<T>,
+  handler: (info: Koda.Music.MusicInfoOnline) => Promise<T>,
   excludeList: string[] = []
 ): Promise<T> => {
   const source = getExtSource('musicSearch', excludeList)
@@ -36,7 +36,7 @@ const handleFindMusic = async <T>(
     rawName?: string
     source?: string
   },
-  handler: (info: AnyListen.Music.MusicInfoOnline) => Promise<T>
+  handler: (info: Koda.Music.MusicInfoOnline) => Promise<T>
 ) => {
   const excludeList: string[] = musicInfo.source ? getSourceAllExtSourceIds('musicSearch', musicInfo.source) : []
   try {
@@ -129,8 +129,8 @@ const handleFindMusic = async <T>(
 }
 
 const findMusicByOnline = async <T>(
-  musicInfo: AnyListen.Music.MusicInfoOnline,
-  handler: (info: AnyListen.Music.MusicInfoOnline) => Promise<T>
+  musicInfo: Koda.Music.MusicInfoOnline,
+  handler: (info: Koda.Music.MusicInfoOnline) => Promise<T>
 ) => {
   return handleFindMusic(
     {
@@ -146,8 +146,8 @@ const findMusicByOnline = async <T>(
 }
 
 export const findMusicAlternatives = async <T>(
-  musicInfo: AnyListen.Music.MusicInfo,
-  handler: (info: AnyListen.Music.MusicInfoOnline) => Promise<T>
+  musicInfo: Koda.Music.MusicInfo,
+  handler: (info: Koda.Music.MusicInfoOnline) => Promise<T>
 ) => {
   return findMusicByOnline(musicInfo, handler)
 }
@@ -157,8 +157,8 @@ export const findMusicAlternatives = async <T>(
  * invoke `onMatch` as soon as each platform finds a matching track.
  */
 export const findMusicAlternativesParallel = async (
-  musicInfo: AnyListen.Music.MusicInfoOnline,
-  onMatch: (altTrack: AnyListen.Music.MusicInfoOnline) => void,
+  musicInfo: Koda.Music.MusicInfoOnline,
+  onMatch: (altTrack: Koda.Music.MusicInfoOnline) => void,
   options: { signal?: AbortSignal } = {}
 ): Promise<void> => {
   const excluded = new Set(
@@ -207,8 +207,8 @@ export const findMusicAlternativesParallel = async (
 }
 
 export const findMusic = async <T>(
-  musicInfo: AnyListen.Music.MusicInfo,
-  handler: (info: AnyListen.Music.MusicInfoOnline) => Promise<T>
+  musicInfo: Koda.Music.MusicInfo,
+  handler: (info: Koda.Music.MusicInfoOnline) => Promise<T>
 ) => {
   try {
     return await handler(musicInfo)

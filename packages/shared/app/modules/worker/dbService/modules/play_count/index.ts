@@ -12,7 +12,7 @@ import type { PlayCount, PlayCountKey, PlayTime } from './statements'
 
 interface PlayCountMeta {
   months?: Record<string, { count: number; seconds: number }>
-  musicInfo?: AnyListen.Music.MusicInfo
+  musicInfo?: Koda.Music.MusicInfo
   updatedAt?: number
 }
 
@@ -59,7 +59,7 @@ export const playTimeOverwrite = (info: PlayTime) => {
   else insertPlayCount([{ ...info, count: 1 }])
 }
 
-export const recordMonthlyPlay = (data: { musicInfo: AnyListen.Music.MusicInfo; seconds: number; month?: string }) => {
+export const recordMonthlyPlay = (data: { musicInfo: Koda.Music.MusicInfo; seconds: number; month?: string }) => {
   const name = (data.musicInfo?.name || '').trim()
   const singer = (data.musicInfo?.singer || '').trim()
   if (!name) return
@@ -93,12 +93,12 @@ export const recordMonthlyPlay = (data: { musicInfo: AnyListen.Music.MusicInfo; 
   })
 }
 
-export const getMonthlyReport = (month?: string): AnyListen.IPCPlayer.MonthlyReport => {
+export const getMonthlyReport = (month?: string): Koda.IPCPlayer.MonthlyReport => {
   const targetMonth = month && /^\d{4}-\d{2}$/.test(month) ? month : currentMonthKey()
   const rows = queryAllPlayCounts()
   let totalPlays = 0
   let totalSeconds = 0
-  const trackStats: AnyListen.IPCPlayer.MonthlyTrackStat[] = []
+  const trackStats: Koda.IPCPlayer.MonthlyTrackStat[] = []
   const artistMap = new Map<string, { singer: string; count: number; seconds: number }>()
 
   for (const row of rows) {

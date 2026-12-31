@@ -1,4 +1,4 @@
-import { createPlayMusicInfoList } from '@any-listen/common/tools'
+import { createPlayMusicInfoList } from '@koda/common/tools'
 
 import { showMusicCommentModal } from '@/components/apis/musicCommentModal'
 
@@ -7,7 +7,7 @@ import { playerEvent } from './event'
 import { addPlayListMusic } from './listRemoteAction'
 import { playerState } from './state'
 
-export const initPlayList = (list: AnyListen.Player.PlayMusicInfo[]) => {
+export const initPlayList = (list: Koda.Player.PlayMusicInfo[]) => {
   commit.setPlayListMusic(list)
 }
 
@@ -77,9 +77,9 @@ export {
 } from './playerActions'
 
 export const addPlayLaterMusic = async (
-  musicInfos: AnyListen.Music.MusicInfo[],
+  musicInfos: Koda.Music.MusicInfo[],
   listId: string,
-  source: AnyListen.Player.SourceType = 'local',
+  source: Koda.Player.SourceType = 'local',
   isTop = false
 ) => {
   const list = createPlayMusicInfoList({

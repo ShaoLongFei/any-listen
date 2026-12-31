@@ -17,16 +17,16 @@
     saveListPrevSelectId,
   } from '@/modules/musicLibrary/store/actions'
   import { type ComponentExports, tick, untrack } from 'svelte'
-  import { LIST_IDS } from '@any-listen/common/constants'
+  import { LIST_IDS } from '@koda/common/constants'
   import { LIST_PIC_ICON } from '@/shared/constants'
 
-  let list = $state.raw<AnyListen.Music.MusicInfo[]>([])
+  let list = $state.raw<Koda.Music.MusicInfo[]>([])
   let musicList = $state<ComponentExports<typeof MusicList> | null>(null)
 
   const getTargetActiveListInfo = (allList: typeof $userListsAll, activeId: string) => {
     return allList.find((l) => l.id == activeId)
   }
-  const buildActiveListInfo = (info?: AnyListen.List.MyListInfo, listCover?: string | null) => {
+  const buildActiveListInfo = (info?: Koda.List.MyListInfo, listCover?: string | null) => {
     if (!info) return undefined
     switch (info.type) {
       case 'default':

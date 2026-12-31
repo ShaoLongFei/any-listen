@@ -4,7 +4,7 @@ export type { HostFuncs } from '../modules/worker/extensionService/vm/hostContex
 //   // interface WorkerDBSeriveTypes {
 //   //   list: typeof list
 //   // }
-//   namespace AnyListen {
+//   namespace Koda {
 //     type HostFuncs = _HostFuncs
 //   }
 // }

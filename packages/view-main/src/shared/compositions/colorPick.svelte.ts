@@ -1,4 +1,4 @@
-import { type PickrTools, pickrTools } from '@any-listen/web/colorPick'
+import { type PickrTools, pickrTools } from '@koda/web/colorPick'
 
 import { i18n } from '@/plugins/i18n'
 export default (color: string, swatches: string[] | null, onChange: (color: string) => void, onReset?: () => void) => {

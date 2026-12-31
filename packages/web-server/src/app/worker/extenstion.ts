@@ -1,5 +1,5 @@
-import { extensionEvent, extensionState } from '@any-listen/app/modules/extension'
-import { startExtensionServiceWorker as _startExtensionServiceWorker, workers } from '@any-listen/app/modules/worker'
+import { extensionEvent, extensionState } from '@koda/app/modules/extension'
+import { startExtensionServiceWorker as _startExtensionServiceWorker, workers } from '@koda/app/modules/worker'
 
 const registerExtensionServiceEvent = () => {
   workers.extensionServiceWorker.on('messageerror', (err) => {
@@ -14,7 +14,7 @@ const registerExtensionServiceEvent = () => {
   })
 }
 
-export const startExtensionServiceWorker = async (exposedFuncs: AnyListen.IPCExtension.MainIPCActions) =>
+export const startExtensionServiceWorker = async (exposedFuncs: Koda.IPCExtension.MainIPCActions) =>
   new Promise<void>((resolve, reject) => {
     extensionState.crashMessage = null
     void _startExtensionServiceWorker(resolve, exposedFuncs).then(registerExtensionServiceEvent).catch(reject)

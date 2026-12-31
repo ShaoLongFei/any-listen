@@ -10,7 +10,7 @@ export const executeCommand = async (fullCommand: string, args: any[]) => {
   return executeExtensionCommand(targetCommand.extensionId, targetCommand.command, args)
 }
 
-export const createCommand = (extension: AnyListen.Extension.Extension) => {
+export const createCommand = (extension: Koda.Extension.Extension) => {
   return {
     executeCommand: async (command: string, args: any[]) => {
       if (extensionState.enableDebug) {

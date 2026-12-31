@@ -1,4 +1,4 @@
-import { windowSizeList } from '@any-listen/common/constants'
+import { windowSizeList } from '@koda/common/constants'
 import type { Component } from 'svelte'
 
 import { appEvent } from '@/modules/app/store/event'
@@ -18,7 +18,7 @@ export const SETTING_NAV_GROUPS: ReadonlyArray<{ id: SettingNavGroupId; name: ke
 ]
 
 interface SettingBase<T = unknown> {
-  field: keyof AnyListen.AppSetting
+  field: keyof Koda.AppSetting
   name: keyof Message
   id?: string
   description?: keyof Message
@@ -162,7 +162,7 @@ export const settings: SettingListSection[] = [
         type: 'radio',
         enum: (
           ['128k', '320k', 'flac', 'flac24bit', 'dolby', 'master'] satisfies Array<
-            Exclude<AnyListen.Music.Quality, 'wav' | '192k'>
+            Exclude<Koda.Music.Quality, 'wav' | '192k'>
           >
         ).map((l) => ({
           value: l,
@@ -178,7 +178,7 @@ export const settings: SettingListSection[] = [
           { value: 2, name: 'settings.player.crossfade_2s' },
           { value: 4, name: 'settings.player.crossfade_4s' },
           { value: 6, name: 'settings.player.crossfade_6s' },
-        ] satisfies Array<{ value: AnyListen.AppSetting['player.crossfadeSeconds']; name: keyof Message }>,
+        ] satisfies Array<{ value: Koda.AppSetting['player.crossfadeSeconds']; name: keyof Message }>,
       },
       {
         field: 'player.loudnessNormalization',
@@ -273,7 +273,7 @@ export const settings: SettingListSection[] = [
         enum: [
           { value: 'cd', name: 'settings.play_detail.cover_style_cd' },
           { value: 'square', name: 'settings.play_detail.cover_style_square' },
-        ] satisfies Array<{ value: AnyListen.AppSetting['playDetail.coverStyle']; name: keyof Message }>,
+        ] satisfies Array<{ value: Koda.AppSetting['playDetail.coverStyle']; name: keyof Message }>,
       },
 
       {
@@ -289,7 +289,7 @@ export const settings: SettingListSection[] = [
           { value: 'left', name: 'settings.play_detail.style_align_left' },
           { value: 'center', name: 'settings.play_detail.style_align_center' },
           { value: 'right', name: 'settings.play_detail.style_align_right' },
-        ] satisfies Array<{ value: AnyListen.AppSetting['playDetail.style.align']; name: keyof Message }>,
+        ] satisfies Array<{ value: Koda.AppSetting['playDetail.style.align']; name: keyof Message }>,
       },
       {
         field: 'playDetail.isDelayScroll',
@@ -329,7 +329,7 @@ export const settings: SettingListSection[] = [
         enum: [
           { value: 'top', name: 'settings.list.add_music_location_type_top' },
           { value: 'bottom', name: 'settings.list.add_music_location_type_bottom' },
-        ] satisfies Array<{ value: AnyListen.AppSetting['list.addMusicLocationType']; name: keyof Message }>,
+        ] satisfies Array<{ value: Koda.AppSetting['list.addMusicLocationType']; name: keyof Message }>,
       },
     ],
   },
@@ -413,7 +413,7 @@ export const settings: SettingListSection[] = [
               { value: 2, name: 'settings.tray.theme_id_dark' },
               { value: 1, name: 'settings.tray.theme_id_origin' },
               { value: -1, name: 'settings.tray.theme_id_auto' },
-            ] satisfies Array<{ value: AnyListen.AppSetting['tray.themeId']; name: keyof Message }>,
+            ] satisfies Array<{ value: Koda.AppSetting['tray.themeId']; name: keyof Message }>,
           }
         : null,
     ],
@@ -532,7 +532,7 @@ if (import.meta.env.VITE_IS_DESKTOP) {
         enum: [
           { value: 'classic', name: 'settings.desktop_lyric.classic_mode' },
           { value: 'multiLine', name: 'settings.desktop_lyric.multiLine_mode' },
-        ] satisfies Array<{ value: AnyListen.AppSetting['desktopLyric.mode']; name: keyof Message }>,
+        ] satisfies Array<{ value: Koda.AppSetting['desktopLyric.mode']; name: keyof Message }>,
       },
 
       {
@@ -572,7 +572,7 @@ if (import.meta.env.VITE_IS_DESKTOP) {
         enum: [
           { value: 'top', name: 'settings.desktop_lyric.style_align_top' },
           { value: 'bottom', name: 'settings.desktop_lyric.style_align_bottom' },
-        ] satisfies Array<{ value: AnyListen.AppSetting['desktopLyric.classic.style.align']; name: keyof Message }>,
+        ] satisfies Array<{ value: Koda.AppSetting['desktopLyric.classic.style.align']; name: keyof Message }>,
       },
       // t('settings.desktop_lyric.style_align_x_right')
       {
@@ -584,7 +584,7 @@ if (import.meta.env.VITE_IS_DESKTOP) {
           { value: 'default', name: 'settings.desktop_lyric.style_align_x_default' },
           { value: 'left', name: 'settings.desktop_lyric.style_align_x_left' },
           { value: 'right', name: 'settings.desktop_lyric.style_align_x_right' },
-        ] satisfies Array<{ value: AnyListen.AppSetting['desktopLyric.classic.style.alignX']; name: keyof Message }>,
+        ] satisfies Array<{ value: Koda.AppSetting['desktopLyric.classic.style.alignX']; name: keyof Message }>,
       },
       {
         name: 'settings.desktop_lyric.font',
@@ -642,7 +642,7 @@ if (import.meta.env.VITE_IS_DESKTOP) {
         enum: [
           { value: 'horizontal', name: 'settings.desktop_lyric.direction_horizontal' },
           { value: 'vertical', name: 'settings.desktop_lyric.direction_vertical' },
-        ] satisfies Array<{ value: AnyListen.AppSetting['desktopLyric.multiLine.direction']; name: keyof Message }>,
+        ] satisfies Array<{ value: Koda.AppSetting['desktopLyric.multiLine.direction']; name: keyof Message }>,
       },
       {
         field: 'desktopLyric.multiLine.style.align',
@@ -652,7 +652,7 @@ if (import.meta.env.VITE_IS_DESKTOP) {
           { value: 'left', name: 'settings.desktop_lyric.style_align_left' },
           { value: 'center', name: 'settings.desktop_lyric.style_align_center' },
           { value: 'right', name: 'settings.desktop_lyric.style_align_right' },
-        ] satisfies Array<{ value: AnyListen.AppSetting['desktopLyric.multiLine.style.align']; name: keyof Message }>,
+        ] satisfies Array<{ value: Koda.AppSetting['desktopLyric.multiLine.style.align']; name: keyof Message }>,
       },
       {
         field: 'desktopLyric.multiLine.scrollAlign',
@@ -661,7 +661,7 @@ if (import.meta.env.VITE_IS_DESKTOP) {
         enum: [
           { value: 'top', name: 'settings.desktop_lyric.scroll_align_top' },
           { value: 'center', name: 'settings.desktop_lyric.scroll_align_center' },
-        ] satisfies Array<{ value: AnyListen.AppSetting['desktopLyric.multiLine.scrollAlign']; name: keyof Message }>,
+        ] satisfies Array<{ value: Koda.AppSetting['desktopLyric.multiLine.scrollAlign']; name: keyof Message }>,
       },
       {
         name: 'settings.desktop_lyric.line_gap',

@@ -12,7 +12,7 @@
   const tubeDriveDb = useSettingValue('player.soundEffect.jamesdsp.tubeDriveDb')
   const postGainDb = useSettingValue('player.soundEffect.jamesdsp.postGainDb')
 
-  const updateWithAutoEnable = (patch: Partial<AnyListen.AppSetting>) => {
+  const updateWithAutoEnable = (patch: Partial<Koda.AppSetting>) => {
     void updateSetting({
       'player.soundEffect.jamesdsp.enable': true,
       ...patch,

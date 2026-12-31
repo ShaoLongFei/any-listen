@@ -21,12 +21,12 @@ export interface CachedPlaylistIds {
 }
 
 export interface CachedSimiSongs {
-  tracks: AnyListen.Music.MusicInfoOnline[]
+  tracks: Koda.Music.MusicInfoOnline[]
   updatedAt: number
 }
 
 export interface CachedArtistTop {
-  tracks: AnyListen.Music.MusicInfoOnline[]
+  tracks: Koda.Music.MusicInfoOnline[]
   updatedAt: number
 }
 
@@ -121,7 +121,7 @@ export class RoamGraphCache {
     return entry
   }
 
-  setSimiSongs(wySongId: string, tracks: AnyListen.Music.MusicInfoOnline[]): void {
+  setSimiSongs(wySongId: string, tracks: Koda.Music.MusicInfoOnline[]): void {
     this.data.simiSongs[wySongId] = { tracks, updatedAt: Date.now() }
     this.scheduleFlush()
   }
@@ -132,7 +132,7 @@ export class RoamGraphCache {
     return entry
   }
 
-  setArtistTop(wyArtistId: string, tracks: AnyListen.Music.MusicInfoOnline[]): void {
+  setArtistTop(wyArtistId: string, tracks: Koda.Music.MusicInfoOnline[]): void {
     this.data.artistTops[wyArtistId] = { tracks, updatedAt: Date.now() }
     this.scheduleFlush()
   }

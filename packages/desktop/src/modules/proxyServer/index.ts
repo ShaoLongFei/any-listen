@@ -2,9 +2,9 @@ import dns from 'node:dns'
 import http from 'node:http'
 import { pipeline } from 'node:stream/promises'
 
-import { logs } from '@any-listen/app/modules/logs'
-import { initProxyServer as initProxyServerState, proxyDownloadAsset, proxyRequest } from '@any-listen/app/modules/proxyServer'
-import { DOWNLOAD_ASSET_PATH, PROXY_SERVER_PATH } from '@any-listen/common/constants'
+import { logs } from '@koda/app/modules/logs'
+import { initProxyServer as initProxyServerState, proxyDownloadAsset, proxyRequest } from '@koda/app/modules/proxyServer'
+import { DOWNLOAD_ASSET_PATH, PROXY_SERVER_PATH } from '@koda/common/constants'
 
 import { appState } from '@/app'
 
@@ -70,7 +70,7 @@ const createProxyServer = async () => {
         return
       }
       res.writeHead(200, { 'Content-Type': 'text/plain' })
-      res.end('AnyListen Proxy Server\n')
+      res.end('Koda Proxy Server\n')
     } catch (err) {
       logs.ProxyService.logcat.error(`proxyRequest error, path: ${req.url}, headers: ${JSON.stringify(req.headers)}`, err)
       res.writeHead(500, { 'Content-Type': 'text/plain' })

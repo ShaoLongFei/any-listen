@@ -4,4 +4,4 @@ export default {
   async executeCommand(command, args) {
     return remoteCommandEvent.viewMainCommand(command, ...args)
   },
-} satisfies Partial<AnyListen.IPC.ClientIPC>
+} satisfies Partial<Koda.IPC.ClientIPC>

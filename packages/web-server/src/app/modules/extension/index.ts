@@ -1,4 +1,4 @@
-import { extensionEvent, extensionState } from '@any-listen/host-core/modules'
+import { extensionEvent, extensionState } from '@koda/host-core/modules'
 
 import { sharedHostModules } from '@/app/sharedHostModules'
 

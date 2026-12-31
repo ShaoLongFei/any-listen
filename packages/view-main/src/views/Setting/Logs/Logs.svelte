@@ -73,7 +73,7 @@
     }}
     onclear={async () => {
       if (activeLogType === 'app') {
-        await appLog.clearAppLog(avtiveLog as AnyListen.LogType)
+        await appLog.clearAppLog(avtiveLog as Koda.LogType)
       } else if (activeLogType === 'extension') {
         await extensionLog.clearExtensionLog(avtiveLog)
       }

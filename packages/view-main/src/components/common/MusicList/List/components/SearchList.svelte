@@ -7,7 +7,7 @@
   import { clipboardReadText } from '@/shared/ipc/app'
   import { t } from '@/plugins/i18n'
   import { workers } from '@/worker'
-  import { buildMusicName, buildSourceLabel } from '@any-listen/common/tools'
+  import { buildMusicName, buildSourceLabel } from '@koda/common/tools'
   import { onMount, tick } from 'svelte'
   import { fly } from 'svelte/transition'
   let {
@@ -15,12 +15,12 @@
     visible = $bindable(),
     onselect,
   }: {
-    list: AnyListen.Music.MusicInfo[]
+    list: Koda.Music.MusicInfo[]
     visible: boolean
     onselect: (idx: number, isPlay: boolean) => void
   } = $props()
   let text = $state('')
-  let resultList = $state<AnyListen.Music.MusicInfo[]>([])
+  let resultList = $state<Koda.Music.MusicInfo[]>([])
   let selectIndex = $state(-1)
   let domContainer = $state<HTMLElement | null>(null)
   let domInput = $state<HTMLInputElement | null>(null)
@@ -30,7 +30,7 @@
   let listStyle = $derived(`height: ${height}px; max-height: ${maxHeight}px;`)
 
   let prevForce: HTMLElement | null
-  const setList = (list: AnyListen.Music.MusicInfo[]) => {
+  const setList = (list: Koda.Music.MusicInfo[]) => {
     resultList = list
     if (selectIndex > -1) selectIndex = -1
     if (list.length) {

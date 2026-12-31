@@ -7,7 +7,7 @@ import {
   getCoverCdnHeaders,
   isKnownInvalidCoverUrl,
   normalizeCoverUrl,
-} from '@any-listen/common/coverUrl'
+} from '@koda/common/coverUrl'
 
 test('isKnownInvalidCoverUrl filters empty, placeholder, and known broken CDN URLs', () => {
   const invalidUrls = [

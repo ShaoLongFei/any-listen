@@ -1,4 +1,4 @@
-import { createSharedMainHandlers } from '@any-listen/host-core/handlers'
+import { createSharedMainHandlers } from '@koda/host-core/handlers'
 
 import { desktopHostAdapter } from '@/hostAdapter'
 import { handleHotkeyConfigAction } from '@/modules/hotKey'
@@ -10,7 +10,7 @@ import { createExposeApp } from './app'
 import { createExposeHotkey } from './hotKey'
 
 export type ExposeFunctions = Omit<
-  AnyListen.IPC.ServerIPCActions<Electron.IpcMainEvent>,
+  Koda.IPC.ServerIPCActions<Electron.IpcMainEvent>,
   | 'fileSystemAction'
   | 'getLoginDevices'
   | 'removeLoginDevice'
@@ -22,7 +22,7 @@ export type ExposeFunctions = Omit<
 >
 
 let isInitialized = false
-let ipc: AnyListen.IPC.ClientIPC | undefined
+let ipc: Koda.IPC.ClientIPC | undefined
 export const init = (sendEvent: (channelName: string, data: unknown) => void) => {
   if (isInitialized) return
   isInitialized = true
@@ -37,7 +37,7 @@ export const init = (sendEvent: (channelName: string, data: unknown) => void) =>
     ...createExposeHotkey(),
   }
 
-  const rendererCallUtil = createRendererCall<AnyListen.IPC.ClientIPC>(IPC_NAMES.VIEW_MAIN, exposeObj, sendEvent)
+  const rendererCallUtil = createRendererCall<Koda.IPC.ClientIPC>(IPC_NAMES.VIEW_MAIN, exposeObj, sendEvent)
 
   ipc = rendererCallUtil.remote
 }
@@ -50,9 +50,9 @@ const _ipc = new Proxy(
       if (!ipc) {
         return () => Promise.resolve(undefined)
       }
-      return ipc[property as keyof AnyListen.IPC.ClientIPC]
+      return ipc[property as keyof Koda.IPC.ClientIPC]
     },
   }
-) as AnyListen.IPC.ClientIPC
+) as Koda.IPC.ClientIPC
 
 export { _ipc as rendererIPC }

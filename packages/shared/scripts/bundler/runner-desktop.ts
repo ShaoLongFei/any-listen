@@ -1,8 +1,8 @@
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 
 // import del from 'del'
-import { debounce } from '@any-listen/common/common'
-import { Arch, buildConfig, replaceLib, runDesktop } from '@any-listen/desktop'
+import { debounce } from '@koda/common/common'
+import { Arch, buildConfig, replaceLib, runDesktop } from '@koda/desktop'
 import colors from 'picocolors'
 import { createLogger } from 'vite'
 

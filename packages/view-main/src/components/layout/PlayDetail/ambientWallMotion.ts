@@ -1,6 +1,6 @@
 export interface AmbientWallSlot {
   key: string
-  comment: AnyListen.Resource.MusicCommentItem
+  comment: Koda.Resource.MusicCommentItem
   baseX: number
   baseY: number
 }
@@ -49,7 +49,7 @@ const jitterUnit = (seed: number): number => {
 }
 
 export const buildWallLayout = (
-  comments: AnyListen.Resource.MusicCommentItem[],
+  comments: Koda.Resource.MusicCommentItem[],
   width: number,
   height: number
 ): AmbientWallLayout => {

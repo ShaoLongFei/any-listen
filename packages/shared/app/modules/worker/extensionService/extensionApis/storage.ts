@@ -1,8 +1,8 @@
 import fs from 'node:fs/promises'
 import { sep } from 'node:path'
 
-import { EXTENSION } from '@any-listen/common/constants'
-import { dirname, joinPath, normalizePath } from '@any-listen/nodejs'
+import { EXTENSION } from '@koda/common/constants'
+import { dirname, joinPath, normalizePath } from '@koda/nodejs'
 
 export const createStore = (path: string) => {
   const rootPath = joinPath(path, EXTENSION.storageDirName) + sep

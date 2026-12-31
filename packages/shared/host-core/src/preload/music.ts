@@ -39,5 +39,5 @@ export const createClientMusic = (channels: PreloadRemoteChannels) => {
     async clearMusicLyric() {
       return remote.clearMusicLyric()
     },
-  } satisfies Partial<AnyListen.IPC.ServerIPC>
+  } satisfies Partial<Koda.IPC.ServerIPC>
 }

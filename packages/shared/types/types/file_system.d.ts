@@ -1,4 +1,4 @@
-declare namespace AnyListen {
+declare namespace Koda {
   namespace FileSystem {
     // interface IPCActionBase<A> {
     //   action: A

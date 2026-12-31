@@ -6,8 +6,8 @@
     item,
     onplay,
   }: {
-    item: AnyListen.Music.MusicInfoOnline
-    onplay: (music: AnyListen.Music.MusicInfoOnline) => void
+    item: Koda.Music.MusicInfoOnline
+    onplay: (music: Koda.Music.MusicInfoOnline) => void
   } = $props()
 </script>
 

@@ -1,10 +1,10 @@
 export interface InitState {
-  extensionList: AnyListen.Extension.Extension[]
-  onlineExtensionList: AnyListen.IPCExtension.OnlineListItem[]
+  extensionList: Koda.Extension.Extension[]
+  onlineExtensionList: Koda.IPCExtension.OnlineListItem[]
   status: 'LOADING' | 'STARTING' | 'IDLE'
   crashMessage: string | null
-  resourceList: AnyListen.Extension.ResourceList
-  newVersionInfo: AnyListen.IPCExtension.EventVersionInfoUpdated
+  resourceList: Koda.Extension.ResourceList
+  newVersionInfo: Koda.IPCExtension.EventVersionInfoUpdated
 }
 
 export const extensionState: InitState = {

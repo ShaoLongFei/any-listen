@@ -16,7 +16,7 @@ export const getOnlineExtensionList = async (force = false) => {
   }
 }
 
-export const setNewVersionInfo = (info: AnyListen.IPCExtension.EventVersionInfoUpdated) => {
+export const setNewVersionInfo = (info: Koda.IPCExtension.EventVersionInfoUpdated) => {
   commit.setNewVersionInfo(info)
 }
 

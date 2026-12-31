@@ -19,7 +19,7 @@ importers:
 
   .:
     devDependencies:
-      '@any-listen/eslint':
+      '@koda/eslint':
         specifier: workspace:@shared/eslint@^
         version: link:packages/shared/eslint
       '@playwright/test':
@@ -34,22 +34,22 @@ importers:
 
   packages/desktop:
     dependencies:
-      '@any-listen/app':
+      '@koda/app':
         specifier: workspace:@shared/app@*
         version: link:../shared/app
-      '@any-listen/common':
+      '@koda/common':
         specifier: workspace:@shared/common@*
         version: link:../shared/common
-      '@any-listen/host-core':
+      '@koda/host-core':
         specifier: workspace:@shared/host-core@*
         version: link:../shared/host-core
-      '@any-listen/i18n':
+      '@koda/i18n':
         specifier: workspace:@shared/i18n@*
         version: link:../shared/i18n
-      '@any-listen/nodejs':
+      '@koda/nodejs':
         specifier: workspace:@shared/nodejs@*
         version: link:../shared/nodejs
-      '@any-listen/theme':
+      '@koda/theme':
         specifier: workspace:@shared/theme@*
         version: link:../shared/theme
       better-sqlite3:
@@ -68,10 +68,10 @@ importers:
         specifier: ^2.0.3
         version: 2.0.3
     devDependencies:
-      '@any-listen/eslint':
+      '@koda/eslint':
         specifier: workspace:@shared/eslint@*
         version: link:../shared/eslint
-      '@any-listen/types':
+      '@koda/types':
         specifier: workspace:@shared/types@*
         version: link:../shared/types
       electron:
@@ -95,19 +95,19 @@ importers:
 
   packages/shared/app:
     dependencies:
-      '@any-listen/common':
+      '@koda/common':
         specifier: workspace:@shared/common@*
         version: link:../common
-      '@any-listen/i18n':
+      '@koda/i18n':
         specifier: workspace:@shared/i18n@*
         version: link:../i18n
-      '@any-listen/nodejs':
+      '@koda/nodejs':
         specifier: workspace:@shared/nodejs@*
         version: link:../nodejs
-      '@any-listen/theme':
+      '@koda/theme':
         specifier: workspace:@shared/theme@*
         version: link:../theme
-      '@any-listen/web':
+      '@koda/web':
         specifier: workspace:@shared/web@*
         version: link:../web
       better-sqlite3:
@@ -129,10 +129,10 @@ importers:
         specifier: ^8.23.1
         version: 8.23.1
     devDependencies:
-      '@any-listen/eslint':
+      '@koda/eslint':
         specifier: workspace:@shared/eslint@*
         version: link:../eslint
-      '@any-listen/types':
+      '@koda/types':
         specifier: workspace:@shared/types@*
         version: link:../types
       '@types/better-sqlite3':
@@ -151,22 +151,22 @@ importers:
         specifier: ^4.1.2
         version: 4.1.2
     devDependencies:
-      '@any-listen/eslint':
+      '@koda/eslint':
         specifier: workspace:@shared/eslint@*
         version: link:../eslint
-      '@any-listen/types':
+      '@koda/types':
         specifier: workspace:@shared/types@*
         version: link:../types
 
   packages/shared/deps-update:
     devDependencies:
-      '@any-listen/eslint':
+      '@koda/eslint':
         specifier: workspace:@shared/eslint@*
         version: link:../eslint
-      '@any-listen/nodejs':
+      '@koda/nodejs':
         specifier: workspace:@shared/nodejs@*
         version: link:../nodejs
-      '@any-listen/types':
+      '@koda/types':
         specifier: workspace:@shared/types@*
         version: link:../types
       npm-check-updates:
@@ -205,17 +205,17 @@ importers:
 
   packages/shared/extension-preload:
     dependencies:
-      '@any-listen/common':
+      '@koda/common':
         specifier: workspace:@shared/common@*
         version: link:../common
       message2call:
         specifier: ^2.0.3
         version: 2.0.3
     devDependencies:
-      '@any-listen/eslint':
+      '@koda/eslint':
         specifier: workspace:@shared/eslint@*
         version: link:../eslint
-      '@any-listen/types':
+      '@koda/types':
         specifier: workspace:@shared/types@*
         version: link:../types
       vite:
@@ -224,41 +224,41 @@ importers:
 
   packages/shared/host-core:
     dependencies:
-      '@any-listen/app':
+      '@koda/app':
         specifier: workspace:@shared/app@*
         version: link:../app
-      '@any-listen/common':
+      '@koda/common':
         specifier: workspace:@shared/common@*
         version: link:../common
-      '@any-listen/i18n':
+      '@koda/i18n':
         specifier: workspace:@shared/i18n@*
         version: link:../i18n
-      '@any-listen/nodejs':
+      '@koda/nodejs':
         specifier: workspace:@shared/nodejs@*
         version: link:../nodejs
-      '@any-listen/theme':
+      '@koda/theme':
         specifier: workspace:@shared/theme@*
         version: link:../theme
       message2call:
         specifier: ^2.0.3
         version: 2.0.3
     devDependencies:
-      '@any-listen/eslint':
+      '@koda/eslint':
         specifier: workspace:@shared/eslint@*
         version: link:../eslint
-      '@any-listen/types':
+      '@koda/types':
         specifier: workspace:@shared/types@*
         version: link:../types
 
   packages/shared/i18n:
     devDependencies:
-      '@any-listen/eslint':
+      '@koda/eslint':
         specifier: workspace:@shared/eslint@*
         version: link:../eslint
 
   packages/shared/nodejs:
     dependencies:
-      '@any-listen/common':
+      '@koda/common':
         specifier: workspace:@shared/common@*
         version: link:../common
       chokidar:
@@ -286,10 +286,10 @@ importers:
         specifier: ^7.30.3
         version: 7.30.3
     devDependencies:
-      '@any-listen/eslint':
+      '@koda/eslint':
         specifier: workspace:@shared/eslint@*
         version: link:../eslint
-      '@any-listen/types':
+      '@koda/types':
         specifier: workspace:@shared/types@*
         version: link:../types
       '@types/node':
@@ -301,43 +301,43 @@ importers:
 
   packages/shared/publish:
     devDependencies:
-      '@any-listen/eslint':
+      '@koda/eslint':
         specifier: workspace:@shared/eslint@*
         version: link:../eslint
-      '@any-listen/nodejs':
+      '@koda/nodejs':
         specifier: workspace:@shared/nodejs@*
         version: link:../nodejs
-      '@any-listen/types':
+      '@koda/types':
         specifier: workspace:@shared/types@*
         version: link:../types
 
   packages/shared/scripts:
     devDependencies:
-      '@any-listen/common':
+      '@koda/common':
         specifier: workspace:@shared/common@*
         version: link:../common
-      '@any-listen/desktop':
+      '@koda/desktop':
         specifier: workspace:desktop@*
         version: link:../../desktop
-      '@any-listen/eslint':
+      '@koda/eslint':
         specifier: workspace:@shared/eslint@*
         version: link:../eslint
-      '@any-listen/extension-preload':
+      '@koda/extension-preload':
         specifier: workspace:@shared/extension-preload@*
         version: link:../extension-preload
-      '@any-listen/nodejs':
+      '@koda/nodejs':
         specifier: workspace:@shared/nodejs@*
         version: link:../nodejs
-      '@any-listen/types':
+      '@koda/types':
         specifier: workspace:@shared/types@*
         version: link:../types
-      '@any-listen/view-lyric':
+      '@koda/view-lyric':
         specifier: workspace:view-lyric@*
         version: link:../../view-lyric
-      '@any-listen/view-main':
+      '@koda/view-main':
         specifier: workspace:view-main@*
         version: link:../../view-main
-      '@any-listen/web-server':
+      '@koda/web-server':
         specifier: workspace:web-server@*
         version: link:../../web-server
       '@types/spinnies':
@@ -364,22 +364,22 @@ importers:
 
   packages/shared/theme:
     devDependencies:
-      '@any-listen/eslint':
+      '@koda/eslint':
         specifier: workspace:@shared/eslint@*
         version: link:../eslint
 
   packages/shared/types:
     devDependencies:
-      '@any-listen/eslint':
+      '@koda/eslint':
         specifier: workspace:@shared/eslint@*
         version: link:../eslint
-      '@any-listen/i18n':
+      '@koda/i18n':
         specifier: workspace:@shared/i18n@*
         version: link:../i18n
 
   packages/shared/web:
     dependencies:
-      '@any-listen/common':
+      '@koda/common':
         specifier: workspace:@shared/common@*
         version: link:../common
       '@simonwep/pickr':
@@ -389,35 +389,35 @@ importers:
         specifier: ^1.1.0
         version: 1.1.0
     devDependencies:
-      '@any-listen/eslint':
+      '@koda/eslint':
         specifier: workspace:@shared/eslint@*
         version: link:../eslint
-      '@any-listen/types':
+      '@koda/types':
         specifier: workspace:@shared/types@*
         version: link:../types
 
   packages/view-lyric:
     dependencies:
-      '@any-listen/common':
+      '@koda/common':
         specifier: workspace:@shared/common@*
         version: link:../shared/common
-      '@any-listen/i18n':
+      '@koda/i18n':
         specifier: workspace:@shared/i18n@*
         version: link:../shared/i18n
-      '@any-listen/theme':
+      '@koda/theme':
         specifier: workspace:@shared/theme@*
         version: link:../shared/theme
-      '@any-listen/web':
+      '@koda/web':
         specifier: workspace:@shared/web@*
         version: link:../shared/web
       message2call:
         specifier: ^2.0.3
         version: 2.0.3
     devDependencies:
-      '@any-listen/eslint':
+      '@koda/eslint':
         specifier: workspace:@shared/eslint@*
         version: link:../shared/eslint
-      '@any-listen/types':
+      '@koda/types':
         specifier: workspace:@shared/types@*
         version: link:../shared/types
       '@sveltejs/vite-plugin-svelte':
@@ -477,13 +477,13 @@ importers:
 
   packages/view-main:
     dependencies:
-      '@any-listen/common':
+      '@koda/common':
         specifier: workspace:@shared/common@*
         version: link:../shared/common
-      '@any-listen/i18n':
+      '@koda/i18n':
         specifier: workspace:@shared/i18n@*
         version: link:../shared/i18n
-      '@any-listen/web':
+      '@koda/web':
         specifier: workspace:@shared/web@*
         version: link:../shared/web
       dompurify:
@@ -508,10 +508,10 @@ importers:
         specifier: ^1.15.7
         version: 1.15.7
     devDependencies:
-      '@any-listen/eslint':
+      '@koda/eslint':
         specifier: workspace:@shared/eslint@*
         version: link:../shared/eslint
-      '@any-listen/types':
+      '@koda/types':
         specifier: workspace:@shared/types@*
         version: link:../shared/types
       '@sveltejs/vite-plugin-svelte':
@@ -571,33 +571,33 @@ importers:
 
   packages/web-server:
     dependencies:
-      '@any-listen/app':
-        specifier: workspace:@shared/app@*
-        version: link:../shared/app
-      '@any-listen/common':
-        specifier: workspace:@shared/common@*
-        version: link:../shared/common
-      '@any-listen/host-core':
-        specifier: workspace:@shared/host-core@*
-        version: link:../shared/host-core
-      '@any-listen/i18n':
-        specifier: workspace:@shared/i18n@*
-        version: link:../shared/i18n
-      '@any-listen/nodejs':
-        specifier: workspace:@shared/nodejs@*
-        version: link:../shared/nodejs
-      '@any-listen/theme':
-        specifier: workspace:@shared/theme@*
-        version: link:../shared/theme
-      '@any-listen/web':
-        specifier: workspace:@shared/web@*
-        version: link:../shared/web
       '@koa/cors':
         specifier: ^5.0.0
         version: 5.0.0
       '@koa/router':
         specifier: ^15.7.1
         version: 15.7.1(koa@3.3.0)
+      '@koda/app':
+        specifier: workspace:@shared/app@*
+        version: link:../shared/app
+      '@koda/common':
+        specifier: workspace:@shared/common@*
+        version: link:../shared/common
+      '@koda/host-core':
+        specifier: workspace:@shared/host-core@*
+        version: link:../shared/host-core
+      '@koda/i18n':
+        specifier: workspace:@shared/i18n@*
+        version: link:../shared/i18n
+      '@koda/nodejs':
+        specifier: workspace:@shared/nodejs@*
+        version: link:../shared/nodejs
+      '@koda/theme':
+        specifier: workspace:@shared/theme@*
+        version: link:../shared/theme
+      '@koda/web':
+        specifier: workspace:@shared/web@*
+        version: link:../shared/web
       better-sqlite3:
         specifier: ^13.2.0
         version: 13.2.0
@@ -617,10 +617,10 @@ importers:
         specifier: ^8.23.1
         version: 8.23.1
     devDependencies:
-      '@any-listen/eslint':
+      '@koda/eslint':
         specifier: workspace:@shared/eslint@*
         version: link:../shared/eslint
-      '@any-listen/types':
+      '@koda/types':
         specifier: workspace:@shared/types@*
         version: link:../shared/types
       '@types/jsonwebtoken':

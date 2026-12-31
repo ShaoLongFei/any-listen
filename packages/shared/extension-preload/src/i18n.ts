@@ -1,4 +1,4 @@
-import { DEFAULT_LANG } from '@any-listen/common/constants'
+import { DEFAULT_LANG } from '@koda/common/constants'
 
 const fillMessage = (message: string, vals: Record<string, string | number | null | undefined>): string => {
   for (const [key, val] of Object.entries(vals)) {

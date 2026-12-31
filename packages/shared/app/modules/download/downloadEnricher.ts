@@ -9,7 +9,7 @@ import type { DownloadDependencies, FetchedCover } from './types'
 export interface EnrichResult {
   adoptedCoverKey: string | null
   coverUrl: string | null
-  fetchedLyric: AnyListen.Music.LyricInfo | null
+  fetchedLyric: Koda.Music.LyricInfo | null
 }
 
 type EnricherDeps = Pick<
@@ -43,7 +43,7 @@ export class DownloadEnricher {
 
   async fetchCoverAndLyric(
     scope: string,
-    track: AnyListen.Music.MusicInfo,
+    track: Koda.Music.MusicInfo,
     opts: {
       existingCoverUrl?: string | null
       existingCoverFileKey?: string | null
@@ -90,7 +90,7 @@ export class DownloadEnricher {
       }
     }
 
-    let fetchedLyric: AnyListen.Music.LyricInfo | null = null
+    let fetchedLyric: Koda.Music.LyricInfo | null = null
     if (this.deps.fetchLyric && !opts.existingHasLyric && !this.isAborted(opts.signal)) {
       try {
         const lyric = await this.deps.fetchLyric(track)
@@ -108,7 +108,7 @@ export class DownloadEnricher {
   async backfillCoverAndLyric(
     scope: string,
     trackKey: string,
-    track: AnyListen.Music.MusicInfo
+    track: Koda.Music.MusicInfo
   ): Promise<void> {
     const signal = this.getDisposeSignal()
     if (this.isAborted(signal)) return

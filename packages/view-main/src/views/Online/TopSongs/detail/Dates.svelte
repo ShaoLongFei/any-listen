@@ -8,7 +8,7 @@
 
   let { source }: { source?: SourceType } = $props()
 
-  let list = $state.raw<AnyListen.Resource.TagItem[]>([])
+  let list = $state.raw<Koda.Resource.TagItem[]>([])
   let value = $state('')
   let popupVisible = $state(false)
   let domBtn = $state<HTMLButtonElement | null>(null)

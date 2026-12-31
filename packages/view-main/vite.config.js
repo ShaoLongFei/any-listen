@@ -47,7 +47,7 @@ export const buildConfig = (target, port = 9200, ipcScript) => {
     resolve: {
       alias: {
         '@': path.join(projectPath, 'src'),
-        '@any-listen/theme': path.join(rootPath, 'packages/shared/theme'),
+        '@koda/theme': path.join(rootPath, 'packages/shared/theme'),
         sortablejs: path.join(projectPath, 'node_modules/sortablejs/modular/sortable.core.esm.js'),
       },
       conditions: [...defaultClientConditions],

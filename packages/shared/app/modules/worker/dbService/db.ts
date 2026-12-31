@@ -2,8 +2,8 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import fs from 'node:fs'
 import path from 'node:path'
 
-import { DB_NAME, LIST_IDS } from '@any-listen/common/constants'
-import { removeDB, getDefaultAutoBackupPath } from '@any-listen/nodejs/tools'
+import { DB_NAME, LIST_IDS } from '@koda/common/constants'
+import { removeDB, getDefaultAutoBackupPath } from '@koda/nodejs/tools'
 import Database from 'better-sqlite3'
 
 import { initBackupTask, initBackupPath } from './backupTask'

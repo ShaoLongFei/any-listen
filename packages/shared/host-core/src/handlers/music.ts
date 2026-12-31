@@ -5,7 +5,7 @@ import {
   sessionPreparation as defaultSessionPreparation,
   sessionPreparedUrl as defaultSessionPreparedUrl,
   setSessionPrefetch as defaultSetSessionPrefetch,
-} from '@any-listen/app/modules/resources/prepareHost'
+} from '@koda/app/modules/resources/prepareHost'
 
 import type { HostAdapter } from '../adapter'
 import type { SharedHostModules } from '../modules'
@@ -38,7 +38,7 @@ export function createExposeMusic<TSession>(
   const lastPrepStatus = new Map<string, string>()
 
   return {
-    async getMusicUrl(session: TSession, info: AnyListen.IPCMusic.GetMusicUrlInfo) {
+    async getMusicUrl(session: TSession, info: Koda.IPCMusic.GetMusicUrlInfo) {
       return sessionMusicUrlFn(getPrepSession(session), info, services.music.getMusicUrl, (stage) => {
         if (info.traceId) {
           void host.transport.sendCommandToSession(session, 'audioResolveStage', [info.traceId, stage]).catch(() => {})
@@ -55,13 +55,13 @@ export function createExposeMusic<TSession>(
         void Promise.resolve(client.executeCommand('cacheUpdated', ['musicUrl'])).catch(() => {})
       })
     },
-    async setAudioPrefetch(session: TSession, owner: string, tracks: AnyListen.Music.MusicInfo[]) {
+    async setAudioPrefetch(session: TSession, owner: string, tracks: Koda.Music.MusicInfo[]) {
       if (tracks.length) {
         host.logger.info('[player.next]', `prefetch(${owner}):`, tracks.map((t) => t.name).join(', '))
       }
       setSessionPrefetchFn(getPrepSession(session), owner, tracks)
     },
-    async getAudioPreparation(session: TSession, musicInfo: AnyListen.Music.MusicInfo) {
+    async getAudioPreparation(session: TSession, musicInfo: Koda.Music.MusicInfo) {
       const status = await sessionPreparationFn(getPrepSession(session), musicInfo)
       if (lastPrepStatus.get(musicInfo.id) !== status) {
         if (lastPrepStatus.size > 50) lastPrepStatus.clear()
@@ -70,16 +70,16 @@ export function createExposeMusic<TSession>(
       }
       return status
     },
-    async getAudioPreparedUrl(session: TSession, musicInfo: AnyListen.Music.MusicInfo) {
+    async getAudioPreparedUrl(session: TSession, musicInfo: Koda.Music.MusicInfo) {
       return sessionPreparedUrlFn(getPrepSession(session), musicInfo)
     },
-    async getMusicPic(_session: TSession, info: AnyListen.IPCMusic.GetMusicPicInfo) {
+    async getMusicPic(_session: TSession, info: Koda.IPCMusic.GetMusicPicInfo) {
       return services.music.getMusicPic(info)
     },
-    async getMusicLyric(_session: TSession, info: AnyListen.IPCMusic.GetMusicPicInfo) {
+    async getMusicLyric(_session: TSession, info: Koda.IPCMusic.GetMusicPicInfo) {
       return services.music.getLyricInfo(info)
     },
-    async setMusicLyric(_session: TSession, id: string, info: AnyListen.Music.LyricInfo) {
+    async setMusicLyric(_session: TSession, id: string, info: Koda.Music.LyricInfo) {
       return host.workers.dbService.editedLyricSave(id, info)
     },
     async removeMusicLyric(_session: TSession, id: string) {

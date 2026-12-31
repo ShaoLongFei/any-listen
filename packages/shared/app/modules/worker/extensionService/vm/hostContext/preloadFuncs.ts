@@ -4,7 +4,7 @@ import { contextState } from './state'
 //   callPreload(extId, 'error', error)
 // }
 
-export const updateLocale = (locale: AnyListen.Locale) => {
+export const updateLocale = (locale: Koda.Locale) => {
   for (const context of contextState.vmContexts.values()) {
     void context.preloadFuncs.updateLocale(locale)
   }
@@ -28,10 +28,10 @@ export const updateI18nMessage = () => {
 //   }
 // }
 
-export const resourceAction = async <T extends keyof AnyListen.IPCExtension.ResourceAction>(
+export const resourceAction = async <T extends keyof Koda.IPCExtension.ResourceAction>(
   action: T,
-  params: Parameters<AnyListen.IPCExtension.ResourceAction[T]>[0]
-): Promise<Awaited<ReturnType<AnyListen.IPCExtension.ResourceAction[T]>>> => {
+  params: Parameters<Koda.IPCExtension.ResourceAction[T]>[0]
+): Promise<Awaited<ReturnType<Koda.IPCExtension.ResourceAction[T]>>> => {
   const vmContext = contextState.vmContexts.get(params.extensionId)
   if (!vmContext) throw new Error('extension not found')
   return vmContext.preloadFuncs.resourceAction(action, params)

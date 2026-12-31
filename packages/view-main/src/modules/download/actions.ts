@@ -1,4 +1,4 @@
-import { LIST_IDS } from '@any-listen/common/constants'
+import { LIST_IDS } from '@koda/common/constants'
 
 import type { ListInfo } from '@/components/common/MusicList/type'
 import {
@@ -19,21 +19,21 @@ import {
 
 import { getCollectionDownloadState, refreshDownloadOverview, setDownloadModalRequest } from './store.svelte'
 
-export const DOWNLOAD_QUALITY_RANK: Record<AnyListen.DownloadV2.DownloadQuality, number> = {
+export const DOWNLOAD_QUALITY_RANK: Record<Koda.DownloadV2.DownloadQuality, number> = {
   '128k': 1,
   '320k': 2,
   flac: 3,
   flac24bit: 4,
 }
 
-export const DOWNLOAD_QUALITIES: readonly AnyListen.DownloadV2.DownloadQuality[] = [
+export const DOWNLOAD_QUALITIES: readonly Koda.DownloadV2.DownloadQuality[] = [
   '128k',
   '320k',
   'flac',
   'flac24bit',
 ]
 
-export const normalizeDownloadQuality = (raw?: string | null): AnyListen.DownloadV2.DownloadQuality => {
+export const normalizeDownloadQuality = (raw?: string | null): Koda.DownloadV2.DownloadQuality => {
   if (raw === '128k' || raw === '320k' || raw === 'flac' || raw === 'flac24bit') return raw
   if (raw === '192k') return '128k'
   if (raw === 'wav' || raw === 'dolby') return 'flac'
@@ -41,7 +41,7 @@ export const normalizeDownloadQuality = (raw?: string | null): AnyListen.Downloa
   return '320k'
 }
 
-export const formatDownloadQualityBadge = (quality: AnyListen.DownloadV2.DownloadQuality): string => {
+export const formatDownloadQualityBadge = (quality: Koda.DownloadV2.DownloadQuality): string => {
   switch (quality) {
     case '128k':
       return '128K'
@@ -55,12 +55,12 @@ export const formatDownloadQualityBadge = (quality: AnyListen.DownloadV2.Downloa
 }
 
 export interface DownloadCollectionTarget {
-  collection: AnyListen.DownloadV2.EnqueueCollectionMeta
+  collection: Koda.DownloadV2.EnqueueCollectionMeta
   autoSync: boolean
 }
 
 export const buildDownloadCollectionMetaFromMyList = (
-  list: AnyListen.List.MyListInfo,
+  list: Koda.List.MyListInfo,
   coverUrl?: string | null
 ): DownloadCollectionTarget | null => {
   if (!list.id || list.id === LIST_IDS.DEFAULT || list.id === LIST_IDS.LAST_PLAYED) return null
@@ -127,7 +127,7 @@ export const buildDownloadCollectionMetaFromListInfo = (listInfo: ListInfo): Dow
   }
 }
 
-export const openSingleDownloadModal = (tracks: AnyListen.Music.MusicInfo[]): void => {
+export const openSingleDownloadModal = (tracks: Koda.Music.MusicInfo[]): void => {
   if (!tracks.length) return
   setDownloadModalRequest({
     kind: 'single',
@@ -136,8 +136,8 @@ export const openSingleDownloadModal = (tracks: AnyListen.Music.MusicInfo[]): vo
 }
 
 export const openCollectionDownloadModal = (
-  collectionInfo: AnyListen.DownloadV2.EnqueueCollectionMeta,
-  tracks: AnyListen.Music.MusicInfo[],
+  collectionInfo: Koda.DownloadV2.EnqueueCollectionMeta,
+  tracks: Koda.Music.MusicInfo[],
   autoSync?: boolean,
   merge?: boolean
 ): void => {

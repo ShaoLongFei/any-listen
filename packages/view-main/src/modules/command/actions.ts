@@ -1,4 +1,4 @@
-import { VIEW_MAIN_ALL_COMMANDS } from '@any-listen/common/command'
+import { VIEW_MAIN_ALL_COMMANDS } from '@koda/common/command'
 
 import { commandEvent } from './event'
 

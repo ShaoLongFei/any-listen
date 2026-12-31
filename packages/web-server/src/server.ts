@@ -7,7 +7,7 @@ import staticFile from './middleware/static-file'
 import streamBody from './middleware/stream-body'
 import router from './modules'
 
-export const createServerApp = (config: AnyListen.Config) => {
+export const createServerApp = (config: Koda.Config) => {
   const app = new Koa()
   app.use(reqInit())
   if (config.httpLog) app.use(logHttp)

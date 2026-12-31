@@ -2,10 +2,10 @@ import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
 
-import { createCache } from '@any-listen/common/cache'
-import { DEV_SERVER_PORTS } from '@any-listen/common/constants'
-import { formatExtensionGHMirrorHosts } from '@any-listen/common/tools'
-import { extname } from '@any-listen/nodejs'
+import { createCache } from '@koda/common/cache'
+import { DEV_SERVER_PORTS } from '@koda/common/constants'
+import { formatExtensionGHMirrorHosts } from '@koda/common/tools'
+import { extname } from '@koda/nodejs'
 
 import { ENV_PARAMS } from '@/shared/constants'
 
@@ -66,18 +66,18 @@ const mergeConfigFileEnv = (config: Partial<Record<ENV_PARAMS_Value_Type, string
 }
 
 const margeConfig = (p: string) => {
-  let config: Partial<AnyListen.Config>
+  let config: Partial<Koda.Config>
   try {
     config = /\.c?js$/.test(extname(p))
       ? // eslint-disable-next-line @typescript-eslint/no-require-imports
-        (require(p) as AnyListen.Config)
-      : (JSON.parse(fs.readFileSync(p).toString()) as AnyListen.Config)
+        (require(p) as Koda.Config)
+      : (JSON.parse(fs.readFileSync(p).toString()) as Koda.Config)
   } catch (err) {
     console.warn(`Read config error: ${(err as Error).message}`)
     return false
   }
   const newConfig = { ...global.anylisten.config }
-  for (const key of Object.keys(defaultConfig) as Array<keyof AnyListen.Config>) {
+  for (const key of Object.keys(defaultConfig) as Array<keyof Koda.Config>) {
     // @ts-expect-error
 
     if (config[key] !== undefined) newConfig[key] = config[key]

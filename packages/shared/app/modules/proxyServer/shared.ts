@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises'
 
-import { MEDIA_FILE_TYPES, PIC_FILE_TYPES } from '@any-listen/common/constants'
-import { joinPath } from '@any-listen/nodejs'
+import { MEDIA_FILE_TYPES, PIC_FILE_TYPES } from '@koda/common/constants'
+import { joinPath } from '@koda/nodejs'
 
 import type { SharedCacheEntrySummary } from './cache'
 import { proxyServerState } from './state'

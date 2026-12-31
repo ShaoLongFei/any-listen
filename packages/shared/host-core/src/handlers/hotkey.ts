@@ -1,12 +1,12 @@
-import { hotKeyEvent } from '@any-listen/app/modules/hotkey'
+import { hotKeyEvent } from '@koda/app/modules/hotkey'
 
 import type { SharedHostModules } from '../modules'
 
 const KEY_TYPES = ['local', 'global'] as const
 
 export interface HotkeyHandlerOptions {
-  getHotKeyConfig?: () => Promise<AnyListen.HotKey.HotKeyConfigAll> | AnyListen.HotKey.HotKeyConfigAll
-  handleHotkeyConfigAction?: (action: AnyListen.HotKey.HotKeyActions) => Promise<void> | void
+  getHotKeyConfig?: () => Promise<Koda.HotKey.HotKeyConfigAll> | Koda.HotKey.HotKeyConfigAll
+  handleHotkeyConfigAction?: (action: Koda.HotKey.HotKeyActions) => Promise<void> | void
 }
 
 export function createExposeHotkey<TSession>(
@@ -16,7 +16,7 @@ export function createExposeHotkey<TSession>(
   const getHotKeyConfigFn = options.getHotKeyConfig ?? (() => services.hotKeyData.getHotKeyConfig())
   const handleActionFn =
     options.handleHotkeyConfigAction ??
-    (async (action: AnyListen.HotKey.HotKeyActions) => {
+    (async (action: Koda.HotKey.HotKeyActions) => {
       switch (action.action) {
         case 'config': {
           if (!KEY_TYPES.includes(action.data.type)) return
@@ -43,7 +43,7 @@ export function createExposeHotkey<TSession>(
     async getHotKey(_session: TSession) {
       return getHotKeyConfigFn()
     },
-    async hotkeyConfigAction(_session: TSession, action: AnyListen.HotKey.HotKeyActions) {
+    async hotkeyConfigAction(_session: TSession, action: Koda.HotKey.HotKeyActions) {
       return handleActionFn(action)
     },
   }

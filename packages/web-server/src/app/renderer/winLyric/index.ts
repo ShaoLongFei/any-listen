@@ -4,16 +4,16 @@ import { createClientApp } from './app'
 
 console.log('preload win lyric')
 
-// export type ExposeFunctions = AnyListen.IPC_Lyric.ClientIPCActions<IPCSocket>
-// export type ExposeServerFunctions = AnyListen.IPC_Lyric.ServerIPC
-export type ExposeServerFunctions = Omit<AnyListen.IPC_Lyric.ServerIPC, 'setWinBounds' | 'mouseEnterLeave'>
+// export type ExposeFunctions = Koda.IPC_Lyric.ClientIPCActions<IPCSocket>
+// export type ExposeServerFunctions = Koda.IPC_Lyric.ServerIPC
+export type ExposeServerFunctions = Omit<Koda.IPC_Lyric.ServerIPC, 'setWinBounds' | 'mouseEnterLeave'>
 
-// export type ClientCall = AnyListen.IPC_Lyric.ClientIPC
+// export type ClientCall = Koda.IPC_Lyric.ClientIPC
 
 // let host = `${location.origin}${location.pathname}`
 // if (import.meta.env.DEV) host = 'http://localhost:9500'
 
-const connectIPCService: AnyListen.IPC_Lyric.ConnectIPCSrivice = ({ onConnected, onDisconnected, onFailed }) => {
+const connectIPCService: Koda.IPC_Lyric.ConnectIPCSrivice = ({ onConnected, onDisconnected, onFailed }) => {
   // const exposeObj: ExposeFunctions = {
   //   ...createExposeApp(clientCall),
   //   ...createExposePlayer(clientCall),
@@ -22,7 +22,7 @@ const connectIPCService: AnyListen.IPC_Lyric.ConnectIPCSrivice = ({ onConnected,
   const ipc: ExposeServerFunctions = {
     ...createClientApp(),
   }
-  onConnected(ipc as AnyListen.IPC_Lyric.ServerIPC)
+  onConnected(ipc as Koda.IPC_Lyric.ServerIPC)
 }
 
 // @ts-expect-error

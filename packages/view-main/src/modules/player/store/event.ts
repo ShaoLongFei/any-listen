@@ -1,4 +1,4 @@
-import _Event, { type EventType } from '@any-listen/web/Event'
+import _Event, { type EventType } from '@koda/web/Event'
 
 import type { InitState } from './state'
 
@@ -64,7 +64,7 @@ class Event extends _Event {
     this.emitEvent('picUpdated', pic)
   }
 
-  lyricUpdated(lyricInfo: AnyListen.Music.LyricInfo) {
+  lyricUpdated(lyricInfo: Koda.Music.LyricInfo) {
     this.emitEvent('lyricUpdated', lyricInfo)
   }
 
@@ -114,11 +114,11 @@ class Event extends _Event {
     this.emitEvent('playListMusicUpdated', playList)
   }
 
-  playListMusicOverwrited(list: AnyListen.Player.PlayMusicInfo[]) {
+  playListMusicOverwrited(list: Koda.Player.PlayMusicInfo[]) {
     this.emitEvent('playListMusicOverwrited', list)
   }
 
-  playListMusicAdded(position: number, list: AnyListen.Player.PlayMusicInfo[]) {
+  playListMusicAdded(position: number, list: Koda.Player.PlayMusicInfo[]) {
     this.emitEvent('playListMusicAdded', position, list)
   }
 
@@ -134,11 +134,11 @@ class Event extends _Event {
     this.emitEvent('playHistoryListChanged', list)
   }
 
-  playHistoryListOverwrited(list: AnyListen.IPCPlayer.PlayHistoryListItem[]) {
+  playHistoryListOverwrited(list: Koda.IPCPlayer.PlayHistoryListItem[]) {
     this.emitEvent('playHistoryListOverwrited', list)
   }
 
-  playHistoryListAdded(list: AnyListen.IPCPlayer.PlayHistoryListItem[]) {
+  playHistoryListAdded(list: Koda.IPCPlayer.PlayHistoryListItem[]) {
     this.emitEvent('playHistoryListAdded', list)
   }
 
@@ -212,7 +212,7 @@ class Event extends _Event {
     this.emitEvent('mediaDeviceChanged', id)
   }
 
-  listMusicPicUpdated(musicInfo: AnyListen.Music.MusicInfo, listId?: string | null, source?: AnyListen.Player.SourceType | null) {
+  listMusicPicUpdated(musicInfo: Koda.Music.MusicInfo, listId?: string | null, source?: Koda.Player.SourceType | null) {
     this.emitEvent('listMusicPicUpdated', musicInfo, listId, source)
   }
 }

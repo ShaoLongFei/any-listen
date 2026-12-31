@@ -1,5 +1,5 @@
 {
-  "name": "any-listen",
+  "name": "koda",
   "version": "0.1.0",
   "workspaces": [
     "packages/*"
@@ -34,7 +34,7 @@
     "fmt": "oxfmt"
   },
   "devDependencies": {
-    "@any-listen/eslint": "workspace:@shared/eslint@^",
+    "@koda/eslint": "workspace:@shared/eslint@^",
     "@playwright/test": "1.58.2",
     "oxfmt": "^0.81.0",
     "prettier-plugin-organize-imports": "^4.3.0"

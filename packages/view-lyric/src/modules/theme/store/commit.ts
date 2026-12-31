@@ -1,6 +1,6 @@
 import { themeState } from './state'
 
-export const updateTheme = (theme: AnyListen.ThemeSetting) => {
+export const updateTheme = (theme: Koda.ThemeSetting) => {
   themeState.theme = theme
 }
 

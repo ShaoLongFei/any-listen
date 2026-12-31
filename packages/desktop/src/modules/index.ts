@@ -1,7 +1,7 @@
-import { initDislikeList } from '@any-listen/app/modules/dislikeList'
-import { initDownloadModule } from '@any-listen/app/modules/download'
-import { initAppLog, logs } from '@any-listen/app/modules/logs'
-import { joinPath } from '@any-listen/nodejs'
+import { initDislikeList } from '@koda/app/modules/dislikeList'
+import { initDownloadModule } from '@koda/app/modules/download'
+import { initAppLog, logs } from '@koda/app/modules/logs'
+import { joinPath } from '@koda/nodejs'
 
 import { appState } from '@/app'
 import { sharedHostModules } from '@/sharedHostModules'

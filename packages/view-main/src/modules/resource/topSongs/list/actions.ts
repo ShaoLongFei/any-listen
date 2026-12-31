@@ -16,14 +16,14 @@ export const resetAllTopSongs = () => {
   topSongsState.lists.clear()
 }
 
-const getCachedListInfo = (extId: string, source: string): Promise<AnyListen.Resource.TopSongsItem[]> | null => {
+const getCachedListInfo = (extId: string, source: string): Promise<Koda.Resource.TopSongsItem[]> | null => {
   const listInfo = topSongsState.lists.get(buildSourceKey(extId, source))
   if (listInfo && performance.now() - listInfo.cacheTime < CACHE_TIME) {
     return listInfo.requestPromise ?? null
   }
   return null
 }
-const setCachedListInfo = (extId: string, source: string, promise: Promise<AnyListen.Resource.TopSongsItem[]>) => {
+const setCachedListInfo = (extId: string, source: string, promise: Promise<Koda.Resource.TopSongsItem[]>) => {
   const sourceKey = buildSourceKey(extId, source)
 
   topSongsState.lists.set(sourceKey, {
@@ -36,7 +36,7 @@ const setCachedListInfo = (extId: string, source: string, promise: Promise<AnyLi
   })
 }
 
-export const getData = async (extensionId: string, source: string): Promise<AnyListen.Resource.TopSongsItem[]> => {
+export const getData = async (extensionId: string, source: string): Promise<Koda.Resource.TopSongsItem[]> => {
   console.log(extensionId, source)
   const cacheListInfo = getCachedListInfo(extensionId, source)
   if (cacheListInfo) return cacheListInfo

@@ -1,4 +1,4 @@
-declare namespace AnyListen {
+declare namespace Koda {
   namespace Player {
     interface MusicInfo {
       id: string | null

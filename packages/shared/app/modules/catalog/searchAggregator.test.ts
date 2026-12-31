@@ -18,20 +18,20 @@ import {
 } from './searchAggregator'
 
 const makeTrack = (
-  overrides: Partial<AnyListen.Music.MusicInfoOnline> & {
+  overrides: Partial<Koda.Music.MusicInfoOnline> & {
     id: string
     name: string
     singer: string
     source: string
     albumName?: string
     picUrl?: string | null
-    qualitys?: AnyListen.Music.MusicQualityType
+    qualitys?: Koda.Music.MusicQualityType
     year?: number
     isPreview?: boolean
     ext?: string
     bitrateLabel?: string | null
   }
-): AnyListen.Music.MusicInfoOnline => {
+): Koda.Music.MusicInfoOnline => {
   const {
     id,
     name,
@@ -47,7 +47,7 @@ const makeTrack = (
     bitrateLabel,
   } = overrides
 
-  const meta: AnyListen.Music.MusicInfoMeta_online = {
+  const meta: Koda.Music.MusicInfoMeta_online = {
     source,
     musicId: id,
     albumName,

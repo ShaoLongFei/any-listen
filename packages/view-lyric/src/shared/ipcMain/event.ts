@@ -1,9 +1,9 @@
-import SingleEvent from '@any-listen/web/SimpleSingleEvent'
+import SingleEvent from '@koda/web/SimpleSingleEvent'
 
 export const settingChangedEvent = new SingleEvent<
-  [keys: Array<keyof AnyListen.AppSetting>, setting: Partial<AnyListen.AppSetting>]
+  [keys: Array<keyof Koda.AppSetting>, setting: Partial<Koda.AppSetting>]
 >()
 
-export const themeChangedEvent = new SingleEvent<[action: AnyListen.ThemeSetting]>()
+export const themeChangedEvent = new SingleEvent<[action: Koda.ThemeSetting]>()
 
-export const playerEvent = new SingleEvent<[action: AnyListen.IPCPlayer.PlayerEvent]>()
+export const playerEvent = new SingleEvent<[action: Koda.IPCPlayer.PlayerEvent]>()

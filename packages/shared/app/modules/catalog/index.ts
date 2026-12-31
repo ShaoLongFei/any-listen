@@ -1,7 +1,7 @@
 import { deflate, gunzip, gzip, inflate, constants as zlibConstants } from 'node:zlib'
 
-import { randomBytes as getRandomBytes, toMD5, toSha1, toSha256, toSha512 } from '@any-listen/nodejs'
-import { request as rawRequest } from '@any-listen/nodejs/request'
+import { randomBytes as getRandomBytes, toMD5, toSha1, toSha256, toSha512 } from '@koda/nodejs'
+import { request as rawRequest } from '@koda/nodejs/request'
 
 import type { ExtensionContext, ExtensionHostContext } from '../worker/extensionService/internalExtension/extensions/type'
 import { extensionState } from '../worker/extensionService/state'
@@ -33,7 +33,7 @@ const CATALOG_CAPABILITIES = [
   'musicComment',
 ] as const
 
-export const pkg: AnyListen.Extension.Manifest = {
+export const pkg: Koda.Extension.Manifest = {
   id: CATALOG_EXTENSION_ID,
   name: 'Online Metadata',
   description: '{description}',
@@ -120,26 +120,26 @@ const createNativeHostApi = (options: {
     },
     utils: {
       crypto: {
-        async aesEncrypt(mode: AnyListen.ExtensionVM.AES_MODE, data: Uint8Array | string, key: Uint8Array | string, iv: Uint8Array | string) {
+        async aesEncrypt(mode: Koda.ExtensionVM.AES_MODE, data: Uint8Array | string, key: Uint8Array | string, iv: Uint8Array | string) {
           return utils_aes_encrypt(mode, data, key, iv)
         },
         async aesDecrypt(
-          mode: AnyListen.ExtensionVM.AES_MODE,
+          mode: Koda.ExtensionVM.AES_MODE,
           data: Uint8Array | string,
           key: Uint8Array | string,
           iv: Uint8Array | string,
-          encoding?: AnyListen.ExtensionVM.EncryptEncoding
+          encoding?: Koda.ExtensionVM.EncryptEncoding
         ) {
           return utils_aes_decrypt(mode, data, key, iv, encoding)
         },
-        async rsaEncrypt(mode: AnyListen.ExtensionVM.RSA_PADDING, data: Uint8Array | string, key: Uint8Array | string) {
+        async rsaEncrypt(mode: Koda.ExtensionVM.RSA_PADDING, data: Uint8Array | string, key: Uint8Array | string) {
           return utils_rsa_encrypt(mode, data, key)
         },
         async rsaDecrypt(
-          mode: AnyListen.ExtensionVM.RSA_PADDING,
+          mode: Koda.ExtensionVM.RSA_PADDING,
           data: Uint8Array | string,
           key: Uint8Array | string,
-          encoding?: AnyListen.ExtensionVM.EncryptEncoding
+          encoding?: Koda.ExtensionVM.EncryptEncoding
         ) {
           return utils_rsa_decrypt(mode, data, key, encoding)
         },
@@ -201,10 +201,10 @@ const createNativeHostApi = (options: {
 }
 
 export interface BuiltInCatalogEngine {
-  resourceAction: <T extends keyof AnyListen.IPCExtension.ResourceAction>(
+  resourceAction: <T extends keyof Koda.IPCExtension.ResourceAction>(
     action: T,
-    params: Parameters<AnyListen.IPCExtension.ResourceAction[T]>[0]
-  ) => Promise<Awaited<ReturnType<AnyListen.IPCExtension.ResourceAction[T]>>>
+    params: Parameters<Koda.IPCExtension.ResourceAction[T]>[0]
+  ) => Promise<Awaited<ReturnType<Koda.IPCExtension.ResourceAction[T]>>>
 }
 
 export const createBuiltInCatalog = (options?: {
@@ -244,7 +244,7 @@ export const getBuiltInCatalog = (): BuiltInCatalogEngine => {
 export const getI18nMessages = (locale?: string) => getCatalogI18nMessages(locale)
 
 export const setup = async (
-  _extension: AnyListen.Extension.Extension,
+  _extension: Koda.Extension.Extension,
   context: ExtensionHostContext
 ): Promise<ExtensionContext> => {
   singletonCatalog = createBuiltInCatalog({

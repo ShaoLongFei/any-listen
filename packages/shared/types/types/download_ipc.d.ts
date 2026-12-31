@@ -1,4 +1,4 @@
-declare namespace AnyListen {
+declare namespace Koda {
   namespace IPCDownload {
     type ServerActions = WarpPromiseRecord<{
       downloadEnqueueTracks: (req: DownloadV2.EnqueueTracksRequest) => void

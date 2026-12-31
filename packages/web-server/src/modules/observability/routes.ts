@@ -1,4 +1,4 @@
-import { sourceDiagnostics } from '@any-listen/app/modules/resources/sourceDiagnostics'
+import { sourceDiagnostics } from '@koda/app/modules/resources/sourceDiagnostics'
 import type Koa from 'koa'
 
 import { runHealthChecks, type HealthCheckDeps, type HealthCheckResult } from './healthCheck'

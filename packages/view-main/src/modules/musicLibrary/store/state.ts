@@ -1,12 +1,12 @@
-import { LIST_IDS } from '@any-listen/common/constants'
+import { LIST_IDS } from '@koda/common/constants'
 
 export interface InitState {
-  defaultList: AnyListen.List.MyDefaultListInfo
-  loveList: AnyListen.List.MyLoveListInfo
-  lastPlayList: AnyListen.List.MyLastPlayListInfo
-  userLists: AnyListen.List.UserListInfo[]
-  userListsMap: Map<string | null, AnyListen.List.UserListInfo[]>
-  allMusicList: Map<string, AnyListen.Music.MusicInfo[]>
+  defaultList: Koda.List.MyDefaultListInfo
+  loveList: Koda.List.MyLoveListInfo
+  lastPlayList: Koda.List.MyLastPlayListInfo
+  userLists: Koda.List.UserListInfo[]
+  userListsMap: Map<string | null, Koda.List.UserListInfo[]>
+  allMusicList: Map<string, Koda.Music.MusicInfo[]>
   userListInited: boolean
   fetchingListStatus: Record<string, boolean>
   listCoverMap: Map<string, string | null | undefined>

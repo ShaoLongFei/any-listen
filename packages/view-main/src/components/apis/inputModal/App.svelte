@@ -4,7 +4,7 @@
   import { extensionList } from '@/modules/extension/reactive.svelte'
   import { extI18n } from '@/modules/extension/i18n'
   import { t } from '@/plugins/i18n'
-  import { CANCELED_ERROR_MSG } from '@any-listen/common/constants'
+  import { CANCELED_ERROR_MSG } from '@koda/common/constants'
   import InputItem from '@/components/material/form/InputItem.svelte'
 
   let {
@@ -14,7 +14,7 @@
   } = $props()
 
   let visible = $state(false)
-  let options = $state.raw<AnyListen.IPCCommon.InputDialogOptions>({})
+  let options = $state.raw<Koda.IPCCommon.InputDialogOptions>({})
   let errorMessage = $state('')
   let value = $state('')
   let extId = $state('')
@@ -46,7 +46,7 @@
   const handleAfterLeave = () => {
     onafterleave?.()
   }
-  export const show = async (_options: AnyListen.IPCCommon.InputDialogOptions, _extId: string) => {
+  export const show = async (_options: Koda.IPCCommon.InputDialogOptions, _extId: string) => {
     options = _options
     extId = _extId
     value = _options.value || ''

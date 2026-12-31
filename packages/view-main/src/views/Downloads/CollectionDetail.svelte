@@ -28,11 +28,11 @@
     collection,
     onback,
   }: {
-    collection: AnyListen.DownloadV2.DownloadCollectionRecord
+    collection: Koda.DownloadV2.DownloadCollectionRecord
     onback: () => void
   } = $props()
 
-  let rows = $state.raw<AnyListen.DownloadV2.DownloadCollectionTrackRecord[]>([])
+  let rows = $state.raw<Koda.DownloadV2.DownloadCollectionTrackRecord[]>([])
   let loading = $state(true)
   let retrying = $state(false)
   let syncing = $state(false)
@@ -112,7 +112,7 @@
   const totalCount = $derived(rows.length > 0 ? rows.length : collection.totalCount)
 
   const playableEntries = $derived.by(() => {
-    const out: Array<{ row: AnyListen.DownloadV2.DownloadCollectionTrackRecord; track: AnyListen.Music.MusicInfo }> = []
+    const out: Array<{ row: Koda.DownloadV2.DownloadCollectionTrackRecord; track: Koda.Music.MusicInfo }> = []
     for (const { row, parsed } of parsedRows) {
       if (row.status !== 'completed' || row.track?.fileMissing || !parsed) continue
       out.push({ row, track: parsed })
@@ -121,7 +121,7 @@
   })
 
   const collectionTracks = $derived(
-    parsedRows.map(({ parsed }) => parsed).filter((track): track is AnyListen.Music.MusicInfo => track != null)
+    parsedRows.map(({ parsed }) => parsed).filter((track): track is Koda.Music.MusicInfo => track != null)
   )
 
   const coverSrc = $derived(resolveDownloadCoverUrl(collection.coverFileKey, collection.coverUrl))
@@ -144,8 +144,8 @@
   }
 
   const handlePlayRow = async (
-    row: AnyListen.DownloadV2.DownloadCollectionTrackRecord,
-    parsed: AnyListen.Music.MusicInfo | null
+    row: Koda.DownloadV2.DownloadCollectionTrackRecord,
+    parsed: Koda.Music.MusicInfo | null
   ) => {
     if (!parsed) return
     if (row.track?.fileMissing) {
@@ -180,7 +180,7 @@
     const reqColId = collection.collectionId
     const reqKind = collection.kind
     const reqSourceListId = collection.sourceListId
-    const reqMeta: AnyListen.DownloadV2.EnqueueCollectionMeta = {
+    const reqMeta: Koda.DownloadV2.EnqueueCollectionMeta = {
       collectionId: collection.collectionId,
       kind: collection.kind,
       sourceListId: collection.sourceListId,
@@ -276,7 +276,7 @@
     }
   }
 
-  const handleDetachTrack = async (row: AnyListen.DownloadV2.DownloadCollectionTrackRecord, displayName: string) => {
+  const handleDetachTrack = async (row: Koda.DownloadV2.DownloadCollectionTrackRecord, displayName: string) => {
     if (detachingKey) return
     const confirmed = await showSimpleConfirmModal(
       $t('download.actions.detach_confirm', { name: displayName }),
@@ -295,7 +295,7 @@
     }
   }
 
-  const statusLabelKey = (status: AnyListen.DownloadV2.DownloadCollectionTrackStatus) => {
+  const statusLabelKey = (status: Koda.DownloadV2.DownloadCollectionTrackStatus) => {
     switch (status) {
       case 'completed':
         return 'download.track.status_completed' as const

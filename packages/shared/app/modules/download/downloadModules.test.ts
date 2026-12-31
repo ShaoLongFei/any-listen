@@ -5,7 +5,7 @@ import path from 'node:path'
 import { Readable } from 'node:stream'
 import test, { type TestContext } from 'node:test'
 
-import { LIST_IDS } from '@any-listen/common/constants'
+import { LIST_IDS } from '@koda/common/constants'
 
 import { DownloadEnricher } from './downloadEnricher'
 import {
@@ -36,7 +36,7 @@ const makeTrack = (
   musicId: string,
   name = `Track ${musicId}`,
   picUrl?: string | null
-): AnyListen.Music.MusicInfo =>
+): Koda.Music.MusicInfo =>
   ({
     id: `${source}_${musicId}`,
     name,
@@ -51,7 +51,7 @@ const makeTrack = (
       updateTime: 0,
       posTime: 0,
     },
-  }) as AnyListen.Music.MusicInfo
+  }) as Koda.Music.MusicInfo
 
 const makeTempDir = async (t: TestContext): Promise<string> => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'any-listen-dl-modules-'))
@@ -70,10 +70,10 @@ const createDeferred = <T = void>() => {
 }
 
 interface ScopeState {
-  tracks: Map<string, AnyListen.DownloadV2.DownloadedTrackRecord>
-  collectionTracks: Map<string, Map<string, AnyListen.DownloadV2.DownloadCollectionTrackRecord>>
-  tasks: Map<string, AnyListen.DownloadV2.DownloadTaskRecord>
-  lyrics: Map<string, AnyListen.Music.LyricInfo>
+  tracks: Map<string, Koda.DownloadV2.DownloadedTrackRecord>
+  collectionTracks: Map<string, Map<string, Koda.DownloadV2.DownloadCollectionTrackRecord>>
+  tasks: Map<string, Koda.DownloadV2.DownloadTaskRecord>
+  lyrics: Map<string, Koda.Music.LyricInfo>
 }
 
 const createMultiScopeFixture = () => {
@@ -125,7 +125,7 @@ const createMultiScopeFixture = () => {
       const row = getState().tracks.get(trackKey)
       return row ? structuredClone(row) : null
     },
-    dlUpsertTrack: (record: AnyListen.DownloadV2.DownloadedTrackRecord) => {
+    dlUpsertTrack: (record: Koda.DownloadV2.DownloadedTrackRecord) => {
       callCounts.dlUpsertTrack++
       const s = getState()
       const existing = s.tracks.get(record.trackKey)
@@ -147,7 +147,7 @@ const createMultiScopeFixture = () => {
     dlUpdateCollectionTrackStatus: (
       collectionId: string,
       trackKey: string,
-      status: AnyListen.DownloadV2.DownloadCollectionTrackStatus
+      status: Koda.DownloadV2.DownloadCollectionTrackStatus
     ) => {
       const s = getState()
       let col = s.collectionTracks.get(collectionId)
@@ -167,7 +167,7 @@ const createMultiScopeFixture = () => {
     dlDeleteTask: (taskId: string) => {
       getState().tasks.delete(taskId)
     },
-    saveDownloadedLyric: (id: string, lyricInfo: AnyListen.Music.LyricInfo) => {
+    saveDownloadedLyric: (id: string, lyricInfo: Koda.Music.LyricInfo) => {
       callCounts.saveDownloadedLyric++
       getState().lyrics.set(id, structuredClone(lyricInfo))
     },
@@ -200,7 +200,7 @@ const seedAudioInPool = async (
   filePool: GlobalDownloadFilePool,
   scope: string,
   trackKey: string,
-  quality: AnyListen.DownloadV2.DownloadQuality,
+  quality: Koda.DownloadV2.DownloadQuality,
   ext: string,
   content: Buffer
 ): Promise<string> => {
@@ -227,11 +227,11 @@ const seedCoverInPool = async (
 }
 
 const makeTrackRecord = (
-  track: AnyListen.Music.MusicInfo,
+  track: Koda.Music.MusicInfo,
   audioFileKey: string,
-  actualQuality: AnyListen.DownloadV2.DownloadQuality,
-  overrides: Partial<AnyListen.DownloadV2.DownloadedTrackRecord> = {}
-): AnyListen.DownloadV2.DownloadedTrackRecord => {
+  actualQuality: Koda.DownloadV2.DownloadQuality,
+  overrides: Partial<Koda.DownloadV2.DownloadedTrackRecord> = {}
+): Koda.DownloadV2.DownloadedTrackRecord => {
   const trackKey = buildDownloadTrackKey(track)
   const now = Date.now()
   return {
@@ -260,9 +260,9 @@ const makeTrackRecord = (
 }
 
 const makeTaskRecord = (
-  track: AnyListen.Music.MusicInfo,
-  overrides: Partial<AnyListen.DownloadV2.DownloadTaskRecord> = {}
-): AnyListen.DownloadV2.DownloadTaskRecord => {
+  track: Koda.Music.MusicInfo,
+  overrides: Partial<Koda.DownloadV2.DownloadTaskRecord> = {}
+): Koda.DownloadV2.DownloadTaskRecord => {
   const trackKey = buildDownloadTrackKey(track)
   const now = Date.now()
   return {
@@ -689,7 +689,7 @@ const createSchedulerFixture = async (
     getFreeDiskBytes?: () => Promise<number>
     onDispatchWorker?: (
       worker: ActiveWorker,
-      task: AnyListen.DownloadV2.DownloadTaskRecord,
+      task: Koda.DownloadV2.DownloadTaskRecord,
       helpers: { scheduler: DownloadScheduler; getState: (scope?: string) => ScopeState }
     ) => Promise<void>
   } = {}
@@ -704,7 +704,7 @@ const createSchedulerFixture = async (
     dlUpdateTaskStatus: (
       taskId: string,
       patch: {
-        status: AnyListen.DownloadV2.DownloadTaskStatus
+        status: Koda.DownloadV2.DownloadTaskStatus
         errorMessage?: string | null
         retryCount?: number
         allowCellular?: boolean
@@ -972,7 +972,7 @@ test('DownloadWorker.runWorker guards finally dlGetTrack error during abort/tear
     dlUpdateTaskStatus: (
       taskId: string,
       patch: {
-        status: AnyListen.DownloadV2.DownloadTaskStatus
+        status: Koda.DownloadV2.DownloadTaskStatus
         errorMessage?: string | null
         retryCount?: number
         allowCellular?: boolean

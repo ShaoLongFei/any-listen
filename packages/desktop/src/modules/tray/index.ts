@@ -32,7 +32,7 @@ const watchConfigKeys = [
   'player.isShowStatusBarLyric',
   'tray.themeId',
   'tray.enable',
-] satisfies Array<keyof AnyListen.AppSetting>
+] satisfies Array<keyof Koda.AppSetting>
 
 const themeList = [
   {

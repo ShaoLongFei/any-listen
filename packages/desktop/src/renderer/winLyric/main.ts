@@ -1,7 +1,7 @@
 import path from 'node:path'
 
-import { DEV_SERVER_PORTS } from '@any-listen/common/constants'
-import { getPlatform, isLinux } from '@any-listen/nodejs/index'
+import { DEV_SERVER_PORTS } from '@koda/common/constants'
+import { getPlatform, isLinux } from '@koda/nodejs/index'
 import { BrowserWindow, session } from 'electron'
 
 import { appState, updateSetting } from '@/app'
@@ -15,12 +15,12 @@ import { initWindowSize, minHeight, minWidth } from './utils'
 let browserWindow: Electron.BrowserWindow | null = null
 let isWinBoundsUpdateing = false
 
-const saveBoundsConfig = debounce((config: Partial<AnyListen.AppSetting>) => {
+const saveBoundsConfig = debounce((config: Partial<Koda.AppSetting>) => {
   updateSetting(config)
   isWinBoundsUpdateing &&= false
 }, 500)
 
-const buildConfig = (bounds: { x: number; y: number; width: number; height: number }): Partial<AnyListen.AppSetting> => {
+const buildConfig = (bounds: { x: number; y: number; width: number; height: number }): Partial<Koda.AppSetting> => {
   return appState.appSetting['desktopLyric.mode'] === 'classic'
     ? {
         'desktopLyric.classic.x': bounds.x,

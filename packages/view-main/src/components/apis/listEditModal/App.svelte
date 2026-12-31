@@ -17,10 +17,10 @@
 
   let visible = $state(false)
   let isEdit = $state(false)
-  let listType = $state<AnyListen.List.UserListType>('general')
+  let listType = $state<Koda.List.UserListType>('general')
   let targetId = $state<string | undefined>()
   let form = $state<ComponentExports<typeof GeneralListForm>>()
-  let targetInfo = $state<AnyListen.List.UserListInfo | null>(null)
+  let targetInfo = $state<Koda.List.UserListInfo | null>(null)
 
   const closeModal = () => {
     visible = false
@@ -66,9 +66,9 @@
     <div class="content">
       <ListTypeSelect bind:value={listType} disabled={isEdit} />
       {#if listType == 'general'}
-        <GeneralListForm bind:this={form} {targetId} item={targetInfo as AnyListen.List.GeneralListInfo | null} />
+        <GeneralListForm bind:this={form} {targetId} item={targetInfo as Koda.List.GeneralListInfo | null} />
       {:else if listType == 'online'}
-        <OnlineListForm bind:this={form} {targetId} item={targetInfo as AnyListen.List.OnlineListInfo | null} />
+        <OnlineListForm bind:this={form} {targetId} item={targetInfo as Koda.List.OnlineListInfo | null} />
       {/if}
     </div>
     <div class="footer">

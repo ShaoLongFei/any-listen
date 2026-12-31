@@ -16,14 +16,14 @@ export const resetAllTags = () => {
   tagsState.lists.clear()
 }
 
-const getCachedListInfo = (extId: string, source: string): Promise<AnyListen.IPCExtension.SonglistTagResult> | null => {
+const getCachedListInfo = (extId: string, source: string): Promise<Koda.IPCExtension.SonglistTagResult> | null => {
   const listInfo = tagsState.lists.get(buildSourceKey(extId, source))
   if (listInfo && performance.now() - listInfo.cacheTime < CACHE_TIME) {
     return listInfo.requestPromise ?? null
   }
   return null
 }
-const setCachedListInfo = (extId: string, source: string, promise: Promise<AnyListen.IPCExtension.SonglistTagResult>) => {
+const setCachedListInfo = (extId: string, source: string, promise: Promise<Koda.IPCExtension.SonglistTagResult>) => {
   const sourceKey = buildSourceKey(extId, source)
 
   tagsState.lists.set(sourceKey, {
@@ -36,7 +36,7 @@ const setCachedListInfo = (extId: string, source: string, promise: Promise<AnyLi
   })
 }
 
-export const getData = async (extensionId: string, source: string): Promise<AnyListen.IPCExtension.SonglistTagResult> => {
+export const getData = async (extensionId: string, source: string): Promise<Koda.IPCExtension.SonglistTagResult> => {
   console.log(extensionId, source)
   const cacheListInfo = getCachedListInfo(extensionId, source)
   if (cacheListInfo) return cacheListInfo

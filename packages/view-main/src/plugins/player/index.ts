@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unnecessary-condition */
 
-import { buildUrl } from '@any-listen/web'
+import { buildUrl } from '@koda/web'
 
 import { appState } from '@/modules/app/store/state'
 import {

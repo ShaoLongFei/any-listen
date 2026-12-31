@@ -53,7 +53,7 @@
   )
 
   const playableEntries = $derived.by(() => {
-    const entries: Array<{ record: AnyListen.DownloadV2.DownloadedTrackRecord; track: AnyListen.Music.MusicInfo }> = []
+    const entries: Array<{ record: Koda.DownloadV2.DownloadedTrackRecord; track: Koda.Music.MusicInfo }> = []
     for (const record of filteredSingles) {
       if (record.fileMissing) continue
       const track = parseTrackJson(record.trackJson)
@@ -73,7 +73,7 @@
     )
   }
 
-  const handlePlayTrack = async (record: AnyListen.DownloadV2.DownloadedTrackRecord) => {
+  const handlePlayTrack = async (record: Koda.DownloadV2.DownloadedTrackRecord) => {
     const parsed = parseTrackJson(record.trackJson)
     if (!parsed) return
     if (record.fileMissing) {
@@ -93,7 +93,7 @@
     }
   }
 
-  const handleRedownload = (record: AnyListen.DownloadV2.DownloadedTrackRecord) => {
+  const handleRedownload = (record: Koda.DownloadV2.DownloadedTrackRecord) => {
     const parsed = parseTrackJson(record.trackJson)
     if (!parsed) return
     openSingleDownloadModal([parsed])
@@ -118,7 +118,7 @@
     }
   }
 
-  const handleRemoveSingle = async (record: AnyListen.DownloadV2.DownloadedTrackRecord) => {
+  const handleRemoveSingle = async (record: Koda.DownloadV2.DownloadedTrackRecord) => {
     if (removing) return
     const confirmed = await showSimpleConfirmModal(
       $t('download.actions.remove_single_confirm', { name: record.name }),

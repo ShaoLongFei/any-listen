@@ -1,4 +1,4 @@
-import { playerEvent } from '@any-listen/app/modules/player'
+import { playerEvent } from '@koda/app/modules/player'
 
 import { appEvent, appState } from '@/app'
 
@@ -7,7 +7,7 @@ import { setProgressBar } from './main'
 let unsubscribes = new Set<() => void>()
 const state = {
   process: 0,
-  status: 'stopped' as AnyListen.IPCPlayer.PlayerStatus,
+  status: 'stopped' as Koda.IPCPlayer.PlayerStatus,
 }
 
 const updateProgressShow = (isShow: boolean) => {
@@ -21,7 +21,7 @@ const updateProgressShow = (isShow: boolean) => {
       if (progress > 0 && progress < 0.01) progress = 0.01
       return progress
     }
-    const getMode = (status: AnyListen.IPCPlayer.PlayerStatus) => {
+    const getMode = (status: Koda.IPCPlayer.PlayerStatus) => {
       let newMode: Electron.ProgressBarOptions['mode']
       switch (status) {
         case 'playing':

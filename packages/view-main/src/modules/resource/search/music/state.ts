@@ -1,5 +1,5 @@
 export interface ListInfo {
-  requestPromise?: Promise<AnyListen.IPCResource.MusicListResult>
+  requestPromise?: Promise<Koda.IPCResource.MusicListResult>
   total: number
   page: number
   limit: number

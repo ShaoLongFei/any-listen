@@ -8,7 +8,7 @@ export function createExposeExtension<TSession>(services: Pick<SharedHostModules
     async getExtensionList(_session: TSession) {
       return services.extension.getExtensionList()
     },
-    async getOnlineExtensionList(_session: TSession, filter: AnyListen.IPCExtension.OnlineListFilterOptions) {
+    async getOnlineExtensionList(_session: TSession, filter: Koda.IPCExtension.OnlineListFilterOptions) {
       return services.extension.getOnlineExtensionList(filter)
     },
     async getOnlineExtensionDetail(_session: TSession, id: string) {
@@ -23,14 +23,14 @@ export function createExposeExtension<TSession>(services: Pick<SharedHostModules
     async downloadAndParseExtension(
       _session: TSession,
       url: string,
-      manifest?: AnyListen.IPCExtension.RemoteOnlineListItem | AnyListen.IPCExtension.RemoteOnlineDetail
+      manifest?: Koda.IPCExtension.RemoteOnlineListItem | Koda.IPCExtension.RemoteOnlineDetail
     ) {
       return services.extension.downloadAndParseExtension(url, manifest)
     },
-    async installExtension(_session: TSession, tempExtension: AnyListen.Extension.Extension) {
+    async installExtension(_session: TSession, tempExtension: Koda.Extension.Extension) {
       return services.extension.installExtension(tempExtension)
     },
-    async updateExtension(_session: TSession, tempExtension: AnyListen.Extension.Extension) {
+    async updateExtension(_session: TSession, tempExtension: Koda.Extension.Extension) {
       return services.extension.updateExtension(tempExtension)
     },
     async startExtension(_session: TSession, extension: string) {

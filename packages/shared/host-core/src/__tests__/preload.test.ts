@@ -27,7 +27,7 @@ const createChannelSpy = (channel: string, calls: CallRecord[]) => {
         }
       },
     }
-  ) as AnyListen.IPC.ServerIPC
+  ) as Koda.IPC.ServerIPC
 }
 
 const createClientSpy = (calls: Array<{ method: string; args: unknown[] }>) => {
@@ -42,7 +42,7 @@ const createClientSpy = (calls: Array<{ method: string; args: unknown[] }>) => {
         }
       },
     }
-  ) as AnyListen.IPC.ClientIPC
+  ) as Koda.IPC.ClientIPC
 }
 
 test('createSharedPreloadClient routes domain calls to dedicated queue/extension channels when supplied', async () => {
@@ -57,10 +57,10 @@ test('createSharedPreloadClient routes domain calls to dedicated queue/extension
   }
 
   const client = createSharedPreloadClient(channels)
-  const playerEvent = { action: 'statusText', data: 'ok' } as unknown as AnyListen.IPCPlayer.PlayerEvent
-  const listAction = { action: 'list_remove', data: ['id-1'] } as unknown as AnyListen.IPCList.ActionList
-  const dislikeAction = { action: 'dislike_music_clear' } as unknown as AnyListen.IPCDislikeList.ActionList
-  const getMusicUrlInfo: AnyListen.IPCMusic.GetMusicUrlInfo = {
+  const playerEvent = { action: 'statusText', data: 'ok' } as unknown as Koda.IPCPlayer.PlayerEvent
+  const listAction = { action: 'list_remove', data: ['id-1'] } as unknown as Koda.IPCList.ActionList
+  const dislikeAction = { action: 'dislike_music_clear' } as unknown as Koda.IPCDislikeList.ActionList
+  const getMusicUrlInfo: Koda.IPCMusic.GetMusicUrlInfo = {
     musicInfo: {
       id: 'track-1',
       name: 'Song track-1',
@@ -74,7 +74,7 @@ test('createSharedPreloadClient routes domain calls to dedicated queue/extension
         qualitys: [{ type: '128k', size: '3MB' }],
         _qualitys: { '128k': { size: '3MB' } },
       },
-    } as unknown as AnyListen.Music.MusicInfoOnline,
+    } as unknown as Koda.Music.MusicInfoOnline,
   }
 
   await client.playerEvent(playerEvent)
@@ -115,9 +115,9 @@ test('createSharedPreloadClient falls back all optional channels to remote (Desk
   const remote = createChannelSpy('remote', calls)
   const client = createSharedPreloadClient({ remote })
 
-  const playerEvent = { action: 'lyricText', data: 'line' } as unknown as AnyListen.IPCPlayer.PlayerEvent
-  const listAction = { action: 'list_remove', data: ['id-2'] } as unknown as AnyListen.IPCList.ActionList
-  const dislikeAction = { action: 'dislike_music_clear' } as unknown as AnyListen.IPCDislikeList.ActionList
+  const playerEvent = { action: 'lyricText', data: 'line' } as unknown as Koda.IPCPlayer.PlayerEvent
+  const listAction = { action: 'list_remove', data: ['id-2'] } as unknown as Koda.IPCList.ActionList
+  const dislikeAction = { action: 'dislike_music_clear' } as unknown as Koda.IPCDislikeList.ActionList
 
   await client.playerEvent(playerEvent)
   await client.getPlayInfo()
@@ -148,15 +148,15 @@ test('createSharedPreloadExpose strips leading event/socket argument before call
 
   const fakeSocket = { kind: 'socket' }
   const fakeEvent = { kind: 'ipc-event' }
-  const overview = { tasks: [], collections: [] } as unknown as AnyListen.DownloadV2.DownloadOverview
-  const settingPatch = { 'theme.id': 'x' } as unknown as Partial<AnyListen.AppSetting>
-  const playerAction = { action: 'pause' } as unknown as AnyListen.IPCPlayer.ActionPlayer
-  const listAction = { action: 'list_remove', data: ['a'] } as unknown as AnyListen.IPCList.ActionList
-  const dislikeAction = { action: 'dislike_music_clear' } as unknown as AnyListen.IPCDislikeList.ActionList
-  const extensionAction = { action: 'started' } as unknown as AnyListen.IPCExtension.EventExtension
-  const hotkeyConfig = {} as unknown as AnyListen.HotKey.Enable
+  const overview = { tasks: [], collections: [] } as unknown as Koda.DownloadV2.DownloadOverview
+  const settingPatch = { 'theme.id': 'x' } as unknown as Partial<Koda.AppSetting>
+  const playerAction = { action: 'pause' } as unknown as Koda.IPCPlayer.ActionPlayer
+  const listAction = { action: 'list_remove', data: ['a'] } as unknown as Koda.IPCList.ActionList
+  const dislikeAction = { action: 'dislike_music_clear' } as unknown as Koda.IPCDislikeList.ActionList
+  const extensionAction = { action: 'started' } as unknown as Koda.IPCExtension.EventExtension
+  const hotkeyConfig = {} as unknown as Koda.HotKey.Enable
 
-  await expose.settingChanged(fakeSocket, ['theme.id' as keyof AnyListen.AppSetting], settingPatch)
+  await expose.settingChanged(fakeSocket, ['theme.id' as keyof Koda.AppSetting], settingPatch)
   await expose.downloadStateChanged(fakeEvent, overview)
   await expose.playerAction(fakeEvent, playerAction)
   await expose.listAction(fakeSocket, listAction)

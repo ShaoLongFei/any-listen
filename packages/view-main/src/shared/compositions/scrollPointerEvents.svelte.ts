@@ -1,4 +1,4 @@
-import { debounce } from '@any-listen/common/utils'
+import { debounce } from '@koda/common/utils'
 
 export const scrollPointerEvents = (dom: HTMLElement) => {
   let isListScrolling = false

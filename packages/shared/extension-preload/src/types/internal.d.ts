@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/naming-convention */
 
-// type AllActions = AnyListen.ExtensionVM.HostCallActions
+// type AllActions = Koda.ExtensionVM.HostCallActions
 
 // type HostCallData = {
 //   [K in keyof AllActions as AllActions[K] extends undefined ? never : K]: AllActions[K]
@@ -16,10 +16,10 @@
 declare global {
   // const HostCall: typeof _HostCall
 
-  var env_setup: AnyListen.ExtensionVM.VMContext['env_setup']
-  var onmessage: AnyListen.ExtensionVM.VMContext['onmessage']
-  var postmessage: AnyListen.ExtensionVM.VMContext['postmessage']
-  var vmFeature: AnyListen.ExtensionVM.VMContext['vmFeature']
+  var env_setup: Koda.ExtensionVM.VMContext['env_setup']
+  var onmessage: Koda.ExtensionVM.VMContext['onmessage']
+  var postmessage: Koda.ExtensionVM.VMContext['postmessage']
+  var vmFeature: Koda.ExtensionVM.VMContext['vmFeature']
 }
 
 export {}

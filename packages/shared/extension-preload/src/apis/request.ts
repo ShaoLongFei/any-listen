@@ -32,7 +32,7 @@ export const request: AnyListen_API.API['request'] = async (url, { signal, ...op
   return hostContext.hostFuncs.request(url, options)
 }
 
-// export const handleResponse = ({ requestKey, error, response }: AnyListen.ExtensionVM.PreloadCallActions['response']) => {
+// export const handleResponse = ({ requestKey, error, response }: Koda.ExtensionVM.PreloadCallActions['response']) => {
 //   const targetRequest = requestQueue.get(requestKey)
 //   if (!targetRequest) return
 //   requestQueue.delete(requestKey)

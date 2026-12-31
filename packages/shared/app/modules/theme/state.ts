@@ -1,4 +1,4 @@
-export const themeState: AnyListen.ThemeSetting = {
+export const themeState: Koda.ThemeSetting = {
   id: '',
   name: '',
   isDark: false,

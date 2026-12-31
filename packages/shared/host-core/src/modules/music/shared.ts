@@ -1,9 +1,9 @@
-import { existTimeExp } from '@any-listen/app/modules/music/utils'
+import { existTimeExp } from '@koda/app/modules/music/utils'
 
 import type { HostAdapter } from '../../adapter'
 
 export const createMusicShared = (host: HostAdapter) => {
-  const getCachedLyricInfo = async (musicInfo: AnyListen.Music.MusicInfo): Promise<AnyListen.Music.LyricInfo | null> => {
+  const getCachedLyricInfo = async (musicInfo: Koda.Music.MusicInfo): Promise<Koda.Music.LyricInfo | null> => {
     const lrcInfo = await host.workers.dbService.getPlayerLyric(musicInfo.id)
     if (lrcInfo && existTimeExp.test(lrcInfo.lyric)) {
       return lrcInfo
@@ -11,11 +11,11 @@ export const createMusicShared = (host: HostAdapter) => {
     return null
   }
 
-  const saveLyricInfo = async (musicInfo: AnyListen.Music.MusicInfo, info: AnyListen.Music.LyricInfo) => {
+  const saveLyricInfo = async (musicInfo: Koda.Music.MusicInfo, info: Koda.Music.LyricInfo) => {
     await host.workers.dbService.rawLyricSave(musicInfo.id, info)
   }
 
-  const buildLyricInfo = async (lyricInfo: AnyListen.Music.LyricInfo): Promise<AnyListen.Music.LyricInfo> => {
+  const buildLyricInfo = async (lyricInfo: Koda.Music.LyricInfo): Promise<Koda.Music.LyricInfo> => {
     return lyricInfo
   }
 

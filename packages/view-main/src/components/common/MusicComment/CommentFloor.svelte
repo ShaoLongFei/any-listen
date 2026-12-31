@@ -4,7 +4,7 @@
   import { t } from '@/plugins/i18n'
   import { dateFormat2 } from '@/shared'
 
-  let { comments = [], nested = false }: { comments?: AnyListen.Resource.MusicCommentItem[]; nested?: boolean } = $props()
+  let { comments = [], nested = false }: { comments?: Koda.Resource.MusicCommentItem[]; nested?: boolean } = $props()
 </script>
 
 <div class="container" class:reply-floor={nested}>

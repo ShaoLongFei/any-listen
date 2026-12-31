@@ -1,7 +1,7 @@
 import app from './app/remote'
 
-let connectIPCService: AnyListen.IPC_Lyric.ConnectIPCSrivice | null
-let ipc: AnyListen.IPC_Lyric.ServerIPC
+let connectIPCService: Koda.IPC_Lyric.ConnectIPCSrivice | null
+let ipc: Koda.IPC_Lyric.ServerIPC
 
 export const connectIPC = (onConnected: () => void, onDisconnected: () => void, onFailed: (message: string) => void) => {
   if (!connectIPCService) {
@@ -9,7 +9,7 @@ export const connectIPC = (onConnected: () => void, onDisconnected: () => void, 
     connectIPCService = window.__anylisten_ipc_init__
     delete window.__anylisten_ipc_init__
   }
-  const exposeFuncs: AnyListen.IPC_Lyric.ClientIPC = {
+  const exposeFuncs: Koda.IPC_Lyric.ClientIPC = {
     ...app,
   }
   connectIPCService({
@@ -28,9 +28,9 @@ const _ipc = new Proxy(
   {},
   {
     get(target, property, receiver) {
-      return ipc[property as keyof AnyListen.IPC_Lyric.ServerIPC]
+      return ipc[property as keyof Koda.IPC_Lyric.ServerIPC]
     },
   }
-) as AnyListen.IPC_Lyric.ServerIPC
+) as Koda.IPC_Lyric.ServerIPC
 
 export { _ipc as ipc }

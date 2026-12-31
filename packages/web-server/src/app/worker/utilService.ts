@@ -1,5 +1,5 @@
-import { logs } from '@any-listen/app/modules/logs'
-import { startUtilServiceWorker as _startUtilServiceWorker } from '@any-listen/app/modules/worker'
+import { logs } from '@koda/app/modules/logs'
+import { startUtilServiceWorker as _startUtilServiceWorker } from '@koda/app/modules/worker'
 
 import { appState } from '../app'
 

@@ -9,7 +9,7 @@
   import ResultNotice from '../ResultNotice.svelte'
 
   let { source }: { source?: SourceType } = $props()
-  let list = $state.raw<AnyListen.Resource.SongListItem[]>([])
+  let list = $state.raw<Koda.Resource.SongListItem[]>([])
   let listInfo = $state<{
     total: number
     page: number

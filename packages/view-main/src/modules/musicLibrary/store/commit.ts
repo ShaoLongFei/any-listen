@@ -1,4 +1,4 @@
-import { LIST_IDS } from '@any-listen/common/constants'
+import { LIST_IDS } from '@koda/common/constants'
 
 // import { overwriteListPosition, overwriteListUpdateInfo, removeListPosition, removeListUpdateInfo } from '@/shared/data'
 import { arrPush, arrPushByPosition, arrUnshift } from '@/shared'
@@ -7,7 +7,7 @@ import { workers } from '@/worker'
 import { musicLibraryEvent } from './event'
 import { musicLibraryState } from './state'
 
-export const getSubUserLists = (parentId: AnyListen.List.ParentId) => {
+export const getSubUserLists = (parentId: Koda.List.ParentId) => {
   let targetList = musicLibraryState.userListsMap.get(parentId)
   if (targetList == null) musicLibraryState.userListsMap.set(parentId, (targetList = []))
   return targetList
@@ -29,11 +29,11 @@ export const setUserListInited = (inited: boolean) => {
   musicLibraryEvent.userListInited()
 }
 
-export const initUserLists = (info: Omit<AnyListen.List.MyAllList, 'lastPlayList'>) => {
+export const initUserLists = (info: Omit<Koda.List.MyAllList, 'lastPlayList'>) => {
   musicLibraryState.loveList = info.loveList
   musicLibraryState.defaultList = info.defaultList
   setUserLists(info.userList)
-  const changedSubList = new Set<AnyListen.List.ParentId>()
+  const changedSubList = new Set<Koda.List.ParentId>()
   const changedIds = getAllList().map((l) => {
     changedSubList.add(l.parentId)
     return l.id
@@ -43,13 +43,13 @@ export const initUserLists = (info: Omit<AnyListen.List.MyAllList, 'lastPlayList
   setUserListInited(true)
 }
 
-export const setUserLists = (lists: AnyListen.List.UserListInfo[]) => {
+export const setUserLists = (lists: Koda.List.UserListInfo[]) => {
   musicLibraryState.userLists = lists
   rebuildUserListMap()
   return lists
 }
 
-export const setMusicList = (listId: string, musicList: AnyListen.Music.MusicInfo[]) => {
+export const setMusicList = (listId: string, musicList: Koda.Music.MusicInfo[]) => {
   musicLibraryState.allMusicList.set(listId, musicList)
   return musicList
 }
@@ -80,7 +80,7 @@ const removeMusicList = (id: string) => {
   musicLibraryState.allMusicList.delete(id)
 }
 
-const createUserList = (info: AnyListen.List.UserListInfo, position: number) => {
+const createUserList = (info: Koda.List.UserListInfo, position: number) => {
   const targetList = getSubUserLists(info.parentId)
   if (position < 0 || position >= targetList.length) {
     targetList.push(info)
@@ -91,8 +91,8 @@ const createUserList = (info: AnyListen.List.UserListInfo, position: number) => 
 }
 
 const updateDefaultListInfo = (
-  list: AnyListen.List.MyDefaultListInfo | AnyListen.List.MyLoveListInfo | AnyListen.List.MyLastPlayListInfo,
-  meta: AnyListen.List.UserListInfoByGeneralMeta | AnyListen.List.UserListInfoByOnlineMeta
+  list: Koda.List.MyDefaultListInfo | Koda.List.MyLoveListInfo | Koda.List.MyLastPlayListInfo,
+  meta: Koda.List.UserListInfoByGeneralMeta | Koda.List.UserListInfoByOnlineMeta
 ) => {
   list.meta.playCount = meta.playCount
   list.meta.updateTime = meta.updateTime
@@ -100,7 +100,7 @@ const updateDefaultListInfo = (
   list.meta.songCount = meta.songCount
   list.meta.pic = meta.pic
 }
-const updateList = ({ name, id, meta }: AnyListen.List.MyListInfo) => {
+const updateList = ({ name, id, meta }: Koda.List.MyListInfo) => {
   switch (id) {
     case musicLibraryState.defaultList.id:
       updateDefaultListInfo(musicLibraryState.defaultList, meta)
@@ -120,7 +120,7 @@ const updateList = ({ name, id, meta }: AnyListen.List.MyListInfo) => {
     }
   }
 }
-const getAllSubListIds = (id: NonNullable<AnyListen.List.UserListInfo['parentId']>) => {
+const getAllSubListIds = (id: NonNullable<Koda.List.UserListInfo['parentId']>) => {
   const queue = getSubUserLists(id).map((l) => l.id)
   const ids = [...queue]
   while (queue.length) {
@@ -133,7 +133,7 @@ const getAllSubListIds = (id: NonNullable<AnyListen.List.UserListInfo['parentId'
   return ids
 }
 
-export const listDataOverwrite = ({ defaultList, loveList, userList }: AnyListen.List.ListDataFull) => {
+export const listDataOverwrite = ({ defaultList, loveList, userList }: Koda.List.ListDataFull) => {
   musicLibraryState.allMusicList.clear()
 
   const { list: defList, ...defInfo } = defaultList
@@ -154,7 +154,7 @@ export const listDataOverwrite = ({ defaultList, loveList, userList }: AnyListen
   musicLibraryEvent.listMusicChanged(Array.from(musicLibraryState.allMusicList.keys()))
 }
 
-export const userListCreate = (info: AnyListen.List.UserListInfo, position: number) => {
+export const userListCreate = (info: Koda.List.UserListInfo, position: number) => {
   const targetList = getSubUserLists(info.parentId)
   // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
   if (!targetList) throw new Error('parent list not found')
@@ -165,7 +165,7 @@ export const userListCreate = (info: AnyListen.List.UserListInfo, position: numb
 
 export const userListsRemove = (ids: string[]) => {
   const changedListIds: string[] = []
-  const changedSubListIds = new Set<AnyListen.List.ParentId>()
+  const changedSubListIds = new Set<Koda.List.ParentId>()
   const subIds = ids.map((id) => getAllSubListIds(id)).flat()
   const allIds = [...ids, ...subIds]
   for (const id of allIds) {
@@ -191,10 +191,10 @@ export const userListsRemove = (ids: string[]) => {
   musicLibraryEvent.listMusicChanged(changedListIds)
 }
 
-export const userListsUpdate = (listInfos: AnyListen.List.MyListInfo[], sync?: boolean) => {
+export const userListsUpdate = (listInfos: Koda.List.MyListInfo[], sync?: boolean) => {
   if (!listInfos.length) return
   const changedIds: string[] = []
-  const changedSubListIds = new Set<AnyListen.List.ParentId>()
+  const changedSubListIds = new Set<Koda.List.ParentId>()
   for (const info of listInfos) {
     updateList(info)
     changedIds.push(info.id)
@@ -204,13 +204,13 @@ export const userListsUpdate = (listInfos: AnyListen.List.MyListInfo[], sync?: b
   musicLibraryEvent.listSubListChanged(Array.from(changedSubListIds))
 }
 
-export const userListMove = (toId: AnyListen.List.ParentId, position: number, ids: string[]) => {
+export const userListMove = (toId: Koda.List.ParentId, position: number, ids: string[]) => {
   const targetInfo = musicLibraryState.userLists.find((l) => l.id == toId)
   if (!targetInfo) throw new Error('to id not found')
   const targetList = getSubUserLists(toId)
-  const changedSubListIds = new Set<AnyListen.List.ParentId>([targetInfo.id])
+  const changedSubListIds = new Set<Koda.List.ParentId>([targetInfo.id])
 
-  const updateLists: AnyListen.List.UserListInfo[] = []
+  const updateLists: Koda.List.UserListInfo[] = []
   const now = Date.now()
   let count = 0
   let step = 1 / musicLibraryState.userLists.length
@@ -234,10 +234,10 @@ export const userListsUpdatePosition = (position: number, ids: string[]) => {
 
   // console.log(position, ids)
 
-  const updateLists: AnyListen.List.UserListInfo[] = []
+  const updateLists: Koda.List.UserListInfo[] = []
 
   // const targetItem = list[position]
-  const map = new Map<string, AnyListen.List.UserListInfo>()
+  const map = new Map<string, Koda.List.UserListInfo>()
   for (const item of newUserLists) map.set(item.id, item)
   for (const id of ids) {
     const listInfo = map.get(id)!
@@ -261,7 +261,7 @@ export const userListsUpdatePosition = (position: number, ids: string[]) => {
 //   else targetList.meta.playCount = count
 // }
 
-export const listMusicOverwrite = (listId: string, musicInfos: AnyListen.Music.MusicInfo[]) => {
+export const listMusicOverwrite = (listId: string, musicInfos: Koda.Music.MusicInfo[]) => {
   const isExist = musicLibraryState.allMusicList.has(listId)
   setMusicList(listId, musicInfos)
   if (isExist) musicLibraryEvent.listMusicChanged([listId])
@@ -280,8 +280,8 @@ export const listMusicClear = (ids: string[]) => {
 
 export const listMusicAdd = (
   id: string,
-  musicInfos: AnyListen.Music.MusicInfo[],
-  addMusicLocationType: AnyListen.AddMusicLocationType
+  musicInfos: Koda.Music.MusicInfo[],
+  addMusicLocationType: Koda.AddMusicLocationType
 ) => {
   const targetList = musicLibraryState.allMusicList.get(id)
   if (!targetList) return id == musicLibraryState.loveList.id ? [id] : []
@@ -310,8 +310,8 @@ export const listMusicAdd = (
 export const listMusicMove = (
   fromId: string,
   toId: string,
-  musicInfos: AnyListen.Music.MusicInfo[],
-  addMusicLocationType: AnyListen.AddMusicLocationType
+  musicInfos: Koda.Music.MusicInfo[],
+  addMusicLocationType: Koda.AddMusicLocationType
 ) => {
   listMusicRemove(
     fromId,
@@ -332,14 +332,14 @@ export const listMusicRemove = (listId: string, ids: string[]) => {
   musicLibraryEvent.listMusicChanged([listId])
 }
 
-export const listMusicUpdateInfo = (musicInfos: AnyListen.IPCList.ListActionMusicUpdate) => {
-  const updateList = new Map<string, AnyListen.Music.MusicInfo[]>()
+export const listMusicUpdateInfo = (musicInfos: Koda.IPCList.ListActionMusicUpdate) => {
+  const updateList = new Map<string, Koda.Music.MusicInfo[]>()
   for (const { id, musicInfo } of musicInfos) {
     const targetList = musicLibraryState.allMusicList.get(id)
     if (!targetList) continue
     const index = targetList.findIndex((l) => l.id == musicInfo.id)
     if (index < 0) continue
-    const info: AnyListen.Music.MusicInfo = { ...targetList[index] }
+    const info: Koda.Music.MusicInfo = { ...targetList[index] }
     Object.assign(info, {
       name: musicInfo.name,
       singer: musicInfo.singer,

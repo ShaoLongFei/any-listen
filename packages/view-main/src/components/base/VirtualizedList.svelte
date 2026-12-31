@@ -3,7 +3,7 @@
   import { debounce, handleScroll } from './utils'
   import type { MouseEventHandler } from 'svelte/elements'
   import { verticalScrollbar } from '@/shared/compositions/verticalScrollbar.svelte'
-  import { onDomSizeChanged } from '@any-listen/web'
+  import { onDomSizeChanged } from '@koda/web'
 
   let {
     row,

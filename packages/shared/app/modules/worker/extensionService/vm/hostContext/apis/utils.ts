@@ -69,7 +69,7 @@ const gunzipData = async (data: Uint8Array, options: { finishFlush?: (typeof FLU
       }
     )
   })
-export const createUtils = (extension: AnyListen.Extension.Extension) => {
+export const createUtils = (extension: Koda.Extension.Extension) => {
   return {
     async deflate<T extends 'base64' | 'binary' = 'binary'>(
       data: Uint8Array | string,

@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/naming-convention */
-import { arrPush, arrPushByPosition } from '@any-listen/common/utils'
+import { arrPush, arrPushByPosition } from '@koda/common/utils'
 
 import { getDbScopedState } from '../../db'
 import {
@@ -16,7 +16,7 @@ import type { ListMusicInfo, PlayedInfo } from './statements'
 
 const STATE_KEY = Symbol('playListState')
 interface PlayListState {
-  playList: AnyListen.Player.PlayMusicInfo[] | null
+  playList: Koda.Player.PlayMusicInfo[] | null
   rawPoss: Map<string, number>
 }
 const getState = () =>
@@ -25,7 +25,7 @@ const getState = () =>
     rawPoss: new Map<string, number>(),
   }))
 
-const sourceMap: Record<number, AnyListen.Player.SourceType> = {
+const sourceMap: Record<number, Koda.Player.SourceType> = {
   0: 'local',
   1: 'songlist',
   2: 'topSongs',
@@ -33,11 +33,11 @@ const sourceMap: Record<number, AnyListen.Player.SourceType> = {
   4: 'album',
 }
 const sourceMapReverse = Object.fromEntries(Object.entries(sourceMap).map(([k, v]) => [v, Number(k)])) as Record<
-  AnyListen.Player.SourceType,
+  Koda.Player.SourceType,
   number
 >
 
-const toDBList = (list: AnyListen.Player.PlayMusicInfo[], offset = 0): ListMusicInfo[] => {
+const toDBList = (list: Koda.Player.PlayMusicInfo[], offset = 0): ListMusicInfo[] => {
   return list.map((info, index) => {
     return {
       ...info.musicInfo,
@@ -97,14 +97,14 @@ const initListInfo = (force = false): PlayListState => {
  * @param id 歌曲id
  * @returns 播放列表
  */
-export const getPlayList = (): AnyListen.Player.PlayMusicInfo[] => {
+export const getPlayList = (): Koda.Player.PlayMusicInfo[] => {
   return initListInfo().playList!
 }
 
 /**
  * 覆盖播放列表
  */
-export const playListOverride = (newList: AnyListen.Player.PlayMusicInfo[]) => {
+export const playListOverride = (newList: Koda.Player.PlayMusicInfo[]) => {
   const state = getState()
   const list = toDBList(newList)
   overrideList(list)
@@ -117,7 +117,7 @@ export const playListOverride = (newList: AnyListen.Player.PlayMusicInfo[]) => {
  * @param position 位置
  * @param list 信息
  */
-export const playListAdd = (position: number, list: AnyListen.Player.PlayMusicInfo[]) => {
+export const playListAdd = (position: number, list: Koda.Player.PlayMusicInfo[]) => {
   const state = initListInfo()
   if (position < 0 || position >= state.playList!.length) {
     const pos = state.playList!.length ? (state.rawPoss.get(state.playList!.at(-1)!.itemId) ?? state.playList!.length) + 1 : 0
@@ -152,11 +152,11 @@ export const playListRemove = (ids: string[]) => {
  * 批量更新歌曲信息
  * @param list 信息
  */
-export const playListUpdate = (info: AnyListen.Player.PlayMusicInfo[]) => {
+export const playListUpdate = (info: Koda.Player.PlayMusicInfo[]) => {
   const state = initListInfo()
-  const musicMap = new Map<string, AnyListen.Player.PlayMusicInfo>()
+  const musicMap = new Map<string, Koda.Player.PlayMusicInfo>()
   for (const music of info) musicMap.set(music.itemId, music)
-  const updateInfos: AnyListen.Player.PlayMusicInfo[] = []
+  const updateInfos: Koda.Player.PlayMusicInfo[] = []
   const infos = state.playList!.filter((i) => {
     const update = musicMap.has(i.itemId)
     if (update) updateInfos.push(i)
@@ -219,7 +219,7 @@ export const playListUpdatePosition = (position: number, ids: string[]) => {
   const state = initListInfo()
   const newList = [...state.playList!]
 
-  const updateInfos: AnyListen.Player.PlayMusicInfo[] = []
+  const updateInfos: Koda.Player.PlayMusicInfo[] = []
 
   for (let i = newList.length - 1; i >= 0; i--) {
     if (ids.includes(newList[i].itemId)) {

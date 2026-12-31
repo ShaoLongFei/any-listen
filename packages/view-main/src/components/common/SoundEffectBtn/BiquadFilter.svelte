@@ -34,14 +34,14 @@
   }
 
   const handleReset = () => {
-    const setting: Partial<AnyListen.AppSetting> = {}
+    const setting: Partial<Koda.AppSetting> = {}
     for (const key of freqs) {
       setting[`player.soundEffect.biquadFilter.hz${key}`] = 0
     }
     void updateSetting(setting)
   }
 
-  const handleSetPreset = (item: Omit<AnyListen.SoundEffect.EQPreset, 'id'>) => {
+  const handleSetPreset = (item: Omit<Koda.SoundEffect.EQPreset, 'id'>) => {
     void updateSetting({
       'player.soundEffect.jamesdsp.enable': true,
       'player.soundEffect.biquadFilter.hz31': item.hz31,

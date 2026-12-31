@@ -59,7 +59,7 @@ const parseLrcTimeLabel = (lrc: string) => {
   return linesSet
 }
 
-const buildAwlyric = (lrcData: AnyListen.Music.LyricInfo) => {
+const buildAwlyric = (lrcData: Koda.Music.LyricInfo) => {
   let lrc: string[] = []
   if (lrcData.lyric) {
     lrc.push(`lrc:${Buffer.from(lrcData.lyric.trim(), 'utf-8').toString('base64')}`)
@@ -77,7 +77,7 @@ const buildAwlyric = (lrcData: AnyListen.Music.LyricInfo) => {
 }
 
 export const buildLyrics = (
-  lrcData: AnyListen.Music.LyricInfo,
+  lrcData: Koda.Music.LyricInfo,
   downloadAwlrc: boolean,
   downloadTlrc: boolean,
   downloadRlrc: boolean
@@ -100,7 +100,7 @@ export const buildLyrics = (
   return lrc
 }
 
-export const parseLyrics = (lrc: string): Pick<AnyListen.Music.LyricInfo, 'awlyric' | 'lyric' | 'rlyric' | 'tlyric'> => {
+export const parseLyrics = (lrc: string): Pick<Koda.Music.LyricInfo, 'awlyric' | 'lyric' | 'rlyric' | 'tlyric'> => {
   const verifyAwlrc = (lrc: string) => {
     return /(?:^|\s*)\[\d+:\d+(?:\.\d+)]<\d+,\d+>.+$/m.test(lrc)
   }
@@ -128,7 +128,7 @@ export const parseLyrics = (lrc: string): Pick<AnyListen.Music.LyricInfo, 'awlyr
   const tagRxp = /(?:^|\n\s*)\[awlrc:([^\]]+)]/i
   const lrcRxp = /^(lrc|awlrc|tlrc|rlrc):([^,]+)$/i
   const parse = (content: string) => {
-    const lyricInfo: Partial<AnyListen.Music.LyricInfo> = {}
+    const lyricInfo: Partial<Koda.Music.LyricInfo> = {}
     const lrcs = content.trim().split(',')
     for (const lrc of lrcs) {
       const result = lrcRxp.exec(lrc.trim())
@@ -141,7 +141,7 @@ export const parseLyrics = (lrc: string): Pick<AnyListen.Music.LyricInfo, 'awlyr
     }
     return lyricInfo
   }
-  let parsedInfo: Partial<AnyListen.Music.LyricInfo> = {}
+  let parsedInfo: Partial<Koda.Music.LyricInfo> = {}
   let lyric = lrc
     .replace(tagRxp, (_: string, p1: string) => {
       parsedInfo = parse(p1)

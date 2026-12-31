@@ -1,11 +1,11 @@
 import type { PreloadRemoteChannels } from '.'
 
-export const createExposeDislike = (client: AnyListen.IPC.ClientIPC) => {
+export const createExposeDislike = (client: Koda.IPC.ClientIPC) => {
   return {
     async dislikeAction(_event, action) {
       return client.dislikeAction(action)
     },
-  } satisfies Partial<AnyListen.IPC.ClientIPCActions<unknown>>
+  } satisfies Partial<Koda.IPC.ClientIPCActions<unknown>>
 }
 
 export const createClientDislike = (channels: PreloadRemoteChannels) => {
@@ -17,5 +17,5 @@ export const createClientDislike = (channels: PreloadRemoteChannels) => {
     async dislikeAction(action) {
       return dislike.dislikeAction(action)
     },
-  } satisfies Partial<AnyListen.IPC.ServerIPC>
+  } satisfies Partial<Koda.IPC.ServerIPC>
 }

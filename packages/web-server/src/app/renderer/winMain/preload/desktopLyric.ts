@@ -1,4 +1,4 @@
-import { IPC_CHANNEL_NAMES, DEV_SERVER_PORTS } from '@any-listen/common/constants'
+import { IPC_CHANNEL_NAMES, DEV_SERVER_PORTS } from '@koda/common/constants'
 
 import type { IPCSocket } from '@/preload/ws'
 
@@ -73,5 +73,5 @@ export const createClientDesktopLyric = (ipcSocket: IPCSocket) => {
       }
       lyricWindow = null
     },
-  } satisfies Partial<AnyListen.IPC.ServerIPC>
+  } satisfies Partial<Koda.IPC.ServerIPC>
 }

@@ -1,11 +1,11 @@
 export interface ListInfo {
-  requestPromise?: Promise<AnyListen.IPCResource.SonglistDetailResult>
+  requestPromise?: Promise<Koda.IPCResource.SonglistDetailResult>
   total: number
   page: number
   limit: number
   searchKey: string | null
   requestKey: string | null
-  info: AnyListen.Resource.SongListDetailInfo | null
+  info: Koda.Resource.SongListDetailInfo | null
   cacheTime: number
 }
 export interface InitState {

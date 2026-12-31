@@ -1,10 +1,10 @@
 import { playerEvent } from './event'
 import { playerState } from './state'
 
-type PlayerMusicInfoKeys = keyof AnyListen.Player.MusicInfo
+type PlayerMusicInfoKeys = keyof Koda.Player.MusicInfo
 const musicInfoKeys: PlayerMusicInfoKeys[] = Object.keys(playerState.musicInfo) as PlayerMusicInfoKeys[]
 
-export const setMusicInfo = (_musicInfo: Partial<AnyListen.Player.MusicInfo> | null) => {
+export const setMusicInfo = (_musicInfo: Partial<Koda.Player.MusicInfo> | null) => {
   _musicInfo ||= {
     id: null,
     pic: null,
@@ -18,7 +18,7 @@ export const setMusicInfo = (_musicInfo: Partial<AnyListen.Player.MusicInfo> | n
     album: '',
     collect: false,
   }
-  let changedInfo: Partial<AnyListen.Player.MusicInfo> = {}
+  let changedInfo: Partial<Koda.Player.MusicInfo> = {}
   for (const key of musicInfoKeys) {
     const val = _musicInfo[key]
     if (val !== undefined) {
@@ -51,7 +51,7 @@ export const setStatusText = (statusText: string) => {
   playerEvent.statusTextChanged(statusText)
 }
 
-export const setProgress = (progress: AnyListen.IPCPlayer.Progress) => {
+export const setProgress = (progress: Koda.IPCPlayer.Progress) => {
   const oldProgress = { ...playerState.progress }
 
   playerState.progress.nowPlayTime = progress.nowPlayTime

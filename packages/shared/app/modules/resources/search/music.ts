@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-unnecessary-condition */
-import { SINGERS_RXP } from '@any-listen/common/constants'
+import { SINGERS_RXP } from '@koda/common/constants'
 
 import { services } from '../../resources/shared'
 import { versionChars } from './versionChars'
@@ -12,7 +12,7 @@ export const musicSearch = async (
   page: number,
   limit?: number
 ): Promise<{
-  list: AnyListen.Music.MusicInfoOnline[]
+  list: Koda.Music.MusicInfoOnline[]
   total: number
   limit: number
   page: number
@@ -46,7 +46,7 @@ export const musicSearch = async (
     })
 }
 
-type FindMusicType = Omit<AnyListen.Music.MusicInfoOnline, 'name'> & {
+type FindMusicType = Omit<Koda.Music.MusicInfoOnline, 'name'> & {
   name: null | string
   fSinger?: string
   fMusicName?: string
@@ -67,7 +67,7 @@ export const findMusic = async ({
   singer: string
   albumName: string
   interval: string | null
-}): Promise<AnyListen.Music.MusicInfoOnline | null> => {
+}): Promise<Koda.Music.MusicInfoOnline | null> => {
   // console.log({
   //   extensionId,
   //   name,
@@ -140,7 +140,7 @@ export const findMusic = async ({
   const isEqualsAlbum = (album: string) => (fAlbumName ? fAlbumName == album : true)
   // console.log(fMusicName, fSinger, fAlbumName, fInterval)
 
-  const handleSource = (source: { list: AnyListen.Music.MusicInfoOnline[]; total: number }) => {
+  const handleSource = (source: { list: Koda.Music.MusicInfoOnline[]; total: number }) => {
     for (const _item of source.list) {
       const item = _item as FindMusicType
       item.name = trimStr(item.name!)
@@ -192,5 +192,5 @@ export const findMusic = async ({
     newResult.push(...result)
   }
   // console.log(newResult)
-  return (newResult as unknown as AnyListen.Music.MusicInfoOnline[])[0] ?? null
+  return (newResult as unknown as Koda.Music.MusicInfoOnline[])[0] ?? null
 }

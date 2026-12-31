@@ -3,7 +3,7 @@
 
   import { settingEvent } from '@/modules/setting/store/event'
   import { settingState } from '@/modules/setting/store/state'
-  import { RGB_Alpha_Shade } from '@any-listen/theme/colorUtils'
+  import { RGB_Alpha_Shade } from '@koda/theme/colorUtils'
 
   import lyric from './lyric.svelte'
 

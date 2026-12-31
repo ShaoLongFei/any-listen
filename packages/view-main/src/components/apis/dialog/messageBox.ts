@@ -14,7 +14,7 @@ const buildDefaultButtons = () => {
 export const showMessageBox = async (
   extId: string,
   key: string,
-  options: AnyListen.IPCCommon.MessageDialogOptions
+  options: Koda.IPCCommon.MessageDialogOptions
 ): Promise<number> => {
   const app = mount(App, {
     target: document.getElementById('root')!,

@@ -1,4 +1,4 @@
-import { workers } from '@any-listen/app/modules/worker'
+import { workers } from '@koda/app/modules/worker'
 
 import { sharedHostModules } from '@/sharedHostModules'
 

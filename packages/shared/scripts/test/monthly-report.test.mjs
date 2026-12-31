@@ -38,7 +38,7 @@ const { outputFiles: [bundle] } = await build({
           contents: 'export const initBackupTask = async () => {}; export const initBackupPath = () => {}; export const breakChangeBackup = async () => {}; export const setBackupPath = async () => {};',
           loader: 'js',
         }))
-        b.onResolve({ filter: /^@any-listen\/nodejs$/ }, () => ({ path: 'nodejs', namespace: 'stub-node' }))
+        b.onResolve({ filter: /^@koda\/nodejs$/ }, () => ({ path: 'nodejs', namespace: 'stub-node' }))
         b.onLoad({ filter: /.*/, namespace: 'stub-node' }, () => ({
           contents: `
             const fs = require('node:fs');

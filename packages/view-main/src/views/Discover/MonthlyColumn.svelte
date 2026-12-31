@@ -5,14 +5,14 @@
   import { playList } from '@/modules/player/store/actions'
   import SvgIcon from '@/components/base/SvgIcon.svelte'
 
-  let report = $state<AnyListen.IPCPlayer.MonthlyReport | null>(null)
+  let report = $state<Koda.IPCPlayer.MonthlyReport | null>(null)
   let loading = $state(true)
   let playing = $state(false)
 
   const playableTracks = $derived(
     (report?.topTracks ?? [])
       .map((item) => item.musicInfo)
-      .filter((m): m is AnyListen.Music.MusicInfo => Boolean(m && m.id))
+      .filter((m): m is Koda.Music.MusicInfo => Boolean(m && m.id))
   )
 
   const formatDuration = (seconds: number) => {

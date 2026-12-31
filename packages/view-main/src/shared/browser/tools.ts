@@ -1,4 +1,4 @@
-import { generateId } from '@any-listen/common/utils'
+import { generateId } from '@koda/common/utils'
 
 import { workers } from '@/worker'
 import { proxyCallback } from '@/worker/utils'

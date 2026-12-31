@@ -1,4 +1,4 @@
-import { parsePersistedSettings } from '@any-listen/app/utils/boundarySchemas'
+import { parsePersistedSettings } from '@koda/app/utils/boundarySchemas'
 
 export interface MigrateSettingHooks {
   migrateHostVersion?: (setting: Record<string, unknown>) => void

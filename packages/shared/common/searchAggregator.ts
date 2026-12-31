@@ -1,7 +1,7 @@
 import { QUALITYS } from './constants'
 
 export type PlatformId = string
-export type QualityId = AnyListen.Music.Quality
+export type QualityId = Koda.Music.Quality
 
 export const DEFAULT_PLATFORM_PRIORITY: readonly PlatformId[] = ['wy', 'tx', 'kg', 'kw', 'mg'] as const
 export const DEFAULT_DURATION_TOLERANCE_SEC = 5
@@ -226,7 +226,7 @@ const inferQualityFromFileMeta = (ext?: string, bitrateLabel?: string | null): Q
   return null
 }
 
-export const getTrackBestQuality = (track: AnyListen.Music.MusicInfoOnline): QualityId | null => {
+export const getTrackBestQuality = (track: Koda.Music.MusicInfoOnline): QualityId | null => {
   const qualitys = track.meta.qualitys
   if (qualitys) {
     for (const q of QUALITY_DESC_LIST) {
@@ -236,12 +236,12 @@ export const getTrackBestQuality = (track: AnyListen.Music.MusicInfoOnline): Qua
   return inferQualityFromFileMeta(track.meta.ext, track.meta.bitrateLabel)
 }
 
-const readBooleanMeta = (meta: AnyListen.Music.MusicInfoMeta_online, key: string): boolean => {
+const readBooleanMeta = (meta: Koda.Music.MusicInfoMeta_online, key: string): boolean => {
   return meta[key] === true
 }
 
 export const isLikelyPreviewTrack = (
-  track: AnyListen.Music.MusicInfoOnline,
+  track: Koda.Music.MusicInfoOnline,
   durationSec: number | null = parseDurationSec(track.interval)
 ): boolean => {
   const meta = track.meta
@@ -261,7 +261,7 @@ export const isLikelyPreviewTrack = (
 }
 
 const scoreMetadataCompleteness = (
-  track: AnyListen.Music.MusicInfoOnline,
+  track: Koda.Music.MusicInfoOnline,
   durationSec: number | null
 ): number => {
   let score = 0
@@ -277,13 +277,13 @@ const scoreMetadataCompleteness = (
   return score
 }
 
-export interface PlatformSearchBatch<T extends AnyListen.Music.MusicInfoOnline = AnyListen.Music.MusicInfoOnline> {
+export interface PlatformSearchBatch<T extends Koda.Music.MusicInfoOnline = Koda.Music.MusicInfoOnline> {
   source: PlatformId
   extensionId?: string
   list: readonly T[]
 }
 
-export interface AggregatedVariant<T extends AnyListen.Music.MusicInfoOnline = AnyListen.Music.MusicInfoOnline> {
+export interface AggregatedVariant<T extends Koda.Music.MusicInfoOnline = Koda.Music.MusicInfoOnline> {
   track: T
   source: PlatformId
   extensionId?: string
@@ -295,7 +295,7 @@ export interface AggregatedVariant<T extends AnyListen.Music.MusicInfoOnline = A
   score: number
 }
 
-export interface AggregatedTrackGroup<T extends AnyListen.Music.MusicInfoOnline = AnyListen.Music.MusicInfoOnline> {
+export interface AggregatedTrackGroup<T extends Koda.Music.MusicInfoOnline = Koda.Music.MusicInfoOnline> {
   groupKey: string
   canonical: T
   platforms: PlatformId[]
@@ -315,12 +315,12 @@ export interface AggregateSearchOptions {
   rrfK?: number
 }
 
-interface InternalVariant<T extends AnyListen.Music.MusicInfoOnline> extends AggregatedVariant<T> {
+interface InternalVariant<T extends Koda.Music.MusicInfoOnline> extends AggregatedVariant<T> {
   inputOrder: number
   platformPriorityIndex: number
 }
 
-interface InternalCluster<T extends AnyListen.Music.MusicInfoOnline> {
+interface InternalCluster<T extends Koda.Music.MusicInfoOnline> {
   baseKey: string
   normalizedTitle: string
   normalizedArtist: string
@@ -331,7 +331,7 @@ interface InternalCluster<T extends AnyListen.Music.MusicInfoOnline> {
   firstInputOrder: number
 }
 
-const compareVariants = <T extends AnyListen.Music.MusicInfoOnline>(
+const compareVariants = <T extends Koda.Music.MusicInfoOnline>(
   a: InternalVariant<T>,
   b: InternalVariant<T>
 ): number => {
@@ -345,7 +345,7 @@ const compareVariants = <T extends AnyListen.Music.MusicInfoOnline>(
   return a.track.id.localeCompare(b.track.id)
 }
 
-export const aggregateSearchResults = <T extends AnyListen.Music.MusicInfoOnline = AnyListen.Music.MusicInfoOnline>(
+export const aggregateSearchResults = <T extends Koda.Music.MusicInfoOnline = Koda.Music.MusicInfoOnline>(
   batches: readonly PlatformSearchBatch<T>[],
   options: AggregateSearchOptions = {}
 ): AggregatedTrackGroup<T>[] => {
@@ -539,7 +539,7 @@ export const aggregateSearchResults = <T extends AnyListen.Music.MusicInfoOnline
   return rankedGroups.map((entry) => entry.group)
 }
 
-export const aggregateTrackList = <T extends AnyListen.Music.MusicInfoOnline = AnyListen.Music.MusicInfoOnline>(
+export const aggregateTrackList = <T extends Koda.Music.MusicInfoOnline = Koda.Music.MusicInfoOnline>(
   tracks: readonly T[],
   options: AggregateSearchOptions = {}
 ): AggregatedTrackGroup<T>[] => {

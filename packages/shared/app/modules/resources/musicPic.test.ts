@@ -9,9 +9,9 @@ const makeTrack = (
     name?: string
     singer?: string
     interval?: string | null
-    meta?: Partial<AnyListen.Music.MusicInfoMeta_online>
+    meta?: Partial<Koda.Music.MusicInfoMeta_online>
   } = {}
-): AnyListen.Music.MusicInfoOnline => ({
+): Koda.Music.MusicInfoOnline => ({
   id: overrides.id ?? 'tx_1',
   name: overrides.name ?? '山水之间',
   singer: overrides.singer ?? '许嵩',

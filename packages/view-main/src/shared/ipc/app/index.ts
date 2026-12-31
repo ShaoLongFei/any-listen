@@ -1,14 +1,14 @@
 import { showFileSaveModal, showFileSelectModal } from '../fs/fileSelectModal'
 import { ipc } from '../ipc'
 
-export const getAppInfo: AnyListen.IPC.ServerIPC['getAppInfo'] = async () => {
+export const getAppInfo: Koda.IPC.ServerIPC['getAppInfo'] = async () => {
   return ipc.getAppInfo()
 }
 
-export const getSetting: AnyListen.IPC.ServerIPC['getSetting'] = async () => {
+export const getSetting: Koda.IPC.ServerIPC['getSetting'] = async () => {
   return ipc.getSetting()
 }
-export const setSetting: AnyListen.IPC.ServerIPC['setSetting'] = async (setting) => {
+export const setSetting: Koda.IPC.ServerIPC['setSetting'] = async (setting) => {
   await ipc.setSetting(setting)
 }
 
@@ -35,20 +35,20 @@ export const exitApp = async () => {
 export const fullscreenWindow = async (isFull: boolean) => {
   return ipc.fullscreenWindow(isFull)
 }
-export const showOpenDialog: AnyListen.IPC.ServerIPC['showOpenDialog'] = async (opts) => {
+export const showOpenDialog: Koda.IPC.ServerIPC['showOpenDialog'] = async (opts) => {
   if (import.meta.env.VITE_IS_WEB) {
     return showFileSelectModal(opts)
   }
   return ipc.showOpenDialog(opts)
 }
-export const showSaveDialog: AnyListen.IPC.ServerIPC['showSaveDialog'] = async (opts) => {
+export const showSaveDialog: Koda.IPC.ServerIPC['showSaveDialog'] = async (opts) => {
   if (import.meta.env.VITE_IS_WEB) {
     return showFileSaveModal(opts)
   }
   if (opts.defaultFileName) opts.defaultPath = opts.defaultFileName
   return ipc.showSaveDialog(opts)
 }
-export const openDirInExplorer: AnyListen.IPC.ServerIPC['openDirInExplorer'] = async (path) => {
+export const openDirInExplorer: Koda.IPC.ServerIPC['openDirInExplorer'] = async (path) => {
   return ipc.openDirInExplorer(path)
 }
 
@@ -59,48 +59,48 @@ export const clipboardWriteText = async (text: string) => {
   await ipc.clipboardWriteText(text)
 }
 
-export const getLoginDevices: AnyListen.IPC.ServerIPC['getLoginDevices'] = async () => {
+export const getLoginDevices: Koda.IPC.ServerIPC['getLoginDevices'] = async () => {
   return ipc.getLoginDevices()
 }
-export const removeLoginDevice: AnyListen.IPC.ServerIPC['removeLoginDevice'] = async (id) => {
+export const removeLoginDevice: Koda.IPC.ServerIPC['removeLoginDevice'] = async (id) => {
   return ipc.removeLoginDevice(id)
 }
-export const openDevTools: AnyListen.IPC.ServerIPC['openDevTools'] = async () => {
+export const openDevTools: Koda.IPC.ServerIPC['openDevTools'] = async () => {
   return ipc.openDevTools()
 }
-export const openUrl: AnyListen.IPC.ServerIPC['openUrl'] = async (url) => {
+export const openUrl: Koda.IPC.ServerIPC['openUrl'] = async (url) => {
   return ipc.openUrl(url)
 }
 
-export const getCurrentVersionInfo: AnyListen.IPC.ServerIPC['getCurrentVersionInfo'] = async () => {
+export const getCurrentVersionInfo: Koda.IPC.ServerIPC['getCurrentVersionInfo'] = async () => {
   return ipc.getCurrentVersionInfo()
 }
 
 const INTERNAL_FONT = '"Inter Variable"'
-export const getSystemFonts: AnyListen.IPC.ServerIPC['getSystemFonts'] = async () => {
+export const getSystemFonts: Koda.IPC.ServerIPC['getSystemFonts'] = async () => {
   return ipc.getSystemFonts().then((fonts) => {
     const fontSet = new Set(fonts)
     return fontSet.has(INTERNAL_FONT) ? Array.from(fontSet) : [INTERNAL_FONT, ...Array.from(fontSet)]
   })
 }
 
-export const getCacheSize: AnyListen.IPC.ServerIPC['getCacheSize'] = async () => {
+export const getCacheSize: Koda.IPC.ServerIPC['getCacheSize'] = async () => {
   return ipc.getCacheSize()
 }
-export const getResourceCacheDetail: AnyListen.IPC.ServerIPC['getResourceCacheDetail'] = async () => {
+export const getResourceCacheDetail: Koda.IPC.ServerIPC['getResourceCacheDetail'] = async () => {
   return ipc.getResourceCacheDetail()
 }
-export const deleteResourceCacheItem: AnyListen.IPC.ServerIPC['deleteResourceCacheItem'] = async (key) => {
+export const deleteResourceCacheItem: Koda.IPC.ServerIPC['deleteResourceCacheItem'] = async (key) => {
   return ipc.deleteResourceCacheItem(key)
 }
-export const clearCache: AnyListen.IPC.ServerIPC['clearCache'] = async () => {
+export const clearCache: Koda.IPC.ServerIPC['clearCache'] = async () => {
   return ipc.clearCache()
 }
 
-export const getAppLogs: AnyListen.IPC.ServerIPC['getAppLogs'] = async (type) => {
+export const getAppLogs: Koda.IPC.ServerIPC['getAppLogs'] = async (type) => {
   return ipc.getAppLogs(type)
 }
-export const clearAppLog: AnyListen.IPC.ServerIPC['clearAppLog'] = async (type) => {
+export const clearAppLog: Koda.IPC.ServerIPC['clearAppLog'] = async (type) => {
   return ipc.clearAppLog(type)
 }
 

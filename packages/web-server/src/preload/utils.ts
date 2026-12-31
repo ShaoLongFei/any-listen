@@ -1,5 +1,5 @@
 // import { MD5 } from 'md5-js-tools'
-import { API_PREFIX } from '@any-listen/common/constants'
+import { API_PREFIX } from '@koda/common/constants'
 
 import type { KeyInfo, UrlInfo } from './ws'
 export const request = async (url: string, { timeout = 10000, ...options }: RequestInit & { timeout?: number } = {}) => {
@@ -73,7 +73,7 @@ export const toSha256 = async (str: string | Uint8Array) => {
     return await webSha256(str)
   } catch {}
 
-  const { toSha256 } = await import('@any-listen/web/crypto')
+  const { toSha256 } = await import('@koda/web/crypto')
   return toSha256(str)
 }
 

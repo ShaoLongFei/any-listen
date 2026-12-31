@@ -2,7 +2,7 @@
   // import { appSetting } from '@/store/setting'
   import { link, location } from '@/plugins/routes'
   import { t } from '@/plugins/i18n'
-  import { LIST_IDS } from '@any-listen/common/constants'
+  import { LIST_IDS } from '@koda/common/constants'
 
   const lastPlayedUrl = `/library?id=${LIST_IDS.LAST_PLAYED}`
 

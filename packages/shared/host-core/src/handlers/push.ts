@@ -1,14 +1,14 @@
-import { onDislikeAction as defaultOnDislikeAction } from '@any-listen/app/modules/dislikeList'
-import { onDownloadStateChanged as defaultOnDownloadStateChanged } from '@any-listen/app/modules/download'
-import { extensionEvent as defaultExtensionEvent } from '@any-listen/app/modules/extension'
-import { hotKeyEvent as defaultHotKeyEvent } from '@any-listen/app/modules/hotkey'
-import { appLogEvent as defaultAppLogEvent } from '@any-listen/app/modules/logs'
-import { onMusicListAction as defaultOnMusicListAction } from '@any-listen/app/modules/musicList'
+import { onDislikeAction as defaultOnDislikeAction } from '@koda/app/modules/dislikeList'
+import { onDownloadStateChanged as defaultOnDownloadStateChanged } from '@koda/app/modules/download'
+import { extensionEvent as defaultExtensionEvent } from '@koda/app/modules/extension'
+import { hotKeyEvent as defaultHotKeyEvent } from '@koda/app/modules/hotkey'
+import { appLogEvent as defaultAppLogEvent } from '@koda/app/modules/logs'
+import { onMusicListAction as defaultOnMusicListAction } from '@koda/app/modules/musicList'
 import {
   onPlayHistoryListAction as defaultOnPlayHistoryListAction,
   onPlayListAction as defaultOnPlayListAction,
   playerEvent as defaultPlayerEvent,
-} from '@any-listen/app/modules/player'
+} from '@koda/app/modules/player'
 
 import type { HostAdapter } from '../adapter'
 
@@ -23,7 +23,7 @@ export interface SharedServerPushDeps {
   onMusicListAction?: typeof defaultOnMusicListAction
   onDislikeAction?: typeof defaultOnDislikeAction
   onDownloadStateChanged?: (
-    listener: (scope: string | null, overview: AnyListen.DownloadV2.DownloadOverview) => void
+    listener: (scope: string | null, overview: Koda.DownloadV2.DownloadOverview) => void
   ) => () => void
   hotKeyEvent?: EventSourceLike
   playerEvent?: EventSourceLike
@@ -75,7 +75,7 @@ export function bindSharedServerPush<TSession>(
     })
   })
 
-  const handleConfigUpdated = (keys: Array<keyof AnyListen.AppSetting>, setting: Partial<AnyListen.AppSetting>) => {
+  const handleConfigUpdated = (keys: Array<keyof Koda.AppSetting>, setting: Partial<Koda.AppSetting>) => {
     if (disposed) return
     host.transport.broadcastToAccount('default', (client) => {
       void Promise.resolve(client.settingChanged(keys, setting)).catch(() => {})
@@ -83,12 +83,12 @@ export function bindSharedServerPush<TSession>(
   }
   const maybeUnsubConfig = host.events.onConfigUpdated(handleConfigUpdated) as unknown
 
-  const handleHotKeyConfigUpdated = (config: AnyListen.HotKey.Config) => {
+  const handleHotKeyConfigUpdated = (config: Koda.HotKey.Config) => {
     host.transport.broadcastToAccount('default', (client) => {
       void Promise.resolve(client.hotKeyConfigUpdated(config)).catch(() => {})
     })
   }
-  const handleHotKeyEnabled = (config: AnyListen.HotKey.Enable) => {
+  const handleHotKeyEnabled = (config: Koda.HotKey.Enable) => {
     host.transport.broadcastToAccount('default', (client) => {
       void Promise.resolve(client.hotKeyEnabled(config)).catch(() => {})
     })
@@ -109,14 +109,14 @@ export function bindSharedServerPush<TSession>(
     })
   })
 
-  const handleExtensionEvent = (event: AnyListen.IPCExtension.EventExtension) => {
+  const handleExtensionEvent = (event: Koda.IPCExtension.EventExtension) => {
     host.transport.broadcastToAll('extension_q', (client) => {
       void Promise.resolve(client.extensionEvent(event)).catch(() => {})
     })
   }
   extensionEvent.on('extensionEvent', handleExtensionEvent)
 
-  const handleAppLog = (type: AnyListen.LogType, log: string) => {
+  const handleAppLog = (type: Koda.LogType, log: string) => {
     host.transport.broadcastToAll('default', (client) => {
       void Promise.resolve(client.appLog(type, log)).catch(() => {})
     })

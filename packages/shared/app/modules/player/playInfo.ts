@@ -1,16 +1,16 @@
-import { throttle } from '@any-listen/common/utils'
+import { throttle } from '@koda/common/utils'
 
 import { getCurrentAccountScope, runInAccountScope } from '../../common/accountScope'
 import { workers } from '../worker'
 import { getPlayTime, savePlayTime } from './playTimeStore'
 
 const MAX_SCOPES = 64
-const playInfos = new Map<string, AnyListen.Player.SavedPlayInfo>()
+const playInfos = new Map<string, Koda.Player.SavedPlayInfo>()
 const initPromises = new Map<string, Promise<void>>()
 const savePlayInfoThrottles = new Map<string, () => void>()
 const savePlayTimeThrottles = new Map<string, () => void>()
 
-const setPlayInfoCache = (scope: string, info: AnyListen.Player.SavedPlayInfo) => {
+const setPlayInfoCache = (scope: string, info: Koda.Player.SavedPlayInfo) => {
   playInfos.delete(scope)
   playInfos.set(scope, info)
   while (playInfos.size > MAX_SCOPES) {
@@ -22,7 +22,7 @@ const setPlayInfoCache = (scope: string, info: AnyListen.Player.SavedPlayInfo) =
   }
 }
 
-const initPlayInfo = async (scope: string): Promise<AnyListen.Player.SavedPlayInfo> => {
+const initPlayInfo = async (scope: string): Promise<Koda.Player.SavedPlayInfo> => {
   const cached = playInfos.get(scope)
   if (cached !== undefined) {
     setPlayInfoCache(scope, cached)

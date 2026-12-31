@@ -1,11 +1,11 @@
-import type { Message } from '@any-listen/i18n'
+import type { Message } from '@koda/i18n'
 
 // interface DownloadList {
 
 // }
 
 declare global {
-  namespace AnyListen {
+  namespace Koda {
     namespace Download {
       type DownloadTaskStatus = 'run' | 'waiting' | 'pause' | 'error' | 'completed'
 

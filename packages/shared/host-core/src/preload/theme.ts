@@ -6,5 +6,5 @@ export const createClientTheme = (channels: PreloadRemoteChannels) => {
     async getThemeSetting() {
       return remote.getThemeSetting()
     },
-  } satisfies Partial<AnyListen.IPC.ServerIPC>
+  } satisfies Partial<Koda.IPC.ServerIPC>
 }

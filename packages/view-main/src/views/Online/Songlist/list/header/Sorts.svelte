@@ -8,7 +8,7 @@
   import { replaceRoute } from '@/modules/resource/actions'
   let { source }: { source?: SourceType } = $props()
 
-  let rawList = $state.raw<AnyListen.Resource.TagItem[]>([])
+  let rawList = $state.raw<Koda.Resource.TagItem[]>([])
   let listSourceId = ''
   let value = $state('')
   let list = $derived.by(() => {

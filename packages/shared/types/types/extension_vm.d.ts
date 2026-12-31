@@ -1,5 +1,5 @@
 declare global {
-  namespace AnyListen {
+  namespace Koda {
     namespace ExtensionVM {
       interface Extension {
         id: string
@@ -27,10 +27,10 @@ declare global {
       //   raw: number[]
       //   body: string
       // }
-      // type StorageActionTypes = AnyListen.IPCAction<'get', string[]>
-      // | AnyListen.IPCAction<'set', Array<[string, string]>>
-      // | AnyListen.IPCAction<'remove', string[]>
-      // | AnyListen.IPCAction<'clear'>
+      // type StorageActionTypes = Koda.IPCAction<'get', string[]>
+      // | Koda.IPCAction<'set', Array<[string, string]>>
+      // | Koda.IPCAction<'remove', string[]>
+      // | Koda.IPCAction<'clear'>
 
       type AES_MODE = 'CBC_128_PKCS7Padding' | 'ECB_128_NoPadding'
       type RSA_PADDING = 'RSA_PKCS1_OAEP_PADDING' | 'RSA_NO_PADDING'

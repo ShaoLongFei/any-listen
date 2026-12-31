@@ -1,3 +1,3 @@
-import SingleEvent from '@any-listen/nodejs/SimpleSingleEvent'
+import SingleEvent from '@koda/nodejs/SimpleSingleEvent'
 
 export const requestBackupEvent = new SingleEvent()

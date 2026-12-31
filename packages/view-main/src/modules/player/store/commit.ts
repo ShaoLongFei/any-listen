@@ -1,9 +1,9 @@
-import { arrPush, arrPushByPosition, formatPlayTime2 } from '@any-listen/common/utils'
+import { arrPush, arrPushByPosition, formatPlayTime2 } from '@koda/common/utils'
 
 import { playerEvent } from './event'
 import { playerState } from './state'
 
-type PlayerMusicInfoKeys = keyof AnyListen.Player.MusicInfo
+type PlayerMusicInfoKeys = keyof Koda.Player.MusicInfo
 const musicInfoKeys: PlayerMusicInfoKeys[] = Object.keys(playerState.musicInfo) as PlayerMusicInfoKeys[]
 
 export const setInited = (inited: boolean) => {
@@ -12,7 +12,7 @@ export const setInited = (inited: boolean) => {
   playerEvent.inited(inited)
 }
 
-export const initPlayInfo = (playInfo: AnyListen.Player.PlayInfo) => {
+export const initPlayInfo = (playInfo: Koda.Player.PlayInfo) => {
   playerState.playInfo = playInfo
   playerEvent.playInfoChanged(playInfo)
 }
@@ -26,7 +26,7 @@ export const setPlayInfo = (index: number, listId: string) => {
 
 export const updatePlayIndex = (index: number, historyIndex?: number, lastTrackId?: string | null) => {
   playerState.playInfo.index = index
-  let changedInfo: Partial<AnyListen.Player.PlayInfo> = { index }
+  let changedInfo: Partial<Koda.Player.PlayInfo> = { index }
   if (historyIndex != null) {
     playerState.playInfo.historyIndex = historyIndex
     changedInfo.historyIndex = historyIndex
@@ -45,7 +45,7 @@ export const updatePlayHistoryIndex = (historyIndex: number) => {
   playerEvent.playInfoChanged({ historyIndex })
 }
 
-export const setPlayListId = (listId: string | null, source: AnyListen.Player.SourceType) => {
+export const setPlayListId = (listId: string | null, source: Koda.Player.SourceType) => {
   playerState.playInfo.listId = listId
   playerState.playInfo.source = source
 
@@ -58,7 +58,7 @@ export const setIsLinkedList = (isLinkedList: boolean) => {
   playerEvent.playInfoChanged({ isLinkedList })
 }
 
-export const setPlayMusicInfo = (info: AnyListen.Player.PlayMusicInfo | null) => {
+export const setPlayMusicInfo = (info: Koda.Player.PlayMusicInfo | null) => {
   playerState.playMusicInfo = info
 
   playerEvent.playMusicInfoChanged(info ? { ...info } : null)
@@ -70,7 +70,7 @@ export const setPlayerTitle = (title: string | null) => {
   playerEvent.titleChanged(title)
 }
 
-export const setMusicInfo = (_musicInfo: Partial<AnyListen.Player.MusicInfo> | null) => {
+export const setMusicInfo = (_musicInfo: Partial<Koda.Player.MusicInfo> | null) => {
   _musicInfo ||= {
     id: null,
     pic: null,
@@ -84,7 +84,7 @@ export const setMusicInfo = (_musicInfo: Partial<AnyListen.Player.MusicInfo> | n
     album: '',
     collect: false,
   }
-  let changedInfo: Partial<AnyListen.Player.MusicInfo> = {}
+  let changedInfo: Partial<Koda.Player.MusicInfo> = {}
   for (const key of musicInfoKeys) {
     const val = _musicInfo[key]
     if (val !== undefined) {
@@ -163,7 +163,7 @@ export const setProgress = (currentTime: number, totalTime: number) => {
   playerEvent.progressChanged({ ...playerState.progress }, oldProgress)
 }
 
-export const setPlayListMusic = (list: AnyListen.Player.PlayMusicInfo[]) => {
+export const setPlayListMusic = (list: Koda.Player.PlayMusicInfo[]) => {
   playerState.playList = list
 
   const l = [...playerState.playList]
@@ -172,7 +172,7 @@ export const setPlayListMusic = (list: AnyListen.Player.PlayMusicInfo[]) => {
   playerEvent.playListChanged(l)
 }
 
-export const addPlayListMusic = (position: number, list: AnyListen.Player.PlayMusicInfo[]) => {
+export const addPlayListMusic = (position: number, list: Koda.Player.PlayMusicInfo[]) => {
   if (position < 0 || position >= playerState.playList.length) {
     playerState.playList = arrPush(playerState.playList, list)
   } else {
@@ -194,8 +194,8 @@ export const removePlayListMusic = (ids: string[]) => {
   playerEvent.playListChanged(l)
 }
 
-export const updatePlayListMusic = (info: AnyListen.Player.PlayMusicInfo[]) => {
-  const musicMap = new Map<string, AnyListen.Player.PlayMusicInfo>()
+export const updatePlayListMusic = (info: Koda.Player.PlayMusicInfo[]) => {
+  const musicMap = new Map<string, Koda.Player.PlayMusicInfo>()
   for (const music of info) musicMap.set(music.itemId, music)
 
   playerState.playList.forEach((oInfo, index, list) => {
@@ -235,7 +235,7 @@ export const updatePlayListMusicPlayedAll = (played: boolean) => {
 export const updatePlayListMusicPosition = (position: number, ids: string[]) => {
   const newList = [...playerState.playList]
 
-  const updateInfos: AnyListen.Player.PlayMusicInfo[] = []
+  const updateInfos: Koda.Player.PlayMusicInfo[] = []
 
   for (let i = newList.length - 1; i >= 0; i--) {
     if (ids.includes(newList[i].itemId)) {
@@ -266,12 +266,12 @@ export const setLoadErrorPicUrl = (url: string) => {
   playerState.loadErrorPicUrl = url
 }
 
-export const setPlayHistoryList = (list: AnyListen.IPCPlayer.PlayHistoryListItem[]) => {
+export const setPlayHistoryList = (list: Koda.IPCPlayer.PlayHistoryListItem[]) => {
   playerState.playHistoryList = list
   playerEvent.playHistoryListOverwrited(list)
   playerEvent.playHistoryListChanged(list)
 }
-export const addPlayHistoryList = (ids: AnyListen.IPCPlayer.PlayHistoryListItem[]) => {
+export const addPlayHistoryList = (ids: Koda.IPCPlayer.PlayHistoryListItem[]) => {
   playerState.playHistoryList = arrPush([...playerState.playHistoryList], ids)
   playerEvent.playHistoryListAdded(ids)
   playerEvent.playHistoryListChanged(playerState.playHistoryList)

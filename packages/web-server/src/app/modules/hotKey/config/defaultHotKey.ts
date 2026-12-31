@@ -1,7 +1,7 @@
-import type { VIEW_MAIN_COMMANDS, MAIN_COMMANDS } from '@any-listen/common/command'
+import type { VIEW_MAIN_COMMANDS, MAIN_COMMANDS } from '@koda/common/command'
 
 type LocalCommands = (typeof VIEW_MAIN_COMMANDS)[number] | (typeof MAIN_COMMANDS)[number]
-const local: AnyListen.HotKey.HotKeyConfig = {
+const local: Koda.HotKey.HotKeyConfig = {
   enable: true,
   keys: {
     'mod+f5': 'playToggle',
@@ -11,7 +11,7 @@ const local: AnyListen.HotKey.HotKeyConfig = {
   } satisfies Record<string, LocalCommands>,
 }
 
-const global: AnyListen.HotKey.HotKeyConfig = {
+const global: Koda.HotKey.HotKeyConfig = {
   enable: false,
   keys: {} satisfies Record<string, LocalCommands>,
 }

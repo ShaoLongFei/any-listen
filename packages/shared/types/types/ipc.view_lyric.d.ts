@@ -6,16 +6,16 @@ interface _ServerCommonActions {
   /** 窗口初始化完成 */
   inited: () => void
   /** 设置窗口大小 */
-  setWinBounds: (bounds: AnyListen.DesktopLyric.NewBounds) => void
+  setWinBounds: (bounds: Koda.DesktopLyric.NewBounds) => void
   /** 鼠标进入或离开窗口 */
   mouseEnterLeave: (isEnter: boolean) => void
 }
 
-type ClientAllActions = AnyListen.IPC_Lyric.ClientCommonActions
-type ServerAllActions = AnyListen.IPC_Lyric.ServerCommonActions
+type ClientAllActions = Koda.IPC_Lyric.ClientCommonActions
+type ServerAllActions = Koda.IPC_Lyric.ServerCommonActions
 
 declare global {
-  namespace AnyListen {
+  namespace Koda {
     namespace IPC_Lyric {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       type WarpIPCHandlerActions<Socket, Actions extends Record<string, (...args: any[]) => Promise<any>>> = {

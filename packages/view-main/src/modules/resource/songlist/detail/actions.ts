@@ -1,4 +1,4 @@
-import { deduplicationList } from '@any-listen/common/tools'
+import { deduplicationList } from '@koda/common/tools'
 
 import { songlistDetail } from '@/shared/ipc/resource'
 
@@ -7,9 +7,9 @@ import { musicState } from './state'
 const CACHE_TIME = 60 * 60_000 * 6 // 6 hours
 
 interface CachedDetailPage {
-  promise: Promise<AnyListen.IPCResource.SonglistDetailResult>
+  promise: Promise<Koda.IPCResource.SonglistDetailResult>
   total: number
-  info: AnyListen.Resource.SongListDetailInfo | null
+  info: Koda.Resource.SongListDetailInfo | null
   cacheTime: number
 }
 const pageCache = new Map<string, CachedDetailPage>()
@@ -60,7 +60,7 @@ const getCachedListInfo = (
   page: number,
   limit: number,
   id: string
-): [Promise<AnyListen.IPCResource.SonglistDetailResult> | null, number, AnyListen.Resource.SongListDetailInfo | null] | null => {
+): [Promise<Koda.IPCResource.SonglistDetailResult> | null, number, Koda.Resource.SongListDetailInfo | null] | null => {
   const listInfo = musicState.lists.get(buildSourceKey(extId, source))
   if (listInfo && performance.now() - listInfo.cacheTime < CACHE_TIME) {
     if (listInfo.requestKey == buildRequestKey(extId, source, page, limit, id)) {
@@ -78,7 +78,7 @@ const setCachedListInfo = (
   page: number,
   limit: number,
   text: string,
-  promise: Promise<AnyListen.IPCResource.SonglistDetailResult>
+  promise: Promise<Koda.IPCResource.SonglistDetailResult>
 ) => {
   const sourceKey = buildSourceKey(extId, source)
   const searchKey = buildSearchKey(extId, source, limit, text)
@@ -131,9 +131,9 @@ export const detail = (
   page: number,
   limit: number
 ): {
-  promise: Promise<AnyListen.IPCResource.SonglistDetailResult>
+  promise: Promise<Koda.IPCResource.SonglistDetailResult>
   total: number
-  info: AnyListen.Resource.SongListDetailInfo | null
+  info: Koda.Resource.SongListDetailInfo | null
 } => {
   console.log(extensionId, source, id, page, limit)
   if (!id.trim().length) {
@@ -203,7 +203,7 @@ export const previewSonglist = (
   source: string,
   id: string,
   limit = 10000
-): Promise<AnyListen.Music.MusicInfoOnline[]> => {
+): Promise<Koda.Music.MusicInfoOnline[]> => {
   if (!id.trim()) return Promise.resolve([])
   return detail(extensionId, source, id, 1, 10000).promise.then((res) => res.list.slice(0, limit))
 }
@@ -212,9 +212,9 @@ export const songlistDetailAll = async (
   extensionId: string,
   source: string,
   id: string
-): Promise<AnyListen.Music.MusicInfoOnline[]> => {
+): Promise<Koda.Music.MusicInfoOnline[]> => {
   let limit = 10000
-  const loadData = async (page: number): Promise<AnyListen.IPCResource.SonglistDetailResult> => {
+  const loadData = async (page: number): Promise<Koda.IPCResource.SonglistDetailResult> => {
     return songlistDetail({
       extensionId,
       source,

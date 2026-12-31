@@ -15,7 +15,7 @@
     active = false,
     onopenmenu,
   }: {
-    listInfo: AnyListen.List.MyListInfo
+    listInfo: Koda.List.MyListInfo
     index: number
     active?: boolean
     onopenmenu?: (position: Position) => void

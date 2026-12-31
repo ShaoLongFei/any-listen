@@ -1,6 +1,6 @@
 <script lang="ts">
   import { settingState } from '@/modules/setting/store/state'
-  import { buildMusicName, buildSourceLabel } from '@any-listen/common/tools'
+  import { buildMusicName, buildSourceLabel } from '@koda/common/tools'
   import Btn from '@/components/base/Btn.svelte'
   let {
     info,
@@ -10,7 +10,7 @@
     info: {
       id: string
       index: number
-      musicInfo: AnyListen.Music.MusicInfo
+      musicInfo: Koda.Music.MusicInfo
     }
     onplay: () => void
     onremove?: () => Promise<void>

@@ -47,7 +47,7 @@ export const buildConfig = (target, port = 9300, ipcScript) => {
     resolve: {
       alias: {
         '@': path.join(projectPath, 'src'),
-        '@any-listen/theme': path.join(rootPath, 'packages/shared/theme'),
+        '@koda/theme': path.join(rootPath, 'packages/shared/theme'),
       },
       conditions: [...defaultClientConditions],
     },

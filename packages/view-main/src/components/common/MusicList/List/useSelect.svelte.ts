@@ -1,5 +1,5 @@
-export const useSelect = (props: { isShiftDown: boolean; list: AnyListen.Music.MusicInfo[] }) => {
-  let selectedList: AnyListen.Music.MusicInfo[] = $state.raw([])
+export const useSelect = (props: { isShiftDown: boolean; list: Koda.Music.MusicInfo[] }) => {
+  let selectedList: Koda.Music.MusicInfo[] = $state.raw([])
   let selectIndex = $state(0)
 
   return {
@@ -15,10 +15,10 @@ export const useSelect = (props: { isShiftDown: boolean; list: AnyListen.Music.M
     setSelectIndex(idx: number) {
       selectIndex = idx
     },
-    override(list: AnyListen.Music.MusicInfo[]) {
+    override(list: Koda.Music.MusicInfo[]) {
       selectedList = list
     },
-    addOrRemove(info: AnyListen.Music.MusicInfo) {
+    addOrRemove(info: Koda.Music.MusicInfo) {
       let idx = selectedList.indexOf(info)
       if (idx < 0) {
         selectedList = [...selectedList, info]

@@ -1,7 +1,7 @@
 import { getCurrentAccountScope } from '../../common/accountScope'
 
 const MAX_SCOPES = 64
-const playMusicInfos = new Map<string, AnyListen.Player.PlayMusicInfo | null>()
+const playMusicInfos = new Map<string, Koda.Player.PlayMusicInfo | null>()
 
 export const getPlayMusicInfo = () => {
   const scope = getCurrentAccountScope()
@@ -13,7 +13,7 @@ export const getPlayMusicInfo = () => {
   return info
 }
 
-export const setPlayMusicInfo = (info: AnyListen.Player.PlayMusicInfo | null) => {
+export const setPlayMusicInfo = (info: Koda.Player.PlayMusicInfo | null) => {
   const scope = getCurrentAccountScope()
   playMusicInfos.delete(scope)
   playMusicInfos.set(scope, info)

@@ -3,7 +3,7 @@
   import Image from '@/components/base/Image.svelte'
   import type { MouseEventHandler } from 'svelte/elements'
   import { fade } from 'svelte/transition'
-  import { buildSourceLabel } from '@any-listen/common/tools'
+  import { buildSourceLabel } from '@koda/common/tools'
   import { onMount, tick } from 'svelte'
   import { getMusicPicDelay } from '@/modules/player/store/actions'
   import Btn from '@/components/base/Btn.svelte'
@@ -11,7 +11,7 @@
   import { t } from '@/plugins/i18n'
   import { useSettingValue } from '@/modules/setting/reactive.svelte'
   import MusicHeartBtn from '@/components/common/MusicHeartBtn.svelte'
-  import { LIST_IDS } from '@any-listen/common/constants'
+  import { LIST_IDS } from '@koda/common/constants'
   import { formatDownloadQualityBadge, openSingleDownloadModal } from '@/modules/download/actions'
   import { buildTrackKey, downloadStore } from '@/modules/download/store.svelte'
 
@@ -29,9 +29,9 @@
     onclick,
     onplay,
   }: {
-    musicinfo: AnyListen.Music.MusicInfo
+    musicinfo: Koda.Music.MusicInfo
     listid: string
-    source: AnyListen.Player.SourceType
+    source: Koda.Player.SourceType
     index: number
     picStyle: string
     playing?: boolean

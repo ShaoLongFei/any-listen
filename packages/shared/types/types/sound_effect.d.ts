@@ -1,4 +1,4 @@
-declare namespace AnyListen {
+declare namespace Koda {
   namespace SoundEffect {
     interface EQPreset {
       id: string

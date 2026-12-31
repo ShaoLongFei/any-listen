@@ -1,4 +1,4 @@
-declare namespace AnyListen {
+declare namespace Koda {
   interface IpcMainEvent {
     event: Electron.IpcMainEvent
   }
@@ -6,8 +6,8 @@ declare namespace AnyListen {
     event: Electron.IpcMainEvent
     params: T
   }
-  type IpcMainEventListener = (params: AnyListen.IpcMainEvent) => void
-  type IpcMainEventListenerParams<T> = (params: AnyListen.IpcMainEventParams<T>) => void
+  type IpcMainEventListener = (params: Koda.IpcMainEvent) => void
+  type IpcMainEventListenerParams<T> = (params: Koda.IpcMainEventParams<T>) => void
 
   interface IpcMainInvokeEvent {
     event: Electron.IpcMainInvokeEvent
@@ -17,8 +17,8 @@ declare namespace AnyListen {
     params: T
   }
 
-  type IpcMainInvokeEventListener = (params: AnyListen.IpcMainInvokeEvent) => Promise<void>
-  type IpcMainInvokeEventListenerParams<T> = (params: AnyListen.IpcMainInvokeEventParams<T>) => Promise<void>
-  type IpcMainInvokeEventListenerValue<V> = (params: AnyListen.IpcMainInvokeEvent) => Promise<V>
-  type IpcMainInvokeEventListenerParamsValue<T, V> = (params: AnyListen.IpcMainInvokeEventParams<T>) => Promise<V>
+  type IpcMainInvokeEventListener = (params: Koda.IpcMainInvokeEvent) => Promise<void>
+  type IpcMainInvokeEventListenerParams<T> = (params: Koda.IpcMainInvokeEventParams<T>) => Promise<void>
+  type IpcMainInvokeEventListenerValue<V> = (params: Koda.IpcMainInvokeEvent) => Promise<V>
+  type IpcMainInvokeEventListenerParamsValue<T, V> = (params: Koda.IpcMainInvokeEventParams<T>) => Promise<V>
 }

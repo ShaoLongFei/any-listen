@@ -1,4 +1,4 @@
-declare namespace AnyListen {
+declare namespace Koda {
   namespace DesktopLyric {
     type ViewMainActions = 'get_info' | 'get_status' | 'get_analyser_data_array'
 

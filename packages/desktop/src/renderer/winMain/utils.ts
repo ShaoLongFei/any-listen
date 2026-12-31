@@ -1,6 +1,6 @@
 import path from 'node:path'
 
-import { windowSizeList } from '@any-listen/common/constants'
+import { windowSizeList } from '@koda/common/constants'
 import { nativeImage } from 'electron'
 
 // import fs from 'fs'
@@ -16,8 +16,8 @@ const getIconPath = (name: string): Electron.NativeImage => {
 }
 
 export const createTaskBarButtons = (
-  { empty = false, collect = false, play = false, next = true, prev = true }: AnyListen.TaskBarButtonFlags,
-  onClick: (action: AnyListen.TaskBarButtonActions) => void
+  { empty = false, collect = false, play = false, next = true, prev = true }: Koda.TaskBarButtonFlags,
+  onClick: (action: Koda.TaskBarButtonActions) => void
 ): Electron.ThumbarButton[] => {
   const buttons: Electron.ThumbarButton[] = [
     collect

@@ -7,10 +7,10 @@ export const forkVersion = '0.1.7-bundled.1'
 const mainHash = 'b75843f878b50c5cb530f487ae838f86d550009ede3444f0a51cf345e3a60b14'
 const preloadHash = 'ac5de56d168ff4af478c1bc1e6eca297230ab5ecc25e3c3133dbd93007904f9f'
 const hash = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
-const verified = new WeakSet<AnyListen.Extension.Extension>()
-export const isBundledLoader = (extension: AnyListen.Extension.Extension) => verified.has(extension)
+const verified = new WeakSet<Koda.Extension.Extension>()
+export const isBundledLoader = (extension: Koda.Extension.Extension) => verified.has(extension)
 
-export function verifyLoaderCode(extension: AnyListen.Extension.Extension, bytes: Buffer, isolate: boolean) {
+export function verifyLoaderCode(extension: Koda.Extension.Extension, bytes: Buffer, isolate: boolean) {
   if (isBundledLoader(extension) && hash(bytes) !== (isolate ? preloadHash : mainHash)) throw new Error(`Bundled Loader code integrity failure: ${hash(bytes)} !== ${(isolate ? preloadHash : mainHash)}`)
 }
 
@@ -30,7 +30,7 @@ export async function deriveLoader(dir: string, assets: string) {
 }
 
 // A profile-level receipt selects the bundled origin, not a user-supplied manifest flag.
-export async function recognizeBundledLoader(extension: AnyListen.Extension.Extension, extensionDir: string) {
+export async function recognizeBundledLoader(extension: Koda.Extension.Extension, extensionDir: string) {
   if (extension.directory !== path.join(extensionDir, `${loaderId}_${forkVersion}`)) return
   const receipt = await fs.readFile(path.join(extensionDir, '.bundled-loader-origin'), 'utf8').catch((err: NodeJS.ErrnoException) => {
     if (err.code !== 'ENOENT') throw err

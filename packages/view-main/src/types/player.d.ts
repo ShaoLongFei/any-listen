@@ -1,10 +1,10 @@
-// declare namespace AnyListen {
+// declare namespace Koda {
 //   namespace Player {
 //     interface PlayMusicInfo {
 //       /**
 //        * 当前播放歌曲的列表 id
 //        */
-//       musicInfo: AnyListen.Download.ListItem | AnyListen.Music.MusicInfo
+//       musicInfo: Koda.Download.ListItem | Koda.Music.MusicInfo
 //       /**
 //         * 当前播放歌曲的列表 id
 //         */
@@ -38,7 +38,7 @@
 //       /**
 //        * 歌曲信息
 //        */
-//       musicInfo: AnyListen.Music.MusicInfo | AnyListen.Download.ListItem
+//       musicInfo: Koda.Music.MusicInfo | Koda.Download.ListItem
 //       /**
 //        * 是否添加到列表顶部
 //        */

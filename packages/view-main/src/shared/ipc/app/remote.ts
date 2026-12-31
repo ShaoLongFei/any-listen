@@ -54,18 +54,18 @@ export default {
     let ext = extensionState.extensionList.find((ext) => ext.id === extId)
     const extName = ext ? extI18n.t(extId, ext.name) : ''
     // TODO import.meta.env.VITE_IS_WEB
-    const properties: NonNullable<AnyListen.OpenDialogOptions['properties']> = []
+    const properties: NonNullable<Koda.OpenDialogOptions['properties']> = []
     if (options.canSelectFiles) properties.push('openFile')
     if (options.canSelectFolders) properties.push('openDirectory')
     if (options.canSelectMany) properties.push('multiSelections')
-    const filters: AnyListen.OpenDialogOptions['filters'] = options.filters
+    const filters: Koda.OpenDialogOptions['filters'] = options.filters
       ? // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
         Object.entries(options.filters || {}).map(([name, extensions]) => ({
           name,
           extensions,
         }))
       : undefined
-    let result: AnyListen.OpenDialogResult = { canceled: true, filePaths: [] }
+    let result: Koda.OpenDialogResult = { canceled: true, filePaths: [] }
     if (import.meta.env.VITE_IS_WEB) {
       result = await showFileSelectModal(
         {
@@ -91,8 +91,8 @@ export default {
   async showSaveBox(key, extId, options) {
     let ext = extensionState.extensionList.find((ext) => ext.id === extId)
     const extName = ext ? extI18n.t(extId, ext.name) : ''
-    let result: AnyListen.SaveDialogResult = { canceled: true, filePath: '' }
-    const filters: AnyListen.OpenDialogOptions['filters'] = options.filters
+    let result: Koda.SaveDialogResult = { canceled: true, filePath: '' }
+    const filters: Koda.OpenDialogOptions['filters'] = options.filters
       ? // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
         Object.entries(options.filters || {}).map(([name, extensions]) => ({
           name,
@@ -129,4 +129,4 @@ export default {
   async appLog(type, log) {
     appLogEvent.emit(type, log)
   },
-} satisfies Partial<AnyListen.IPC.ClientIPC>
+} satisfies Partial<Koda.IPC.ClientIPC>

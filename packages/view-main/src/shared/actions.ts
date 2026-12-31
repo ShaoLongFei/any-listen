@@ -1,4 +1,4 @@
-import Action from '@any-listen/common/Action'
+import Action from '@koda/common/Action'
 
 import * as appActions from '@/modules/app/actions'
 import * as dislikeListActions from '@/modules/dislikeList/actions'

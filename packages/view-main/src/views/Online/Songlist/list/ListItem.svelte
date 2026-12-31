@@ -9,7 +9,7 @@
   import { playOnlineList } from '@/modules/player/store/actions'
   import { showNotify } from '@/components/apis/notify'
 
-  let { item, sId, source }: { item: AnyListen.Resource.SongListItem; sId: string; source?: SourceType } = $props()
+  let { item, sId, source }: { item: Koda.Resource.SongListItem; sId: string; source?: SourceType } = $props()
   let url = $derived.by(() => buildSonglistDetailUrl({ id: item.id, sid: sId }))
   let playing = $state(false)
 

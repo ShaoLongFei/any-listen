@@ -1,7 +1,7 @@
 import path from 'node:path'
 
-import { DEV_SERVER_PORTS } from '@any-listen/common/constants'
-import { getPlatform, getOSVersion } from '@any-listen/nodejs/index'
+import { DEV_SERVER_PORTS } from '@koda/common/constants'
+import { getPlatform, getOSVersion } from '@koda/nodejs/index'
 import { BrowserWindow, Notification, dialog, session } from 'electron'
 
 import { appState } from '@/app'
@@ -296,7 +296,7 @@ export const setFullScreen = (isFullscreen: boolean): boolean => {
   return isFullscreen
 }
 
-const taskBarButtonFlags: AnyListen.TaskBarButtonFlags = {
+const taskBarButtonFlags: Koda.TaskBarButtonFlags = {
   empty: true,
   collect: false,
   play: false,
@@ -304,7 +304,7 @@ const taskBarButtonFlags: AnyListen.TaskBarButtonFlags = {
   prev: true,
 }
 export const setThumbarButtons = throttle(
-  ({ empty, collect, play, next, prev }: AnyListen.TaskBarButtonFlags = taskBarButtonFlags) => {
+  ({ empty, collect, play, next, prev }: Koda.TaskBarButtonFlags = taskBarButtonFlags) => {
     if (!import.meta.env.VITE_IS_WINDOWS) return
     if (!browserWindow) return
     taskBarButtonFlags.empty = empty

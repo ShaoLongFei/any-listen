@@ -1,6 +1,6 @@
-import { DEFAULT_LANG } from '@any-listen/common/constants'
-import { messages } from '@any-listen/i18n'
-import { joinPath } from '@any-listen/nodejs'
+import { DEFAULT_LANG } from '@koda/common/constants'
+import { messages } from '@koda/i18n'
+import { joinPath } from '@koda/nodejs'
 
 import * as catalog from '../../../../catalog'
 import * as sources from '../../../../sources'
@@ -9,8 +9,8 @@ import { extensionState } from '../../state'
 import type { ExtensionContext, ExtensionHostContext } from './type'
 
 export const extensions: Array<{
-  setup: (extension: AnyListen.Extension.Extension, content: ExtensionHostContext) => Promise<ExtensionContext>
-  pkg: AnyListen.Extension.Manifest
+  setup: (extension: Koda.Extension.Extension, content: ExtensionHostContext) => Promise<ExtensionContext>
+  pkg: Koda.Extension.Manifest
   getI18nMessages?: (locale?: string) => Record<string, string>
 }> = [catalog, sources]
 
@@ -31,7 +31,7 @@ export const buildExtensionI18nMessage = (extId: string) => {
   return filterExtI18nMessages(extId, { ...fallbackMessages, ...targetPath })
 }
 
-const parseExtension = (ext: Extension): AnyListen.Extension.Extension => {
+const parseExtension = (ext: Extension): Koda.Extension.Extension => {
   const manifest = ext.pkg
   formatManifest(manifest)
   return {

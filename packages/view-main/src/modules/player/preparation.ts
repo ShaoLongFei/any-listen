@@ -9,7 +9,7 @@ import { playerEvent } from './store/event'
 import { playerState } from './store/state'
 import { planSuccessors, type Successor } from './store/successors'
 
-type Track = AnyListen.Music.MusicInfo
+type Track = Koda.Music.MusicInfo
 type Status = 'idle' | 'resolving' | 'buffering' | 'ready' | 'failed'
 export const nextPreparation = writable<{ track: Track | null; status: Status }>({ track: null, status: 'idle' })
 export { playbackTrace } from './trace'
@@ -74,7 +74,7 @@ export function claimListPreviews<T>(
 const QUEUE_PREFETCH_LOOKAHEAD = 15
 let reserved: Successor[] = []
 let anchor: string | undefined
-let mode: AnyListen.AppSetting['player.togglePlayMethod'] | undefined
+let mode: Koda.AppSetting['player.togglePlayMethod'] | undefined
 function plan() {
   const nextMode = settingState.setting['player.togglePlayMethod']
   const current = playerState.playMusicInfo?.itemId

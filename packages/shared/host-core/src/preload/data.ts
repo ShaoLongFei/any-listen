@@ -25,5 +25,5 @@ export const createClientData = (channels: PreloadRemoteChannels) => {
     async saveSearchHistoryList(list) {
       return remote.saveSearchHistoryList(list)
     },
-  } satisfies Partial<AnyListen.IPC.ServerIPC>
+  } satisfies Partial<Koda.IPC.ServerIPC>
 }

@@ -1,8 +1,8 @@
 import type { IncomingMessage } from 'node:http'
 import type { Socket } from 'node:net'
 
-import { parseRawIpcJsonFrame } from '@any-listen/app/utils/boundarySchemas'
-import { IPC_CLOSE_CODE } from '@any-listen/common/constants'
+import { parseRawIpcJsonFrame } from '@koda/app/utils/boundarySchemas'
+import { IPC_CLOSE_CODE } from '@koda/common/constants'
 import type WS from 'ws'
 import { WebSocketServer } from 'ws'
 
@@ -41,19 +41,19 @@ interface ServerSocketBase extends WS.WebSocket {
   onClose: (handler: (err: Error) => void | Promise<void>) => () => void
   broadcast: (handler: (client: ServerSocket) => void) => void
 
-  // remote: AnyListen.IPC.ServerCommonActions
-  // remoteQueueList: AnyListen.IPC.ServerListActions
-  // remoteQueueDislike: AnyListen.IPC.ServerDislikeActions
+  // remote: Koda.IPC.ServerCommonActions
+  // remoteQueueList: Koda.IPC.ServerListActions
+  // remoteQueueDislike: Koda.IPC.ServerDislikeActions
 }
 export interface ServerSocketWinMain extends ServerSocketBase {
   winType: 'main' | 'desktopLyric'
-  remote: AnyListen.IPC.ClientICPCommonActions
-  remoteQueuePlayer: AnyListen.IPCPlayer.ClientIPCActions
-  remoteQueueList: AnyListen.IPCList.ClientIPCActions
-  remoteQueueDislike: AnyListen.IPCDislikeList.ClientIPCActions
-  remoteQueueDownload: AnyListen.IPCDownload.ClientIPCActions
-  remoteQueueExtension: AnyListen.IPCExtension.ClientIPCActions
-  remoteExtension: AnyListen.IPCExtension.ClientIPCActions
+  remote: Koda.IPC.ClientICPCommonActions
+  remoteQueuePlayer: Koda.IPCPlayer.ClientIPCActions
+  remoteQueueList: Koda.IPCList.ClientIPCActions
+  remoteQueueDislike: Koda.IPCDislikeList.ClientIPCActions
+  remoteQueueDownload: Koda.IPCDownload.ClientIPCActions
+  remoteQueueExtension: Koda.IPCExtension.ClientIPCActions
+  remoteExtension: Koda.IPCExtension.ClientIPCActions
 }
 export type ServerSocket = ServerSocketWinMain
 
@@ -71,10 +71,10 @@ let wss: SocketServer = new WebSocketServer({ noServer: true })
 //   }
 // }
 
-const winTypes: AnyListen.IPC.WinType[] = ['main', 'desktopLyric'] as const
+const winTypes: Koda.IPC.WinType[] = ['main', 'desktopLyric'] as const
 const handleConnection = async (socket: ServerSocket, request: IncomingMessage) => {
   const queryData = new URL(request.url!, host).searchParams
-  const winType = queryData.get('t') as AnyListen.IPC.WinType | null
+  const winType = queryData.get('t') as Koda.IPC.WinType | null
   if (!winType || !winTypes.includes(winType)) {
     socket.close(IPC_CLOSE_CODE.failed)
     return

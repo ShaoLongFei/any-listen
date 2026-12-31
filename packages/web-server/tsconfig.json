@@ -1,6 +1,6 @@
 {
   // https://github.com/tsconfig/bases#recommended-tsconfigjson
-  "extends": "@any-listen/eslint/tsconfig.node.json",
+  "extends": "@koda/eslint/tsconfig.node.json",
   "compilerOptions": {
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuildinfo",
     "rootDir": "./",
@@ -9,7 +9,7 @@
       "@/*": ["./src/*"]
     },
     "moduleResolution": "bundler",
-    "types": ["@any-listen/types", "@any-listen/app", "@any-listen/nodejs/node_modules/@types/node"]
+    "types": ["@koda/types", "@koda/app", "@koda/nodejs/node_modules/@types/node"]
   },
   // Most ts-node options can be specified here using their programmatic names.
   "ts-node": {

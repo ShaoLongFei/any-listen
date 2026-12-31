@@ -18,17 +18,17 @@
     nextPage: number
     limit: number
     key: string
-    list: AnyListen.Resource.MusicCommentItem[]
-    musicInfo: AnyListen.Music.MusicInfoOnline | null
-    source: AnyListen.IPCResource.SourceItem | null
+    list: Koda.Resource.MusicCommentItem[]
+    musicInfo: Koda.Music.MusicInfoOnline | null
+    source: Koda.IPCResource.SourceItem | null
   }
 
   let domTabMain: HTMLElement | null = $state(null)
   let domCommentHot: HTMLDivElement | null = $state(null)
   let domCommentNew: HTMLDivElement | null = $state(null)
 
-  let currentMusicInfo = $state.raw<AnyListen.Music.MusicInfoOnline | null>(null)
-  let currentSource: AnyListen.IPCResource.SourceItem | null = null
+  let currentMusicInfo = $state.raw<Koda.Music.MusicInfoOnline | null>(null)
+  let currentSource: Koda.IPCResource.SourceItem | null = null
   let tabActiveId = $state<'hot' | 'new'>('hot')
   let available = $state(false)
 
@@ -153,10 +153,10 @@
   }
 
   let lastInfo: {
-    musicInfo: AnyListen.Music.MusicInfo
-    source: AnyListen.IPCResource.SourceItem
+    musicInfo: Koda.Music.MusicInfo
+    source: Koda.IPCResource.SourceItem
   } | null = null
-  export const setInfo = async (musicInfo: AnyListen.Music.MusicInfo, source: AnyListen.IPCResource.SourceItem | null) => {
+  export const setInfo = async (musicInfo: Koda.Music.MusicInfo, source: Koda.IPCResource.SourceItem | null) => {
     if (!source) {
       lastInfo = null
       currentMusicInfo = null

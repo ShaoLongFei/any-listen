@@ -1,7 +1,7 @@
 <script lang="ts">
   import { t } from '@/plugins/i18n'
   import { extT } from '@/modules/extension/i18n'
-  import { LIST_IDS } from '@any-listen/common/constants'
+  import { LIST_IDS } from '@koda/common/constants'
   import SvgIcon from '@/components/base/SvgIcon.svelte'
   import { link } from '@/plugins/routes'
   import { setLastHistory } from '@/modules/resource/actions'
@@ -36,7 +36,7 @@
   let playing = $state(false)
   const prefetch = useSettingValue('player.audioPrefetch')
 
-  const loadLists = async (source: AnyListen.Extension.ResourceItem, refresh: number) => {
+  const loadLists = async (source: Koda.Extension.ResourceItem, refresh: number) => {
     if (refresh) resetListInfo(source.extensionId, source.id)
     const sorts = await getSorts(source.extensionId, source.id)
     return (await getLists(source.extensionId, source.id, '', sorts[0]?.id || '', 1, 12).promise).list

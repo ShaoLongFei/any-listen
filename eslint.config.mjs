@@ -1,4 +1,4 @@
-import config from '@any-listen/eslint/eslint.config.mjs'
+import config from '@koda/eslint/eslint.config.mjs'
 
 /** @type {import('eslint').Linter.Config[]} */
 export default [

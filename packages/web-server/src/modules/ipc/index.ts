@@ -1,11 +1,11 @@
-import { IPC_CODE } from '@any-listen/common/constants'
+import { IPC_CODE } from '@koda/common/constants'
 import type Router from '@koa/router'
 
 import { getLoginPassword, getServerId } from '@/shared/data'
 
 import { authCode } from './auth'
 
-export const registerIpcRouter = (router: Router<unknown, AnyListen.RequestContext>) => {
+export const registerIpcRouter = (router: Router<unknown, Koda.RequestContext>) => {
   router.get('/ipc/hello', async (ctx, next) => {
     ctx.body = IPC_CODE.helloMsg
   })

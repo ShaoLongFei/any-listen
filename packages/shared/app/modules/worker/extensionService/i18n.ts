@@ -1,6 +1,6 @@
-import { DEFAULT_LANG } from '@any-listen/common/constants'
-import type { Langs, Locale, Message, TranslateValues } from '@any-listen/i18n'
-import { fillMessage, messages } from '@any-listen/i18n'
+import { DEFAULT_LANG } from '@koda/common/constants'
+import type { Langs, Locale, Message, TranslateValues } from '@koda/i18n'
+import { fillMessage, messages } from '@koda/i18n'
 
 import { extensionEvent } from './event'
 import { extensionState } from './state'
@@ -25,7 +25,7 @@ export const i18n = {
 }
 
 export const initI18n = () => {
-  extensionEvent.on('localeChanged', (locale: AnyListen.Locale) => {
+  extensionEvent.on('localeChanged', (locale: Koda.Locale) => {
     i18n.setLanguage(locale)
   })
   i18n.setLanguage(extensionState.locale)

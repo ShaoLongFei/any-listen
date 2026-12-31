@@ -1,8 +1,8 @@
-import { SPLIT_CHAR } from '@any-listen/common/constants'
+import { SPLIT_CHAR } from '@koda/common/constants'
 
 import { dislikeListState } from './state'
 
-export const hasDislike = (info: AnyListen.Music.MusicInfo) => {
+export const hasDislike = (info: Koda.Music.MusicInfo) => {
   // if ('progress' in info) info = info.metadata.musicInfo
   // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
   const name = info.name?.replaceAll(SPLIT_CHAR.DISLIKE_NAME, SPLIT_CHAR.DISLIKE_NAME_ALIAS).toLocaleLowerCase().trim() || ''

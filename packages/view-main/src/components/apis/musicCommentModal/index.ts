@@ -3,8 +3,8 @@ import { mount, tick, unmount } from 'svelte'
 import { onDesconnected } from '@/modules/app/shared'
 
 export const showMusicCommentModal = async (
-  musicInfo: AnyListen.Music.MusicInfo,
-  onrefresh?: () => AnyListen.Music.MusicInfo | null
+  musicInfo: Koda.Music.MusicInfo,
+  onrefresh?: () => Koda.Music.MusicInfo | null
 ) => {
   const App = (await import('./App.svelte')).default
   const app = mount(App, {

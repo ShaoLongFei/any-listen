@@ -39,7 +39,7 @@ const getCachedListInfo = (
   page: number,
   limit: number,
   text: string
-): [Promise<AnyListen.IPCResource.SonglistListResult> | null, number] | null => {
+): [Promise<Koda.IPCResource.SonglistListResult> | null, number] | null => {
   const listInfo = musicState.lists.get(buildSourceKey(extId, source))
   if (listInfo && performance.now() - listInfo.cacheTime < CACHE_TIME) {
     if (listInfo.requestKey == buildRequestKey(extId, source, page, limit, text)) {
@@ -57,7 +57,7 @@ const setCachedListInfo = (
   page: number,
   limit: number,
   text: string,
-  promise: Promise<AnyListen.IPCResource.SonglistListResult>
+  promise: Promise<Koda.IPCResource.SonglistListResult>
 ) => {
   const sourceKey = buildSourceKey(extId, source)
   const searchKey = buildSearchKey(extId, source, limit, text)
@@ -107,7 +107,7 @@ export const search = (
   page: number,
   limit: number
 ): {
-  promise: Promise<AnyListen.IPCResource.SonglistListResult>
+  promise: Promise<Koda.IPCResource.SonglistListResult>
   total: number
 } => {
   console.log(extensionId, source, keyword, page, limit)

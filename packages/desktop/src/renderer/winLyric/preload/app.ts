@@ -21,5 +21,5 @@ export const createClientApp = (main: MainCall) => {
     async mouseEnterLeave(isEnter) {
       return main.mouseEnterLeave(isEnter)
     },
-  } satisfies Partial<AnyListen.IPC_Lyric.ServerIPC>
+  } satisfies Partial<Koda.IPC_Lyric.ServerIPC>
 }

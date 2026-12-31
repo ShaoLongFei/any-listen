@@ -1,11 +1,11 @@
 import { exec } from 'node:child_process'
 import fs from 'node:fs'
 
-import { checkFile } from '@any-listen/nodejs/index'
+import { checkFile } from '@koda/nodejs/index'
 
 import { log } from '@/shared/log'
-export * from '@any-listen/common/utils'
-export * from '@any-listen/nodejs/index'
+export * from '@koda/common/utils'
+export * from '@koda/nodejs/index'
 
 /**
  * 读取配置文件

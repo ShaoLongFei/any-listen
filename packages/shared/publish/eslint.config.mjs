@@ -1,3 +1,3 @@
-import { jsNode, typescript } from '@any-listen/eslint/eslint.config.mjs'
+import { jsNode, typescript } from '@koda/eslint/eslint.config.mjs'
 
 export default [jsNode, typescript]

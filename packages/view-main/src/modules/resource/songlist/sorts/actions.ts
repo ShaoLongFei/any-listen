@@ -16,14 +16,14 @@ export const resetAllSorts = () => {
   sortsState.lists.clear()
 }
 
-const getCachedListInfo = (extId: string, source: string): Promise<AnyListen.Resource.TagItem[]> | null => {
+const getCachedListInfo = (extId: string, source: string): Promise<Koda.Resource.TagItem[]> | null => {
   const listInfo = sortsState.lists.get(buildSourceKey(extId, source))
   if (listInfo && performance.now() - listInfo.cacheTime < CACHE_TIME) {
     return listInfo.requestPromise ?? null
   }
   return null
 }
-const setCachedListInfo = (extId: string, source: string, promise: Promise<AnyListen.Resource.TagItem[]>) => {
+const setCachedListInfo = (extId: string, source: string, promise: Promise<Koda.Resource.TagItem[]>) => {
   const sourceKey = buildSourceKey(extId, source)
 
   sortsState.lists.set(sourceKey, {
@@ -36,7 +36,7 @@ const setCachedListInfo = (extId: string, source: string, promise: Promise<AnyLi
   })
 }
 
-export const getData = async (extensionId: string, source: string): Promise<AnyListen.Resource.TagItem[]> => {
+export const getData = async (extensionId: string, source: string): Promise<Koda.Resource.TagItem[]> => {
   console.log(extensionId, source)
   const cacheListInfo = getCachedListInfo(extensionId, source)
   if (cacheListInfo) return cacheListInfo

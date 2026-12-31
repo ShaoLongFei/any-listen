@@ -1,4 +1,4 @@
-import { SPLIT_CHAR } from '@any-listen/common/constants'
+import { SPLIT_CHAR } from '@koda/common/constants'
 
 import { DB_CACHE_TTL_MS } from '../../tables'
 import {
@@ -22,7 +22,7 @@ import type { Lyricnfo } from './statements'
 
 export { clearRawLyric }
 
-const toDBLyric = (id: string, type: Lyricnfo['type'], lyricInfo: AnyListen.Music.LyricInfo): Lyricnfo => {
+const toDBLyric = (id: string, type: Lyricnfo['type'], lyricInfo: Koda.Music.LyricInfo): Lyricnfo => {
   const lyrics: string[] = [JSON.stringify(lyricInfo.lyric)]
   if (lyricInfo.tlyric) lyrics.push(`tlyric${SPLIT_CHAR.LYRIC_TYPE}${JSON.stringify(lyricInfo.tlyric)}`)
   if (lyricInfo.rlyric) lyrics.push(`rlyric${SPLIT_CHAR.LYRIC_TYPE}${JSON.stringify(lyricInfo.rlyric)}`)
@@ -38,7 +38,7 @@ const toDBLyric = (id: string, type: Lyricnfo['type'], lyricInfo: AnyListen.Musi
   }
 }
 
-const toLyricInfo = (id: string, type: Lyricnfo['type'], info: Lyricnfo | undefined): AnyListen.Music.LyricInfo => {
+const toLyricInfo = (id: string, type: Lyricnfo['type'], info: Lyricnfo | undefined): Koda.Music.LyricInfo => {
   if (!info) {
     return {
       name: '',
@@ -47,7 +47,7 @@ const toLyricInfo = (id: string, type: Lyricnfo['type'], info: Lyricnfo | undefi
       lyric: '',
     }
   }
-  let lyricInfo: AnyListen.Music.LyricInfo = {
+  let lyricInfo: Koda.Music.LyricInfo = {
     name: info.name,
     singer: info.singer,
     interval: info.interval,
@@ -77,22 +77,22 @@ const isRawLyricExpired = (time?: number) => time != null && time < Date.now() -
  * @param id 歌曲id
  * @returns 歌词信息
  */
-export const getPlayerLyric = (id: string): AnyListen.Music.LyricInfo => {
+export const getPlayerLyric = (id: string): Koda.Music.LyricInfo => {
   const lyrics = queryLyric(id)
 
-  let editedLyricInfo: AnyListen.Music.LyricInfo = {
+  let editedLyricInfo: Koda.Music.LyricInfo = {
     name: '',
     singer: '',
     interval: '',
     lyric: '',
   }
-  let downloadedLyricInfo: AnyListen.Music.LyricInfo = {
+  let downloadedLyricInfo: Koda.Music.LyricInfo = {
     name: '',
     singer: '',
     interval: '',
     lyric: '',
   }
-  let rawLyricInfo: AnyListen.Music.LyricInfo = {
+  let rawLyricInfo: Koda.Music.LyricInfo = {
     name: '',
     singer: '',
     interval: '',
@@ -139,7 +139,7 @@ export const getPlayerLyric = (id: string): AnyListen.Music.LyricInfo => {
  * @param id 歌曲id
  * @returns 歌词信息
  */
-export const getRawLyric = (id: string): AnyListen.Music.LyricInfo => {
+export const getRawLyric = (id: string): Koda.Music.LyricInfo => {
   const info = queryRawLyric(id)
   if (info && isRawLyricExpired(info.time)) {
     deleteRawLyric([id])
@@ -153,7 +153,7 @@ export const getRawLyric = (id: string): AnyListen.Music.LyricInfo => {
  * @param id 歌曲id
  * @param lyricInfo 歌词信息
  */
-export const rawLyricSave = (id: string, lyricInfo: AnyListen.Music.LyricInfo) => {
+export const rawLyricSave = (id: string, lyricInfo: Koda.Music.LyricInfo) => {
   inertRawLyric(toDBLyric(id, 'raw', lyricInfo))
 }
 
@@ -170,7 +170,7 @@ export const rawLyricRemove = (ids: string[]) => {
  * @param id 歌曲id
  * @param lyricInfo 歌词信息
  */
-// export const rawLyricUpdate = (id: string, lyricInfo: AnyListen.Music.LyricInfo) => {
+// export const rawLyricUpdate = (id: string, lyricInfo: Koda.Music.LyricInfo) => {
 //   updateRawLyric(toDBLyric(id, 'raw', lyricInfo))
 // }
 
@@ -194,7 +194,7 @@ export const rawLyricCount = () => {
  * @param id 歌曲id
  * @returns 歌词信息
  */
-export const getEditedLyric = (id: string): AnyListen.Music.LyricInfo => {
+export const getEditedLyric = (id: string): Koda.Music.LyricInfo => {
   const info = queryEditedLyric(id)
   return toLyricInfo(id, 'edited', info)
 }
@@ -204,7 +204,7 @@ export const getEditedLyric = (id: string): AnyListen.Music.LyricInfo => {
  * @param id 歌曲id
  * @param lyricInfo 歌词信息
  */
-export const editedLyricSave = (id: string, lyricInfo: AnyListen.Music.LyricInfo) => {
+export const editedLyricSave = (id: string, lyricInfo: Koda.Music.LyricInfo) => {
   inertEditedLyric(toDBLyric(id, 'edited', lyricInfo))
 }
 
@@ -221,7 +221,7 @@ export const editedLyricRemove = (ids: string[]) => {
  * @param id 歌曲id
  * @param lyricInfo 歌词信息
  */
-export const editedLyricUpdate = (id: string, lyricInfo: AnyListen.Music.LyricInfo) => {
+export const editedLyricUpdate = (id: string, lyricInfo: Koda.Music.LyricInfo) => {
   updateEditedLyric(toDBLyric(id, 'edited', lyricInfo))
 }
 
@@ -237,7 +237,7 @@ export const editedLyricClear = () => {
  * @param id 歌曲id
  * @param lyricInfo 歌词信息
  */
-export const editedLyricUpdateAddAndUpdate = (id: string, lyricInfo: AnyListen.Music.LyricInfo) => {
+export const editedLyricUpdateAddAndUpdate = (id: string, lyricInfo: Koda.Music.LyricInfo) => {
   const info = queryEditedLyric(id)
   if (info) updateEditedLyric(toDBLyric(id, 'edited', lyricInfo))
   else inertEditedLyric(toDBLyric(id, 'edited', lyricInfo))
@@ -255,7 +255,7 @@ export const editedLyricCount = () => {
  * @param id 歌曲id
  * @param lyricInfo 歌词信息
  */
-export const saveDownloadedLyric = (id: string, lyricInfo: AnyListen.Music.LyricInfo) => {
+export const saveDownloadedLyric = (id: string, lyricInfo: Koda.Music.LyricInfo) => {
   insertDownloadedLyric(toDBLyric(id, 'downloaded', lyricInfo))
 }
 

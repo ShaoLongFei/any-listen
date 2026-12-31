@@ -1,4 +1,4 @@
-declare namespace AnyListen {
+declare namespace Koda {
   namespace IPCPlayer {
     type ActionPlayer =
       | IPCAction<'prev'>

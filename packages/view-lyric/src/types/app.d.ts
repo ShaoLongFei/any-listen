@@ -1,16 +1,16 @@
 // import { type I18n } from '@/plugins/i18n'
-// interface AnyListen.EnvParams {
+// interface Koda.EnvParams {
 //   deeplink?: string | null
-//   cmdParams: AnyListen.CmdParams
+//   cmdParams: Koda.CmdParams
 //   workAreaSize?: Electron.Size
 // }
 
 // interface AnyListen {
-//   // appSetting: AnyListen.AppSetting
+//   // appSetting: Koda.AppSetting
 //   isEditingHotKey: boolean
 //   isPlayedStop: boolean
-//   appHotKeyConfig: AnyListen.HotKeyConfigAll
-//   restorePlayInfo: AnyListen.Player.SavedPlayInfo | null
+//   appHotKeyConfig: Koda.HotKeyConfigAll
+//   restorePlayInfo: Koda.Player.SavedPlayInfo | null
 //   isProd: boolean
 //   songListInfo: {
 //     fromName: string
@@ -34,8 +34,8 @@ declare interface Window {
 
   testData: any
 
-  __anylisten_ipc_init__?: AnyListen.IPC_Lyric.ConnectIPCSrivice
-  __anylisten_node_env__?: AnyListen.IPC_Lyric.NodeEnv
+  __anylisten_ipc_init__?: Koda.IPC_Lyric.ConnectIPCSrivice
+  __anylisten_node_env__?: Koda.IPC_Lyric.NodeEnv
 
   applySkin?: (skinId?: string | null) => string
   setTheme: (theme: { id?: string } | Record<string, string>) => void
@@ -44,7 +44,7 @@ declare interface Window {
 
 // const ENVIRONMENT: NodeJS.ProcessEnv
 
-declare namespace AnyListen {
+declare namespace Koda {
   interface KeyDownEevent {
     /**
      * 原始事件

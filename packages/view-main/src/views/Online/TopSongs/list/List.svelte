@@ -6,7 +6,7 @@
   import { generateIdSimple } from '@/shared'
 
   let { source }: { source?: SourceType } = $props()
-  let list = $state.raw<AnyListen.Resource.TopSongsItem[]>([])
+  let list = $state.raw<Koda.Resource.TopSongsItem[]>([])
   let listInfo = $state<{
     loading: boolean
     error: boolean

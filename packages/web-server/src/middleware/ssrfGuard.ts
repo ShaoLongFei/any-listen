@@ -5,8 +5,8 @@ import net, { type LookupFunction } from 'node:net'
 import path from 'node:path'
 import type { Readable } from 'node:stream'
 
-import { MEDIA_FILE_TYPES, PIC_FILE_TYPES } from '@any-listen/common/constants'
-import { getCoverCdnHeaders } from '@any-listen/common/coverUrl'
+import { MEDIA_FILE_TYPES, PIC_FILE_TYPES } from '@koda/common/constants'
+import { getCoverCdnHeaders } from '@koda/common/coverUrl'
 import type Koa from 'koa'
 
 export interface ResolvedAddress {

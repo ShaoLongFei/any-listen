@@ -1,5 +1,5 @@
 {
-  "extends": "@any-listen/eslint/tsconfig.node.json",
+  "extends": "@koda/eslint/tsconfig.node.json",
   "compilerOptions": {
     "composite": true,
     "module": "ESNext",

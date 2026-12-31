@@ -12,19 +12,19 @@ import { createClientResource } from './resource'
 import { createClientSoundEffect } from './soundEffect'
 import { createClientTheme } from './theme'
 
-export type PreloadExtensionChannel = AnyListen.IPCExtension.ServerIPCActions &
-  Pick<AnyListen.IPC.ServerCommonActions, 'executeCommand'>
+export type PreloadExtensionChannel = Koda.IPCExtension.ServerIPCActions &
+  Pick<Koda.IPC.ServerCommonActions, 'executeCommand'>
 
 export interface PreloadRemoteChannels {
-  remote: AnyListen.IPC.ServerIPC
-  queuePlayer?: AnyListen.IPCPlayer.ServerIPCActions
-  queueList?: AnyListen.IPCList.ServerIPCActions
-  queueDislike?: AnyListen.IPCDislikeList.ServerIPCActions
-  queueDownload?: AnyListen.IPCDownload.ServerIPCActions
+  remote: Koda.IPC.ServerIPC
+  queuePlayer?: Koda.IPCPlayer.ServerIPCActions
+  queueList?: Koda.IPCList.ServerIPCActions
+  queueDislike?: Koda.IPCDislikeList.ServerIPCActions
+  queueDownload?: Koda.IPCDownload.ServerIPCActions
   extension?: PreloadExtensionChannel
 }
 
-export const createSharedPreloadExpose = (client: AnyListen.IPC.ClientIPC): AnyListen.IPC.ClientIPCActions<unknown> => {
+export const createSharedPreloadExpose = (client: Koda.IPC.ClientIPC): Koda.IPC.ClientIPCActions<unknown> => {
   return {
     ...createExposeApp(client),
     ...createExposePlayer(client),
@@ -33,7 +33,7 @@ export const createSharedPreloadExpose = (client: AnyListen.IPC.ClientIPC): AnyL
     ...createExposeDislike(client),
     ...createExposeDownload(client),
     ...createExposeExtension(client),
-  } satisfies AnyListen.IPC.ClientIPCActions<unknown>
+  } satisfies Koda.IPC.ClientIPCActions<unknown>
 }
 
 export const createSharedPreloadClient = (channels: PreloadRemoteChannels) => {

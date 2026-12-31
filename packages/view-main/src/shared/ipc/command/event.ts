@@ -1,4 +1,4 @@
-import ExecEvent, { type EventType } from '@any-listen/common/ExecEvent'
+import ExecEvent, { type EventType } from '@koda/common/ExecEvent'
 
 class MainEvent extends ExecEvent {
   async viewMainCommand(command: string, ...args: unknown[]) {

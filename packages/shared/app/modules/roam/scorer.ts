@@ -17,7 +17,7 @@ import type {
 } from './types'
 
 export interface WeightedSeed {
-  musicInfo: AnyListen.Music.MusicInfo
+  musicInfo: Koda.Music.MusicInfo
   fingerprint: string
   artist: string
   weight: number
@@ -26,7 +26,7 @@ export interface WeightedSeed {
 }
 
 export interface ScoredCandidate {
-  musicInfo: AnyListen.Music.MusicInfo
+  musicInfo: Koda.Music.MusicInfo
   fingerprint: string
   artist: string
   reason: RoamTrackReason
@@ -54,7 +54,7 @@ const FOURTEEN_DAYS_MS = 14 * 24 * 60 * 60 * 1000
 export const buildWeightedSeeds = (snapshot: RoamSeedSnapshot, now = Date.now()): WeightedSeed[] => {
   const byFp = new Map<string, WeightedSeed>()
   const addOrMerge = (
-    musicInfo: AnyListen.Music.MusicInfo,
+    musicInfo: Koda.Music.MusicInfo,
     weightDelta: number,
     opts: { isLove?: boolean; lastPlayedAt?: number } = {}
   ) => {

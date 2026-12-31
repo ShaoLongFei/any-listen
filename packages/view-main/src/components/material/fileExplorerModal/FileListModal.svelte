@@ -6,7 +6,7 @@
   import { useListItemHeight } from '@/modules/app/reactive.svelte'
   import { onMount, tick, type ComponentExports, type Snippet } from 'svelte'
   import { formatPath, getParentDir, type File, type FileExplorerOptions } from './shared'
-  import { MEDIA_FILE_TYPES } from '@any-listen/common/constants'
+  import { MEDIA_FILE_TYPES } from '@koda/common/constants'
   import SvgIcon from '@/components/base/SvgIcon.svelte'
   import { keyboardEvent } from '@/modules/hotkey/keyboard'
   import { t } from '@/plugins/i18n'

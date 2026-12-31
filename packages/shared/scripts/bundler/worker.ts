@@ -1,6 +1,6 @@
 import { type MessagePort, parentPort } from 'node:worker_threads'
 
-import { DEV_SERVER_PORTS } from '@any-listen/common/constants'
+import { DEV_SERVER_PORTS } from '@koda/common/constants'
 import type { UserConfig } from 'vite'
 
 import { type Target, type TaskName, build } from './utils'
@@ -16,14 +16,14 @@ const getWebViewLyricIpc = () => {
 
 type ViewMainTarget = 'desktop' | 'web'
 const getViewMainConfig = async (target: Target) => {
-  const { buildConfig } = (await import('@any-listen/view-main')) as {
+  const { buildConfig } = (await import('@koda/view-main')) as {
     buildConfig: (target: ViewMainTarget, port: number, path: string) => UserConfig
   }
   if (target !== 'desktop' && target !== 'web') throw new Error(`Invalid target for view-main: ${target}`)
   return buildConfig(target, DEV_SERVER_PORTS['view-main'], target == 'web' ? getWebViewMainIpc() : '')
 }
 const getViewLyricConfig = async (target: Target) => {
-  const { buildConfig } = (await import('@any-listen/view-lyric')) as {
+  const { buildConfig } = (await import('@koda/view-lyric')) as {
     buildConfig: (target: ViewMainTarget, port: number, path: string) => UserConfig
   }
   if (target !== 'desktop' && target !== 'web') throw new Error(`Invalid target for view-lyric: ${target}`)
@@ -31,7 +31,7 @@ const getViewLyricConfig = async (target: Target) => {
 }
 
 // const getExtensionPreloadConfig = async (target: Target) => {
-//   const { buildConfig } = await import('@any-listen/extension-preload/vite.config')
+//   const { buildConfig } = await import('@koda/extension-preload/vite.config')
 //   return buildConfig(target)
 // }
 
@@ -46,13 +46,13 @@ parentPort.on('message', async ({ port, taskName, target }: { port?: MessagePort
     return
   }
   const configs = {
-    desktop: async (mode: Target) => import('@any-listen/desktop').then((m) => m.buildConfig(mode)),
-    'web-server': async (mode: Target) => import('@any-listen/web-server').then((m) => m.buildConfig(mode)),
-    'web-preload': async (mode: Target) => import('@any-listen/web-server').then((m) => m.buildPreloadConfig(mode)),
+    desktop: async (mode: Target) => import('@koda/desktop').then((m) => m.buildConfig(mode)),
+    'web-server': async (mode: Target) => import('@koda/web-server').then((m) => m.buildConfig(mode)),
+    'web-preload': async (mode: Target) => import('@koda/web-server').then((m) => m.buildPreloadConfig(mode)),
     'view-main': getViewMainConfig,
     'view-lyric': getViewLyricConfig,
     'extension-preload': async (mode: Target) => {
-      return import('@any-listen/extension-preload/vite.config').then((m) => m.buildConfig(mode))
+      return import('@koda/extension-preload/vite.config').then((m) => m.buildConfig(mode))
     },
   } as const
   // assert(port instanceof MessagePort)

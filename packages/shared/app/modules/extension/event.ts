@@ -1,4 +1,4 @@
-import _Event, { type EventType } from '@any-listen/nodejs/Event'
+import _Event, { type EventType } from '@koda/nodejs/Event'
 
 import type { ExtensionSeriveTypes } from '../worker/utils'
 import { extensionState } from './state'
@@ -12,7 +12,7 @@ export class Event extends _Event {
     this.emitEvent('setup', service)
   }
 
-  extensionEvent(event: AnyListen.IPCExtension.EventExtension) {
+  extensionEvent(event: Koda.IPCExtension.EventExtension) {
     switch (event.action) {
       case 'crash':
         extensionState.crashMessage = event.data

@@ -3,7 +3,7 @@
   import lyric from './useLyric.svelte'
   import { onMount } from 'svelte'
   import { settingEvent } from '@/modules/setting/store/event'
-  import { RGB_Alpha_Shade } from '@any-listen/theme/colorUtils'
+  import { RGB_Alpha_Shade } from '@koda/theme/colorUtils'
 
   let align = $state(settingState.setting['desktopLyric.classic.style.align'] === 'top' ? 'flex-start' : 'flex-end')
   let fontFamily = $state(settingState.setting['desktopLyric.classic.style.font'])

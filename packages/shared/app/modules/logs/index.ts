@@ -1,18 +1,18 @@
 import fs from 'node:fs'
 
-import { LOG_NAMES } from '@any-listen/common/constants'
-import { logFormat } from '@any-listen/common/tools'
-import { dateFormat } from '@any-listen/common/utils'
-import { checkAndCreateDir, checkFile, joinPath } from '@any-listen/nodejs'
-import { createSimpleLogcat, readLastLines } from '@any-listen/nodejs/logs'
+import { LOG_NAMES } from '@koda/common/constants'
+import { logFormat } from '@koda/common/tools'
+import { dateFormat } from '@koda/common/utils'
+import { checkAndCreateDir, checkFile, joinPath } from '@koda/nodejs'
+import { createSimpleLogcat, readLastLines } from '@koda/nodejs/logs'
 
 import { appLogEvent } from './event'
 
-const createLogcat = (logType: AnyListen.LogType) => {
+const createLogcat = (logType: Koda.LogType) => {
   let log: ((message: string) => void) | null = null
   const cache: string[] = []
-  const sendLog = (type: AnyListen.Extension.LogInfo['type'], messages: unknown[]) => {
-    const info: AnyListen.LogInfo = {
+  const sendLog = (type: Koda.Extension.LogInfo['type'], messages: unknown[]) => {
+    const info: Koda.LogInfo = {
       type,
       timestamp: Date.now(),
       logType,
@@ -75,7 +75,7 @@ const createLogcat = (logType: AnyListen.LogType) => {
     },
   }
 }
-export const logs: Record<AnyListen.LogType, ReturnType<typeof createLogcat>> = {
+export const logs: Record<Koda.LogType, ReturnType<typeof createLogcat>> = {
   App: createLogcat('App'),
   ExtensionService: createLogcat('ExtensionService'),
   ProxyService: createLogcat('ProxyService'),

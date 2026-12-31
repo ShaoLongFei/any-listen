@@ -1,8 +1,8 @@
 import type { WriteStream } from 'node:fs'
 import { SharedDownloadCache } from './cache'
 
-import { createCache } from '@any-listen/common/cache'
-import type { Options } from '@any-listen/nodejs/request'
+import { createCache } from '@koda/common/cache'
+import type { Options } from '@koda/nodejs/request'
 
 export const proxyServerState = {
   proxyHost: '',

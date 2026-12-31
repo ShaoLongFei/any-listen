@@ -5,7 +5,7 @@
   import { extI18n } from '@/modules/extension/i18n'
   import { openUrl } from '@/shared/ipc/app'
   import { isUrl } from '@/shared'
-  import { CANCELED_ERROR_MSG } from '@any-listen/common/constants'
+  import { CANCELED_ERROR_MSG } from '@koda/common/constants'
 
   let {
     onafterleave,
@@ -16,7 +16,7 @@
   let visible = $state(false)
   let select = $state(false)
   let message = $state<[string, string]>(['', ''])
-  let buttons = $state<readonly AnyListen.IPCCommon.MessageButton[]>([])
+  let buttons = $state<readonly Koda.IPCCommon.MessageButton[]>([])
   let extId = $state('')
   let promise: [(result: number) => void, (error: Error) => void] | null = null
   let extensionName = $derived.by(() => {
@@ -29,7 +29,7 @@
     visible = false
   }
 
-  const handleComfirm = (btn: AnyListen.IPCCommon.MessageButton) => {
+  const handleComfirm = (btn: Koda.IPCCommon.MessageButton) => {
     if (btn.link && isUrl(btn.link)) {
       void openUrl(btn.link)
     }
@@ -42,7 +42,7 @@
   }
   export const show = async (
     _extId: string,
-    _buttons: readonly AnyListen.IPCCommon.MessageButton[],
+    _buttons: readonly Koda.IPCCommon.MessageButton[],
     _title?: string,
     _message?: string,
     _select?: boolean

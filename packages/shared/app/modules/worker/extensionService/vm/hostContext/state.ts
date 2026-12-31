@@ -1,10 +1,10 @@
 export interface VMState {
-  extension: AnyListen.Extension.Extension
+  extension: Koda.Extension.Extension
   key: string
-  vmContext: AnyListen.ExtensionVM.VMContext
-  preloadFuncs: AnyListen.PreloadFuncs
+  vmContext: Koda.ExtensionVM.VMContext
+  preloadFuncs: Koda.PreloadFuncs
   unsubscribeEvents: Array<() => void>
-  logcat: (info: AnyListen.Extension.LogInfo) => void
+  logcat: (info: Koda.Extension.LogInfo) => void
   handleTimeout: (id: string) => void
 }
 

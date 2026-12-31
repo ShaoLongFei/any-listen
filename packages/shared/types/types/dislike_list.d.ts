@@ -1,4 +1,4 @@
-declare namespace AnyListen {
+declare namespace Koda {
   namespace Dislike {
     // interface ListItemMusicText {
     //   id?: string
@@ -10,7 +10,7 @@ declare namespace AnyListen {
     //   id?: number
     //   type: 'musicId'
     //   musicId: string
-    //   meta: AnyListen.Music.MusicInfo
+    //   meta: Koda.Music.MusicInfo
     // }
     // type ListItem = ListItemMusicText
     // type ListItem = string
@@ -28,7 +28,7 @@ declare namespace AnyListen {
       names: string[]
       musicNames: string[]
       singerNames: string[]
-      // list: AnyListen.Dislike.ListItem[]
+      // list: Koda.Dislike.ListItem[]
       rules: DislikeRules
     }
 

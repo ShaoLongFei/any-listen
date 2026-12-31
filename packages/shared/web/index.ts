@@ -1,8 +1,8 @@
-import { throttle } from '@any-listen/common/common'
-import { API_PREFIX, PROXY_URL_PATH } from '@any-listen/common/constants'
-import { normalizeCoverUrl } from '@any-listen/common/coverUrl'
-import { buildRealPublicPath } from '@any-listen/common/tools'
-import { isUrl } from '@any-listen/common/utils'
+import { throttle } from '@koda/common/common'
+import { API_PREFIX, PROXY_URL_PATH } from '@koda/common/constants'
+import { normalizeCoverUrl } from '@koda/common/coverUrl'
+import { buildRealPublicPath } from '@koda/common/tools'
+import { isUrl } from '@koda/common/utils'
 
 export const onDomSizeChanged = (dom: HTMLElement, onChanged: (width: number, height: number) => void) => {
   // 使用 ResizeObserver 监听大小变化

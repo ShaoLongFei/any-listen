@@ -61,13 +61,13 @@
 //   sendDesktopLyricInfo({ action: 'set_stop' })
 // }
 
-// const sendDesktopLyricInfo = (info: AnyListen.DesktopLyric.LyricActions, transferList?: Transferable[]) => {
+// const sendDesktopLyricInfo = (info: Koda.DesktopLyric.LyricActions, transferList?: Transferable[]) => {
 //   if (desktopLyricPort == null) return
 //   if (transferList) desktopLyricPort.postMessage(info, transferList)
 //   else desktopLyricPort.postMessage(info)
 // }
 
-// const handleDesktopLyricMessage = (action: AnyListen.DesktopLyric.ViewMainActions) => {
+// const handleDesktopLyricMessage = (action: Koda.DesktopLyric.ViewMainActions) => {
 //   switch (action) {
 //     case 'get_info':
 //       sendDesktopLyricInfo({

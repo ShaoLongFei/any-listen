@@ -44,7 +44,7 @@ const setPlaybackRate = (rate: number) => {
   else setTimeout(setTime)
 }
 
-const setLyric = (lyricInfo?: Omit<AnyListen.Music.LyricInfo, 'id' | 'name' | 'singer' | 'interval'>) => {
+const setLyric = (lyricInfo?: Omit<Koda.Music.LyricInfo, 'id' | 'name' | 'singer' | 'interval'>) => {
   if (!playerState.musicInfo.id) return
   lyricInfo ||= {
     lyric: playerState.musicInfo.lrc ?? '',
@@ -77,7 +77,7 @@ const watchSettings = [
   'player.isShowLyricRoma',
   'player.isSwapLyricTranslationAndRoma',
   'player.isPlayAwlrc',
-] satisfies Array<keyof AnyListen.AppSetting>
+] satisfies Array<keyof Koda.AppSetting>
 
 const init = () => {
   setLyric()

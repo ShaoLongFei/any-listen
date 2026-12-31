@@ -1,4 +1,4 @@
-import { buildMusicName } from '@any-listen/common/tools'
+import { buildMusicName } from '@koda/common/tools'
 
 import { onRelease } from '@/modules/app/shared'
 import { settingState } from '@/modules/setting/store/state'

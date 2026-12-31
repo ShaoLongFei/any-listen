@@ -1,3 +1,3 @@
-import SingleEvent from '@any-listen/web/SimpleSingleEvent'
+import SingleEvent from '@koda/web/SimpleSingleEvent'
 
-export const extensionEvent = new SingleEvent<[action: AnyListen.IPCExtension.EventExtension]>()
+export const extensionEvent = new SingleEvent<[action: Koda.IPCExtension.EventExtension]>()

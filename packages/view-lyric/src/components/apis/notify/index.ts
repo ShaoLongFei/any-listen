@@ -22,7 +22,7 @@ export const showNotify = (message?: string, duration = 3, textSelect?: boolean)
   app.show(message, duration, textSelect)
 }
 
-export const showNotifyBox = async (extId: string, key: string, options: AnyListen.IPCCommon.MessageDialogOptions) => {
+export const showNotifyBox = async (extId: string, key: string, options: Koda.IPCCommon.MessageDialogOptions) => {
   if (!options.detail) return 0
   const release = () => {
     app.hide(id)

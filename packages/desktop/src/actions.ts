@@ -1,4 +1,4 @@
-import Action from '@any-listen/common/Action'
+import Action from '@koda/common/Action'
 
 import { appActions } from './app'
 import { playerActions } from './modules/player'

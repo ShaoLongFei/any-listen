@@ -1,4 +1,4 @@
-declare namespace AnyListen {
+declare namespace Koda {
   namespace HotKey {
     interface HotKeyConfig {
       enable: boolean

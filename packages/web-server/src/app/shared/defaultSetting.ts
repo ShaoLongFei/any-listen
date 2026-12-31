@@ -1,4 +1,4 @@
-import defaultSetting from '@any-listen/common/defaultSetting'
+import defaultSetting from '@koda/common/defaultSetting'
 // import path from 'node:path'
 
 defaultSetting['common.windowSizeId'] = 2

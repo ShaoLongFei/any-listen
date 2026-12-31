@@ -1,4 +1,4 @@
-import { IPC_CHANNEL_NAMES } from '@any-listen/common/constants'
+import { IPC_CHANNEL_NAMES } from '@koda/common/constants'
 import { createMessage2Call } from 'message2call'
 
 import { onSettingChanged } from '@/modules/setting/shared'
@@ -6,7 +6,7 @@ import { onSettingChanged } from '@/modules/setting/shared'
 import { desktopLyricDestroyedEvent, desktopLyricInitedEvent } from './event'
 import { exposeObj } from './exposeObj'
 
-let msg2call: ReturnType<typeof createMessage2Call<AnyListen.IPCWinLyricActions.IPCWinLyricActions>> | null = null
+let msg2call: ReturnType<typeof createMessage2Call<Koda.IPCWinLyricActions.IPCWinLyricActions>> | null = null
 
 const heartbeatTools = {
   port: null as MessagePort | null,
@@ -68,7 +68,7 @@ const heartbeatTools = {
 
 const handleNewLyricWindow = (port: MessagePort) => {
   heartbeatTools.stop()
-  msg2call = createMessage2Call<AnyListen.IPCWinLyricActions.IPCWinLyricActions>({
+  msg2call = createMessage2Call<Koda.IPCWinLyricActions.IPCWinLyricActions>({
     exposeObj,
     isSendErrorStack: true,
     timeout: 0,
@@ -105,9 +105,9 @@ const _ipc = new Proxy(
   {},
   {
     get(target, property, receiver) {
-      return msg2call?.remote[property as keyof AnyListen.IPCWinLyricActions.IPCWinLyricActions] ?? (() => {})
+      return msg2call?.remote[property as keyof Koda.IPCWinLyricActions.IPCWinLyricActions] ?? (() => {})
     },
   }
-) as AnyListen.IPCWinLyricActions.IPCWinLyricActions
+) as Koda.IPCWinLyricActions.IPCWinLyricActions
 
 export { _ipc as ipc }

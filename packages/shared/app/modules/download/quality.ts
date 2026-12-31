@@ -22,21 +22,21 @@ const sanitizeExt = (ext: string, fallback: string): string => {
 
 export const qualityRank = (q: string): number => QUALITY_RANK.get(normalizeQuality(q)) ?? 0
 
-export const maxQuality = (a: string, b: string): AnyListen.DownloadV2.DownloadQuality => {
+export const maxQuality = (a: string, b: string): Koda.DownloadV2.DownloadQuality => {
   const normA = normalizeQuality(a)
   const normB = normalizeQuality(b)
   const rankA = QUALITY_RANK.get(normA) ?? 0
   const rankB = QUALITY_RANK.get(normB) ?? 0
   if (rankA === 0 && rankB === 0) return '128k'
-  return (rankA >= rankB ? normA : normB) as AnyListen.DownloadV2.DownloadQuality
+  return (rankA >= rankB ? normA : normB) as Koda.DownloadV2.DownloadQuality
 }
 
 export const qualityFallbackChain = (
-  requested: AnyListen.DownloadV2.DownloadQuality
-): AnyListen.DownloadV2.DownloadQuality[] => {
+  requested: Koda.DownloadV2.DownloadQuality
+): Koda.DownloadV2.DownloadQuality[] => {
   const rank = qualityRank(requested)
   if (rank === 0) return ['128k']
-  const chain: AnyListen.DownloadV2.DownloadQuality[] = []
+  const chain: Koda.DownloadV2.DownloadQuality[] = []
   for (let i = DOWNLOAD_QUALITIES.length - 1; i >= 0; i--) {
     const q = DOWNLOAD_QUALITIES[i]
     if (qualityRank(q) <= rank) chain.push(q)
@@ -46,7 +46,7 @@ export const qualityFallbackChain = (
 
 export const isSafeAssetFileKey = (fileKey: string): boolean => SAFE_ASSET_FILE_KEY_RE.test(fileKey)
 
-export const buildDownloadTrackKey = (musicInfo: AnyListen.Music.MusicInfo): string => {
+export const buildDownloadTrackKey = (musicInfo: Koda.Music.MusicInfo): string => {
   const source = musicInfo.meta.source
   const musicId = (musicInfo.meta.musicId ?? '').trim() || (musicInfo.id ?? '').trim()
   return `${source}:${musicId}`

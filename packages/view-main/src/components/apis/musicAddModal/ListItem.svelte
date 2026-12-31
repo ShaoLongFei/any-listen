@@ -9,7 +9,7 @@
     disabled = false,
     onclick,
   }: {
-    listinfo: AnyListen.List.MyListInfo
+    listinfo: Koda.List.MyListInfo
     picstyle: string
     disabled?: boolean
     onclick: () => void

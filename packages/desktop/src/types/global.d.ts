@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/naming-convention */
-declare namespace AnyListen {
+declare namespace Koda {
   interface CmdParams {
     /**
      * 搜索，启动软件时自动在搜索框搜索指定的内容，例如：-search="突然的自我 - 伍佰"
@@ -42,7 +42,7 @@ declare namespace AnyListen {
     odt?: boolean
   }
 
-  // type QualityList = Partial<Record<AnyListen.Source, AnyListen.Quality[]>>
+  // type QualityList = Partial<Record<Koda.Source, Koda.Quality[]>>
 
   interface EnvParams {
     cmdParams: CmdParams

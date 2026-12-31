@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 
-import { getFileType } from '@any-listen/common/tools'
+import { getFileType } from '@koda/common/tools'
 
 import { getSettings } from '../../common'
 import { resolveDownloadedPlaybackUrl, tryGetDownloadManager } from '../download/playbackAsset'
@@ -37,14 +37,14 @@ export const preparationSession = (connection: object, onClose: (release: () => 
   return scope
 }
 
-export const setSessionPrefetch = (scope: string, owner: string, tracks: AnyListen.Music.MusicInfo[]) => {
+export const setSessionPrefetch = (scope: string, owner: string, tracks: Koda.Music.MusicInfo[]) => {
   const settings = getSettings()
   scheduler.set(scope, owner, settings['player.audioPrefetch'] ? tracks : [], settings['player.playQuality'])
 }
 
-export const sessionPreparation = (scope: string, track: AnyListen.Music.MusicInfo) => scheduler.status(scope, track, getSettings()['player.playQuality'])
+export const sessionPreparation = (scope: string, track: Koda.Music.MusicInfo) => scheduler.status(scope, track, getSettings()['player.playQuality'])
 
-export const sessionPreparedUrl = (scope: string, track: AnyListen.Music.MusicInfo) => scheduler.peek(scope, track, getSettings()['player.playQuality'])
+export const sessionPreparedUrl = (scope: string, track: Koda.Music.MusicInfo) => scheduler.peek(scope, track, getSettings()['player.playQuality'])
 
 export const clearPreparedAudio = () => scheduler.clear()
 
@@ -67,8 +67,8 @@ const beginForegroundPlayback = () => {
 
 export const sessionMusicUrl = async (
   scope: string,
-  info: AnyListen.IPCMusic.GetMusicUrlInfo,
-  fallback: (info: AnyListen.IPCMusic.GetMusicUrlInfo) => Promise<AnyListen.IPCMusic.MusicUrlInfo>,
+  info: Koda.IPCMusic.GetMusicUrlInfo,
+  fallback: (info: Koda.IPCMusic.GetMusicUrlInfo) => Promise<Koda.IPCMusic.MusicUrlInfo>,
   onStage?: (stage: AudioResolveStage) => void
 ) => {
   const startedAt = Date.now()

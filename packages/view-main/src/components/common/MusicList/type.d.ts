@@ -1,11 +1,11 @@
 export interface MenuSelectInfo {
   listId: string
-  musicInfo: AnyListen.Music.MusicInfo
-  selectedList: AnyListen.Music.MusicInfo[]
+  musicInfo: Koda.Music.MusicInfo
+  selectedList: Koda.Music.MusicInfo[]
   onRemoveAllSelected: () => void
 }
 
-interface ListInfoBase<T extends 'default' | AnyListen.List.UserListType> {
+interface ListInfoBase<T extends 'default' | Koda.List.UserListType> {
   id: string
   name: string
   pic?: string

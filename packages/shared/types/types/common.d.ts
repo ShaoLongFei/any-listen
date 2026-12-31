@@ -1,7 +1,7 @@
-import type { Locale as _Locale } from '@any-listen/i18n'
+import type { Locale as _Locale } from '@koda/i18n'
 
 declare global {
-  namespace AnyListen {
+  namespace Koda {
     type BuildTarget = 'desktop' | 'web'
 
     type ClientType = 'desktop' | 'web' | 'mobile'

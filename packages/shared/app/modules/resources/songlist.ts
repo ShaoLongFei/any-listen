@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unnecessary-condition */
 
-import { deduplicationList } from '@any-listen/common/tools'
+import { deduplicationList } from '@koda/common/tools'
 
 import { services } from '../resources/shared'
 
@@ -10,7 +10,7 @@ export const songlistSorts = async ({
 }: {
   extensionId: string
   source: string
-}): Promise<AnyListen.Resource.TagItem[]> => {
+}): Promise<Koda.Resource.TagItem[]> => {
   return services.extensionSerive
     .resourceAction('songlistSorts', {
       extensionId,
@@ -28,7 +28,7 @@ export const songlistTags = async ({
 }: {
   extensionId: string
   source: string
-}): Promise<AnyListen.IPCExtension.SonglistTagResult> => {
+}): Promise<Koda.IPCExtension.SonglistTagResult> => {
   return services.extensionSerive
     .resourceAction('songlistTags', {
       extensionId,
@@ -57,7 +57,7 @@ export const songlist = async ({
   tag: string
   page: number
   limit?: number
-}): Promise<AnyListen.IPCResource.SonglistListResult> => {
+}): Promise<Koda.IPCResource.SonglistListResult> => {
   return services.extensionSerive
     .resourceAction('songlist', {
       extensionId,
@@ -90,7 +90,7 @@ export const songlistSearch = async ({
   keyword: string
   page: number
   limit?: number
-}): Promise<AnyListen.IPCResource.SonglistListResult> => {
+}): Promise<Koda.IPCResource.SonglistListResult> => {
   // console.log(extensionId, source, artist, page, limit)
   if (!keyword.trim().length) {
     return {
@@ -131,7 +131,7 @@ export const songlistDetail = async ({
   id: string
   page: number
   limit?: number
-}): Promise<AnyListen.IPCResource.SonglistDetailResult> => {
+}): Promise<Koda.IPCResource.SonglistDetailResult> => {
   return services.extensionSerive
     .resourceAction('songlistDetail', {
       extensionId,
@@ -156,9 +156,9 @@ export const songlistDetailAll = async (
   extensionId: string,
   source: string,
   id: string
-): Promise<AnyListen.Music.MusicInfoOnline[]> => {
+): Promise<Koda.Music.MusicInfoOnline[]> => {
   let limit = 10000
-  const loadData = async (page: number): Promise<AnyListen.IPCResource.SonglistDetailResult> => {
+  const loadData = async (page: number): Promise<Koda.IPCResource.SonglistDetailResult> => {
     return songlistDetail({
       extensionId,
       source,

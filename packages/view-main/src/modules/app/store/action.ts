@@ -32,7 +32,7 @@ export const sendRelease = () => {
   appEvent.release()
 }
 
-export const scrollListTo = (listId: string, source: AnyListen.Player.SourceType, musicInfo: AnyListen.Music.MusicInfo) => {
+export const scrollListTo = (listId: string, source: Koda.Player.SourceType, musicInfo: Koda.Music.MusicInfo) => {
   let urlParams: {
     base: string
     path: string
@@ -40,12 +40,12 @@ export const scrollListTo = (listId: string, source: AnyListen.Player.SourceType
   if (source === 'songlist') {
     urlParams = {
       base: '/online',
-      path: `/online/songlist?${urlParamKeyMap.source}=${encodeURIComponent((musicInfo as AnyListen.Music.MusicInfoOnline).meta.source)}&id=${encodeURIComponent(listId)}&mid=${encodeURIComponent(musicInfo.id)}`,
+      path: `/online/songlist?${urlParamKeyMap.source}=${encodeURIComponent((musicInfo as Koda.Music.MusicInfoOnline).meta.source)}&id=${encodeURIComponent(listId)}&mid=${encodeURIComponent(musicInfo.id)}`,
     }
   } else if (source === 'topSongs') {
     urlParams = {
       base: '/online',
-      path: `/online/topSongs?${urlParamKeyMap.source}=${encodeURIComponent((musicInfo as AnyListen.Music.MusicInfoOnline).meta.source)}&id=${encodeURIComponent(listId)}&mid=${encodeURIComponent(musicInfo.id)}`,
+      path: `/online/topSongs?${urlParamKeyMap.source}=${encodeURIComponent((musicInfo as Koda.Music.MusicInfoOnline).meta.source)}&id=${encodeURIComponent(listId)}&mid=${encodeURIComponent(musicInfo.id)}`,
     }
   } else if (source === 'search') {
     const searchInfo = parseRequestKey(listId)

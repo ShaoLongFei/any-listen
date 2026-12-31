@@ -3,7 +3,7 @@
   import Item from './Item.svelte'
   import type { NotifyItem } from './shared'
   import { onMount } from 'svelte'
-  import { onDomSizeChanged } from '@any-listen/web'
+  import { onDomSizeChanged } from '@koda/web'
 
   let notifys = $state.raw<NotifyItem[]>([])
   let queue: NotifyItem[] = []

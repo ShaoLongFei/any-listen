@@ -4,7 +4,7 @@
     active = false,
     onpick,
   }: {
-    command: AnyListen.Extension.Command
+    command: Koda.Extension.Command
     active?: boolean
     onpick: (command: string) => void
   } = $props()

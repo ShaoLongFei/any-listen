@@ -3,12 +3,12 @@ import { compareVersions } from '@/shared'
 import { extensionEvent } from './event'
 import { type InitState, extensionState } from './state'
 
-export const setList = (list: AnyListen.Extension.Extension[]) => {
+export const setList = (list: Koda.Extension.Extension[]) => {
   extensionState.extensionList = list
   extensionEvent.listChanged(true)
 }
 
-export const addExtension = (ext: AnyListen.Extension.Extension) => {
+export const addExtension = (ext: Koda.Extension.Extension) => {
   extensionState.extensionList.unshift(ext)
   extensionEvent.listChanged(true)
 }
@@ -20,7 +20,7 @@ export const removeExtension = (id: string) => {
   extensionEvent.listChanged(true)
 }
 
-export const updateExtension = (ext: AnyListen.Extension.Extension) => {
+export const updateExtension = (ext: Koda.Extension.Extension) => {
   const index = extensionState.extensionList.findIndex((e) => e.id == ext.id)
   if (index < 0) return
   extensionState.extensionList.splice(index, 1, ext)
@@ -84,13 +84,13 @@ export const setStatus = (status: InitState['status']) => {
   extensionEvent.statusChanged(status)
 }
 
-export const setResourceList = (list: AnyListen.Extension.ResourceList) => {
+export const setResourceList = (list: Koda.Extension.ResourceList) => {
   extensionState.resourceList = list
   extensionEvent.resourceListUpdated(list)
 }
 
-export const setOnlineExtension = (list: AnyListen.IPCExtension.RemoteOnlineListItem[]) => {
-  const extMap = new Map<string, AnyListen.Extension.Extension>()
+export const setOnlineExtension = (list: Koda.IPCExtension.RemoteOnlineListItem[]) => {
+  const extMap = new Map<string, Koda.Extension.Extension>()
   for (const ext of extensionState.extensionList) extMap.set(ext.id, ext)
 
   extensionState.onlineExtensionList = list.map((item) => {
@@ -107,7 +107,7 @@ export const setOnlineExtension = (list: AnyListen.IPCExtension.RemoteOnlineList
   extensionEvent.onlineExtensionListUpdated(extensionState.onlineExtensionList)
 }
 
-export const setNewVersionInfo = (info: AnyListen.IPCExtension.EventVersionInfoUpdated) => {
+export const setNewVersionInfo = (info: Koda.IPCExtension.EventVersionInfoUpdated) => {
   extensionState.newVersionInfo = info
   extensionEvent.newVersionInfoUpdated(info)
 }

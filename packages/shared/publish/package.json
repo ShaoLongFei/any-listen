@@ -5,8 +5,8 @@
     "pub": "node index.ts"
   },
   "devDependencies": {
-    "@any-listen/eslint": "workspace:@shared/eslint@*",
-    "@any-listen/nodejs": "workspace:@shared/nodejs@*",
-    "@any-listen/types": "workspace:@shared/types@*"
+    "@koda/eslint": "workspace:@shared/eslint@*",
+    "@koda/nodejs": "workspace:@shared/nodejs@*",
+    "@koda/types": "workspace:@shared/types@*"
   }
 }

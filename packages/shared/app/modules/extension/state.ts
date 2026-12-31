@@ -1,8 +1,8 @@
 export const extensionState: {
   extensionDir: string
   crashMessage: string | null
-  // extensionList: AnyListen.Extension.Extension[]
-  resources: AnyListen.Extension.ResourceList
+  // extensionList: Koda.Extension.Extension[]
+  resources: Koda.Extension.ResourceList
 } = {
   extensionDir: '',
   crashMessage: null,

@@ -1,4 +1,4 @@
-import { createPlayMusicInfo } from '@any-listen/common/tools'
+import { createPlayMusicInfo } from '@koda/common/tools'
 
 import { onRelease } from '@/modules/app/shared'
 import { hasDislike } from '@/modules/dislikeList/store/actions'
@@ -66,7 +66,7 @@ const throttleListChangeSync = throttle(async () => {
     return
   }
 
-  const musicMap = new Map<string, AnyListen.Player.PlayMusicInfo>()
+  const musicMap = new Map<string, Koda.Player.PlayMusicInfo>()
   const newList = playerState.playList.filter((m) => {
     if (!m.playLater) musicMap.set(m.itemId, m)
     return m.playLater
@@ -107,22 +107,22 @@ const handleListChangeSync = (listIds: string[]) => {
 }
 
 const buildMusicInfoMapId = (
-  musicInfo: AnyListen.Music.MusicInfo,
+  musicInfo: Koda.Music.MusicInfo,
   listId: string | null,
-  source: AnyListen.Player.SourceType | null
+  source: Koda.Player.SourceType | null
 ) => {
   return `${listId}.${source}.${musicInfo.id}`
 }
 const updatedMusicInfos = new Map<
   string,
-  { musicInfo: AnyListen.Music.MusicInfo; listId: string | null; source: AnyListen.Player.SourceType | null }
+  { musicInfo: Koda.Music.MusicInfo; listId: string | null; source: Koda.Player.SourceType | null }
 >()
 const updatedMusicPics = new Map<
   string,
-  { musicInfo: AnyListen.Music.MusicInfo; listId: string | null; source: AnyListen.Player.SourceType | null }
+  { musicInfo: Koda.Music.MusicInfo; listId: string | null; source: Koda.Player.SourceType | null }
 >()
 const throttleListMusicUpdateSync = throttle(async () => {
-  const updatedInfos: AnyListen.Player.PlayMusicInfo[] = []
+  const updatedInfos: Koda.Player.PlayMusicInfo[] = []
   for (const m of playerState.playList) {
     const id = buildMusicInfoMapId(m.musicInfo, m.listId, m.source)
     const targetInfo = updatedMusicInfos.get(id)
@@ -146,7 +146,7 @@ const throttleListMusicUpdateSync = throttle(async () => {
   console.log('throttleListSync updatePlayListMusic')
   await updatePlayListMusic(updatedInfos)
 }, 500)
-const handleListInfoUpdateSync = (updateInfo: Map<string, AnyListen.Music.MusicInfo[]>) => {
+const handleListInfoUpdateSync = (updateInfo: Map<string, Koda.Music.MusicInfo[]>) => {
   const targetListId = playerState.playInfo.listId
   if (!targetListId) return
   console.log('handleListInfoUpdateSync')
@@ -162,9 +162,9 @@ const handleListInfoUpdateSync = (updateInfo: Map<string, AnyListen.Music.MusicI
   throttleListMusicUpdateSync()
 }
 const handleMusicPicUpdateSync = (
-  musicInfo: AnyListen.Music.MusicInfo,
+  musicInfo: Koda.Music.MusicInfo,
   listId: string | null = null,
-  source: AnyListen.Player.SourceType | null = null
+  source: Koda.Player.SourceType | null = null
 ) => {
   updatedMusicPics.set(buildMusicInfoMapId(musicInfo, listId, source), {
     musicInfo,

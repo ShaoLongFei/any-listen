@@ -1,5 +1,5 @@
-import { collectCandidateCoverUrls } from '@any-listen/common/coverUrl'
-import { buildUrl } from '@any-listen/web'
+import { collectCandidateCoverUrls } from '@koda/common/coverUrl'
+import { buildUrl } from '@koda/web'
 
 export interface ImageAttempt {
   /** Final URL assigned to `<img src>`. */

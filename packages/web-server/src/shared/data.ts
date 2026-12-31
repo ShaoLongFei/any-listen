@@ -2,8 +2,8 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 
-import { throttle } from '@any-listen/common/utils'
-import { toSha512 } from '@any-listen/nodejs'
+import { throttle } from '@koda/common/utils'
+import { toSha512 } from '@koda/nodejs'
 
 import { File } from '@/shared/constants'
 
@@ -83,14 +83,14 @@ export const getLoginPassword = () => {
   return global.anylisten.config.password
 }
 
-type ClientInfo = AnyListen.LoginDevice
+type ClientInfo = Koda.LoginDevice
 let clientInfos: ClientInfo[]
 const saveClientInfoThrottle = throttle(() => {
   fs.writeFile(clientInfoFilePath, JSON.stringify(clientInfos), 'utf8', (err) => {
     if (err) console.error(err)
   })
 })
-export const createClientInfo = (ctx: AnyListen.RequestContext, accountId?: string): ClientInfo => {
+export const createClientInfo = (ctx: Koda.RequestContext, accountId?: string): ClientInfo => {
   const clientId = randomUUID()
   return {
     clientId,

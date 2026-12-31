@@ -1,4 +1,4 @@
-import { getDocumentHidden, onVisibilityChange } from '@any-listen/web'
+import { getDocumentHidden, onVisibilityChange } from '@koda/web'
 
 import { onRelease } from '@/modules/app/shared'
 import { commandEvent } from '@/modules/command/event'

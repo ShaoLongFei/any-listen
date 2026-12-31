@@ -13,7 +13,7 @@
   } = $props()
 
   let visible = $state(false)
-  let musicInfo = $state.raw<AnyListen.Music.MusicInfo | null>(null)
+  let musicInfo = $state.raw<Koda.Music.MusicInfo | null>(null)
   let selectedNum = $state(0)
 
   let input = $state<ComponentExports<typeof Input> | null>(null)
@@ -58,7 +58,7 @@
     handleClose()
   }
 
-  export const show = async (_musicInfo: AnyListen.Music.MusicInfo | null, _selectedNum = 0) => {
+  export const show = async (_musicInfo: Koda.Music.MusicInfo | null, _selectedNum = 0) => {
     resolveShow?.(null)
     resolveShow = null
     musicInfo = _musicInfo

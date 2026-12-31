@@ -1,12 +1,12 @@
 {
-  "extends": "@any-listen/eslint/tsconfig.node.json",
+  "extends": "@koda/eslint/tsconfig.node.json",
   "compilerOptions": {
     "moduleResolution": "Bundler",
     "declaration": false,
     "noEmit": true,
     "allowImportingTsExtensions": true,
     "rootDir": "./",
-    "types": ["@any-listen/types", "../scripts/node_modules/vite/client"]
+    "types": ["@koda/types", "../scripts/node_modules/vite/client"]
   },
   "exclude": [
     "node_modules",

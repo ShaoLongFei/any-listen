@@ -1,11 +1,11 @@
 import type { PreloadRemoteChannels } from '.'
 
-export const createExposeDownload = (client: AnyListen.IPC.ClientIPC) => {
+export const createExposeDownload = (client: Koda.IPC.ClientIPC) => {
   return {
     async downloadStateChanged(_event, overview) {
       return client.downloadStateChanged(overview)
     },
-  } satisfies Partial<AnyListen.IPC.ClientIPCActions<unknown>>
+  } satisfies Partial<Koda.IPC.ClientIPCActions<unknown>>
 }
 
 export const createClientDownload = (channels: PreloadRemoteChannels) => {
@@ -50,5 +50,5 @@ export const createClientDownload = (channels: PreloadRemoteChannels) => {
     async downloadDetachTrackFromCollection(collectionId, trackKey) {
       return download.downloadDetachTrackFromCollection(collectionId, trackKey)
     },
-  } satisfies Partial<AnyListen.IPC.ServerIPC>
+  } satisfies Partial<Koda.IPC.ServerIPC>
 }

@@ -1,5 +1,5 @@
-import SingleEvent from '@any-listen/web/SimpleSingleEvent'
+import SingleEvent from '@koda/web/SimpleSingleEvent'
 
-export const hotKeyEnabledEvent = new SingleEvent<[info: AnyListen.HotKey.Enable]>()
+export const hotKeyEnabledEvent = new SingleEvent<[info: Koda.HotKey.Enable]>()
 
-export const hotKeyConfigUpdatedEvent = new SingleEvent<[config: AnyListen.HotKey.Config]>()
+export const hotKeyConfigUpdatedEvent = new SingleEvent<[config: Koda.HotKey.Config]>()

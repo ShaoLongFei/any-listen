@@ -1,7 +1,7 @@
 import { clearMusicInfo, countMusicInfo, deleteMusicInfo, inertMusicInfo, queryMusicInfo } from './dbHelper'
 import type { MusicInfoOtherSource } from './statements'
 
-const toDBMusicInfo = (id: string, musicInfos: AnyListen.Music.MusicInfo[]): MusicInfoOtherSource[] => {
+const toDBMusicInfo = (id: string, musicInfos: Koda.Music.MusicInfo[]): MusicInfoOtherSource[] => {
   let now = Date.now()
   return musicInfos.map((info, index) => {
     return {
@@ -22,7 +22,7 @@ const toDBMusicInfo = (id: string, musicInfos: AnyListen.Music.MusicInfo[]): Mus
  * @param id 歌曲id
  * @returns 歌词信息
  */
-export const getMusicInfoOtherSource = (id: string): AnyListen.Music.MusicInfoOnline[] => {
+export const getMusicInfoOtherSource = (id: string): Koda.Music.MusicInfoOnline[] => {
   const list = queryMusicInfo(id)
     .sort((a, b) => a.order - b.order)
     .map((info) => {
@@ -32,7 +32,7 @@ export const getMusicInfoOtherSource = (id: string): AnyListen.Music.MusicInfoOn
         singer: info.singer,
         interval: info.interval,
         meta: JSON.parse(info.meta),
-      } satisfies AnyListen.Music.MusicInfoOnline
+      } satisfies Koda.Music.MusicInfoOnline
     })
 
   return list
@@ -43,7 +43,7 @@ export const getMusicInfoOtherSource = (id: string): AnyListen.Music.MusicInfoOn
  * @param id 歌曲id
  * @param musicInfos 歌词信息
  */
-export const musicInfoOtherSourceAdd = (id: string, musicInfos: AnyListen.Music.MusicInfoOnline[]) => {
+export const musicInfoOtherSourceAdd = (id: string, musicInfos: Koda.Music.MusicInfoOnline[]) => {
   inertMusicInfo(toDBMusicInfo(id, musicInfos))
 }
 

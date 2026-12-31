@@ -2,13 +2,13 @@ import defaultSetting from '@/app/shared/defaultSetting'
 
 export const appState: {
   machineId: string
-  envParams: AnyListen.EnvParams
+  envParams: Koda.EnvParams
   staticPath: string
   dataPath: string
   cacheDataPath: string
   tempDataPath: string
-  version: AnyListen.CurrentVersionInfo
-  appSetting: AnyListen.AppSetting
+  version: Koda.CurrentVersionInfo
+  appSetting: Koda.AppSetting
   shouldUseDarkColors: boolean
   proxy: {
     host: string

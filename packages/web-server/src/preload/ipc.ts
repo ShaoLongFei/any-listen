@@ -1,4 +1,4 @@
-import { IPC_CODE } from '@any-listen/common/constants'
+import { IPC_CODE } from '@koda/common/constants'
 
 import handleAuth, { initProxyUrlToken } from './auth'
 import { log, parseUrl } from './utils'
@@ -43,10 +43,10 @@ const disconnectServer = async (isResetStatus = true) =>
     })
 
 const handleConnect = async (
-  exposeObj: AnyListen.IPC.ClientIPCActions<IPCSocket>,
+  exposeObj: Koda.IPC.ClientIPCActions<IPCSocket>,
   host: string,
   authCode: string,
-  winType: AnyListen.IPC.WinType
+  winType: Koda.IPC.WinType
 ) => {
   // const hostInfo = await getSyncHost()
   // console.log(hostInfo)
@@ -65,10 +65,10 @@ const handleDisconnect = async () => {
 }
 
 const connect = async (
-  exposeObj: AnyListen.IPC.ClientIPCActions<IPCSocket>,
+  exposeObj: Koda.IPC.ClientIPCActions<IPCSocket>,
   host: string,
   authCode: string,
-  winType: AnyListen.IPC.WinType,
+  winType: Koda.IPC.WinType,
   onFailed: (message: string) => void,
   retryCount = 0
 ) => {
@@ -117,10 +117,10 @@ export const createIPC = ({
   onFailed,
   onLogout,
 }: {
-  exposeObj: AnyListen.IPC.ClientIPCActions<IPCSocket>
+  exposeObj: Koda.IPC.ClientIPCActions<IPCSocket>
   host: string
   authCode: string
-  winType: AnyListen.IPC.WinType
+  winType: Koda.IPC.WinType
   onConnected: (socket: IPCSocket) => void
   onDisconnected: () => void
   onFailed: (message: string) => void

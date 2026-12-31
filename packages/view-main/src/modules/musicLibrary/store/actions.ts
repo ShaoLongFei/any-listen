@@ -55,10 +55,10 @@ export const getUserLists = async () => {
   return commit.getAllList()
 }
 
-export const createUserList = async (position: number, info: AnyListen.List.UserListInfo) => {
+export const createUserList = async (position: number, info: Koda.List.UserListInfo) => {
   switch (info.type) {
     case 'general': {
-      const listInfo: AnyListen.List.GeneralListInfo = {
+      const listInfo: Koda.List.GeneralListInfo = {
         id: generateIdSimple(),
         type: info.type,
         name: info.name,
@@ -103,7 +103,7 @@ export const createUserList = async (position: number, info: AnyListen.List.User
   }
 }
 
-export const updateUserList = async (info: AnyListen.List.UserListInfo) => {
+export const updateUserList = async (info: Koda.List.UserListInfo) => {
   const targetList = musicLibraryState.userLists.find((l) => l.id === info.id)
   if (!targetList) return
   switch (targetList.type) {
@@ -143,11 +143,11 @@ export const updateUserListPosition = async (id: string, position: number) => {
   return updateUserListPositionFromRemote({ ids: [id], position })
 }
 
-export const addListMusics = async (id: string, musicInfos: AnyListen.Music.MusicInfo[]) => {
+export const addListMusics = async (id: string, musicInfos: Koda.Music.MusicInfo[]) => {
   return addListMusicsFromRemote({ id, musicInfos, addMusicLocationType: settingState.setting['list.addMusicLocationType'] })
 }
 
-export const moveListMusics = async (fromId: string, toId: string, musicInfos: AnyListen.Music.MusicInfo[]) => {
+export const moveListMusics = async (fromId: string, toId: string, musicInfos: Koda.Music.MusicInfo[]) => {
   return moveListMusicsFromRemote({
     fromId,
     toId,
@@ -167,15 +167,15 @@ export const removeListMusics = async (listId: string, ids: string[]) => {
   })
 }
 
-export const updateListMusic = async (listId: string, musicInfo: AnyListen.Music.MusicInfo) => {
+export const updateListMusic = async (listId: string, musicInfo: Koda.Music.MusicInfo) => {
   return updateListMusicsFromRemote([{ id: listId, musicInfo }]).catch((err: Error) => {
     showNotify(i18n.t('lists__music_update_failed', { err: err.message }))
     throw err
   })
 }
 
-const getListMusicsFromRemotePromiseMap = new Map<string, Promise<AnyListen.Music.MusicInfo[]>>()
-const handleGetListMusicsFromRemote = async (listId: string): Promise<AnyListen.Music.MusicInfo[]> => {
+const getListMusicsFromRemotePromiseMap = new Map<string, Promise<Koda.Music.MusicInfo[]>>()
+const handleGetListMusicsFromRemote = async (listId: string): Promise<Koda.Music.MusicInfo[]> => {
   if (getListMusicsFromRemotePromiseMap.has(listId)) return getListMusicsFromRemotePromiseMap.get(listId)!
   const promise = getListMusicsFromRemote(listId).finally(() => {
     getListMusicsFromRemotePromiseMap.delete(listId)
@@ -188,7 +188,7 @@ const handleGetListMusicsFromRemote = async (listId: string): Promise<AnyListen.
  * @param listId
  * @param forceUpdate 是否强制更新
  */
-export const getListMusics = async (listId: string | null, forceUpdate = false): Promise<AnyListen.Music.MusicInfo[]> => {
+export const getListMusics = async (listId: string | null, forceUpdate = false): Promise<Koda.Music.MusicInfo[]> => {
   if (!listId) return []
   if (!forceUpdate && musicLibraryState.allMusicList.has(listId)) return musicLibraryState.allMusicList.get(listId)!
   const list = await handleGetListMusicsFromRemote(listId).catch((err: Error) => {
@@ -202,7 +202,7 @@ export const getListMusics = async (listId: string | null, forceUpdate = false):
  * 获取列表内的歌曲
  * @param listId
  */
-export const getListMusicsSync = (listId: string | null): AnyListen.Music.MusicInfo[] => {
+export const getListMusicsSync = (listId: string | null): Koda.Music.MusicInfo[] => {
   if (!listId) return []
   return musicLibraryState.allMusicList.has(listId) ? musicLibraryState.allMusicList.get(listId)! : []
 }
@@ -224,8 +224,8 @@ export const getMusicExistListIds = async (musicInfoId: string): Promise<string[
   return getMusicExistListIdsFromRemote(musicInfoId)
 }
 
-let listPositionInfo: AnyListen.List.ListPositionInfo
-let waitSavePosInfo: AnyListen.List.ListPositionInfo = {}
+let listPositionInfo: Koda.List.ListPositionInfo
+let waitSavePosInfo: Koda.List.ListPositionInfo = {}
 const initListScrollPositionData = async () => {
   // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
   if (listPositionInfo) return

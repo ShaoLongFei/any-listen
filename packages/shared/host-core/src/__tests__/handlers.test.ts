@@ -2,9 +2,9 @@ import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import test from 'node:test'
 
-import { hotKeyEvent } from '@any-listen/app/modules/hotkey'
-import type { DBSeriveTypes } from '@any-listen/app/modules/worker/utils'
-import { DATA_KEYS, STORE_NAMES } from '@any-listen/common/constants'
+import { hotKeyEvent } from '@koda/app/modules/hotkey'
+import type { DBSeriveTypes } from '@koda/app/modules/worker/utils'
+import { DATA_KEYS, STORE_NAMES } from '@koda/common/constants'
 
 import { createMockHostAdapter } from '../adapter/mockAdapter'
 import { bindSharedServerPush, createExposeDiagnostics, createSharedMainHandlers } from '../handlers'
@@ -58,7 +58,7 @@ const createStubServices = (overrides: Partial<SharedHostModules> = {}): SharedH
         info: { time: 0, maxTime: 0, index: -1, historyIndex: -1, lastTrackId: null, isLinkedList: false },
         list: [],
         listId: null,
-        source: 'local' as AnyListen.Player.SourceType,
+        source: 'local' as Koda.Player.SourceType,
         historyList: [],
         isCollect: false,
       }),
@@ -92,7 +92,7 @@ const createStubServices = (overrides: Partial<SharedHostModules> = {}): SharedH
       restartExtensionHost: async () => {},
       loadLocalExtensions: async () => {},
       startExtensions: async () => {},
-      downloadAndParseExtension: async () => ({}) as AnyListen.Extension.Extension,
+      downloadAndParseExtension: async () => ({}) as Koda.Extension.Extension,
       installExtension: async (ext) => ext,
       updateExtension: async (ext) => ext,
       startExtension: async () => {},
@@ -106,7 +106,7 @@ const createStubServices = (overrides: Partial<SharedHostModules> = {}): SharedH
       getOnlineExtensionDetail: async () => null,
       getOnlineCategories: async () => [],
       getOnlineTags: async () => [],
-      getResourceList: async () => ({ resources: {}, listProvider: [], commands: [] }) as AnyListen.Extension.ResourceList,
+      getResourceList: async () => ({ resources: {}, listProvider: [], commands: [] }) as Koda.Extension.ResourceList,
       getNewVersionInfo: async () => ({}),
       getExtensionLastLogs: async () => [],
       clearExtensionLogs: async () => {},
@@ -206,7 +206,7 @@ test('music.getMusicUrl binds preparationSession to transport session lifecycle 
     },
   })
 
-  const musicInfo = { id: 's1', name: 'Song 1', singer: 'A', source: 'kw', interval: '01:00', meta: {} } as unknown as AnyListen.Music.MusicInfo
+  const musicInfo = { id: 's1', name: 'Song 1', singer: 'A', source: 'kw', interval: '01:00', meta: {} } as unknown as Koda.Music.MusicInfo
   const withTrace = await handlers.getMusicUrl(session, { musicInfo, traceId: 'trace-7' })
   assert.equal(withTrace.traceId, 'trace-7')
   assert.equal(capturedSessionKey, harness.adapter.transport.getSessionKey(session))
@@ -332,10 +332,10 @@ test('cache handlers merge optional host.cacheExtras, setSetting delegates to up
   let baseCleared = 0
   let deleteResult = false
   const commands: Array<{ commandName: string; args: unknown[] }> = []
-  let settingArg: Partial<AnyListen.AppSetting> | undefined
+  let settingArg: Partial<Koda.AppSetting> | undefined
 
   const harness = createMockHostAdapter<TestSession>({
-    setting: { 'common.langId': 'zh-cn' } as Partial<AnyListen.AppSetting>,
+    setting: { 'common.langId': 'zh-cn' } as Partial<Koda.AppSetting>,
     updateSettingFilter: (partial) => {
       settingArg = partial
       return { ...partial }
@@ -358,7 +358,7 @@ test('cache handlers merge optional host.cacheExtras, setSetting delegates to up
       cache: {
         getCacheSize: async () => 2048,
         getResourceCacheDetail: async () =>
-          ({ totalSize: 500, legacySize: 100, items: [] }) as unknown as AnyListen.ResourceCacheDetail,
+          ({ totalSize: 500, legacySize: 100, items: [] }) as unknown as Koda.ResourceCacheDetail,
         deleteResourceCacheItem: async () => deleteResult,
         clearCache: async () => {
           baseCleared += 1
@@ -389,7 +389,7 @@ test('cache handlers merge optional host.cacheExtras, setSetting delegates to up
   assert.equal(commands.length, 2)
   assert.deepEqual(commands[1], { commandName: 'cacheUpdated', args: ['resource'] })
 
-  await handlers.setSetting(session, { 'common.langId': 'en-us' } as Partial<AnyListen.AppSetting>)
+  await handlers.setSetting(session, { 'common.langId': 'en-us' } as Partial<Koda.AppSetting>)
   assert.deepEqual(settingArg, { 'common.langId': 'en-us' })
   assert.equal((await handlers.getSetting(session))['common.langId'], 'en-us')
 
@@ -456,7 +456,7 @@ test('data, soundEffect, list, hotkey, player, and extension handlers delegate t
   assert.equal((await handlers.getCurrentVersionInfo(session)).version, '2.3.4')
 
   await handlers.saveLastStartInfo(session)
-  const lastStart = harness.getStoreData(STORE_NAMES.DATA, 'acct-1')[DATA_KEYS.lastStartInfo] as AnyListen.LastStartInfo
+  const lastStart = harness.getStoreData(STORE_NAMES.DATA, 'acct-1')[DATA_KEYS.lastStartInfo] as Koda.LastStartInfo
   assert.equal(lastStart.version, '2.3.4')
 
   await handlers.saveListPrevSelectId(session, 'love')
@@ -482,15 +482,15 @@ test('data, soundEffect, list, hotkey, player, and extension handlers delegate t
   ])
   assert.deepEqual(harness.logs, [{ level: 'info', args: ['[player.status]', 'buffering'] }])
 
-  const hkAction: AnyListen.HotKey.HotKeyActions = { action: 'tempDisable', data: true }
+  const hkAction: Koda.HotKey.HotKeyActions = { action: 'tempDisable', data: true }
   await handlers.hotkeyConfigAction(session, hkAction)
   assert.deepEqual(customHotkeyActions, [hkAction])
 })
 
 test('default hotkeyConfigAction persists config/enable changes and emits hotKeyEvent', async (t) => {
-  const saved: AnyListen.HotKey.HotKeyConfigAll[] = []
+  const saved: Koda.HotKey.HotKeyConfigAll[] = []
   const emitted: Array<{ event: string; data: unknown }> = []
-  const currentConfig: AnyListen.HotKey.HotKeyConfigAll = {
+  const currentConfig: Koda.HotKey.HotKeyConfigAll = {
     local: { enable: true, keys: {} },
     global: { enable: false, keys: {} },
   }
@@ -719,31 +719,31 @@ test('bindSharedServerPush routes all 11 events to exact scope/channel, drops un
   const appLogEmitter = new EventEmitter()
 
   const deps = {
-    onPlayListAction: (cb: (a: AnyListen.IPCPlayer.PlayListAction) => Promise<void>) => {
+    onPlayListAction: (cb: (a: Koda.IPCPlayer.PlayListAction) => Promise<void>) => {
       playListEmitter.on('event', cb)
       return () => {
         playListEmitter.off('event', cb)
       }
     },
-    onPlayHistoryListAction: (cb: (a: AnyListen.IPCPlayer.PlayHistoryListAction) => Promise<void>) => {
+    onPlayHistoryListAction: (cb: (a: Koda.IPCPlayer.PlayHistoryListAction) => Promise<void>) => {
       playHistoryEmitter.on('event', cb)
       return () => {
         playHistoryEmitter.off('event', cb)
       }
     },
-    onMusicListAction: (cb: (a: AnyListen.IPCList.ActionList) => Promise<void>) => {
+    onMusicListAction: (cb: (a: Koda.IPCList.ActionList) => Promise<void>) => {
       musicListEmitter.on('event', cb)
       return () => {
         musicListEmitter.off('event', cb)
       }
     },
-    onDislikeAction: (cb: (a: AnyListen.IPCDislikeList.ActionList) => void | Promise<void>) => {
+    onDislikeAction: (cb: (a: Koda.IPCDislikeList.ActionList) => void | Promise<void>) => {
       dislikeEmitter.on('event', cb)
       return () => {
         dislikeEmitter.off('event', cb)
       }
     },
-    onDownloadStateChanged: (cb: (scope: string | null, overview: AnyListen.DownloadV2.DownloadOverview) => void) => {
+    onDownloadStateChanged: (cb: (scope: string | null, overview: Koda.DownloadV2.DownloadOverview) => void) => {
       downloadEmitter.on('event', cb)
       return () => {
         downloadEmitter.off('event', cb)

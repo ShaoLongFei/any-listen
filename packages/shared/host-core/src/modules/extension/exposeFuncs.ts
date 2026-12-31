@@ -1,23 +1,23 @@
-import { extensionEvent as defaultExtensionEvent } from '@any-listen/app/modules/extension'
-import { logs } from '@any-listen/app/modules/logs'
+import { extensionEvent as defaultExtensionEvent } from '@koda/app/modules/extension'
+import { logs } from '@koda/app/modules/logs'
 import {
   getAllUserLists as defaultGetAllUserLists,
   getListMusics as defaultGetListMusics,
   sendMusicListAction as defaultSendMusicListAction,
-} from '@any-listen/app/modules/musicList'
-import type { playerEvent as defaultPlayerEvent } from '@any-listen/app/modules/player'
+} from '@koda/app/modules/musicList'
+import type { playerEvent as defaultPlayerEvent } from '@koda/app/modules/player'
 import {
   checkProxyCache as defaultCheckProxyCache,
   createProxy as defaultCreateProxy,
   writeProxyCache as defaultWriteProxyCache,
-} from '@any-listen/app/modules/proxyServer'
-import type { Options } from '@any-listen/nodejs/request'
+} from '@koda/app/modules/proxyServer'
+import type { Options } from '@koda/nodejs/request'
 import { createProxyCallback as defaultCreateProxyCallback } from 'message2call'
 
 import type { HostAdapter } from '../../adapter'
 
 export interface ExtensionExposeFuncsDeps {
-  getPlayInfo: () => Promise<AnyListen.IPCPlayer.PlayInfo>
+  getPlayInfo: () => Promise<Koda.IPCPlayer.PlayInfo>
   playerEvent: Pick<typeof defaultPlayerEvent, 'playerAction' | 'playListAction' | 'playHistoryListAction'>
   extensionEvent?: Pick<typeof defaultExtensionEvent, 'extensionEvent'>
   getAllUserLists?: typeof defaultGetAllUserLists
@@ -27,7 +27,7 @@ export interface ExtensionExposeFuncsDeps {
   checkProxyCache?: typeof defaultCheckProxyCache
   writeProxyCache?: typeof defaultWriteProxyCache
   createProxyCallback?: typeof defaultCreateProxyCallback
-  logger?: AnyListen.IPCExtension.MainIPCActions['logger']
+  logger?: Koda.IPCExtension.MainIPCActions['logger']
 }
 
 /**
@@ -36,7 +36,7 @@ export interface ExtensionExposeFuncsDeps {
 export const createExtensionExposeFuncs = (
   host: HostAdapter,
   deps: ExtensionExposeFuncsDeps
-): AnyListen.IPCExtension.MainIPCActions => {
+): Koda.IPCExtension.MainIPCActions => {
   const extensionEvent = deps.extensionEvent ?? defaultExtensionEvent
   const getAllUserLists = deps.getAllUserLists ?? defaultGetAllUserLists
   const getListMusics = deps.getListMusics ?? defaultGetListMusics

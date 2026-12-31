@@ -2,10 +2,10 @@ import type { i18n } from '../../i18n'
 import type { createBoxs, createConfigurationStore, createLogTools } from '../shared'
 
 export interface ExtensionContext {
-  resourceAction?: <T extends keyof AnyListen.IPCExtension.ResourceAction>(
+  resourceAction?: <T extends keyof Koda.IPCExtension.ResourceAction>(
     action: T,
-    params: Parameters<AnyListen.IPCExtension.ResourceAction[T]>[0]
-  ) => Promise<Awaited<ReturnType<AnyListen.IPCExtension.ResourceAction[T]>>>
+    params: Parameters<Koda.IPCExtension.ResourceAction[T]>[0]
+  ) => Promise<Awaited<ReturnType<Koda.IPCExtension.ResourceAction[T]>>>
   executeCommand?: (commandName: string, args: any[]) => Promise<unknown>
 }
 
@@ -19,7 +19,7 @@ export type ExtensionHostContext = {
 } & Boxs &
   Configs &
   Pick<
-    AnyListen.IPCExtension.PreloadIPCActions,
+    Koda.IPCExtension.PreloadIPCActions,
     | 'writeFile'
     | 'readFile'
     | 'removeFile'

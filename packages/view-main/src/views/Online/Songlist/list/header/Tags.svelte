@@ -10,8 +10,8 @@
 
   let { source }: { source?: SourceType } = $props()
 
-  let tags = $state.raw<AnyListen.IPCExtension.SonglistTagResult>({ tags: [], hotTags: [] })
-  let list = $state.raw<AnyListen.Resource.TagItem[]>([])
+  let tags = $state.raw<Koda.IPCExtension.SonglistTagResult>({ tags: [], hotTags: [] })
+  let list = $state.raw<Koda.Resource.TagItem[]>([])
   let value = $state('')
   let popupVisible = $state(false)
   let domBtn = $state<HTMLButtonElement | null>(null)

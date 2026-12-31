@@ -2,9 +2,9 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import vm from 'node:vm'
 
-import { EXTENSION } from '@any-listen/common/constants'
-import { generateId } from '@any-listen/common/utils'
-import { joinPath, normalizePath } from '@any-listen/nodejs'
+import { EXTENSION } from '@koda/common/constants'
+import { generateId } from '@koda/common/utils'
+import { joinPath, normalizePath } from '@koda/nodejs'
 
 import { sendIsolateContextMessage } from '../preloadFuncs'
 import { contextState } from '../state'
@@ -13,7 +13,7 @@ import { isBundledLoader, verifyLoaderCode } from '../../../bundledLoader'
 import { maxIsolateContexts } from './isolateLimits'
 
 
-const handleCreateIsolateFuncs = (extension: AnyListen.Extension.Extension) => {
+const handleCreateIsolateFuncs = (extension: Koda.Extension.Extension) => {
   const MAX_ISOLATE_CONTEXTS = maxIsolateContexts(isBundledLoader(extension))
 
   const timeouts = new Map<string, Map<string, ['timeout' | 'interval', NodeJS.Timeout]>>()
@@ -263,7 +263,7 @@ const handleCreateIsolateFuncs = (extension: AnyListen.Extension.Extension) => {
   } as const
 }
 
-export const createIsolateFuncs = (extension: AnyListen.Extension.Extension) => {
+export const createIsolateFuncs = (extension: Koda.Extension.Extension) => {
   if (!extension.grant.includes('isolate_context')) {
     return {} as unknown as ReturnType<typeof handleCreateIsolateFuncs>
   }

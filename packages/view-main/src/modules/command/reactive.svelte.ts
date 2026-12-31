@@ -1,4 +1,4 @@
-import { VIEW_MAIN_COMMANDS, MAIN_COMMANDS } from '@any-listen/common/command'
+import { VIEW_MAIN_COMMANDS, MAIN_COMMANDS } from '@koda/common/command'
 import { onMount } from 'svelte'
 
 import { i18n, type Message } from '@/plugins/i18n'
@@ -13,11 +13,11 @@ const excludedCommands: typeof allCommands = ['run', 'focusSearchInput']
 const visibleCommands = [...allCommands.filter((cmd) => !excludedCommands.includes(cmd))]
 
 export const useCommands = (all?: boolean) => {
-  let list = $state.raw<AnyListen.Extension.Command[]>([])
+  let list = $state.raw<Koda.Extension.Command[]>([])
 
   onMount(() => {
-    const buildCommands = (resourceList: AnyListen.Extension.ResourceList): AnyListen.Extension.Command[] => {
-      let cmds: AnyListen.Extension.Command[] = [
+    const buildCommands = (resourceList: Koda.Extension.ResourceList): Koda.Extension.Command[] => {
+      let cmds: Koda.Extension.Command[] = [
         ...(all ? allCommands : visibleCommands).map((cmd) => {
           const tKey = `command.${cmd}.desc`
           const desc = i18n.t(tKey as keyof Message)
@@ -29,7 +29,7 @@ export const useCommands = (all?: boolean) => {
             command: cmd,
             name: i18n.t(`command.${cmd}`),
             description: desc === tKey ? undefined : desc,
-          } satisfies AnyListen.Extension.Command
+          } satisfies Koda.Extension.Command
         }),
         ...resourceList.commands
           .filter((c) => !c.hidden)

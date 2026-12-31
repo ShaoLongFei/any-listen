@@ -1,6 +1,6 @@
 export const hotKeyState: {
-  config: AnyListen.HotKey.HotKeyConfigAll
-  state: AnyListen.HotKey.HotKeyState
+  config: Koda.HotKey.HotKeyConfigAll
+  state: Koda.HotKey.HotKeyState
 } = {
   config: {
     local: {

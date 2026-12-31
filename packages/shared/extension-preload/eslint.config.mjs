@@ -1,1 +1,1 @@
-export { default } from '@any-listen/eslint/eslint.config.mjs'
+export { default } from '@koda/eslint/eslint.config.mjs'

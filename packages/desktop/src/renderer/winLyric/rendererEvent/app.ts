@@ -5,7 +5,7 @@ import { mouseCheckTools } from '../mouseCheckTools'
 import { getLyricWindowBounds } from '../utils'
 
 // 暴露给前端的方法
-export const createExposeApp = (ipc: AnyListen.IPC_Lyric.ClientIPC) => {
+export const createExposeApp = (ipc: Koda.IPC_Lyric.ClientIPC) => {
   return {
     async inited() {
       winLyricEvent.inited()

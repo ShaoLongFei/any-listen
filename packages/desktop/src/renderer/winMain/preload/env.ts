@@ -8,7 +8,7 @@ const nodeClearTimeout = (id: number) => {
   timers.clearTimeout(id)
 }
 
-const env = Object.freeze<AnyListen.IPC.NodeEnv>({
+const env = Object.freeze<Koda.IPC.NodeEnv>({
   setTimeout: nodeTimeout,
   clearTimeout: nodeClearTimeout,
 })

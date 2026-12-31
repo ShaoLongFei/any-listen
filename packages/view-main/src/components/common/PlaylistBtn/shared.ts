@@ -1,4 +1,4 @@
-import { createClickHandle } from '@any-listen/web'
+import { createClickHandle } from '@koda/web'
 
 import { playIndex } from '@/modules/player/actions'
 import { removePlayListMusic } from '@/modules/player/store/actions'

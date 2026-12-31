@@ -1,10 +1,10 @@
-import { dateFormat } from '@any-listen/common/utils'
+import { dateFormat } from '@koda/common/utils'
 
 import { i18n } from '@/plugins/i18n'
 
 // export * from '@common/utils/renderer'
 // export * from '@common/utils/nodejs'
-export * from '@any-listen/common/utils'
+export * from '@koda/common/utils'
 // export * from '@common/utils/tools'
 
 /**

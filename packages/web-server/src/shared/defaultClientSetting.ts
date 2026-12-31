@@ -1,1 +1,1 @@
-export { default } from '@any-listen/common/defaultSetting'
+export { default } from '@koda/common/defaultSetting'

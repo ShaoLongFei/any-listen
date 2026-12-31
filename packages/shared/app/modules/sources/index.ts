@@ -9,7 +9,7 @@ export const SOURCE_ENGINE_VERSION = '0.1.7-native.1'
 
 const SOURCE_PLATFORMS = ['kw', 'kg', 'tx', 'wy', 'mg'] as const
 
-export const pkg: AnyListen.Extension.Manifest = {
+export const pkg: Koda.Extension.Manifest = {
   id: SOURCE_ENGINE_EXTENSION_ID,
   name: 'Built-in LX Source Engine',
   description: '内置多音源解析引擎（VM 沙盒隔离执行）',
@@ -41,7 +41,7 @@ export const getBuiltInSourceEngine = (): BuiltInSourceEngine => {
 }
 
 export const setup = async (
-  _extension: AnyListen.Extension.Extension,
+  _extension: Koda.Extension.Extension,
   context: ExtensionHostContext
 ): Promise<ExtensionContext> => {
   const engine = new BuiltInSourceEngine({
@@ -60,23 +60,23 @@ export const setup = async (
         case 'resolve':
           return engine.resolve(
             args[0] as string,
-            args[1] as AnyListen.Music.MusicInfoOnline,
+            args[1] as Koda.Music.MusicInfoOnline,
             (args[2] as string | undefined) || '128k'
           )
         default:
           throw new Error(`Unknown BuiltInSourceEngine command: ${commandName}`)
       }
     },
-    resourceAction<T extends keyof AnyListen.IPCExtension.ResourceAction>(
+    resourceAction<T extends keyof Koda.IPCExtension.ResourceAction>(
       action: T,
-      params: Parameters<AnyListen.IPCExtension.ResourceAction[T]>[0]
-    ): Promise<Awaited<ReturnType<AnyListen.IPCExtension.ResourceAction[T]>>> {
+      params: Parameters<Koda.IPCExtension.ResourceAction[T]>[0]
+    ): Promise<Awaited<ReturnType<Koda.IPCExtension.ResourceAction[T]>>> {
       if (action === 'musicUrl') {
-        const p = params as Parameters<AnyListen.IPCExtension.ResourceAction['musicUrl']>[0]
+        const p = params as Parameters<Koda.IPCExtension.ResourceAction['musicUrl']>[0]
         return engine.getMusicUrl(p.musicInfo, p.quality || '128k').then(async ({ url, quality }) => ({
-          quality: quality as AnyListen.Music.Quality,
+          quality: quality as Koda.Music.Quality,
           url: await context.createProxyUrl(url, {}, true),
-        })) as Promise<Awaited<ReturnType<AnyListen.IPCExtension.ResourceAction[T]>>>
+        })) as Promise<Awaited<ReturnType<Koda.IPCExtension.ResourceAction[T]>>>
       }
       return Promise.reject(new Error(`Built-in source engine does not implement action: ${String(action)}`))
     },

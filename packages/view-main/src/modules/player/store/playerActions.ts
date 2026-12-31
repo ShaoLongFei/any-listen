@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-unnecessary-condition */
-import { LIST_IDS } from '@any-listen/common/constants'
+import { LIST_IDS } from '@koda/common/constants'
 
 import { executeLocalCommand } from '@/modules/command/actions'
 import { addInfo } from '@/modules/dislikeList/actions'
@@ -44,13 +44,13 @@ const ensureSkipNextHandler = () => {
   playbackDriver.setSkipNextHandler((isAuto) => skipNext(isAuto))
 }
 
-export const setMusicUrl = (musicInfo: AnyListen.Music.MusicInfo, isRefresh?: boolean) => {
+export const setMusicUrl = (musicInfo: Koda.Music.MusicInfo, isRefresh?: boolean) => {
   ensureSkipNextHandler()
   playbackDriver.requestMusicUrl(musicInfo, isRefresh)
 }
 
 export const setPlayMusicInfo = (
-  info: AnyListen.Player.PlayMusicInfo | null,
+  info: Koda.Player.PlayMusicInfo | null,
   index?: number | null,
   historyListIndex = -1
 ) => {
@@ -102,7 +102,7 @@ const handlePlay = () => {
   playbackDriver.startTrackPlayback(playMusicInfo.musicInfo)
 }
 
-const handlePlayMusicInfo = (info: AnyListen.Player.PlayMusicInfo, historyListIndex = -1) => {
+const handlePlayMusicInfo = (info: Koda.Player.PlayMusicInfo, historyListIndex = -1) => {
   setPlayMusicInfo(info, null, historyListIndex)
   handlePlay()
 }
@@ -127,7 +127,7 @@ export const playId = (id: string, historyListIndex = -1) => {
   handlePlayMusicInfo(target, historyListIndex)
 }
 
-export const getNextPlayMusicInfo = async (): Promise<AnyListen.Player.PlayMusicInfo | null> => {
+export const getNextPlayMusicInfo = async (): Promise<Koda.Player.PlayMusicInfo | null> => {
   return peekNextTrack(playerState, settingState.setting['player.togglePlayMethod'], randomNextCache)
 }
 

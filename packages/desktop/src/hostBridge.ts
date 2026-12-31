@@ -7,8 +7,8 @@ export interface DesktopHostBridge {
   getWebContents: () => Electron.WebContents | null | undefined
   getAppCacheSize: () => Promise<number>
   clearAppCache: () => Promise<void>
-  updateSetting: (setting: Partial<AnyListen.AppSetting>) => void
-  getRendererIPC: () => AnyListen.IPC.ClientIPC | null
+  updateSetting: (setting: Partial<Koda.AppSetting>) => void
+  getRendererIPC: () => Koda.IPC.ClientIPC | null
   boxTools: DesktopExtensionBoxTools
 }
 

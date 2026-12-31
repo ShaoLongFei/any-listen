@@ -85,7 +85,7 @@
   let loading = $state(false)
   let sloData = $state<SloPayload | null>(null)
   let healthData = $state<HealthResponse | null>(null)
-  let localDiag = $state<AnyListen.IPCDiagnostics.Snapshot | null>(null)
+  let localDiag = $state<Koda.IPCDiagnostics.Snapshot | null>(null)
   let httpFallbackWarning = $state(false)
   let lastUpdatedAt = $state<string | null>(null)
 

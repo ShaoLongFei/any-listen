@@ -1,4 +1,4 @@
-declare namespace AnyListen {
+declare namespace Koda {
   interface Config {
     /**
      * 绑定的端口

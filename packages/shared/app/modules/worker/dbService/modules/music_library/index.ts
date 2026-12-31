@@ -1,7 +1,7 @@
-import { LIST_IDS } from '@any-listen/common/constants'
-import { buildListDataFull } from '@any-listen/common/tools'
-import { arrPush, arrPushByPosition, arrUnshift } from '@any-listen/common/utils'
-import { getListDataMD5 } from '@any-listen/nodejs/tools'
+import { LIST_IDS } from '@koda/common/constants'
+import { buildListDataFull } from '@koda/common/tools'
+import { arrPush, arrPushByPosition, arrUnshift } from '@koda/common/utils'
+import { getListDataMD5 } from '@koda/nodejs/tools'
 
 import { getDbScopedState } from '../../db'
 import {
@@ -30,11 +30,11 @@ import type { MusicInfo, MusicInfoOrder, QueryUserListInfo, UserListInfo } from 
 
 const STATE_KEY = Symbol('musicLibraryState')
 interface MusicLibraryState {
-  defaultList: AnyListen.List.MyDefaultListInfo | undefined
-  loveList: AnyListen.List.MyLoveListInfo | undefined
-  lastPlayList: AnyListen.List.MyLastPlayListInfo | undefined
-  userLists: AnyListen.List.UserListInfo[]
-  musicLists: Map<string, AnyListen.Music.MusicInfo[]>
+  defaultList: Koda.List.MyDefaultListInfo | undefined
+  loveList: Koda.List.MyLoveListInfo | undefined
+  lastPlayList: Koda.List.MyLastPlayListInfo | undefined
+  userLists: Koda.List.UserListInfo[]
+  musicLists: Map<string, Koda.Music.MusicInfo[]>
   rawPoss: Map<string, number>
 }
 const getState = () =>
@@ -43,11 +43,11 @@ const getState = () =>
     loveList: undefined,
     lastPlayList: undefined,
     userLists: [],
-    musicLists: new Map<string, AnyListen.Music.MusicInfo[]>(),
+    musicLists: new Map<string, Koda.Music.MusicInfo[]>(),
     rawPoss: new Map<string, number>(),
   }))
 
-const toDBListInfo = (listInfos: AnyListen.List.MyListInfo[], offset = 0): UserListInfo[] => {
+const toDBListInfo = (listInfos: Koda.List.MyListInfo[], offset = 0): UserListInfo[] => {
   return listInfos.map((info, index) => {
     return {
       id: info.id,
@@ -60,7 +60,7 @@ const toDBListInfo = (listInfos: AnyListen.List.MyListInfo[], offset = 0): UserL
   })
 }
 
-const toDBMusicInfo = (musicInfos: AnyListen.Music.MusicInfo[], listId: string, offset = 0): MusicInfo[] => {
+const toDBMusicInfo = (musicInfos: Koda.Music.MusicInfo[], listId: string, offset = 0): MusicInfo[] => {
   return musicInfos.map((info, index) => {
     return {
       id: info.id,
@@ -75,7 +75,7 @@ const toDBMusicInfo = (musicInfos: AnyListen.Music.MusicInfo[], listId: string, 
   })
 }
 
-const parseList = <T extends AnyListen.List.UserListInfo>(state: MusicLibraryState, list: QueryUserListInfo) => {
+const parseList = <T extends Koda.List.UserListInfo>(state: MusicLibraryState, list: QueryUserListInfo) => {
   // eslint-disable-next-line @typescript-eslint/naming-convention
   const { position, parent_id, song_count, ...newList } = list
   state.rawPoss.set(list.id, position)
@@ -96,13 +96,13 @@ const initListInfo = (force = false): MusicLibraryState => {
     const listInfo = parseList(state, list) as unknown
     switch (list.id) {
       case LIST_IDS.DEFAULT:
-        state.defaultList = listInfo as AnyListen.List.MyDefaultListInfo
+        state.defaultList = listInfo as Koda.List.MyDefaultListInfo
         break
       case LIST_IDS.LOVE:
-        state.loveList = listInfo as AnyListen.List.MyLoveListInfo
+        state.loveList = listInfo as Koda.List.MyLoveListInfo
         break
       case LIST_IDS.LAST_PLAYED:
-        state.lastPlayList = listInfo as AnyListen.List.MyLastPlayListInfo
+        state.lastPlayList = listInfo as Koda.List.MyLastPlayListInfo
         break
       default:
         console.warn(`unknown list: ${list.name} id: ${list.id}`)
@@ -112,7 +112,7 @@ const initListInfo = (force = false): MusicLibraryState => {
   state.rawPoss.clear()
   state.userLists = queryAllUserList()
     .filter((l) => l.type === 'general' || l.type === 'online')
-    .map((l) => parseList<AnyListen.List.UserListInfo>(state, l))
+    .map((l) => parseList<Koda.List.UserListInfo>(state, l))
   return state
 }
 const initUserList = (force = false): MusicLibraryState => {
@@ -121,14 +121,14 @@ const initUserList = (force = false): MusicLibraryState => {
   state.rawPoss.clear()
   state.userLists = queryAllUserList()
     .filter((l) => l.type === 'general' || l.type === 'online')
-    .map((l) => parseList<AnyListen.List.UserListInfo>(state, l))
+    .map((l) => parseList<Koda.List.UserListInfo>(state, l))
   return state
 }
 
 const filterUserLists = (state: MusicLibraryState, parentId: UserListInfo['parent_id']) => {
   return state.userLists.filter((l) => l.parentId === parentId)
 }
-const overwriteUserList = (state: MusicLibraryState, parentId: UserListInfo['parent_id'], lists: AnyListen.List.UserListInfo[]) => {
+const overwriteUserList = (state: MusicLibraryState, parentId: UserListInfo['parent_id'], lists: Koda.List.UserListInfo[]) => {
   const newList = state.userLists.filter((l) => l.parentId !== parentId)
   state.userLists = [...newList, ...lists]
 }
@@ -142,7 +142,7 @@ const getAllListInfo = () => {
  * 获取所有用户列表
  * @returns
  */
-export const getAllUserLists = (): AnyListen.List.MyAllList => {
+export const getAllUserLists = (): Koda.List.MyAllList => {
   const state = initListInfo()
 
   return {
@@ -162,7 +162,7 @@ export const getUserListById = (id: string) => {
  * 获取用户列表
  * @returns
  */
-export const getUserLists = (parentId: AnyListen.List.ParentId): AnyListen.List.UserListInfo[] => {
+export const getUserLists = (parentId: Koda.List.ParentId): Koda.List.UserListInfo[] => {
   const state = initListInfo()
   return filterUserLists(state, parentId)
 }
@@ -172,7 +172,7 @@ export const getUserLists = (parentId: AnyListen.List.ParentId): AnyListen.List.
  * @param position 列表位置
  * @param lists 列表信息
  */
-export const createUserLists = (position: number, lists: AnyListen.List.UserListInfo[]) => {
+export const createUserLists = (position: number, lists: Koda.List.UserListInfo[]) => {
   if (!lists.length) return
   const state = initListInfo()
   const parentId = lists[0].parentId
@@ -223,7 +223,7 @@ export const removeUserLists = (ids: string[]) => {
  * 批量更新列表信息
  * @param lists 列表信息
  */
-export const updateUserLists = (lists: AnyListen.List.MyListInfo[]) => {
+export const updateUserLists = (lists: Koda.List.MyListInfo[]) => {
   const dbList: UserListInfo[] = toDBListInfo(lists, 0)
   updateUserListsFromDB(dbList)
   initListInfo(true)
@@ -242,7 +242,7 @@ export const moveUserList = (toId: UserListInfo['parent_id'], position: number, 
 
   const targetList = filterUserLists(state, toId)
 
-  const updateLists: AnyListen.List.UserListInfo[] = []
+  const updateLists: Koda.List.UserListInfo[] = []
   const now = Date.now()
   let count = 0
   const step = 1 / state.userLists.length
@@ -274,9 +274,9 @@ export const updateUserListsPosition = (position: number, ids: string[]) => {
   const targetInfo = state.userLists.find((l) => l.id == id)
   if (!targetInfo) throw new Error(`${id} not found`)
   let targetLists = filterUserLists(state, targetInfo.parentId)
-  const map = new Map<string, AnyListen.List.UserListInfo>()
+  const map = new Map<string, Koda.List.UserListInfo>()
   for (const item of targetLists) map.set(item.id, item)
-  const updateLists: AnyListen.List.UserListInfo[] = []
+  const updateLists: Koda.List.UserListInfo[] = []
 
   const now = Date.now()
   let i = 0
@@ -302,9 +302,9 @@ export const updateUserListsPosition = (position: number, ids: string[]) => {
  * @param listId 列表ID
  * @returns 列表内歌曲
  */
-export const getListMusics = (listId: string): AnyListen.Music.MusicInfo[] => {
+export const getListMusics = (listId: string): Koda.Music.MusicInfo[] => {
   const state = getState()
-  let targetList: AnyListen.Music.MusicInfo[] | undefined = state.musicLists.get(listId)
+  let targetList: Koda.Music.MusicInfo[] | undefined = state.musicLists.get(listId)
   if (targetList == null) {
     targetList = queryMusicInfoByListId(listId)
       .filter((info) => info.is_local == 0)
@@ -341,7 +341,7 @@ export const getListMusicsByIds = (listId: string, ids: string[]) => {
  * @param listId 列表id
  * @param musicInfos 歌曲列表
  */
-export const musicOverwrite = (listId: string, musicInfos: AnyListen.Music.MusicInfo[]) => {
+export const musicOverwrite = (listId: string, musicInfos: Koda.Music.MusicInfo[]) => {
   const targetList = getListMusics(listId)
   overwriteMusicInfo(listId, toDBMusicInfo(musicInfos, listId))
   // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
@@ -360,8 +360,8 @@ export const musicOverwrite = (listId: string, musicInfos: AnyListen.Music.Music
  */
 export const musicsAdd = (
   listId: string,
-  musicInfos: AnyListen.Music.MusicInfo[],
-  addMusicLocationType: AnyListen.AddMusicLocationType
+  musicInfos: Koda.Music.MusicInfo[],
+  addMusicLocationType: Koda.AddMusicLocationType
 ) => {
   const state = initUserList()
   if (![LIST_IDS.DEFAULT, LIST_IDS.LOVE, LIST_IDS.LAST_PLAYED, ...state.userLists.map((l) => l.id)].includes(listId)) {
@@ -426,8 +426,8 @@ export const musicsRemove = (listId: string, ids: string[]) => {
 export const musicsMove = (
   fromId: string,
   toId: string,
-  musicInfos: AnyListen.Music.MusicInfo[],
-  addMusicLocationType: AnyListen.AddMusicLocationType
+  musicInfos: Koda.Music.MusicInfo[],
+  addMusicLocationType: Koda.AddMusicLocationType
 ) => {
   // moving within the same list is not a move, and the dedup below would strip
   // the entries while the removal still runs, deleting them instead
@@ -480,7 +480,7 @@ export const musicsMove = (
  * 批量更新歌曲信息
  * @param musicInfos 歌曲&列表信息
  */
-export const musicsUpdate = (musicInfos: AnyListen.IPCList.ListActionMusicUpdate) => {
+export const musicsUpdate = (musicInfos: Koda.IPCList.ListActionMusicUpdate) => {
   const state = getState()
   updateMusicInfos(
     musicInfos.map(({ id, musicInfo }) => {
@@ -507,8 +507,8 @@ export const musicsUpdate = (musicInfos: AnyListen.IPCList.ListActionMusicUpdate
     targetMusic.meta = musicInfo.meta
   }
 }
-export const musicsUpdateLastPlayedList = (musicInfos: AnyListen.IPCList.ListActionMusicUpdate) => {
-  const notLastPlayedListInfos: AnyListen.IPCList.ListActionMusicUpdate = []
+export const musicsUpdateLastPlayedList = (musicInfos: Koda.IPCList.ListActionMusicUpdate) => {
+  const notLastPlayedListInfos: Koda.IPCList.ListActionMusicUpdate = []
   const lastPlayedListMusicIds = new Map<string, boolean | undefined>()
   const list = getListMusics(LIST_IDS.LAST_PLAYED)
   for (const musicInfo of list) lastPlayedListMusicIds.set(musicInfo.id, musicInfo.meta.unparsed)
@@ -552,16 +552,16 @@ export const musicPicUpdate = (listId: string, musicId: string, picUrl: string) 
  * 更新歌曲基本信息
  * @param musicInfos 歌曲&列表信息
  */
-export const musicBaseInfosUpdate = (listId: string, musicInfos: AnyListen.Music.MusicInfo[]) => {
+export const musicBaseInfosUpdate = (listId: string, musicInfos: Koda.Music.MusicInfo[]) => {
   const state = getState()
   let targetList = state.musicLists.get(listId)
   if (!targetList) {
     targetList = getListMusics(listId)
     state.musicLists.set(listId, targetList)
   }
-  const infosMap = new Map<string, AnyListen.Music.MusicInfo>()
+  const infosMap = new Map<string, Koda.Music.MusicInfo>()
   for (const item of musicInfos) infosMap.set(item.id, item)
-  const updatedInfos: AnyListen.Music.MusicInfo[] = []
+  const updatedInfos: Koda.Music.MusicInfo[] = []
   for (const targetInfo of targetList) {
     const musicInfo = infosMap.get(targetInfo.id)
     if (musicInfo) {
@@ -601,8 +601,8 @@ export const musicsPositionUpdate = (listId: string, position: number, ids: stri
 
   let newTargetList = [...targetList]
 
-  const infos: AnyListen.Music.MusicInfo[] = []
-  const map = new Map<string, AnyListen.Music.MusicInfo>()
+  const infos: Koda.Music.MusicInfo[] = []
+  const map = new Map<string, Koda.Music.MusicInfo>()
   for (const item of newTargetList) map.set(item.id, item)
   const now = Date.now()
   let i = 0
@@ -635,7 +635,7 @@ export const musicsPositionUpdate = (listId: string, position: number, ids: stri
  * 覆盖所有列表数据
  * @param myListData 完整列表数据
  */
-export const listDataOverwrite = (myListData: AnyListen.List.ListDataFull) => {
+export const listDataOverwrite = (myListData: Koda.List.ListDataFull) => {
   const state = initListInfo()
   const dbLists: UserListInfo[] = []
   const listData = { ...myListData }
@@ -698,7 +698,7 @@ export const getMusicExistListIds = (musicInfoId: string): string[] => {
   return musicInfos.map((m) => m.list_id)
 }
 
-export const getListInfos = (ids: string[]): Array<AnyListen.List.MyListInfo | undefined> => {
+export const getListInfos = (ids: string[]): Array<Koda.List.MyListInfo | undefined> => {
   return ids.map((id) => getAllListInfo().find((l) => l.id == id))
 }
 
@@ -709,7 +709,7 @@ export const getListsFirstMusics = (ids: string[]) => {
   })
 }
 
-export const getAllListData = (): AnyListen.List.ListDataFull => {
+export const getAllListData = (): Koda.List.ListDataFull => {
   const state = initListInfo()
   initUserList()
 
@@ -719,7 +719,7 @@ export const getAllListData = (): AnyListen.List.ListDataFull => {
       list: getListMusics(LIST_IDS.DEFAULT),
     },
     loveList: { ...state.loveList!, list: getListMusics(LIST_IDS.LOVE) },
-    userList: [] as AnyListen.List.UserListInfoFull[],
+    userList: [] as Koda.List.UserListInfoFull[],
   }
 
   for (const list of state.userLists) {

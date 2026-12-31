@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-unnecessary-condition */
 // import { throttle } from '@common/utils'
 
-import { SPLIT_CHAR } from '@any-listen/common/constants'
+import { SPLIT_CHAR } from '@koda/common/constants'
 
 import { arrPushByPosition, arrShuffle, escapeRegExp, similar, sortInsert } from '@/shared'
 // import { joinPath, saveStrToFile } from '@common/utils/nodejs'
@@ -14,14 +14,14 @@ import { arrPushByPosition, arrShuffle, escapeRegExp, similar, sortInsert } from
  * @returns
  */
 export const getDislikeIds = (
-  list: AnyListen.Player.PlayMusicInfo[],
+  list: Koda.Player.PlayMusicInfo[],
   dislikeInfo: {
     names: Set<string>
     musicNames: Set<string>
     singerNames: Set<string>
   }
 ) => {
-  const hasDislike = (info: AnyListen.Music.MusicInfo) => {
+  const hasDislike = (info: Koda.Music.MusicInfo) => {
     const name = info.name?.replaceAll(SPLIT_CHAR.DISLIKE_NAME, SPLIT_CHAR.DISLIKE_NAME_ALIAS).toLocaleLowerCase().trim() ?? ''
     const singer =
       info.singer?.replaceAll(SPLIT_CHAR.DISLIKE_NAME, SPLIT_CHAR.DISLIKE_NAME_ALIAS).toLocaleLowerCase().trim() ?? ''
@@ -48,18 +48,18 @@ export const getDislikeIds = (
 //   /**
 //    * 播放列表
 //    */
-//   list: AnyListen.Player.PlayMusicInfo[]
+//   list: Koda.Player.PlayMusicInfo[]
 //   /**
 //    * 播放器内当前歌曲
 //    */
-//   playerMusicInfo: AnyListen.Player.PlayMusicInfo | null
+//   playerMusicInfo: Koda.Player.PlayMusicInfo | null
 //   /**
 //    * 不喜欢的歌曲名字列表
 //    */
 //   dislikeIds: Set<string>
 // }) => {
-//   const playLaterList: AnyListen.Player.PlayMusicInfo[] = []
-//   const playList: AnyListen.Player.PlayMusicInfo[] = []
+//   const playLaterList: Koda.Player.PlayMusicInfo[] = []
+//   const playList: Koda.Player.PlayMusicInfo[] = []
 
 //   for (const m of list) {
 //     if (m.playLater) playLaterList.push(m)
@@ -71,11 +71,11 @@ export const getDislikeIds = (
 
 //   // let playerIndex = -1
 
-//   // let canPlayList: Array<AnyListen.Music.MusicInfo | AnyListen.Download.ListItem> = []
+//   // let canPlayList: Array<Koda.Music.MusicInfo | Koda.Download.ListItem> = []
 //   // const filteredPlayedList = playedList.filter(pmInfo => pmInfo.listId == listId && !pmInfo.isTempPlay).map(({ musicInfo }) => musicInfo)
 
 //   // let isDislike = false
-//   // const filteredList: Array<AnyListen.Music.MusicInfo | AnyListen.Download.ListItem> = list.filter(s => {
+//   // const filteredList: Array<Koda.Music.MusicInfo | Koda.Download.ListItem> = list.filter(s => {
 //   //   // if (!assertApiSupport(s.source)) return false
 //   //   if ('progress' in s) {
 //   //     if (!s.isComplate) return false
@@ -130,7 +130,7 @@ export const getDislikeIds = (
 //   // }
 // }
 
-const getIntv = (musicInfo: AnyListen.Music.MusicInfo) => {
+const getIntv = (musicInfo: Koda.Music.MusicInfo) => {
   if (!musicInfo.interval) return 0
   // if (musicInfo._interval) return musicInfo._interval
   let intvArr = musicInfo.interval.split(':')
@@ -155,7 +155,7 @@ export type SortFieldType = 'up' | 'down' | 'random'
  * @returns
  */
 export const sortListMusicInfo = async (
-  list: AnyListen.Music.MusicInfo[],
+  list: Koda.Music.MusicInfo[],
   sortType: SortFieldType,
   fieldName: SortFieldName,
   localeId: string
@@ -282,7 +282,7 @@ export interface DuplicateMusicItem {
   id: string
   index: number
   group: string
-  musicInfo: AnyListen.Music.MusicInfo
+  musicInfo: Koda.Music.MusicInfo
 }
 /**
  * 过滤列表内重复的歌曲
@@ -290,10 +290,10 @@ export interface DuplicateMusicItem {
  * @param isFilterVariant 是否过滤 Live Explicit 等歌曲名
  * @returns
  */
-export const filterDuplicateMusic = async (list: AnyListen.Music.MusicInfo[], isFilterVariant = true) => {
+export const filterDuplicateMusic = async (list: Koda.Music.MusicInfo[], isFilterVariant = true) => {
   const listMap = new Map<string, DuplicateMusicItem[]>()
   const duplicateList = new Set<string>()
-  const handleFilter = (name: string, index: number, musicInfo: AnyListen.Music.MusicInfo) => {
+  const handleFilter = (name: string, index: number, musicInfo: Koda.Music.MusicInfo) => {
     if (listMap.has(name)) {
       const targetMusicInfo = listMap.get(name)
       targetMusicInfo!.push({
@@ -332,10 +332,10 @@ export const filterDuplicateMusic = async (list: AnyListen.Music.MusicInfo[], is
   return duplicateNames.map((name) => listMap.get(name)!).flat()
 }
 
-export const searchListMusic = (list: AnyListen.Music.MusicInfo[], text: string) => {
-  const fullMathNameResults = new Set<AnyListen.Music.MusicInfo>()
-  const fullMathSingerResults = new Set<AnyListen.Music.MusicInfo>()
-  const fullMathAlbumResults = new Set<AnyListen.Music.MusicInfo>()
+export const searchListMusic = (list: Koda.Music.MusicInfo[], text: string) => {
+  const fullMathNameResults = new Set<Koda.Music.MusicInfo>()
+  const fullMathSingerResults = new Set<Koda.Music.MusicInfo>()
+  const fullMathAlbumResults = new Set<Koda.Music.MusicInfo>()
   const textLower = text.toLowerCase()
   for (const mInfo of list) {
     if (mInfo.name?.toLowerCase().includes(textLower)) {
@@ -346,7 +346,7 @@ export const searchListMusic = (list: AnyListen.Music.MusicInfo[], text: string)
       fullMathAlbumResults.add(mInfo)
     }
   }
-  let result: AnyListen.Music.MusicInfo[] = []
+  let result: Koda.Music.MusicInfo[] = []
   let rxp = new RegExp(
     `${text
       .split('')
@@ -361,7 +361,7 @@ export const searchListMusic = (list: AnyListen.Music.MusicInfo[], text: string)
     if (rxp.test(str)) result.push(mInfo)
   }
 
-  const sortedList: Array<{ num: number; data: AnyListen.Music.MusicInfo }> = []
+  const sortedList: Array<{ num: number; data: Koda.Music.MusicInfo }> = []
 
   for (const mInfo of result) {
     sortInsert(sortedList, {
@@ -383,10 +383,10 @@ export const searchListMusic = (list: AnyListen.Music.MusicInfo[], text: string)
  * @param text 搜索文本
  * @returns 搜索结果
  */
-export const searchCommand = (list: AnyListen.Extension.Command[], text: string) => {
-  const fullMathCommandResults = new Set<AnyListen.Extension.Command>()
-  const fullMathNameResults = new Set<AnyListen.Extension.Command>()
-  const fullMathDescResults = new Set<AnyListen.Extension.Command>()
+export const searchCommand = (list: Koda.Extension.Command[], text: string) => {
+  const fullMathCommandResults = new Set<Koda.Extension.Command>()
+  const fullMathNameResults = new Set<Koda.Extension.Command>()
+  const fullMathDescResults = new Set<Koda.Extension.Command>()
   const textLower = text.toLowerCase()
   for (const c of list) {
     if (c.command?.toLowerCase().includes(textLower)) {
@@ -397,7 +397,7 @@ export const searchCommand = (list: AnyListen.Extension.Command[], text: string)
       fullMathDescResults.add(c)
     }
   }
-  let result: AnyListen.Extension.Command[] = []
+  let result: Koda.Extension.Command[] = []
   let rxp = new RegExp(
     `${text
       .split('')
@@ -412,7 +412,7 @@ export const searchCommand = (list: AnyListen.Extension.Command[], text: string)
     if (rxp.test(str)) result.push(c)
   }
 
-  const sortedList: Array<{ num: number; data: AnyListen.Extension.Command }> = []
+  const sortedList: Array<{ num: number; data: Koda.Extension.Command }> = []
 
   for (const c of result) {
     sortInsert(sortedList, {
@@ -435,9 +435,9 @@ export const searchCommand = (list: AnyListen.Extension.Command[], text: string)
  * @param ids 要调整顺序的歌曲id
  * @returns
  */
-export const createSortedList = (list: AnyListen.Music.MusicInfo[], position: number, ids: string[]) => {
-  const infos: AnyListen.Music.MusicInfo[] = []
-  const map = new Map<string, AnyListen.Music.MusicInfo>()
+export const createSortedList = (list: Koda.Music.MusicInfo[], position: number, ids: string[]) => {
+  const infos: Koda.Music.MusicInfo[] = []
+  const map = new Map<string, Koda.Music.MusicInfo>()
   for (const item of list) map.set(item.id, item)
   for (const id of ids) {
     // ids 来自 UI 快照，歌曲可能已被删除，失效 id 不能把 undefined 带进列表
@@ -455,8 +455,8 @@ export const createSortedList = (list: AnyListen.Music.MusicInfo[], position: nu
  * 创建本地列表音乐信息
  * @param filePaths 文件路径
  */
-// export const createLocalMusicInfos = async(filePaths: string[]): Promise<AnyListen.Music.MusicInfoLocal[]> => {
-//   const list: AnyListen.Music.MusicInfoLocal[] = []
+// export const createLocalMusicInfos = async(filePaths: string[]): Promise<Koda.Music.MusicInfoLocal[]> => {
+//   const list: Koda.Music.MusicInfoLocal[] = []
 //   for await (const path of filePaths) {
 //     const musicInfo = await createLocalMusicInfo(path)
 //     if (!musicInfo) continue
@@ -472,7 +472,7 @@ export const createSortedList = (list: AnyListen.Music.MusicInfo[], position: nu
  * @param lists 列表数据
  * @param isMerge 是否合并
  */
-// export const exportPlayListToText = async(savePath: string, lists: Array<AnyListen.List.MyDefaultListInfoFull | AnyListen.List.MyLoveListInfoFull | AnyListen.List.UserListInfoFull>, isMerge: boolean) => {
+// export const exportPlayListToText = async(savePath: string, lists: Array<Koda.List.MyDefaultListInfoFull | Koda.List.MyLoveListInfoFull | Koda.List.UserListInfoFull>, isMerge: boolean) => {
 //   const iconv = await import('iconv-lite')
 
 //   if (isMerge) {
@@ -494,7 +494,7 @@ export const createSortedList = (list: AnyListen.Music.MusicInfo[], position: nu
  * @param header 表头名称
  */
 // export const exportPlayListToCSV = async(savePath: string,
-//   lists: Array<AnyListen.List.MyDefaultListInfoFull | AnyListen.List.MyLoveListInfoFull | AnyListen.List.UserListInfoFull>,
+//   lists: Array<Koda.List.MyDefaultListInfoFull | Koda.List.MyLoveListInfoFull | Koda.List.UserListInfoFull>,
 //   isMerge: boolean,
 //   header: string) => {
 //   const iconv = await import('iconv-lite')

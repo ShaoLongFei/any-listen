@@ -16,7 +16,7 @@
   const userPresetList = useUserConvolutionPresetList()
 
   const updateConvolution = async (val: string) => {
-    const setting: Partial<AnyListen.AppSetting> = {
+    const setting: Partial<Koda.AppSetting> = {
       'player.soundEffect.convolution.fileName': val,
     }
     if (val) {
@@ -37,7 +37,7 @@
     void updateSetting({ 'player.soundEffect.convolution.sendGain': Math.round(value) })
   }
 
-  const handleSetPreset = (item: AnyListen.SoundEffect.ConvolutionPreset) => {
+  const handleSetPreset = (item: Koda.SoundEffect.ConvolutionPreset) => {
     void updateSetting({
       'player.soundEffect.jamesdsp.enable': true,
       'player.soundEffect.convolution.fileName': item.source,

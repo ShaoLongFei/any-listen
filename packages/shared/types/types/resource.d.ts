@@ -1,4 +1,4 @@
-declare namespace AnyListen {
+declare namespace Koda {
   namespace Resource {
     interface SongListItem {
       id: string

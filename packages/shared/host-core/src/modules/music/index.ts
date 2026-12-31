@@ -1,7 +1,7 @@
 import {
   resolveDownloadedCoverUrl as defaultResolveDownloadedCoverUrl,
   resolveDownloadedPlaybackUrl as defaultResolveDownloadedPlaybackUrl,
-} from '@any-listen/app/modules/download/playbackAsset'
+} from '@koda/app/modules/download/playbackAsset'
 
 import type { HostAdapter } from '../../adapter'
 import { createMusicOnline, type MusicOnlineDeps } from './online'
@@ -18,7 +18,7 @@ export const createMusicModule = (host: HostAdapter, deps: MusicModuleDeps = {})
   const shared = createMusicShared(host)
   const online = createMusicOnline(host, shared, deps)
 
-  const getMusicUrl = async (info: AnyListen.IPCMusic.GetMusicUrlInfo): Promise<AnyListen.IPCMusic.MusicUrlInfo> => {
+  const getMusicUrl = async (info: Koda.IPCMusic.GetMusicUrlInfo): Promise<Koda.IPCMusic.MusicUrlInfo> => {
     if (!info.isRefresh) {
       const downloaded = await resolveDownloadedPlaybackUrl(info.musicInfo)
       if (downloaded) {
@@ -37,9 +37,9 @@ export const createMusicModule = (host: HostAdapter, deps: MusicModuleDeps = {})
     musicInfo,
     isRefresh = false,
   }: {
-    musicInfo: AnyListen.Music.MusicInfo
+    musicInfo: Koda.Music.MusicInfo
     isRefresh?: boolean
-  }): Promise<AnyListen.IPCMusic.MusicPicInfo> => {
+  }): Promise<Koda.IPCMusic.MusicPicInfo> => {
     if (!isRefresh) {
       const downloadedCover = await resolveDownloadedCoverUrl(musicInfo)
       if (downloadedCover) {
@@ -56,9 +56,9 @@ export const createMusicModule = (host: HostAdapter, deps: MusicModuleDeps = {})
     musicInfo,
     isRefresh = false,
   }: {
-    musicInfo: AnyListen.Music.MusicInfo
+    musicInfo: Koda.Music.MusicInfo
     isRefresh?: boolean
-  }): Promise<AnyListen.IPCMusic.MusicLyricInfo> => {
+  }): Promise<Koda.IPCMusic.MusicLyricInfo> => {
     const info = await online.getLyricInfo({ musicInfo, isRefresh })
     return { ...info, info: await shared.buildLyricInfo(info.info) }
   }

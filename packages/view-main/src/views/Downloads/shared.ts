@@ -1,6 +1,6 @@
-export const parseTrackJson = (trackJson: string): AnyListen.Music.MusicInfo | null => {
+export const parseTrackJson = (trackJson: string): Koda.Music.MusicInfo | null => {
   try {
-    const parsed = JSON.parse(trackJson) as AnyListen.Music.MusicInfo | null
+    const parsed = JSON.parse(trackJson) as Koda.Music.MusicInfo | null
     if (!parsed || typeof parsed !== 'object' || !parsed.id || !parsed.meta?.source) return null
     return parsed
   } catch {
@@ -11,7 +11,7 @@ export const parseTrackJson = (trackJson: string): AnyListen.Music.MusicInfo | n
 export const formatTrackIndex = (index: number): string => String(index + 1).padStart(2, '0')
 
 export const getCollectionBadgeKey = (
-  col: Pick<AnyListen.DownloadV2.DownloadCollectionRecord, 'kind' | 'autoSync'>
+  col: Pick<Koda.DownloadV2.DownloadCollectionRecord, 'kind' | 'autoSync'>
 ): 'download.badge.auto_sync' | 'download.badge.chart_snapshot' | 'download.badge.online_snapshot' => {
   if (col.autoSync || col.kind === 'user') return 'download.badge.auto_sync'
   if (col.kind === 'chart') return 'download.badge.chart_snapshot'
@@ -19,7 +19,7 @@ export const getCollectionBadgeKey = (
 }
 
 export const isTrackPlaying = (
-  playMusicInfo: AnyListen.Player.PlayMusicInfo | null | undefined,
+  playMusicInfo: Koda.Player.PlayMusicInfo | null | undefined,
   musicId: string,
   source?: string
 ): boolean => {

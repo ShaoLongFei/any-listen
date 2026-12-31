@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import test from 'node:test'
 
-import type { DBSeriveTypes, ExtensionSeriveTypes } from '@any-listen/app/modules/worker/utils'
-import { LIST_IDS, STORE_NAMES } from '@any-listen/common/constants'
+import type { DBSeriveTypes, ExtensionSeriveTypes } from '@koda/app/modules/worker/utils'
+import { LIST_IDS, STORE_NAMES } from '@koda/common/constants'
 
 import { createMockHostAdapter } from '../adapter/mockAdapter'
 import { createSharedMainHandlers } from '../handlers'
@@ -20,7 +20,7 @@ import {
   migrateCommonSetting,
 } from '../modules'
 
-const createMusicInfo = (id: string, picUrl = ''): AnyListen.Music.MusicInfoOnline => {
+const createMusicInfo = (id: string, picUrl = ''): Koda.Music.MusicInfoOnline => {
   return {
     id,
     name: `Song ${id}`,
@@ -34,10 +34,10 @@ const createMusicInfo = (id: string, picUrl = ''): AnyListen.Music.MusicInfoOnli
       qualitys: [{ type: '128k', size: '3MB' }],
       _qualitys: { '128k': { size: '3MB' } },
     },
-  } as unknown as AnyListen.Music.MusicInfoOnline
+  } as unknown as Koda.Music.MusicInfoOnline
 }
 
-const createPlayMusicInfo = (itemId: string, musicId: string, listId = LIST_IDS.DEFAULT): AnyListen.Player.PlayMusicInfo => {
+const createPlayMusicInfo = (itemId: string, musicId: string, listId = LIST_IDS.DEFAULT): Koda.Player.PlayMusicInfo => {
   return {
     itemId,
     listId,
@@ -45,7 +45,7 @@ const createPlayMusicInfo = (itemId: string, musicId: string, listId = LIST_IDS.
     isTempPlay: false,
     played: false,
     playLater: false,
-  } as unknown as AnyListen.Player.PlayMusicInfo
+  } as unknown as Koda.Player.PlayMusicInfo
 }
 
 test('Drift #1: getMusicUrl preserves traceId on cache miss and getMusicPic writes back musicInfo.meta.picUrl', async () => {
@@ -55,7 +55,7 @@ test('Drift #1: getMusicUrl preserves traceId on cache miss and getMusicPic writ
   let cachedUrl: string | null = null
 
   const harness = createMockHostAdapter({
-    setting: { 'player.playQuality': '320k' } as Partial<AnyListen.AppSetting>,
+    setting: { 'player.playQuality': '320k' } as Partial<Koda.AppSetting>,
     workers: {
       dbService: {
         getMusicUrl: async () => cachedUrl,
@@ -74,10 +74,10 @@ test('Drift #1: getMusicUrl preserves traceId on cache miss and getMusicPic writ
     getMusicUrlResource: async ({ quality }) => ({ url: 'https://example.com/audio.mp3', quality: quality ?? '320k' }),
     getMusicPicResource: async () => 'https://example.com/cover.jpg',
     trackCacheStore: {
-      recordPlayUrl: (_musicInfo: AnyListen.Music.MusicInfo, id: string, quality: string) => {
+      recordPlayUrl: (_musicInfo: Koda.Music.MusicInfo, id: string, quality: string) => {
         recordedPlayUrls.push({ id, quality })
       },
-      recordCover: (_musicInfo: AnyListen.Music.MusicInfo, url: string) => {
+      recordCover: (_musicInfo: Koda.Music.MusicInfo, url: string) => {
         recordedCovers.push(url)
       },
       getCoverUrl: () => null,
@@ -117,12 +117,12 @@ test('Drift #1: getMusicUrl preserves traceId on cache miss and getMusicPic writ
 })
 
 test('music module getCachedLyricInfo, saveLyricInfo, and getLyricInfo handle cache and remote fallback', async () => {
-  const lyricDb = new Map<string, AnyListen.Music.LyricInfo>()
+  const lyricDb = new Map<string, Koda.Music.LyricInfo>()
   const harness = createMockHostAdapter({
     workers: {
       dbService: {
         getPlayerLyric: async (id: string) => lyricDb.get(id) ?? { lyric: '' },
-        rawLyricSave: async (id: string, info: AnyListen.Music.LyricInfo) => {
+        rawLyricSave: async (id: string, info: Koda.Music.LyricInfo) => {
           lyricDb.set(id, info)
         },
       } as unknown as DBSeriveTypes,
@@ -171,8 +171,8 @@ test('Drift #3: player module skips setPlayTime when player.isSavePlayTime is fa
     ['acct-a', new Set(['song-1'])],
     ['acct-b', new Set()],
   ])
-  let currentPlayMusic: AnyListen.Player.PlayMusicInfo | null = createPlayMusicInfo('item-1', 'song-1')
-  let playMusicInfoState: AnyListen.Player.PlayMusicInfo | null = null
+  let currentPlayMusic: Koda.Player.PlayMusicInfo | null = createPlayMusicInfo('item-1', 'song-1')
+  let playMusicInfoState: Koda.Player.PlayMusicInfo | null = null
 
   const fakePlayerEmitter = new EventEmitter()
   const fakePlayerEvent = Object.assign(fakePlayerEmitter, {
@@ -180,10 +180,10 @@ test('Drift #3: player module skips setPlayTime when player.isSavePlayTime is fa
       collectStatuses.push({ accountId: harness.adapter.getAccountId(), status })
       fakePlayerEmitter.emit('collectStatus', status)
     },
-    async playListAction(action: AnyListen.IPCPlayer.PlayListAction) {
+    async playListAction(action: Koda.IPCPlayer.PlayListAction) {
       fakePlayerEmitter.emit('playListAction', action)
     },
-    async playHistoryListAction(action: AnyListen.IPCPlayer.PlayHistoryListAction) {
+    async playHistoryListAction(action: Koda.IPCPlayer.PlayHistoryListAction) {
       fakePlayerEmitter.emit('playHistoryListAction', action)
     },
   })
@@ -194,7 +194,7 @@ test('Drift #3: player module skips setPlayTime when player.isSavePlayTime is fa
     setting: {
       'player.isSavePlayTime': false,
       'list.addMusicLocationType': 'top',
-    } as Partial<AnyListen.AppSetting>,
+    } as Partial<Koda.AppSetting>,
     workers: {
       dbService: {
         getPlayList: async () => (currentPlayMusic ? [currentPlayMusic] : []),
@@ -236,7 +236,7 @@ test('Drift #3: player module skips setPlayTime when player.isSavePlayTime is fa
   assert.deepEqual(savedTimes, [])
 
   // Turn player.isSavePlayTime on dynamically -> progress MUST persist play time
-  await harness.adapter.updateSetting({ 'player.isSavePlayTime': true } as Partial<AnyListen.AppSetting>)
+  await harness.adapter.updateSetting({ 'player.isSavePlayTime': true } as Partial<Koda.AppSetting>)
   fakePlayerEvent.emit('progress', { nowPlayTime: 55, maxPlayTime: 180 })
   await new Promise((resolve) => setImmediate(resolve))
   assert.deepEqual(playTimeSaved, [55])
@@ -281,8 +281,8 @@ test('Drift #3: player module skips setPlayTime when player.isSavePlayTime is fa
 })
 
 test('musicList module binds scroll store, delegates getListsCover, and clears cache on list events', async (t) => {
-  let capturedGetScroll: (() => Promise<AnyListen.List.ListPositionInfo>) | undefined
-  let capturedSaveScroll: ((info: AnyListen.List.ListPositionInfo) => Promise<void>) | undefined
+  let capturedGetScroll: (() => Promise<Koda.List.ListPositionInfo>) | undefined
+  let capturedSaveScroll: ((info: Koda.List.ListPositionInfo) => Promise<void>) | undefined
   const clearedIds: Array<string | undefined> = []
   let syncTaskStarted = 0
 
@@ -506,7 +506,7 @@ test('command module handles async getHotKeyConfig resolution, rejection, and re
 })
 
 test('hotKey data module clones default config and isolates throttled saves by accountId', async () => {
-  const defaultHotKey: AnyListen.HotKey.HotKeyConfigAll = {
+  const defaultHotKey: Koda.HotKey.HotKeyConfigAll = {
     local: { enable: true, keys: { f1: 'focusSearchInput' } },
     global: { enable: false, keys: { 'mod+alt+f5': 'playToggle' } },
   }
@@ -532,10 +532,10 @@ test('hotKey data module clones default config and isolates throttled saves by a
 
   const storeA = harness.getStoreData(STORE_NAMES.HOTKEY, 'acct-a')
   const storeB = harness.getStoreData(STORE_NAMES.HOTKEY, 'acct-b')
-  assert.deepEqual((storeA.local as AnyListen.HotKey.HotKeyConfig).keys, { f2: 'playToggle' })
-  assert.deepEqual((storeA.global as AnyListen.HotKey.HotKeyConfig).enable, true)
-  assert.deepEqual((storeB.local as AnyListen.HotKey.HotKeyConfig).keys, { f3: 'next' })
-  assert.deepEqual((storeB.global as AnyListen.HotKey.HotKeyConfig).enable, false)
+  assert.deepEqual((storeA.local as Koda.HotKey.HotKeyConfig).keys, { f2: 'playToggle' })
+  assert.deepEqual((storeA.global as Koda.HotKey.HotKeyConfig).enable, true)
+  assert.deepEqual((storeB.local as Koda.HotKey.HotKeyConfig).keys, { f3: 'next' })
+  assert.deepEqual((storeB.global as Koda.HotKey.HotKeyConfig).enable, false)
 })
 
 test('migrateCommonSetting preserves Web 1.0.1 defaults and Desktop 1.0.2 desktopLyric.multiLine migration via host hook', () => {
@@ -612,7 +612,7 @@ test('migrateCommonSetting preserves Web 1.0.1 defaults and Desktop 1.0.2 deskto
 
 test('createExtensionModule forwards config/locale/proxy/player/list events to extensionService and honors ghMirrorHosts update only when allowed', async (t) => {
   const calls: Array<{ method: string; args: unknown[] }> = []
-  const logsOut: AnyListen.Extension.LogInfo[] = []
+  const logsOut: Koda.Extension.LogInfo[] = []
   let allowRuntimeMirrorUpdate = false
   let registeredCommandHandler: ((command: string, ...args: unknown[]) => unknown) | undefined
   let unregistered = false
@@ -662,7 +662,7 @@ test('createExtensionModule forwards config/locale/proxy/player/list events to e
     updateEnableDebug: async (enable: boolean) => {
       calls.push({ method: 'updateEnableDebug', args: [enable] })
     },
-    updateLocale: async (locale: AnyListen.Locale) => {
+    updateLocale: async (locale: Koda.Locale) => {
       calls.push({ method: 'updateLocale', args: [locale] })
     },
     updateProxy: async (host: string, port: string) => {
@@ -728,7 +728,7 @@ test('createExtensionModule forwards config/locale/proxy/player/list events to e
       'common.enableDebug': false,
       'extension.onlineExtensionHost': 'https://ext.example.com',
       'extension.ghMirrorHosts': 'https://setting-mirror.example',
-    } as Partial<AnyListen.AppSetting>,
+    } as Partial<Koda.AppSetting>,
     workers: {
       extensionService: fakeExtensionService,
     },
@@ -795,7 +795,7 @@ test('createExtensionModule forwards config/locale/proxy/player/list events to e
       'extension.onlineExtensionHost': 'https://new-ext.example.com',
       'common.enableDebug': true,
       'extension.ghMirrorHosts': 'https://blocked.example',
-    } as Partial<AnyListen.AppSetting>
+    } as Partial<Koda.AppSetting>
   )
   harness.emitLocaleChanged('en-us')
   harness.emitProxyChanged({ host: '127.0.0.1', port: '7890' })
@@ -828,7 +828,7 @@ test('createExtensionModule forwards config/locale/proxy/player/list events to e
   allowRuntimeMirrorUpdate = true
   harness.emitConfigUpdated(['extension.ghMirrorHosts'], {
     'extension.ghMirrorHosts': 'https://allowed.example',
-  } as Partial<AnyListen.AppSetting>)
+  } as Partial<Koda.AppSetting>)
   assert.deepEqual(calls, [{ method: 'updateGHMirrorHosts', args: ['https://allowed.example'] }])
 
   // Management helpers & error message
@@ -843,7 +843,7 @@ test('createExtensionModule forwards config/locale/proxy/player/list events to e
 
 test('createExtensionModule.restartExtensionHost delegates to host.extension.restartExtensionWorker with exposedFuncs and re-runs setupExtension', async () => {
   const sequence: string[] = []
-  let capturedExposed: AnyListen.IPCExtension.MainIPCActions | undefined
+  let capturedExposed: Koda.IPCExtension.MainIPCActions | undefined
   let capturedSetupState: Record<string, unknown> | undefined
 
   const fakePlayerEvent = Object.assign(new EventEmitter(), {
@@ -870,7 +870,7 @@ test('createExtensionModule.restartExtensionHost delegates to host.extension.res
       'common.enableDebug': true,
       'extension.onlineExtensionHost': 'https://desktop-ext.example',
       'extension.ghMirrorHosts': 'https://desktop-mirror.example',
-    } as Partial<AnyListen.AppSetting>,
+    } as Partial<Koda.AppSetting>,
     workers: {
       extensionService: {
         setExtensionState: async (state: Record<string, unknown>) => {
@@ -893,14 +893,14 @@ test('createExtensionModule.restartExtensionHost delegates to host.extension.res
       }),
       restartExtensionWorker: async (exposedFuncs: unknown) => {
         sequence.push('restartExtensionWorker')
-        capturedExposed = exposedFuncs as AnyListen.IPCExtension.MainIPCActions
+        capturedExposed = exposedFuncs as Koda.IPCExtension.MainIPCActions
       },
     },
   })
 
   const ext = createExtensionModule(harness.adapter, {
     playerEvent: fakePlayerEvent as unknown as Parameters<typeof createExtensionModule>[1]['playerEvent'],
-    getPlayInfo: async () => ({ isCollect: true }) as unknown as AnyListen.IPCPlayer.PlayInfo,
+    getPlayInfo: async () => ({ isCollect: true }) as unknown as Koda.IPCPlayer.PlayInfo,
     extensionEvent: fakeExtensionEvent as unknown as Parameters<typeof createExtensionModule>[1]['extensionEvent'],
     extensionState: fakeExtensionState as unknown as Parameters<typeof createExtensionModule>[1]['extensionState'],
     initExtensionModule: async () => {
@@ -976,7 +976,7 @@ test('createExtensionExposeFuncs delegates UI dialogs, validates input proxy lif
     playHistoryListAction: async () => {},
   }
   const exposed = createExtensionExposeFuncs(harness.adapter, {
-    getPlayInfo: async () => ({ isCollect: false }) as unknown as AnyListen.IPCPlayer.PlayInfo,
+    getPlayInfo: async () => ({ isCollect: false }) as unknown as Koda.IPCPlayer.PlayInfo,
     playerEvent: fakePlayerEvent,
     createProxyCallback: ((fn: (...args: unknown[]) => unknown) => {
       const wrapped = Object.assign((...args: unknown[]) => fn(...args), {
@@ -1021,7 +1021,7 @@ test('createExtensionExposeFuncs delegates UI dialogs, validates input proxy lif
   // Desktop default icon path passthrough when createIconPublicPath / removeIconPublicPath omitted
   const desktopHarness = createMockHostAdapter({ kind: 'desktop' })
   const desktopExposed = createExtensionExposeFuncs(desktopHarness.adapter, {
-    getPlayInfo: async () => ({ isCollect: false }) as unknown as AnyListen.IPCPlayer.PlayInfo,
+    getPlayInfo: async () => ({ isCollect: false }) as unknown as Koda.IPCPlayer.PlayInfo,
     playerEvent: fakePlayerEvent,
   })
   assert.equal(await desktopExposed.createExtensionIconPublicPath('/exts', '/exts/a.png'), '/exts/a.png')
@@ -1042,7 +1042,7 @@ test('createExtensionExposeFuncs warns when falling back to unkeyed UI dialogs a
   // Fallback host omitting all *WithKey methods
   const fallbackHarness = createMockHostAdapter({ kind: 'desktop' })
   const fallbackExposed = createExtensionExposeFuncs(fallbackHarness.adapter, {
-    getPlayInfo: async () => ({ isCollect: false }) as unknown as AnyListen.IPCPlayer.PlayInfo,
+    getPlayInfo: async () => ({ isCollect: false }) as unknown as Koda.IPCPlayer.PlayInfo,
     playerEvent: fakePlayerEvent,
   })
 
@@ -1084,7 +1084,7 @@ test('createExtensionExposeFuncs warns when falling back to unkeyed UI dialogs a
     },
   })
   const keyedExposed = createExtensionExposeFuncs(keyedHarness.adapter, {
-    getPlayInfo: async () => ({ isCollect: false }) as unknown as AnyListen.IPCPlayer.PlayInfo,
+    getPlayInfo: async () => ({ isCollect: false }) as unknown as Koda.IPCPlayer.PlayInfo,
     playerEvent: fakePlayerEvent,
     createProxyCallback: ((fn: (...args: unknown[]) => unknown) =>
       Object.assign((...args: unknown[]) => fn(...args), {

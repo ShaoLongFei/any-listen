@@ -11,6 +11,6 @@ export type workerUtilSeriveTypes = typeof common
 
 export interface ExposedWorkerUtilService {
   inited: () => void
-  logger: AnyListen.Logger
-  getSettings: <T extends keyof AnyListen.AppSetting>(key: T) => Promise<AnyListen.AppSetting[T]>
+  logger: Koda.Logger
+  getSettings: <T extends keyof Koda.AppSetting>(key: T) => Promise<Koda.AppSetting[T]>
 }

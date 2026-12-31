@@ -17,7 +17,7 @@ export let minHeight = 38
  */
 export const getLyricWindowBounds = (
   bounds: Electron.Rectangle,
-  { x, y, w, h }: AnyListen.DesktopLyric.NewBounds
+  { x, y, w, h }: Koda.DesktopLyric.NewBounds
 ): Electron.Rectangle => {
   if (w < minWidth) w = minWidth
   if (h < minHeight) h = minHeight

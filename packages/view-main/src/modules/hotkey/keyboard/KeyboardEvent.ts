@@ -7,12 +7,12 @@ const nextTick = typeof queueMicrotask === 'function' ? queueMicrotask : setTime
 
 // eslint-disable-next-line @typescript-eslint/no-redundant-type-constituents
 type KeyName = `${Modifiers}+${string}_${KeyAction}` | `${string}_${KeyAction}` | string
-type KeyEvent = AnyListen.KeyDownEevent & {
+type KeyEvent = Koda.KeyDownEevent & {
   stopPropagation: () => void
 }
 export default class KeyboardEvent {
   listeners: Map<KeyName, Array<[(event: KeyEvent) => unknown, boolean]>>
-  anyKeyListeners: Array<(event: AnyListen.KeyDownEevent) => void>
+  anyKeyListeners: Array<(event: Koda.KeyDownEevent) => void>
   constructor() {
     this.listeners = new Map()
     this.anyKeyListeners = []
@@ -35,7 +35,7 @@ export default class KeyboardEvent {
     targetListeners.splice(index, 1)
   }
 
-  async emit(eventName: KeyName, event: AnyListen.KeyDownEevent) {
+  async emit(eventName: KeyName, event: Koda.KeyDownEevent) {
     // console.log(eventName, event)
     return new Promise<boolean>((resolve) => {
       nextTick(() => {
@@ -90,14 +90,14 @@ export default class KeyboardEvent {
     this.listeners.delete(eventName)
   }
 
-  onAnyKey(listener: (event: AnyListen.KeyDownEevent) => unknown) {
+  onAnyKey(listener: (event: Koda.KeyDownEevent) => unknown) {
     this.anyKeyListeners.push(listener)
     return () => {
       this.offAnyKey(listener)
     }
   }
 
-  offAnyKey(listener: (event: AnyListen.KeyDownEevent) => unknown) {
+  offAnyKey(listener: (event: Koda.KeyDownEevent) => unknown) {
     const index = this.anyKeyListeners.indexOf(listener)
     if (index < 0) return
     this.anyKeyListeners.splice(index, 1)
@@ -107,7 +107,7 @@ export default class KeyboardEvent {
     this.anyKeyListeners = []
   }
 
-  emitAnyKey(event: AnyListen.KeyDownEevent) {
+  emitAnyKey(event: Koda.KeyDownEevent) {
     nextTick(() => {
       for (const listener of Array.from(this.anyKeyListeners)) {
         listener(event)

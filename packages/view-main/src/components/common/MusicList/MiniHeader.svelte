@@ -21,7 +21,7 @@
     onduplicate,
     onsort,
   }: {
-    source: AnyListen.Player.SourceType
+    source: Koda.Player.SourceType
     disabled: boolean
     musiccount: number
     multimode: boolean

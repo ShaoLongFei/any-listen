@@ -1,4 +1,4 @@
-import { buildUrl } from '@any-listen/web'
+import { buildUrl } from '@koda/web'
 import type { DOMPurify } from 'dompurify'
 
 import { appState } from '@/modules/app/store/state'

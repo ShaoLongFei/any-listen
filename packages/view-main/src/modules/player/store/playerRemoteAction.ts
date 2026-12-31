@@ -1,6 +1,6 @@
-import { createCache } from '@any-listen/common/cache'
-import { normalizeCoverUrl } from '@any-listen/common/coverUrl'
-import { checkPicUrl } from '@any-listen/web'
+import { createCache } from '@koda/common/cache'
+import { normalizeCoverUrl } from '@koda/common/coverUrl'
+import { checkPicUrl } from '@koda/web'
 
 import { appState } from '@/modules/app/store/state'
 import { extensionEvent } from '@/modules/extension/store/event'
@@ -39,18 +39,18 @@ export { getMusicLyric } from '@/shared/ipc/music'
 
 const PIC_CACHE_MAX = 5000
 const PIC_CACHE_TTL_MS = 24 * 60 * 60 * 1000
-const picCache = createCache<AnyListen.IPCMusic.MusicPicInfo>({
+const picCache = createCache<Koda.IPCMusic.MusicPicInfo>({
   max: PIC_CACHE_MAX,
   ttl: PIC_CACHE_TTL_MS,
 })
-const picRemoteGettingPromises = new Map<string, Promise<AnyListen.IPCMusic.MusicPicInfo>>()
+const picRemoteGettingPromises = new Map<string, Promise<Koda.IPCMusic.MusicPicInfo>>()
 
-interface GetMusicPicInfo extends AnyListen.IPCMusic.GetMusicPicInfo {
+interface GetMusicPicInfo extends Koda.IPCMusic.GetMusicPicInfo {
   listId?: string | null
-  source?: AnyListen.Player.SourceType | null
+  source?: Koda.Player.SourceType | null
 }
 
-const handleGetMusicPicFromRemote = async (info: AnyListen.IPCMusic.GetMusicPicInfo) => {
+const handleGetMusicPicFromRemote = async (info: Koda.IPCMusic.GetMusicPicInfo) => {
   const urlInfo = await getMusicPicFromRemote(info)
   if (urlInfo.isFromCache) {
     const isValid = await checkPicUrl(
@@ -97,7 +97,7 @@ export const clearPicCache = () => {
   picCache.clear()
 }
 
-export const getMusicPic = async (info: GetMusicPicInfo): Promise<AnyListen.IPCMusic.MusicPicInfo> => {
+export const getMusicPic = async (info: GetMusicPicInfo): Promise<Koda.IPCMusic.MusicPicInfo> => {
   if (!info.isRefresh) {
     const cache = getPicFromCache(info.musicInfo.id)
     if (cache && normalizeCoverUrl(cache.url)) return cache
@@ -113,7 +113,7 @@ export const getMusicPic = async (info: GetMusicPicInfo): Promise<AnyListen.IPCM
   return handleGetMusicPic(info)
 }
 
-// const runDelayPicTimeout = (info: AnyListen.IPCMusic.GetMusicPicInfo, onUrl: (url: string) => void, isCanceled: () => boolean, ) => {
+// const runDelayPicTimeout = (info: Koda.IPCMusic.GetMusicPicInfo, onUrl: (url: string) => void, isCanceled: () => boolean, ) => {
 //   let timeout: number | null = setTimeout(() => {
 //     timeout = null
 //     void handleGetMusicPicFromRemote(info).then((urlInfo) => {
@@ -130,7 +130,7 @@ export const getMusicPic = async (info: GetMusicPicInfo): Promise<AnyListen.IPCM
 const findUpdatedMusic = (
   listId: string | null | undefined,
   targetId: string,
-  infos: Map<string, AnyListen.Music.MusicInfo[]>
+  infos: Map<string, Koda.Music.MusicInfo[]>
 ) => {
   if (listId) {
     const list = infos.get(listId)
@@ -231,17 +231,17 @@ export const getMusicPicDelay = (info: GetMusicPicInfo, onUrl: (url: string) => 
   }
 }
 
-const getOtherSourcePromises = new Map<string, Promise<AnyListen.IPCMusic.MusicUrlInfo>>()
+const getOtherSourcePromises = new Map<string, Promise<Koda.IPCMusic.MusicUrlInfo>>()
 let prevProgress = {
   duration: 0,
   currentTime: 0,
 }
-export const getMusicUrl = async (info: AnyListen.IPCMusic.GetMusicUrlInfo): Promise<AnyListen.IPCMusic.MusicUrlInfo> => {
+export const getMusicUrl = async (info: Koda.IPCMusic.GetMusicUrlInfo): Promise<Koda.IPCMusic.MusicUrlInfo> => {
   let key = `${info.musicInfo.id}_${info.quality}_${info.isRefresh}`
 
   if (getOtherSourcePromises.has(key)) return getOtherSourcePromises.get(key)!
 
-  const promise = new Promise<AnyListen.IPCMusic.MusicUrlInfo>((resolve, reject) => {
+  const promise = new Promise<Koda.IPCMusic.MusicUrlInfo>((resolve, reject) => {
     let timeout: null | number = setTimeout(() => {
       timeout = null
       reject(new Error('find music timeout'))
@@ -263,7 +263,7 @@ export const getMusicUrl = async (info: AnyListen.IPCMusic.GetMusicUrlInfo): Pro
  * 覆盖历史播放列表
  * @param data
  */
-export const setPlayHistoryList = async (data: AnyListen.IPCPlayer.PlayHistoryListActionSet) => {
+export const setPlayHistoryList = async (data: Koda.IPCPlayer.PlayHistoryListActionSet) => {
   console.warn('setPlayHistoryList', data)
   commit.setPlayHistoryList(data)
   await sendPlayHistoryListAction({ action: 'setList', data })
@@ -273,7 +273,7 @@ export const setPlayHistoryList = async (data: AnyListen.IPCPlayer.PlayHistoryLi
  * 添加历史播放列表
  * @param data
  */
-export const addPlayHistoryList = async (data: AnyListen.IPCPlayer.PlayHistoryListActionAdd) => {
+export const addPlayHistoryList = async (data: Koda.IPCPlayer.PlayHistoryListActionAdd) => {
   await sendPlayHistoryListAction({ action: 'addList', data })
 }
 
@@ -281,17 +281,17 @@ export const addPlayHistoryList = async (data: AnyListen.IPCPlayer.PlayHistoryLi
  * 移除历史播放列表
  * @param data
  */
-export const removePlayHistoryList = async (data: AnyListen.IPCPlayer.PlayHistoryListActionRemove) => {
+export const removePlayHistoryList = async (data: Koda.IPCPlayer.PlayHistoryListActionRemove) => {
   await sendPlayHistoryListAction({ action: 'removeIdx', data })
 }
 
-const sendPlayerEvent = async (event: AnyListen.IPCPlayer.PlayerEvent) => {
+const sendPlayerEvent = async (event: Koda.IPCPlayer.PlayerEvent) => {
   await sendRemotePlayerEvent(event)
   void sendWinLyricPlayerEvent(event)
 }
 let unregistereds = new Set<() => void>()
 export const registerLocalPlayerAction = () => {
-  let preStatus: AnyListen.IPCPlayer.PlayerStatus = 'stopped'
+  let preStatus: Koda.IPCPlayer.PlayerStatus = 'stopped'
   unregistereds.add(
     playerEvent.on('playerPlaying', () => {
       preStatus = 'playing'

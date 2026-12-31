@@ -1,7 +1,7 @@
 import { httpLog } from '@/shared/log4js'
 // console.log('load http log module.')
 
-const logHttpMiddleware = async (ctx: AnyListen.RequestContext, next: AnyListen.Next) => {
+const logHttpMiddleware = async (ctx: Koda.RequestContext, next: Koda.Next) => {
   const start = Date.now()
   await next()
   const ms = Date.now() - start

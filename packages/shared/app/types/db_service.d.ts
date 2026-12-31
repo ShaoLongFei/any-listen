@@ -1,4 +1,4 @@
-declare namespace AnyListen {
+declare namespace Koda {
   namespace DBService {
     interface DownloadMusicInfo {
       id: string
@@ -25,7 +25,7 @@ declare namespace AnyListen {
       // meta: string | null
     }
 
-    // interface MusicInfoOtherSource extends Omit<AnyListen.Music.MusicInfo, 'listId'> {
+    // interface MusicInfoOtherSource extends Omit<Koda.Music.MusicInfo, 'listId'> {
     //   source_id: string
     //   order: number
     // }

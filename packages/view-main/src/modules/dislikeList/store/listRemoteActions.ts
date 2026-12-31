@@ -1,4 +1,4 @@
-import { SPLIT_CHAR } from '@any-listen/common/constants'
+import { SPLIT_CHAR } from '@koda/common/constants'
 
 import { sendAction } from '@/shared/ipc/dislike'
 import { dislikeActionEvent } from '@/shared/ipc/dislike/event'
@@ -11,7 +11,7 @@ export const overwirteInfo = async (data: string) => {
   await sendAction({ action: 'dislike_data_overwrite', data })
 }
 
-export const addInfo = async (data: AnyListen.Dislike.DislikeMusicInfo[]) => {
+export const addInfo = async (data: Koda.Dislike.DislikeMusicInfo[]) => {
   await sendAction({
     action: 'dislike_music_add',
     data: data.map((d) => ({

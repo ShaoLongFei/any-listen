@@ -31,7 +31,7 @@ import type {
   DownloadTaskRow,
 } from './statements'
 
-const toTrackRecord = (row: DownloadedTrackRow): AnyListen.DownloadV2.DownloadedTrackRecord => ({
+const toTrackRecord = (row: DownloadedTrackRow): Koda.DownloadV2.DownloadedTrackRecord => ({
   trackKey: row.track_key,
   musicId: row.music_id,
   source: row.source,
@@ -54,7 +54,7 @@ const toTrackRecord = (row: DownloadedTrackRow): AnyListen.DownloadV2.Downloaded
   updatedAt: row.updated_at,
 })
 
-const toTrackRow = (record: AnyListen.DownloadV2.DownloadedTrackRecord): DownloadedTrackRow => ({
+const toTrackRow = (record: Koda.DownloadV2.DownloadedTrackRecord): DownloadedTrackRow => ({
   track_key: record.trackKey,
   music_id: record.musicId,
   source: record.source,
@@ -77,7 +77,7 @@ const toTrackRow = (record: AnyListen.DownloadV2.DownloadedTrackRecord): Downloa
   updated_at: record.updatedAt,
 })
 
-const toCollectionRecord = (row: DownloadCollectionRow): AnyListen.DownloadV2.DownloadCollectionRecord => ({
+const toCollectionRecord = (row: DownloadCollectionRow): Koda.DownloadV2.DownloadCollectionRecord => ({
   collectionId: row.collection_id,
   kind: row.kind,
   sourceListId: row.source_list_id,
@@ -98,7 +98,7 @@ const toCollectionRecord = (row: DownloadCollectionRow): AnyListen.DownloadV2.Do
 })
 
 const toCollectionRow = (
-  col: AnyListen.DownloadV2.DownloadCollectionRecord
+  col: Koda.DownloadV2.DownloadCollectionRecord
 ): Omit<DownloadCollectionRow, 'completed_count' | 'failed_count' | 'total_bytes'> => ({
   collection_id: col.collectionId,
   kind: col.kind,
@@ -118,7 +118,7 @@ const toCollectionRow = (
 
 const toCollectionTrackRecord = (
   row: DownloadCollectionTrackJoinedRow
-): AnyListen.DownloadV2.DownloadCollectionTrackRecord => ({
+): Koda.DownloadV2.DownloadCollectionTrackRecord => ({
   collectionId: row.collection_id,
   trackKey: row.track_key,
   position: row.position,
@@ -153,7 +153,7 @@ const toCollectionTrackRecord = (
 })
 
 const toCollectionTrackRow = (
-  track: AnyListen.DownloadV2.DownloadCollectionTrackRecord
+  track: Koda.DownloadV2.DownloadCollectionTrackRecord
 ): DownloadCollectionTrackRow => ({
   collection_id: track.collectionId,
   track_key: track.trackKey,
@@ -172,7 +172,7 @@ const parseTargetCollections = (raw: string): string[] => {
   }
 }
 
-const toTaskRecord = (row: DownloadTaskRow): AnyListen.DownloadV2.DownloadTaskRecord => ({
+const toTaskRecord = (row: DownloadTaskRow): Koda.DownloadV2.DownloadTaskRecord => ({
   taskId: row.task_id,
   trackKey: row.track_key,
   musicId: row.music_id,
@@ -193,7 +193,7 @@ const toTaskRecord = (row: DownloadTaskRow): AnyListen.DownloadV2.DownloadTaskRe
   updatedAt: row.updated_at,
 })
 
-const toTaskRow = (task: AnyListen.DownloadV2.DownloadTaskRecord): DownloadTaskRow => ({
+const toTaskRow = (task: Koda.DownloadV2.DownloadTaskRecord): DownloadTaskRow => ({
   task_id: task.taskId,
   track_key: task.trackKey,
   music_id: task.musicId,
@@ -214,7 +214,7 @@ const toTaskRow = (task: AnyListen.DownloadV2.DownloadTaskRecord): DownloadTaskR
   updated_at: task.updatedAt,
 })
 
-export const dlGetOverview = (): AnyListen.DownloadV2.DownloadOverview => ({
+export const dlGetOverview = (): Koda.DownloadV2.DownloadOverview => ({
   singles: querySingles().map(toTrackRecord),
   collections: queryCollections().map(toCollectionRecord),
   tasks: queryTasks().map(toTaskRecord),
@@ -224,35 +224,35 @@ export const dlGetOverview = (): AnyListen.DownloadV2.DownloadOverview => ({
 
 export const dlTotalTrackCount = (): number => queryTotalTrackCount()
 
-export const dlGetTrack = (trackKey: string): AnyListen.DownloadV2.DownloadedTrackRecord | null => {
+export const dlGetTrack = (trackKey: string): Koda.DownloadV2.DownloadedTrackRecord | null => {
   const row = queryTrackByKey(trackKey)
   return row ? toTrackRecord(row) : null
 }
 
 export const dlUpsertTrack = (
-  record: AnyListen.DownloadV2.DownloadedTrackRecord
-): AnyListen.DownloadV2.DownloadReplacedAssets => upsertTrackRow(toTrackRow(record))
+  record: Koda.DownloadV2.DownloadedTrackRecord
+): Koda.DownloadV2.DownloadReplacedAssets => upsertTrackRow(toTrackRow(record))
 
 export const dlMarkSingle = (
   trackKey: string,
   now = Date.now()
-): AnyListen.DownloadV2.DownloadedTrackRecord | null => {
+): Koda.DownloadV2.DownloadedTrackRecord | null => {
   const row = markTrackSingle(trackKey, now)
   return row ? toTrackRecord(row) : null
 }
 
 export const dlRemoveSingleAndCollectOrphans = (
   trackKeys: string[]
-): AnyListen.DownloadV2.DownloadOrphanAsset[] => removeSingleAndCollectOrphans(trackKeys)
+): Koda.DownloadV2.DownloadOrphanAsset[] => removeSingleAndCollectOrphans(trackKeys)
 
 export const dlUpsertCollection = (
-  col: AnyListen.DownloadV2.DownloadCollectionRecord,
-  tracks: AnyListen.DownloadV2.DownloadCollectionTrackRecord[]
+  col: Koda.DownloadV2.DownloadCollectionRecord,
+  tracks: Koda.DownloadV2.DownloadCollectionTrackRecord[]
 ): void => upsertCollectionWithTracks(toCollectionRow(col), tracks.map(toCollectionTrackRow))
 
 export const dlGetCollection = (
   collectionId: string
-): AnyListen.DownloadV2.DownloadCollectionRecord | null => {
+): Koda.DownloadV2.DownloadCollectionRecord | null => {
   const row = queryCollectionById(collectionId)
   return row ? toCollectionRecord(row) : null
 }
@@ -261,48 +261,48 @@ export const dlUpdateCollectionMeta = (
   collectionId: string,
   patch: {
     name?: string
-    preferredQuality?: AnyListen.DownloadV2.DownloadQuality
+    preferredQuality?: Koda.DownloadV2.DownloadQuality
     autoSync?: boolean
     totalCount?: number
     coverFileKey?: string | null
     coverUrl?: string | null
   }
-): AnyListen.DownloadV2.DownloadCollectionRecord | null => {
+): Koda.DownloadV2.DownloadCollectionRecord | null => {
   const row = updateCollectionMetaRow(collectionId, patch)
   return row ? toCollectionRecord(row) : null
 }
 
 export const dlGetCollectionTracks = (
   collectionId: string
-): AnyListen.DownloadV2.DownloadCollectionTrackRecord[] =>
+): Koda.DownloadV2.DownloadCollectionTrackRecord[] =>
   queryCollectionTracks(collectionId).map(toCollectionTrackRecord)
 
 export const dlUpdateCollectionTrackStatus = (
   collectionId: string,
   trackKey: string,
-  status: AnyListen.DownloadV2.DownloadCollectionTrackStatus
+  status: Koda.DownloadV2.DownloadCollectionTrackStatus
 ): void => updateCollectionTrackStatusRow(collectionId, trackKey, status)
 
 export const dlFindAutoSyncCollectionByUserListId = (
   userListId: string
-): AnyListen.DownloadV2.DownloadCollectionRecord | null => {
+): Koda.DownloadV2.DownloadCollectionRecord | null => {
   const row = queryAutoSyncCollectionByUserListId(userListId)
   return row ? toCollectionRecord(row) : null
 }
 
 export const dlRemoveCollectionAndCollectOrphans = (
   collectionId: string
-): AnyListen.DownloadV2.DownloadOrphanAsset[] => removeCollectionAndCollectOrphans(collectionId)
+): Koda.DownloadV2.DownloadOrphanAsset[] => removeCollectionAndCollectOrphans(collectionId)
 
 export const dlDetachTrackFromCollectionAndCollectOrphans = (
   collectionId: string,
   trackKey: string
-): AnyListen.DownloadV2.DownloadOrphanAsset[] =>
+): Koda.DownloadV2.DownloadOrphanAsset[] =>
   detachTrackFromCollectionAndCollectOrphans(collectionId, trackKey)
 
 export const dlUpsertTask = (
-  task: AnyListen.DownloadV2.DownloadTaskRecord
-): AnyListen.DownloadV2.DownloadTaskRecord => toTaskRecord(upsertTaskRow(toTaskRow(task)))
+  task: Koda.DownloadV2.DownloadTaskRecord
+): Koda.DownloadV2.DownloadTaskRecord => toTaskRecord(upsertTaskRow(toTaskRow(task)))
 
 export const dlUpdateTaskProgress = (taskId: string, progressBytes: number, totalBytes: number): void =>
   updateTaskProgressRow(taskId, progressBytes, totalBytes)
@@ -310,7 +310,7 @@ export const dlUpdateTaskProgress = (taskId: string, progressBytes: number, tota
 export const dlUpdateTaskStatus = (
   taskId: string,
   patch: {
-    status: AnyListen.DownloadV2.DownloadTaskStatus
+    status: Koda.DownloadV2.DownloadTaskStatus
     errorMessage?: string | null
     retryCount?: number
     allowCellular?: boolean
@@ -321,6 +321,6 @@ export const dlUpdateTaskStatus = (
 
 export const dlDeleteTask = (taskId: string): void => deleteTaskRow(taskId)
 
-export const dlListTasks = (): AnyListen.DownloadV2.DownloadTaskRecord[] => queryTasks().map(toTaskRecord)
+export const dlListTasks = (): Koda.DownloadV2.DownloadTaskRecord[] => queryTasks().map(toTaskRecord)
 
 export const dlResetInterruptedTasks = (): number => resetInterruptedTaskRows()

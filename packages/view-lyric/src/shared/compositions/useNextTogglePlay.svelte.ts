@@ -21,7 +21,7 @@ export const useNextTogglePlay = () => {
     }
   })
 
-  const toggleMode = (mode: AnyListen.AppSetting['player.togglePlayMethod']) => {
+  const toggleMode = (mode: Koda.AppSetting['player.togglePlayMethod']) => {
     if (mode == settingState.setting['player.togglePlayMethod']) return
     void updateSetting({ 'player.togglePlayMethod': mode })
   }

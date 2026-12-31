@@ -38,7 +38,7 @@ export {
  * 添加用户列表
  * @param data
  */
-export const createUserList = async (data: AnyListen.IPCList.ListActionAdd) => {
+export const createUserList = async (data: Koda.IPCList.ListActionAdd) => {
   await sendListAction({ action: 'list_create', data })
 }
 
@@ -46,7 +46,7 @@ export const createUserList = async (data: AnyListen.IPCList.ListActionAdd) => {
  * 移除用户列表及列表内歌曲
  * @param data
  */
-export const removeUserList = async (data: AnyListen.IPCList.ListActionRemove) => {
+export const removeUserList = async (data: Koda.IPCList.ListActionRemove) => {
   await sendListAction({ action: 'list_remove', data })
 }
 
@@ -54,7 +54,7 @@ export const removeUserList = async (data: AnyListen.IPCList.ListActionRemove) =
  * 更新用户列表
  * @param data
  */
-export const updateUserList = async (data: AnyListen.IPCList.ListActionUpdate) => {
+export const updateUserList = async (data: Koda.IPCList.ListActionUpdate) => {
   await sendListAction({ action: 'list_update', data })
 }
 
@@ -62,7 +62,7 @@ export const updateUserList = async (data: AnyListen.IPCList.ListActionUpdate) =
  * 批量移动用户列表位置
  * @param data
  */
-export const updateUserListPosition = async (data: AnyListen.IPCList.ListActionUpdatePosition) => {
+export const updateUserListPosition = async (data: Koda.IPCList.ListActionUpdatePosition) => {
   await sendListAction({ action: 'list_update_position', data })
 }
 
@@ -70,7 +70,7 @@ export const updateUserListPosition = async (data: AnyListen.IPCList.ListActionU
  * 批量添加歌曲到列表
  * @param data
  */
-export const addListMusics = async (data: AnyListen.IPCList.ListActionMusicAdd) => {
+export const addListMusics = async (data: Koda.IPCList.ListActionMusicAdd) => {
   await sendListAction({ action: 'list_music_add', data })
 }
 
@@ -78,7 +78,7 @@ export const addListMusics = async (data: AnyListen.IPCList.ListActionMusicAdd) 
  * 跨列表批量移动歌曲
  * @param data
  */
-export const moveListMusics = async (data: AnyListen.IPCList.ListActionMusicMove) => {
+export const moveListMusics = async (data: Koda.IPCList.ListActionMusicMove) => {
   await sendListAction({ action: 'list_music_move', data })
 }
 
@@ -86,7 +86,7 @@ export const moveListMusics = async (data: AnyListen.IPCList.ListActionMusicMove
  * 批量删除列表内歌曲
  * @param data
  */
-export const removeListMusics = async (data: AnyListen.IPCList.ListActionMusicRemove) => {
+export const removeListMusics = async (data: Koda.IPCList.ListActionMusicRemove) => {
   await sendListAction({ action: 'list_music_remove', data })
 }
 
@@ -94,7 +94,7 @@ export const removeListMusics = async (data: AnyListen.IPCList.ListActionMusicRe
  * 批量更新列表内歌曲
  * @param data
  */
-export const updateListMusics = async (data: AnyListen.IPCList.ListActionMusicUpdate) => {
+export const updateListMusics = async (data: Koda.IPCList.ListActionMusicUpdate) => {
   await sendListAction({ action: 'list_music_update', data })
 }
 
@@ -102,7 +102,7 @@ export const updateListMusics = async (data: AnyListen.IPCList.ListActionMusicUp
  * 批量移动列表内歌曲的位置
  * @param data
  */
-export const updateListMusicsPosition = async (data: AnyListen.IPCList.ListActionMusicUpdatePosition) => {
+export const updateListMusicsPosition = async (data: Koda.IPCList.ListActionMusicUpdatePosition) => {
   await sendListAction({ action: 'list_music_update_position', data })
 }
 
@@ -110,7 +110,7 @@ export const updateListMusicsPosition = async (data: AnyListen.IPCList.ListActio
  * 覆盖列表内的歌曲
  * @param data
  */
-export const overwriteListMusics = async (data: AnyListen.IPCList.ListActionMusicOverwrite) => {
+export const overwriteListMusics = async (data: Koda.IPCList.ListActionMusicOverwrite) => {
   await sendListAction({ action: 'list_music_overwrite', data })
 }
 
@@ -118,7 +118,7 @@ export const overwriteListMusics = async (data: AnyListen.IPCList.ListActionMusi
  * 清空列表内的歌曲
  * @param ids
  */
-export const clearListMusics = async (ids: AnyListen.IPCList.ListActionMusicClear) => {
+export const clearListMusics = async (ids: Koda.IPCList.ListActionMusicClear) => {
   await sendListAction({ action: 'list_music_clear', data: ids })
 }
 
@@ -126,64 +126,64 @@ export const clearListMusics = async (ids: AnyListen.IPCList.ListActionMusicClea
  * 覆盖全部列表数据
  * @param data
  */
-export const overwriteListFull = async (data: AnyListen.IPCList.ListActionDataOverwrite) => {
+export const overwriteListFull = async (data: Koda.IPCList.ListActionDataOverwrite) => {
   await sendListAction({ action: 'list_data_overwrite', data })
 }
 
 export const registerListAction = () => {
-  const list_data_overwrite = (datas: AnyListen.IPCList.ListActionDataOverwrite) => {
+  const list_data_overwrite = (datas: Koda.IPCList.ListActionDataOverwrite) => {
     listDataOverwrite(datas)
   }
-  const list_create = ({ position, listInfos }: AnyListen.IPCList.ListActionAdd) => {
+  const list_create = ({ position, listInfos }: Koda.IPCList.ListActionAdd) => {
     for (const list of listInfos) {
       userListCreate(list, position)
     }
   }
-  const list_remove = (ids: AnyListen.IPCList.ListActionRemove) => {
+  const list_remove = (ids: Koda.IPCList.ListActionRemove) => {
     userListsRemove(ids)
   }
-  const list_update = (data: AnyListen.IPCList.ListActionUpdate) => {
+  const list_update = (data: Koda.IPCList.ListActionUpdate) => {
     userListsUpdate(data.lists, data.sync)
   }
-  const list_move = ({ id, ids, position }: AnyListen.IPCList.ListActionMove) => {
+  const list_move = ({ id, ids, position }: Koda.IPCList.ListActionMove) => {
     userListMove(id, position, ids)
   }
-  const list_update_position = ({ position, ids }: AnyListen.IPCList.ListActionUpdatePosition) => {
+  const list_update_position = ({ position, ids }: Koda.IPCList.ListActionUpdatePosition) => {
     userListsUpdatePosition(position, ids)
   }
-  // const list_update_play_count = ({ id, count }: AnyListen.IPCList.ListActionUpdatePlayCount) => {
+  // const list_update_play_count = ({ id, count }: Koda.IPCList.ListActionUpdatePlayCount) => {
   //   userListsUpdatePlayCount(id, count)
   //   musicLibraryEvent.listChanged([id])
   // }
-  // const list_update_play_time = ({ position, ids }: AnyListen.IPCList.ListActionUpdatePosition) => {
+  // const list_update_play_time = ({ position, ids }: Koda.IPCList.ListActionUpdatePosition) => {
   //   userListsUpdatePosition(position, ids)
   // }
-  const list_music_add = ({ id, musicInfos, addMusicLocationType }: AnyListen.IPCList.ListActionMusicAdd) => {
+  const list_music_add = ({ id, musicInfos, addMusicLocationType }: Koda.IPCList.ListActionMusicAdd) => {
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
     addMusicLocationType ??= settingState.setting['list.addMusicLocationType']
     listMusicAdd(id, musicInfos, addMusicLocationType)
   }
-  const list_music_move = ({ fromId, toId, musicInfos, addMusicLocationType }: AnyListen.IPCList.ListActionMusicMove) => {
+  const list_music_move = ({ fromId, toId, musicInfos, addMusicLocationType }: Koda.IPCList.ListActionMusicMove) => {
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
     addMusicLocationType ??= settingState.setting['list.addMusicLocationType']
     listMusicMove(fromId, toId, musicInfos, addMusicLocationType)
   }
-  const list_music_remove = ({ listId, ids }: AnyListen.IPCList.ListActionMusicRemove) => {
+  const list_music_remove = ({ listId, ids }: Koda.IPCList.ListActionMusicRemove) => {
     console.log(listId, ids)
     listMusicRemove(listId, ids)
   }
-  const list_music_update = (musicInfos: AnyListen.IPCList.ListActionMusicUpdate) => {
+  const list_music_update = (musicInfos: Koda.IPCList.ListActionMusicUpdate) => {
     listMusicUpdateInfo(musicInfos)
     // listMusicUpdateInfo(musicInfos)
     // if (updatedListIds.length) musicLibraryEvent.listMusicChanged(updatedListIds)
   }
-  const list_music_update_position = ({ listId, position, ids }: AnyListen.IPCList.ListActionMusicUpdatePosition) => {
+  const list_music_update_position = ({ listId, position, ids }: Koda.IPCList.ListActionMusicUpdatePosition) => {
     void listMusicUpdatePosition(listId, position, ids)
   }
-  const list_music_overwrite = ({ listId, musicInfos }: AnyListen.IPCList.ListActionMusicOverwrite) => {
+  const list_music_overwrite = ({ listId, musicInfos }: Koda.IPCList.ListActionMusicOverwrite) => {
     listMusicOverwrite(listId, musicInfos)
   }
-  const list_music_clear = (ids: AnyListen.IPCList.ListActionMusicClear) => {
+  const list_music_clear = (ids: Koda.IPCList.ListActionMusicClear) => {
     listMusicClear(ids)
   }
 

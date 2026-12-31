@@ -1,5 +1,5 @@
-import type { MAIN_ALL_COMMANDS } from '@any-listen/common/command'
-import ExecEvent, { type EventType } from '@any-listen/common/ExecEvent'
+import type { MAIN_ALL_COMMANDS } from '@koda/common/command'
+import ExecEvent, { type EventType } from '@koda/common/ExecEvent'
 
 type LocalCommands = (typeof MAIN_ALL_COMMANDS)[number]
 class MainEvent extends ExecEvent {

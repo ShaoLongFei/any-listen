@@ -4,7 +4,7 @@
   import ListItem from './ListItem.svelte'
   import { onMount, type ComponentExports } from 'svelte'
   import { buildFilesPath, type File, type FileSaveOptions } from './shared'
-  import { createClickHandle } from '@any-listen/web'
+  import { createClickHandle } from '@koda/web'
   import FileListModal from './FileListModal.svelte'
   import Input from '@/components/base/Input.svelte'
   import { showSimpleConfirmModal } from '@/components/apis/dialog'
@@ -17,7 +17,7 @@
     onsubmit,
   }: {
     onafterleave: () => void
-    onsubmit: (result: AnyListen.SaveDialogResult) => void
+    onsubmit: (result: Koda.SaveDialogResult) => void
   } = $props()
 
   let fileListModal = $state<ComponentExports<typeof FileListModal> | null>(null)

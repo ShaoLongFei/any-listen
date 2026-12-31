@@ -1,10 +1,10 @@
-import { SPLIT_CHAR } from '@any-listen/common/constants'
-import { toMD5 } from '@any-listen/nodejs'
+import { SPLIT_CHAR } from '@koda/common/constants'
+import { toMD5 } from '@koda/nodejs'
 
 import { inertDislikeList, overwirteDislikeList, queryDislikeList } from './dbHelper'
 import type { DislikeInfo } from './statements'
 
-// let dislikeInfo: AnyListen.Dislike.DislikeInfo
+// let dislikeInfo: Koda.Dislike.DislikeInfo
 
 const toDBDislikeInfo = (musicInfos: string[]): DislikeInfo[] => {
   const list: DislikeInfo[] = []
@@ -17,7 +17,7 @@ const toDBDislikeInfo = (musicInfos: string[]): DislikeInfo[] => {
   return list
 }
 
-const initDislikeList = (): AnyListen.Dislike.DislikeInfo => {
+const initDislikeList = (): Koda.Dislike.DislikeInfo => {
   const dislikeInfo = {
     // musicIds: new Set<string>(),
     names: new Set<string>(),
@@ -62,7 +62,7 @@ const initDislikeList = (): AnyListen.Dislike.DislikeInfo => {
  * 获取不喜欢列表信息
  * @returns 不喜欢列表信息
  */
-export const getDislikeListInfo = (): AnyListen.Dislike.DislikeInfo => {
+export const getDislikeListInfo = (): Koda.Dislike.DislikeInfo => {
   // if (!dislikeInfo) initDislikeList()
   return initDislikeList()
 }
@@ -87,7 +87,7 @@ export const getDislikeRulesMD5 = () => {
  * 添加信息
  * @param lists 列表信息
  */
-export const dislikeInfoAdd = async (lists: AnyListen.Dislike.DislikeMusicInfo[]) => {
+export const dislikeInfoAdd = async (lists: Koda.Dislike.DislikeMusicInfo[]) => {
   await inertDislikeList(lists.map((info) => ({ content: `${info.name}${SPLIT_CHAR.DISLIKE_NAME}${info.singer}` })))
 }
 

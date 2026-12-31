@@ -3,7 +3,7 @@ import path from 'node:path'
 
 import type Router from '@koa/router'
 
-export const registerDevRouter = (router: Router<unknown, AnyListen.RequestContext>) => {
+export const registerDevRouter = (router: Router<unknown, Koda.RequestContext>) => {
   const ipcFiles = ['view-main.ipc', 'view-lyric.ipc']
 
   for (const file of ipcFiles) {

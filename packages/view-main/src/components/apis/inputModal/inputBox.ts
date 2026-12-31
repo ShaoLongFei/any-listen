@@ -6,7 +6,7 @@ import { closeMessageBoxEvent } from '@/shared/ipc/app/event'
 import App from './App.svelte'
 
 export const showInputBox = async (
-  options: AnyListen.IPCCommon.InputDialogOptions,
+  options: Koda.IPCCommon.InputDialogOptions,
   key?: string,
   extId?: string
 ): Promise<string> => {

@@ -264,7 +264,7 @@ test('domain 3: comment-aggregation golden fixture', () => {
         likedCount: item.likedCount,
         time: item.time,
         userName: 'tester',
-      })) as AnyListen.Resource.MusicCommentItem[],
+      })) as Koda.Resource.MusicCommentItem[],
     }))
     const merged = mergePlatformHotComments(batches, {
       primarySource: c.primarySource,
@@ -373,7 +373,7 @@ test('domain 5: download-quality golden fixture', () => {
 
   for (const c of fixture.fallbackChain.cases) {
     assert.deepEqual(
-      qualityFallbackChain(c.requested as AnyListen.DownloadV2.DownloadQuality),
+      qualityFallbackChain(c.requested as Koda.DownloadV2.DownloadQuality),
       c.expected,
       `fallbackChain: ${c.name}`
     )
@@ -383,7 +383,7 @@ test('domain 5: download-quality golden fixture', () => {
     const track = {
       id: c.id,
       meta: { source: c.source, musicId: c.musicId },
-    } as AnyListen.Music.MusicInfo
+    } as Koda.Music.MusicInfo
     assert.equal(buildDownloadTrackKey(track), c.expected, `buildDownloadTrackKey: ${c.name}`)
     assert.equal(buildTrackKey(track), c.expected, `view-main buildTrackKey: ${c.name}`)
   }

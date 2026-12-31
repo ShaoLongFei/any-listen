@@ -3,7 +3,7 @@ import { soundEffectEvent } from './store/event'
 import { soundEffectState } from './store/state'
 
 export const useUserEqPresetList = () => {
-  let list = $state.raw<AnyListen.SoundEffect.EQPreset[]>([])
+  let list = $state.raw<Koda.SoundEffect.EQPreset[]>([])
 
   $effect(() => {
     void initUserEQPresetList().then(() => {
@@ -22,7 +22,7 @@ export const useUserEqPresetList = () => {
 }
 
 export const useUserConvolutionPresetList = () => {
-  let list = $state.raw<AnyListen.SoundEffect.ConvolutionPreset[]>([])
+  let list = $state.raw<Koda.SoundEffect.ConvolutionPreset[]>([])
 
   $effect(() => {
     void initUserConvolutionPresetList().then(() => {

@@ -1,4 +1,4 @@
-import _Event, { type EventType } from '@any-listen/nodejs/Event'
+import _Event, { type EventType } from '@koda/nodejs/Event'
 
 import type { DBSeriveTypes } from '../worker/utils'
 
@@ -18,7 +18,7 @@ export class Event extends _Event {
    * @param dislikeData 列表数据
    * @param isRemote 是否属于远程操作
    */
-  async dislike_data_overwrite(dislikeData: AnyListen.Dislike.DislikeRules, isRemote = false) {
+  async dislike_data_overwrite(dislikeData: Koda.Dislike.DislikeRules, isRemote = false) {
     await dbService.dislikeInfoOverwrite(dislikeData)
     this.emit('dislike_data_overwrite', dislikeData, isRemote)
     this.dislike_changed()
@@ -31,7 +31,7 @@ export class Event extends _Event {
    * @param addMusicLocationType 添加在到列表的位置
    * @param isRemote 是否属于远程操作
    */
-  async dislike_music_add(musicInfo: AnyListen.Dislike.DislikeMusicInfo[], isRemote = false) {
+  async dislike_music_add(musicInfo: Koda.Dislike.DislikeMusicInfo[], isRemote = false) {
     // const changedIds =
     await dbService.dislikeInfoAdd(musicInfo)
     // await checkUpdateDislike(changedIds)

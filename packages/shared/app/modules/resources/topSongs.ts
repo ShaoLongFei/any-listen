@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unnecessary-condition */
 
-import { deduplicationList } from '@any-listen/common/tools'
+import { deduplicationList } from '@koda/common/tools'
 
 import { services } from '../resources/shared'
 
@@ -12,7 +12,7 @@ export const topSongsDate = async ({
   extensionId: string
   source: string
   id: string
-}): Promise<AnyListen.Resource.TagItem[]> => {
+}): Promise<Koda.Resource.TagItem[]> => {
   return services.extensionSerive
     .resourceAction('topSongsDate', {
       extensionId,
@@ -31,7 +31,7 @@ export const topSongs = async ({
 }: {
   extensionId: string
   source: string
-}): Promise<AnyListen.Resource.TopSongsItem[]> => {
+}): Promise<Koda.Resource.TopSongsItem[]> => {
   return services.extensionSerive
     .resourceAction('topSongs', {
       extensionId,
@@ -57,7 +57,7 @@ export const topSongsDetail = async ({
   date: string
   page: number
   limit?: number
-}): Promise<AnyListen.IPCResource.TopSongsDetailResult> => {
+}): Promise<Koda.IPCResource.TopSongsDetailResult> => {
   return services.extensionSerive
     .resourceAction('topSongsDetail', {
       extensionId,
@@ -84,9 +84,9 @@ export const topSongsDetailAll = async (
   source: string,
   id: string,
   date: string
-): Promise<AnyListen.Music.MusicInfoOnline[]> => {
+): Promise<Koda.Music.MusicInfoOnline[]> => {
   let limit = 10000
-  const loadData = async (page: number): Promise<AnyListen.IPCResource.MusicListResult> => {
+  const loadData = async (page: number): Promise<Koda.IPCResource.MusicListResult> => {
     return topSongsDetail({
       extensionId,
       source,

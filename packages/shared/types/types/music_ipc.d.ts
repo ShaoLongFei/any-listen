@@ -1,8 +1,8 @@
-declare namespace AnyListen {
+declare namespace Koda {
   namespace IPCMusic {
     // interface LyricInfoSave {
     //   id: string
-    //   lyrics: AnyListen.Music.LyricInfo
+    //   lyrics: Koda.Music.LyricInfo
     // }
 
     // interface MusicFileMeta {

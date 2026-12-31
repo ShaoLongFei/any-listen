@@ -1,6 +1,6 @@
 import { ipc } from '../ipc'
 
-let rootDir: AnyListen.FileSystem.File[] = []
+let rootDir: Koda.FileSystem.File[] = []
 
 export const readRootDir = async (refresh?: boolean) => {
   if (!refresh && rootDir.length) return rootDir

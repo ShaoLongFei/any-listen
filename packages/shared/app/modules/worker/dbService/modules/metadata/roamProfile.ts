@@ -1,4 +1,4 @@
-import { LIST_IDS, SPLIT_CHAR } from '@any-listen/common/constants'
+import { LIST_IDS, SPLIT_CHAR } from '@koda/common/constants'
 
 import {
   emptyRoamProfile,
@@ -23,7 +23,7 @@ interface RawListTrackRow {
   meta: string
 }
 
-const rowToMusicInfo = (row: RawListTrackRow): AnyListen.Music.MusicInfo | null => {
+const rowToMusicInfo = (row: RawListTrackRow): Koda.Music.MusicInfo | null => {
   if (row.is_local == 1) return null
   try {
     const meta = JSON.parse(row.meta)
@@ -33,7 +33,7 @@ const rowToMusicInfo = (row: RawListTrackRow): AnyListen.Music.MusicInfo | null 
       singer: row.singer,
       interval: row.interval,
       meta,
-    } as AnyListen.Music.MusicInfo
+    } as Koda.Music.MusicInfo
   } catch {
     return null
   }
@@ -84,16 +84,16 @@ export const getRoamSeedSnapshot = (): RoamSeedSnapshot => {
     LIMIT 300
   `).all(LIST_IDS.LOVE, LIST_IDS.LAST_PLAYED)
 
-  const loveTracks = loveRows.map(rowToMusicInfo).filter((t): t is AnyListen.Music.MusicInfo => Boolean(t))
-  const libraryTracks = otherRows.map(rowToMusicInfo).filter((t): t is AnyListen.Music.MusicInfo => Boolean(t))
+  const loveTracks = loveRows.map(rowToMusicInfo).filter((t): t is Koda.Music.MusicInfo => Boolean(t))
+  const libraryTracks = otherRows.map(rowToMusicInfo).filter((t): t is Koda.Music.MusicInfo => Boolean(t))
 
   const playCounts: RoamPlayCountRow[] = []
   for (const row of queryAllPlayCounts().slice(0, 200)) {
-    let musicInfo: AnyListen.Music.MusicInfo | null = null
+    let musicInfo: Koda.Music.MusicInfo | null = null
     let updatedAt: number | undefined
     if (row.meta) {
       try {
-        const parsed = JSON.parse(row.meta) as { musicInfo?: AnyListen.Music.MusicInfo; updatedAt?: number }
+        const parsed = JSON.parse(row.meta) as { musicInfo?: Koda.Music.MusicInfo; updatedAt?: number }
         musicInfo = parsed.musicInfo ?? null
         updatedAt = parsed.updatedAt
       } catch {}

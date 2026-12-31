@@ -4,22 +4,22 @@ import { IPC_NAMES } from '@/shared/ipc/names'
 import { createExposeApp } from './app'
 
 // export type ExposeFunctions = Omit<
-//   AnyListen.IPC_Lyric.ServerIPCActions<Electron.IpcRendererEvent>,
+//   Koda.IPC_Lyric.ServerIPCActions<Electron.IpcRendererEvent>,
 //   'showDesktopLyric' | 'hideDesktopLyric'
 // >
-export type ExposeFunctions = AnyListen.IPC_Lyric.ServerIPCActions<Electron.IpcRendererEvent>
+export type ExposeFunctions = Koda.IPC_Lyric.ServerIPCActions<Electron.IpcRendererEvent>
 
 let isInitialized = false
-let ipc: AnyListen.IPC_Lyric.ClientIPC
+let ipc: Koda.IPC_Lyric.ClientIPC
 
 const _ipc = new Proxy(
   {},
   {
     get(target, property, receiver) {
-      return ipc[property as keyof AnyListen.IPC_Lyric.ClientIPC]
+      return ipc[property as keyof Koda.IPC_Lyric.ClientIPC]
     },
   }
-) as AnyListen.IPC_Lyric.ClientIPC
+) as Koda.IPC_Lyric.ClientIPC
 
 export const init = (sendEvent: (channelName: string, data: unknown) => void) => {
   if (isInitialized) return
@@ -29,7 +29,7 @@ export const init = (sendEvent: (channelName: string, data: unknown) => void) =>
     ...createExposeApp(_ipc),
   }
 
-  const rendererCallUtil = createRendererCall<AnyListen.IPC_Lyric.ClientIPC>(IPC_NAMES.VIEW_LYRIC, exposeObj, sendEvent)
+  const rendererCallUtil = createRendererCall<Koda.IPC_Lyric.ClientIPC>(IPC_NAMES.VIEW_LYRIC, exposeObj, sendEvent)
 
   ipc = rendererCallUtil.remote
 }

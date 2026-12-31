@@ -1,5 +1,5 @@
-import type { DBSeriveTypes, ExtensionSeriveTypes, UtilSeriveTypes } from '@any-listen/app/modules/worker/utils'
-import type Store from '@any-listen/nodejs/Store'
+import type { DBSeriveTypes, ExtensionSeriveTypes, UtilSeriveTypes } from '@koda/app/modules/worker/utils'
+import type Store from '@koda/nodejs/Store'
 
 export type HostBroadcastChannel = 'default' | 'player' | 'list' | 'dislike' | 'download' | 'extension_q'
 
@@ -11,7 +11,7 @@ export interface HostProxyConfig {
 export interface HostAppInfo {
   machineId: string
   proxyServerHost: string
-  version: AnyListen.CurrentVersionInfo
+  version: Koda.CurrentVersionInfo
 }
 
 export interface HostWorkers {
@@ -58,7 +58,7 @@ export interface HostTransport<TSession = unknown> {
    * - 若 host.getAccountId() 返回 null（Web 端无 ALS 上下文），严格丢弃，绝不回退为全员广播（防跨账号泄漏）
    * - Desktop 恒定发送给主窗口
    */
-  broadcastToAccount(channel: HostBroadcastChannel, invoke: (client: AnyListen.IPC.ClientIPC) => Promise<unknown> | void): void
+  broadcastToAccount(channel: HostBroadcastChannel, invoke: (client: Koda.IPC.ClientIPC) => Promise<unknown> | void): void
 
   /**
    * 广播给显式指定的 accountScope（供下载管理器等脱离 ALS 的后台异步回调使用）：
@@ -68,14 +68,14 @@ export interface HostTransport<TSession = unknown> {
   broadcastToScope(
     accountScope: string | null,
     channel: HostBroadcastChannel,
-    invoke: (client: AnyListen.IPC.ClientIPC) => Promise<unknown> | void
+    invoke: (client: Koda.IPC.ClientIPC) => Promise<unknown> | void
   ): void
 
   /**
    * 广播给所有已就绪的主窗口/客户端（供全局共享缓存更新、全局扩展事件、全局日志等使用）：
    * - 支持指定 channel（例如 extensionEvent 必须走 'extension_q' 保持 Web 端 FIFO 队列语义）
    */
-  broadcastToAll(channel: HostBroadcastChannel, invoke: (client: AnyListen.IPC.ClientIPC) => Promise<unknown> | void): void
+  broadcastToAll(channel: HostBroadcastChannel, invoke: (client: Koda.IPC.ClientIPC) => Promise<unknown> | void): void
 }
 
 /**
@@ -84,8 +84,8 @@ export interface HostTransport<TSession = unknown> {
  */
 export interface HostLifecycleEvents {
   onAppInited(listener: () => void): void
-  onConfigUpdated(listener: (keys: Array<keyof AnyListen.AppSetting>, setting: Partial<AnyListen.AppSetting>) => void): void
-  onLocaleChanged(listener: (locale: AnyListen.Locale) => void): void
+  onConfigUpdated(listener: (keys: Array<keyof Koda.AppSetting>, setting: Partial<Koda.AppSetting>) => void): void
+  onLocaleChanged(listener: (locale: Koda.Locale) => void): void
   onProxyChanged(listener: (proxy: HostProxyConfig) => void): void
   onClientConnected?(listener: () => void): void
 }
@@ -105,7 +105,7 @@ export interface HostExtensionAdapter {
   restartExtensionWorker(exposedFuncs: unknown): Promise<void>
   createIconPublicPath?(extId: string, iconPath: string): Promise<string>
   removeIconPublicPath?(extId: string): Promise<void>
-  onLogOutput?(info: AnyListen.Extension.LogInfo): void
+  onLogOutput?(info: Koda.Extension.LogInfo): void
   ui: {
     showMessageBox(extId: string, options: unknown): Promise<unknown>
     closeMessageBox(key: string): void
@@ -113,15 +113,15 @@ export interface HostExtensionAdapter {
     showOpenBox(extId: string, options: unknown): Promise<unknown>
     showSaveBox(extId: string, options: unknown): Promise<unknown>
     /** Optional keyed UI dialog methods preserving MainIPCActions key & validateInput proxy-callback semantics */
-    showMessageBoxWithKey?(key: string, extId: string, options: AnyListen.IPCCommon.MessageDialogOptions): Promise<number>
+    showMessageBoxWithKey?(key: string, extId: string, options: Koda.IPCCommon.MessageDialogOptions): Promise<number>
     showInputBoxWithKey?(
       key: string,
       extId: string,
-      options: Omit<AnyListen.IPCCommon.InputDialogOptions, 'validateInput'>,
-      validateInput: AnyListen.IPCCommon.InputDialogOptions['validateInput']
+      options: Omit<Koda.IPCCommon.InputDialogOptions, 'validateInput'>,
+      validateInput: Koda.IPCCommon.InputDialogOptions['validateInput']
     ): Promise<string>
-    showOpenBoxWithKey?(key: string, extId: string, options: AnyListen.IPCCommon.OpenDialogOptions): Promise<string[]>
-    showSaveBoxWithKey?(key: string, extId: string, options: AnyListen.IPCCommon.SaveDialogOptions): Promise<string>
+    showOpenBoxWithKey?(key: string, extId: string, options: Koda.IPCCommon.OpenDialogOptions): Promise<string[]>
+    showSaveBoxWithKey?(key: string, extId: string, options: Koda.IPCCommon.SaveDialogOptions): Promise<string>
   }
   /** 仅 Web 端提供虚拟文件系统扩展桥接；Desktop 可省略（走原生文件对话框/FS） */
   fileSystem?: {
@@ -154,8 +154,8 @@ export interface HostAdapter<TSession = unknown> {
    * - Web 端的 IGINORE_KEYS 安全过滤（禁止前端修改 network.proxy.* / extension.ghMirrorHosts）
    *   下沉到 Web HostAdapter.updateSetting() 内执行，确保所有写路径纵深防御。
    */
-  getSetting(): AnyListen.AppSetting
-  updateSetting(setting: Partial<AnyListen.AppSetting>): Promise<Partial<AnyListen.AppSetting>>
+  getSetting(): Koda.AppSetting
+  updateSetting(setting: Partial<Koda.AppSetting>): Promise<Partial<Koda.AppSetting>>
 
   readonly workers: HostWorkers
   readonly stores: HostStoreAccess

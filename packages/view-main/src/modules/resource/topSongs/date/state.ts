@@ -2,7 +2,7 @@ export interface InitState {
   lists: Map<
     string,
     {
-      requestPromise?: Promise<AnyListen.Resource.TagItem[]>
+      requestPromise?: Promise<Koda.Resource.TagItem[]>
       cacheTime: number
     }
   >

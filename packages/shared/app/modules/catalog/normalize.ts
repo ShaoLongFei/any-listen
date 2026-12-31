@@ -1,5 +1,5 @@
-import { QUALITYS } from '@any-listen/common/constants'
-import { VIRTUAL_PROTOCOL } from '@any-listen/common/tools'
+import { QUALITYS } from '@koda/common/constants'
+import { VIRTUAL_PROTOCOL } from '@koda/common/tools'
 
 const substrLength = (str: string, length = 256): string => (str.length > length ? str.substring(0, length) : str)
 
@@ -48,12 +48,12 @@ const verifyUrl = (url: string, name: string) => {
   }
 }
 
-const qualityFilter = (qualitys: AnyListen.Music.MusicInfoOnline['meta']['qualitys']) => {
+const qualityFilter = (qualitys: Koda.Music.MusicInfoOnline['meta']['qualitys']) => {
   return Object.fromEntries(
     Object.entries(qualitys ?? {})
-      .filter(([quality]) => QUALITYS.includes(quality as AnyListen.Music.Quality))
+      .filter(([quality]) => QUALITYS.includes(quality as Koda.Music.Quality))
       .map(([key, data]) => [key, data])
-  ) as AnyListen.Music.MusicInfoOnline['meta']['qualitys']
+  ) as Koda.Music.MusicInfoOnline['meta']['qualitys']
 }
 
 const verifyArray = <T>(list: T[], name: string, verifyItem: (item: T, index: number) => void): T[] => {
@@ -80,10 +80,10 @@ const verifyListCommonResult = <T extends { list: unknown[]; total: number; page
 }
 
 export const verifyOnlineMusicArray = (
-  list: AnyListen.Music.MusicInfoOnline[],
+  list: Koda.Music.MusicInfoOnline[],
   name: string,
   source: string
-): AnyListen.Music.MusicInfoOnline[] => {
+): Koda.Music.MusicInfoOnline[] => {
   if (!Array.isArray(list)) throw new Error(`${name} result is not an array`)
   for (let i = list.length - 1; i >= 0; i--) {
     const musicInfo = list[i]
@@ -129,7 +129,7 @@ export const verifyOnlineMusicArray = (
   return list
 }
 
-const verifyLyricInfo = (result: AnyListen.Music.LyricInfo, name: string): AnyListen.Music.LyricInfo => {
+const verifyLyricInfo = (result: Koda.Music.LyricInfo, name: string): Koda.Music.LyricInfo => {
   if (!result) throw new Error(`${name} result is null`)
   const lyric = getRequiredString(result.lyric, `${name} lyric`, 1024 * 1024)
   const lyricName = getOptionalString(result.name) ?? ''
@@ -141,7 +141,7 @@ const verifyLyricInfo = (result: AnyListen.Music.LyricInfo, name: string): AnyLi
   const tlyric = getOptionalStringOrNull(result.tlyric, 1024 * 1024)
   const rlyric = getOptionalStringOrNull(result.rlyric, 1024 * 1024)
   const awlyric = getOptionalStringOrNull(result.awlyric, 1024 * 1024)
-  let rawlrcInfo: AnyListen.Music.LyricInfo['rawlrcInfo']
+  let rawlrcInfo: Koda.Music.LyricInfo['rawlrcInfo']
   if (result.rawlrcInfo && typeof result.rawlrcInfo === 'object') {
     const rawLyric = getOptionalString(result.rawlrcInfo.lyric, 1024 * 1024)
     if (rawLyric) {
@@ -156,7 +156,7 @@ const verifyLyricInfo = (result: AnyListen.Music.LyricInfo, name: string): AnyLi
   return { lyric, tlyric, rlyric, awlyric, name: lyricName, singer, interval, rawlrcInfo }
 }
 
-const verifyTagItemArray = (list: AnyListen.Resource.TagItem[], name: string): AnyListen.Resource.TagItem[] => {
+const verifyTagItemArray = (list: Koda.Resource.TagItem[], name: string): Koda.Resource.TagItem[] => {
   return verifyArray(list, name, (item, index) => {
     if (!item) throw new Error('null item')
     list[index] = {
@@ -167,9 +167,9 @@ const verifyTagItemArray = (list: AnyListen.Resource.TagItem[], name: string): A
 }
 
 const verifySonglistItemArray = (
-  list: AnyListen.Resource.SongListItem[],
+  list: Koda.Resource.SongListItem[],
   name: string
-): AnyListen.Resource.SongListItem[] => {
+): Koda.Resource.SongListItem[] => {
   return verifyArray(list, name, (item, index) => {
     if (!item) throw new Error('null item')
     list[index] = {
@@ -186,10 +186,10 @@ const verifySonglistItemArray = (
 }
 
 const verifyMusicCommentArray = (
-  list: AnyListen.Resource.MusicCommentItem[],
+  list: Koda.Resource.MusicCommentItem[],
   name: string,
   depth = 0
-): AnyListen.Resource.MusicCommentItem[] => {
+): Koda.Resource.MusicCommentItem[] => {
   return verifyArray(list, name, (item, index) => {
     if (!item) throw new Error('null item')
     const id = getRequiredString(item.id, `${name} item id`)
@@ -223,7 +223,7 @@ const verifyMusicCommentArray = (
         })
       if (imageList.length) images = imageList
     }
-    let reply: AnyListen.Resource.MusicCommentItem[] | undefined
+    let reply: Koda.Resource.MusicCommentItem[] | undefined
     if (Array.isArray(item.reply) && depth < 5) {
       const replyList = verifyMusicCommentArray(item.reply, `${name} item reply`, depth + 1)
       if (replyList.length) reply = replyList
@@ -247,7 +247,7 @@ const verifyMusicCommentArray = (
 }
 
 export const normalizeCatalogResult = (
-  action: keyof AnyListen.IPCExtension.ResourceAction,
+  action: keyof Koda.IPCExtension.ResourceAction,
   params: Record<string, any>,
   result: any
 ): any => {

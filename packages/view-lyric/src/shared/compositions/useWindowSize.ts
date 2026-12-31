@@ -20,7 +20,7 @@ export default () => {
     if (!resize.origin || settingState.setting['desktopLyric.isLock']) return
     // if (!event.target.classList.contains('resize-' + resize.origin)) return
     // console.log(event.target)
-    let bounds: AnyListen.DesktopLyric.NewBounds = {
+    let bounds: Koda.DesktopLyric.NewBounds = {
       w: 0,
       h: 0,
       x: 0,

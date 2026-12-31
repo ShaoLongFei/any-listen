@@ -1,16 +1,16 @@
 // import { onLogout } from '@/modules/app/shared'
 import { settingEvent } from './store/event'
 
-export const onSettingChanged = <T extends keyof AnyListen.AppSetting>(
+export const onSettingChanged = <T extends keyof Koda.AppSetting>(
   key: T,
-  handler: (value: AnyListen.AppSetting[T]) => void
+  handler: (value: Koda.AppSetting[T]) => void
 ) => {
   return settingEvent.on('updated', (keys, setting) => {
     if (keys.includes(key)) handler(setting[key]!)
   })
 }
 
-// export const onSettingChangedIsLogined = <T extends keyof AnyListen.AppSetting>(key: T, handler: (value: AnyListen.AppSetting[T]) => void) => {
+// export const onSettingChangedIsLogined = <T extends keyof Koda.AppSetting>(key: T, handler: (value: Koda.AppSetting[T]) => void) => {
 //   const unsubscribe = () => {
 //     if (unsubSetting) {
 //       unsubSetting()

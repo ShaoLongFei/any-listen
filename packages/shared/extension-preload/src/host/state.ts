@@ -3,19 +3,19 @@ import { setMessage } from '@/i18n'
 import { createMsg2call } from './preload'
 
 interface HostCallFuncs {
-  extension: AnyListen.ExtensionVM.Extension
-  hostFuncs: AnyListen.HostFuncs
+  extension: Koda.ExtensionVM.Extension
+  hostFuncs: Koda.HostFuncs
   clientType: AnyListen_API.ClientType
   platform: AnyListen_API.Platform
   arch: AnyListen_API.Architecture
   locale: AnyListen_API.Locale
   version: string
-  utils: NonNullable<AnyListen.ExtensionVM.VMContext['vmFeature']>
+  utils: NonNullable<Koda.ExtensionVM.VMContext['vmFeature']>
 }
 
 export const hostContext = {} as unknown as HostCallFuncs
 
-export const initState = (key: string, env: AnyListen.ExtensionVM.Env, extension: AnyListen.ExtensionVM.Extension) => {
+export const initState = (key: string, env: Koda.ExtensionVM.Env, extension: Koda.ExtensionVM.Extension) => {
   hostContext.extension = extension
   hostContext.arch = env.arch
   hostContext.locale = env.locale

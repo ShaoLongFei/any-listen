@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte'
-  import { LIST_IDS } from '@any-listen/common/constants'
-  import { SKIN_LIST } from '@any-listen/theme/skins-meta.js'
+  import { LIST_IDS } from '@koda/common/constants'
+  import { SKIN_LIST } from '@koda/theme/skins-meta.js'
   import { _locale } from '@/plugins/i18n'
   import { push } from '@/plugins/routes'
   import { toOnlineSearch } from '@/modules/resource/actions'
@@ -39,7 +39,7 @@
   let query = $state('')
   let selectedIndex = $state(0)
   let composing = $state(false)
-  let liveTracks = $state<AnyListen.Music.MusicInfo[]>([])
+  let liveTracks = $state<Koda.Music.MusicInfo[]>([])
   let liveSearching = $state(false)
 
   let inputEl = $state<HTMLInputElement | null>(null)
@@ -68,7 +68,7 @@
         }
   )
 
-  const PLAY_MODE_CYCLE: readonly AnyListen.AppSetting['player.togglePlayMethod'][] = [
+  const PLAY_MODE_CYCLE: readonly Koda.AppSetting['player.togglePlayMethod'][] = [
     'listLoop',
     'random',
     'singleLoop',
@@ -81,7 +81,7 @@
     nextTogglePlay.toggleMode(next)
   }
 
-  const pickPreferredSearchSource = (): AnyListen.Extension.ResourceItem | null => {
+  const pickPreferredSearchSource = (): Koda.Extension.ResourceItem | null => {
     const list = extensionState.resourceList.resources.musicSearch ?? []
     if (!list.length) return null
     return list[0]

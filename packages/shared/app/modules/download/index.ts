@@ -2,8 +2,8 @@ import fs from 'node:fs/promises'
 import { Readable } from 'node:stream'
 import type { ReadableStream as NodeWebReadableStream } from 'node:stream/web'
 
-import { MEDIA_FILE_TYPES, PIC_FILE_TYPES } from '@any-listen/common/constants'
-import { getFileType } from '@any-listen/common/tools'
+import { MEDIA_FILE_TYPES, PIC_FILE_TYPES } from '@koda/common/constants'
+import { getFileType } from '@koda/common/tools'
 
 import { getCurrentAccountScope, isDefaultAccountScope, runInAccountScope } from '../../common/accountScope'
 import { musicListEvent } from '../musicList/event'
@@ -68,7 +68,7 @@ const IMAGE_CONTENT_TYPE_EXT: Record<string, string> = {
   'image/gif': 'gif',
 }
 
-const isDownloadQuality = (quality: string | undefined | null): quality is AnyListen.DownloadV2.DownloadQuality =>
+const isDownloadQuality = (quality: string | undefined | null): quality is Koda.DownloadV2.DownloadQuality =>
   quality === '128k' || quality === '320k' || quality === 'flac' || quality === 'flac24bit'
 
 const extractUrlExt = (url: string, allowed: readonly string[]): string | null => {
@@ -84,8 +84,8 @@ const extractUrlExt = (url: string, allowed: readonly string[]): string | null =
 
 const normalizeResolvedQuality = (
   resolved: string | undefined,
-  fallback: AnyListen.DownloadV2.DownloadQuality
-): AnyListen.DownloadV2.DownloadQuality => {
+  fallback: Koda.DownloadV2.DownloadQuality
+): Koda.DownloadV2.DownloadQuality => {
   if (isDownloadQuality(resolved)) return resolved
   if (resolved === '192k') return '128k'
   if (resolved === 'wav' || resolved === 'dolby') return 'flac'
@@ -93,7 +93,7 @@ const normalizeResolvedQuality = (
   return fallback
 }
 
-const inferAudioExt = (contentType: string, url: string, quality: AnyListen.DownloadV2.DownloadQuality): string => {
+const inferAudioExt = (contentType: string, url: string, quality: Koda.DownloadV2.DownloadQuality): string => {
   const fromMime = AUDIO_CONTENT_TYPE_EXT[contentType]
   if (fromMime) return fromMime
   const fromUrl = extractUrlExt(url, MEDIA_FILE_TYPES)
@@ -110,8 +110,8 @@ const inferCoverExt = (contentType: string, url: string): string => {
 }
 
 const defaultResolveAudioStream = async (
-  track: AnyListen.Music.MusicInfo,
-  quality: AnyListen.DownloadV2.DownloadQuality,
+  track: Koda.Music.MusicInfo,
+  quality: Koda.DownloadV2.DownloadQuality,
   signal: AbortSignal
 ): Promise<ResolvedAudioStream | null> => {
   const result = await getMusicUrl({
@@ -151,7 +151,7 @@ const defaultResolveAudioStream = async (
 
 const MAX_COVER_BYTES = 10 * 1024 * 1024
 
-const defaultResolveCoverUrl = async (track: AnyListen.Music.MusicInfo): Promise<string | null> => {
+const defaultResolveCoverUrl = async (track: Koda.Music.MusicInfo): Promise<string | null> => {
   try {
     const pic = await getMusicPic({ musicInfo: track })
     return typeof pic === 'string' && /^https?:\/\//i.test(pic.trim()) ? pic.trim() : null
@@ -203,7 +203,7 @@ const defaultFetchCover = async (url: string, signal: AbortSignal): Promise<Fetc
   }
 }
 
-const defaultFetchLyric = async (track: AnyListen.Music.MusicInfo): Promise<AnyListen.Music.LyricInfo | null> => {
+const defaultFetchLyric = async (track: Koda.Music.MusicInfo): Promise<Koda.Music.LyricInfo | null> => {
   try {
     const lyric = await getMusicLyric({ musicInfo: track })
     return lyric?.lyric?.trim() ? lyric : null
@@ -213,8 +213,8 @@ const defaultFetchLyric = async (track: AnyListen.Music.MusicInfo): Promise<AnyL
 }
 
 const defaultFindSharedCacheAudio = async (
-  track: AnyListen.Music.MusicInfo,
-  minQuality: AnyListen.DownloadV2.DownloadQuality
+  track: Koda.Music.MusicInfo,
+  minQuality: Koda.DownloadV2.DownloadQuality
 ): Promise<SharedCacheAudioMatch | null> => {
   const cache = proxyServerState.sharedCache
   const trackKey = buildDownloadTrackKey(track)

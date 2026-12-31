@@ -1,6 +1,6 @@
 import type http from 'node:http'
 
-import { sizeFormate } from '@any-listen/common/utils'
+import { sizeFormate } from '@koda/common/utils'
 
 import Downloader, { type Options as DownloaderOptions } from './Downloader'
 import { getRequestAgent } from './util'
@@ -29,7 +29,7 @@ export interface Options {
   onFail?: (response: http.IncomingMessage) => void
   onStart?: () => void
   onStop?: () => void
-  onProgress?: (progress: AnyListen.Download.ProgressInfo) => void
+  onProgress?: (progress: Koda.Download.ProgressInfo) => void
 }
 const noop = () => {}
 export const createDownload = ({

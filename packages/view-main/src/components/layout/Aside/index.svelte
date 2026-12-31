@@ -28,7 +28,7 @@
     }
   }
 
-  const handleOpenListMenu = (item: AnyListen.List.MyListInfo | null, position: Position) => {
+  const handleOpenListMenu = (item: Koda.List.MyListInfo | null, position: Position) => {
     activeMenuListId = item?.id ?? null
     void listMenu?.show(item, position)
   }

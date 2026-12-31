@@ -1,7 +1,7 @@
 <script lang="ts">
   import MusicComment from '@/components/common/MusicComment/musicComment.svelte'
   import Modal from '@/components/material/Modal.svelte'
-  import { nextTick } from '@any-listen/web/SimpleSingleEvent'
+  import { nextTick } from '@koda/web/SimpleSingleEvent'
   import type { ComponentExports } from 'svelte'
 
   let {
@@ -11,10 +11,10 @@
   } = $props()
 
   let visible = $state(false)
-  // let musicInfo = $state.raw<AnyListen.Music.MusicInfo | null>(null)
+  // let musicInfo = $state.raw<Koda.Music.MusicInfo | null>(null)
   let musicComment = $state.raw<ComponentExports<typeof MusicComment> | null>(null)
 
-  export const show = (_musicInfo: AnyListen.Music.MusicInfo, onrefresh: () => AnyListen.Music.MusicInfo | null) => {
+  export const show = (_musicInfo: Koda.Music.MusicInfo, onrefresh: () => Koda.Music.MusicInfo | null) => {
     visible = true
     nextTick(() => {
       musicComment?.loadComment(_musicInfo, onrefresh)

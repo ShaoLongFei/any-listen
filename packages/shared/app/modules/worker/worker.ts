@@ -27,14 +27,14 @@ export const startDBServiceWorker = async (onWorkerInited: () => void) => {
 
 export const startUtilServiceWorker = async (
   onWorkerInited: () => void,
-  exposedFuncs: Omit<AnyListen.WorkerUtilSeriveExposedTypes, 'inited'>
+  exposedFuncs: Omit<Koda.WorkerUtilSeriveExposedTypes, 'inited'>
 ) => {
   utilService = createUtilServiceWorker(onWorkerInited, exposedFuncs)
 }
 
 export const startExtensionServiceWorker = async (
   onWorkerInited: () => void,
-  exposedFuncs: AnyListen.IPCExtension.MainIPCActions
+  exposedFuncs: Koda.IPCExtension.MainIPCActions
 ) => {
   let oldService = extensionService
   extensionService = createExtensionServiceWorker(onWorkerInited, exposedFuncs)

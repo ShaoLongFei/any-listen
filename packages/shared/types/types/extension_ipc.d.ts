@@ -2,7 +2,7 @@ type WithUndefined<T extends readonly unknown[]> = {
   [K in keyof T]: T[K] | undefined
 }
 
-declare namespace AnyListen {
+declare namespace Koda {
   namespace IPCExtension {
     interface EventExtensionLoadError {
       id: string
@@ -152,22 +152,22 @@ declare namespace AnyListen {
     }
     // type ResourceAction = IPCActionFunc<'tipSearch', string, string[]>
     // | IPCActionFunc<'hotSearch', string, string[]>
-    // | IPCActionFunc<'musicSearch', SearchParams, ListCommonResult<AnyListen.Music.MusicInfoOnline>>
+    // | IPCActionFunc<'musicSearch', SearchParams, ListCommonResult<Koda.Music.MusicInfoOnline>>
     // | IPCActionFunc<'musicPic', MusicCommonParams, string>
     // | IPCActionFunc<'musicUrl', MusicCommonParams, string>
-    // | IPCActionFunc<'lyricSearch', MusicCommonParams, AnyListen.Music.LyricInfo[]>
-    // | IPCActionFunc<'lyric', MusicCommonParams, AnyListen.Music.LyricInfo>
-    // | IPCActionFunc<'songListSearch', SearchParams, ListCommonResult<AnyListen.Resource.SongListItem>>
-    // | IPCActionFunc<'songListSorts', string, AnyListen.Resource.TagItem[]>
-    // | IPCActionFunc<'songListTags', string, AnyListen.Resource.TagGroupItem[]>
-    // | IPCActionFunc<'songList', SonglistListParams, ListCommonResult<AnyListen.Resource.SongListItem>>
-    // | IPCActionFunc<'songListDetail', ListDetailParams, ListCommonResult<AnyListen.Music.MusicInfoOnline>>
-    // | IPCActionFunc<'topSongs', string, AnyListen.Resource.TagGroupItem[]>
-    // | IPCActionFunc<'topSongsDate', SonglistListParams, ListCommonResult<AnyListen.Music.MusicInfoOnline>>
-    // | IPCActionFunc<'topSongsDetail', SonglistListParams, ListCommonResult<AnyListen.Music.MusicInfoOnline>>
-    // | IPCActionFunc<'albumSearch', SearchParams, ListCommonResult<AnyListen.Resource.SongListItem>>
-    // | IPCActionFunc<'albumSinger', SonglistListParams, ListCommonResult<AnyListen.Resource.SongListItem>>
-    // | IPCActionFunc<'albumDetail', ListDetailParams, ListCommonResult<AnyListen.Music.MusicInfoOnline>>
+    // | IPCActionFunc<'lyricSearch', MusicCommonParams, Koda.Music.LyricInfo[]>
+    // | IPCActionFunc<'lyric', MusicCommonParams, Koda.Music.LyricInfo>
+    // | IPCActionFunc<'songListSearch', SearchParams, ListCommonResult<Koda.Resource.SongListItem>>
+    // | IPCActionFunc<'songListSorts', string, Koda.Resource.TagItem[]>
+    // | IPCActionFunc<'songListTags', string, Koda.Resource.TagGroupItem[]>
+    // | IPCActionFunc<'songList', SonglistListParams, ListCommonResult<Koda.Resource.SongListItem>>
+    // | IPCActionFunc<'songListDetail', ListDetailParams, ListCommonResult<Koda.Music.MusicInfoOnline>>
+    // | IPCActionFunc<'topSongs', string, Koda.Resource.TagGroupItem[]>
+    // | IPCActionFunc<'topSongsDate', SonglistListParams, ListCommonResult<Koda.Music.MusicInfoOnline>>
+    // | IPCActionFunc<'topSongsDetail', SonglistListParams, ListCommonResult<Koda.Music.MusicInfoOnline>>
+    // | IPCActionFunc<'albumSearch', SearchParams, ListCommonResult<Koda.Resource.SongListItem>>
+    // | IPCActionFunc<'albumSinger', SonglistListParams, ListCommonResult<Koda.Resource.SongListItem>>
+    // | IPCActionFunc<'albumDetail', ListDetailParams, ListCommonResult<Koda.Music.MusicInfoOnline>>
 
     interface OnlineListFilterOptions {
       page: number

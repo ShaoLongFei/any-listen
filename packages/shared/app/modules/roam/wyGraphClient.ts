@@ -52,7 +52,7 @@ const formatPicUrl = (url: string | null | undefined): string | null => {
 export const normalizeWySong = (
   item: Record<string, any>,
   privilege?: Record<string, any>
-): AnyListen.Music.MusicInfoOnline | null => {
+): Koda.Music.MusicInfoOnline | null => {
   if (!item || item.id == null || !item.name) return null
   const idStr = String(item.id)
   const artistsRaw: Array<{ id?: number | string; name?: string }> = item.ar ?? item.artists ?? []
@@ -61,7 +61,7 @@ export const normalizeWySong = (
     .filter(Boolean)
     .join('、')
   const album = item.al ?? item.album ?? {}
-  const qualitys: AnyListen.Music.MusicQualityType = {}
+  const qualitys: Koda.Music.MusicQualityType = {}
 
   const maxbr = privilege?.maxbr ?? 320000
   if (privilege?.maxBrLevel === 'hires') {
@@ -97,9 +97,9 @@ export const normalizeWySong = (
 
 export interface WyGraphFetcher {
   postWeapi: (path: string, payload: Record<string, unknown>) => Promise<Record<string, any> | null>
-  searchWySong: (keyword: string) => Promise<AnyListen.Music.MusicInfoOnline[]>
+  searchWySong: (keyword: string) => Promise<Koda.Music.MusicInfoOnline[]>
   fetchTagPlaylists: (tag: string, source?: string) => Promise<Array<{ id: string; name: string; source: string }>>
-  fetchPlaylistTracks: (playlistId: string, source?: string) => Promise<AnyListen.Music.MusicInfoOnline[]>
+  fetchPlaylistTracks: (playlistId: string, source?: string) => Promise<Koda.Music.MusicInfoOnline[]>
 }
 
 const createDefaultFetcher = (): WyGraphFetcher => ({
@@ -138,7 +138,7 @@ const createDefaultFetcher = (): WyGraphFetcher => ({
         page: 1,
         limit: 8,
       })
-      return (res?.list ?? []) as AnyListen.Music.MusicInfoOnline[]
+      return (res?.list ?? []) as Koda.Music.MusicInfoOnline[]
     } catch {
       return []
     }
@@ -172,7 +172,7 @@ const createDefaultFetcher = (): WyGraphFetcher => ({
         id: playlistId,
         page: 1,
       })
-      return (res?.list ?? []) as AnyListen.Music.MusicInfoOnline[]
+      return (res?.list ?? []) as Koda.Music.MusicInfoOnline[]
     } catch {
       return []
     }
@@ -192,7 +192,7 @@ export class WyGraphClient {
    * Resolve any track (from wy, tx, kg, kw, mg) to its NetEase songId + optional artistId.
    */
   async resolveWySong(
-    track: Pick<AnyListen.Music.MusicInfo, 'name' | 'singer' | 'meta'>
+    track: Pick<Koda.Music.MusicInfo, 'name' | 'singer' | 'meta'>
   ): Promise<{ wySongId: string; wyArtistId?: string } | null> {
     if (track.meta.source === 'wy' && track.meta.musicId) {
       const wyArtistId = typeof track.meta.wyArtistId === 'string' ? track.meta.wyArtistId : undefined
@@ -279,7 +279,7 @@ export class WyGraphClient {
     return { id: playlistId, name, trackIds, tags }
   }
 
-  async getSongsDetailBatch(wySongIds: string[]): Promise<AnyListen.Music.MusicInfoOnline[]> {
+  async getSongsDetailBatch(wySongIds: string[]): Promise<Koda.Music.MusicInfoOnline[]> {
     const numericIds = [...new Set(wySongIds.map((id) => Number(id)).filter((n) => Number.isFinite(n) && n > 0))].slice(
       0,
       40
@@ -297,7 +297,7 @@ export class WyGraphClient {
       if (p?.id != null) privMap.set(String(p.id), p)
     }
 
-    const result: AnyListen.Music.MusicInfoOnline[] = []
+    const result: Koda.Music.MusicInfoOnline[] = []
     for (const song of songs) {
       const normalized = normalizeWySong(song, privMap.get(String(song?.id)))
       if (normalized) result.push(normalized)
@@ -305,7 +305,7 @@ export class WyGraphClient {
     return result
   }
 
-  async getSimiSongs(wySongId: string): Promise<AnyListen.Music.MusicInfoOnline[]> {
+  async getSimiSongs(wySongId: string): Promise<Koda.Music.MusicInfoOnline[]> {
     const cached = this.cache.getSimiSongs(wySongId)
     if (cached) return cached.tracks
 
@@ -315,14 +315,14 @@ export class WyGraphClient {
       offset: 0,
     })
     const raw: any[] = Array.isArray(body?.songs) ? body.songs : []
-    const tracks = raw.map((item) => normalizeWySong(item)).filter((t): t is AnyListen.Music.MusicInfoOnline => Boolean(t))
+    const tracks = raw.map((item) => normalizeWySong(item)).filter((t): t is Koda.Music.MusicInfoOnline => Boolean(t))
     if (tracks.length) {
       this.cache.setSimiSongs(wySongId, tracks)
     }
     return tracks
   }
 
-  async getArtistTopSongs(wyArtistId: string): Promise<AnyListen.Music.MusicInfoOnline[]> {
+  async getArtistTopSongs(wyArtistId: string): Promise<Koda.Music.MusicInfoOnline[]> {
     const cached = this.cache.getArtistTop(wyArtistId)
     if (cached) return cached.tracks
 
@@ -330,14 +330,14 @@ export class WyGraphClient {
     const raw: any[] = Array.isArray(body?.hotSongs) ? body.hotSongs : []
     const tracks = raw
       .map((item) => normalizeWySong(item, item?.privilege))
-      .filter((t): t is AnyListen.Music.MusicInfoOnline => Boolean(t))
+      .filter((t): t is Koda.Music.MusicInfoOnline => Boolean(t))
     if (tracks.length) {
       this.cache.setArtistTop(wyArtistId, tracks)
     }
     return tracks
   }
 
-  async getTagDiscoveryTracks(tag: string): Promise<{ tracks: AnyListen.Music.MusicInfoOnline[]; playlistId?: string }> {
+  async getTagDiscoveryTracks(tag: string): Promise<{ tracks: Koda.Music.MusicInfoOnline[]; playlistId?: string }> {
     const sources = ['wy', 'tx', 'kg']
     for (const source of sources) {
       const playlists = await this.fetcher.fetchTagPlaylists(tag, source)

@@ -12,14 +12,14 @@ export const hasSyncedLyric = (lrc?: string | null): boolean =>
  * 4. If all alternatives also fail, fall back to primary plain text (if any).
  */
 export const getMusicLyricWithFallback = async (
-  musicInfo: AnyListen.Music.MusicInfo,
-  fetchForOnlineTrack: (track: AnyListen.Music.MusicInfoOnline) => Promise<AnyListen.Music.LyricInfo>,
+  musicInfo: Koda.Music.MusicInfo,
+  fetchForOnlineTrack: (track: Koda.Music.MusicInfoOnline) => Promise<Koda.Music.LyricInfo>,
   searchAlternatives: <T>(
-    track: AnyListen.Music.MusicInfo,
-    handler: (alt: AnyListen.Music.MusicInfoOnline) => Promise<T>
+    track: Koda.Music.MusicInfo,
+    handler: (alt: Koda.Music.MusicInfoOnline) => Promise<T>
   ) => Promise<T>
-): Promise<AnyListen.Music.LyricInfo> => {
-  let primaryFallback: AnyListen.Music.LyricInfo | null = null
+): Promise<Koda.Music.LyricInfo> => {
+  let primaryFallback: Koda.Music.LyricInfo | null = null
   try {
     const primary = await fetchForOnlineTrack(musicInfo)
     if (hasSyncedLyric(primary.lyric)) {

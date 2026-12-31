@@ -61,7 +61,7 @@ export const httpLog = log4js.getLogger('http')
 export const appLog = log4js.getLogger('app')
 export const extensionLog = log4js.getLogger('extension')
 
-export const logger: AnyListen.Logger = {
+export const logger: Koda.Logger = {
   debug(message, ...args) {
     appLog.debug(message, ...args)
   },

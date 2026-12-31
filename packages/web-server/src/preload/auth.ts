@@ -1,4 +1,4 @@
-import { IPC_CODE } from '@any-listen/common/constants'
+import { IPC_CODE } from '@koda/common/constants'
 
 import { getAuthKey, getDeviceId, removeAuthKey, resetDeviceId, setAuthKey } from './data'
 import { buildIPCUrlPath, buildUrlPath, log, request, toSha256 } from './utils'

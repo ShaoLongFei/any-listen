@@ -1,6 +1,6 @@
 export function buildPlayerMusicInfo(
-  musicInfo: AnyListen.Music.MusicInfo | null
-): Partial<AnyListen.Player.MusicInfo> {
+  musicInfo: Koda.Music.MusicInfo | null
+): Partial<Koda.Player.MusicInfo> {
   if (musicInfo) {
     return {
       id: musicInfo.id,
@@ -35,18 +35,18 @@ export function buildPlayerMusicInfo(
 export interface MetadataLoaderDeps {
   getCurrentTrackId: () => string | null
   getCurrentPic: () => string | null | undefined
-  setMusicInfo: (info: Partial<AnyListen.Player.MusicInfo>) => void
+  setMusicInfo: (info: Partial<Koda.Player.MusicInfo>) => void
   setStatusText: (text: string) => void
   onPicUpdated: (pic: string | null) => void
-  onLyricUpdated: (lyricInfo: AnyListen.Music.LyricInfo) => void
+  onLyricUpdated: (lyricInfo: Koda.Music.LyricInfo) => void
   fetchMusicPic: (params: {
-    musicInfo: AnyListen.Music.MusicInfo
+    musicInfo: Koda.Music.MusicInfo
     listId: string
-    source: AnyListen.Player.SourceType
+    source: Koda.Player.SourceType
     isRefresh?: boolean
   }) => Promise<{ url: string | null }>
   checkPicUrl: (url: string) => Promise<boolean | void>
-  fetchMusicLyric: (params: { musicInfo: AnyListen.Music.MusicInfo }) => Promise<AnyListen.IPCMusic.MusicLyricInfo>
+  fetchMusicLyric: (params: { musicInfo: Koda.Music.MusicInfo }) => Promise<Koda.IPCMusic.MusicLyricInfo>
   checkCollect: (musicId: string) => Promise<boolean>
   lyricLoadErrorText: () => string
 }
@@ -54,10 +54,10 @@ export interface MetadataLoaderDeps {
 export interface MetadataLoader {
   nextGeneration(): number
   currentGeneration(): number
-  loadImageUrl(info: AnyListen.Player.PlayMusicInfo, refresh?: boolean, retryCount?: number, gen?: number): Promise<void>
-  loadMusicLyric(info: AnyListen.Player.PlayMusicInfo, gen?: number): Promise<void>
+  loadImageUrl(info: Koda.Player.PlayMusicInfo, refresh?: boolean, retryCount?: number, gen?: number): Promise<void>
+  loadMusicLyric(info: Koda.Player.PlayMusicInfo, gen?: number): Promise<void>
   checkAndApplyCollect(musicId: string, gen?: number): Promise<void>
-  hydrate(info: AnyListen.Player.PlayMusicInfo): number
+  hydrate(info: Koda.Player.PlayMusicInfo): number
 }
 
 export function createMetadataLoader(deps: MetadataLoaderDeps): MetadataLoader {
@@ -70,7 +70,7 @@ export function createMetadataLoader(deps: MetadataLoaderDeps): MetadataLoader {
   const currentGeneration = () => generation
 
   const loadImageUrl = async (
-    info: AnyListen.Player.PlayMusicInfo,
+    info: Koda.Player.PlayMusicInfo,
     refresh?: boolean,
     retryCount = 0,
     gen?: number
@@ -105,7 +105,7 @@ export function createMetadataLoader(deps: MetadataLoaderDeps): MetadataLoader {
     }
   }
 
-  const loadMusicLyric = async (info: AnyListen.Player.PlayMusicInfo, gen?: number): Promise<void> => {
+  const loadMusicLyric = async (info: Koda.Player.PlayMusicInfo, gen?: number): Promise<void> => {
     const targetGen = gen ?? generation
     try {
       const lyricInfo = await deps.fetchMusicLyric({ musicInfo: info.musicInfo })
@@ -135,7 +135,7 @@ export function createMetadataLoader(deps: MetadataLoaderDeps): MetadataLoader {
     }
   }
 
-  const hydrate = (info: AnyListen.Player.PlayMusicInfo): number => {
+  const hydrate = (info: Koda.Player.PlayMusicInfo): number => {
     const gen = nextGeneration()
     void checkAndApplyCollect(info.musicInfo.id, gen)
     void loadImageUrl(info, undefined, 0, gen)

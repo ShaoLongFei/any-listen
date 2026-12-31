@@ -39,10 +39,10 @@ const exposeObj = {
   configurationChanged(keys, config) {
     configurationEvent.emit(keys, config)
   },
-  async resourceAction<T extends keyof AnyListen.IPCExtension.ResourceAction>(
+  async resourceAction<T extends keyof Koda.IPCExtension.ResourceAction>(
     action: T,
-    params: Parameters<AnyListen.IPCExtension.ResourceAction[T]>[0]
-  ): Promise<Awaited<ReturnType<AnyListen.IPCExtension.ResourceAction[T]>>> {
+    params: Parameters<Koda.IPCExtension.ResourceAction[T]>[0]
+  ): Promise<Awaited<ReturnType<Koda.IPCExtension.ResourceAction[T]>>> {
     return onResourceAction(action, params)
   },
   isolateContextMessage(id, message) {
@@ -58,10 +58,10 @@ const exposeObj = {
   async executeCommand(commandName: string, args: unknown[]) {
     return executeCommand(commandName, args)
   },
-} satisfies AnyListen.IPCExtension.ExtensionIPCActions
+} satisfies Koda.IPCExtension.ExtensionIPCActions
 
 export const createMsg2call = (sendMessage: (data?: unknown) => void) => {
-  return createMessage2Call<AnyListen.HostFuncs>({
+  return createMessage2Call<Koda.HostFuncs>({
     exposeObj,
     isSendErrorStack: true,
     timeout: 0,
@@ -69,7 +69,7 @@ export const createMsg2call = (sendMessage: (data?: unknown) => void) => {
   })
 }
 
-// export const handleHostCall: NonNullable<AnyListen.ExtensionVM.VMContext['__ext_preload__']> = (key, action, data) => {
+// export const handleHostCall: NonNullable<Koda.ExtensionVM.VMContext['__ext_preload__']> = (key, action, data) => {
 //   if (key != hostContext.key) throw new Error('preload call illegal')
 //   if (action == 'message') {
 //     msg2call.message(data)
@@ -81,13 +81,13 @@ export const createMsg2call = (sendMessage: (data?: unknown) => void) => {
 //     : handleHostCallActions(action, JSON.parse(data) as string | number)
 // }
 
-// const handleHostCallActions = <T extends keyof AnyListen.ExtensionVM.PreloadCallActions>(
+// const handleHostCallActions = <T extends keyof Koda.ExtensionVM.PreloadCallActions>(
 //   action: T,
-//   data: AnyListen.ExtensionVM.PreloadCallActions[T]
+//   data: Koda.ExtensionVM.PreloadCallActions[T]
 // ) => {
 //   switch (action) {
 //     case 'trigger_timeout':
-//       triggerTimeout(data as AnyListen.ExtensionVM.PreloadCallActions['trigger_timeout'])
+//       triggerTimeout(data as Koda.ExtensionVM.PreloadCallActions['trigger_timeout'])
 //       break
 
 //     default:
@@ -95,8 +95,8 @@ export const createMsg2call = (sendMessage: (data?: unknown) => void) => {
 //   }
 // }
 
-// const extensions = new Map<string, AnyListen.Extension.Extension>()
-// export const registerExtension = (extension: AnyListen.Extension.Extension) => {
+// const extensions = new Map<string, Koda.Extension.Extension>()
+// export const registerExtension = (extension: Koda.Extension.Extension) => {
 //   if (extensions.has(extension.id)) throw new Error('Repeated registration expansion')
 //   extensions.set(extension.id, extension)
 // }

@@ -1,4 +1,4 @@
-import defaultSetting from '@any-listen/common/defaultSetting'
+import defaultSetting from '@koda/common/defaultSetting'
 // import os from 'node:os'
 // import path from 'node:path'
 

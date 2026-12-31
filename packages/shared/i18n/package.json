@@ -2,6 +2,6 @@
   "name": "@shared/i18n",
   "main": "index.ts",
   "devDependencies": {
-    "@any-listen/eslint": "workspace:@shared/eslint@*"
+    "@koda/eslint": "workspace:@shared/eslint@*"
   }
 }

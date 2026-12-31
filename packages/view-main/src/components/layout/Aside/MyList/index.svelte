@@ -9,7 +9,7 @@
     onopenmenu,
   }: {
     activeMenuListId?: string | null
-    onopenmenu?: (item: AnyListen.List.MyListInfo | null, position: Position) => void
+    onopenmenu?: (item: Koda.List.MyListInfo | null, position: Position) => void
   } = $props()
 </script>
 

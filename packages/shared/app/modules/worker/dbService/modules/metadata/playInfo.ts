@@ -2,7 +2,7 @@ import { dbPrepare, getDbScopedState } from '../../db'
 
 const STATE_KEY = Symbol('playInfoState')
 interface PlayInfoState {
-  playInfo: AnyListen.Player.SavedPlayInfo | undefined
+  playInfo: Koda.Player.SavedPlayInfo | undefined
 }
 const getState = () => getDbScopedState<PlayInfoState>(STATE_KEY, () => ({ playInfo: undefined }))
 
@@ -17,7 +17,7 @@ const init = () => {
   const data = result?.field_value
   if (data) {
     try {
-      state.playInfo = JSON.parse(data) as AnyListen.Player.SavedPlayInfo
+      state.playInfo = JSON.parse(data) as Koda.Player.SavedPlayInfo
       return state.playInfo
     } catch {}
   }
@@ -41,7 +41,7 @@ export const queryMetadataPlayInfo = () => {
  * 保存播放信息
  * @param info
  */
-export const saveMetadataPlayInfo = (info: AnyListen.Player.SavedPlayInfo) => {
+export const saveMetadataPlayInfo = (info: Koda.Player.SavedPlayInfo) => {
   const state = getState()
   state.playInfo = info
   dbPrepare<string>(

@@ -1,4 +1,4 @@
-import Lyric from '@any-listen/web/lyric-font-player'
+import Lyric from '@koda/web/lyric-font-player'
 
 import { settingState } from '../setting/store/state'
 import { setLines, setOffset as setStoreOffset, setText } from './store/action'

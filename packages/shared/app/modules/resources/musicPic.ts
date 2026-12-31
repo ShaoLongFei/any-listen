@@ -2,7 +2,7 @@ import {
   buildCoverUrlVariants,
   getCoverCdnHeaders,
   normalizeCoverUrl,
-} from '@any-listen/common/coverUrl'
+} from '@koda/common/coverUrl'
 
 import { services } from '../resources/shared'
 import { findMusicAlternativesParallel } from './tools'
@@ -118,7 +118,7 @@ export const getMusicPicByExtensionSource = async ({
 }: {
   extensionId: string
   source: string
-  musicInfo: AnyListen.Music.MusicInfoOnline
+  musicInfo: Koda.Music.MusicInfoOnline
 }): Promise<string> => {
   return services.extensionSerive
     .resourceAction('musicPic', {
@@ -140,7 +140,7 @@ const handleGetMusicPic = async (
   {
     musicInfo,
   }: {
-    musicInfo: AnyListen.Music.MusicInfoOnline
+    musicInfo: Koda.Music.MusicInfoOnline
   },
   excludeList: string[] = []
 ): Promise<string> => {
@@ -158,16 +158,16 @@ const handleGetMusicPic = async (
 }
 
 export interface GetMusicPicOptions {
-  musicInfo: AnyListen.Music.MusicInfo
+  musicInfo: Koda.Music.MusicInfo
   isRefresh?: boolean
   excludeUrls?: readonly string[]
 }
 
 export interface ResolveMusicPicDeps {
-  fetchPrimaryPic: (musicInfo: AnyListen.Music.MusicInfoOnline) => Promise<string | null>
+  fetchPrimaryPic: (musicInfo: Koda.Music.MusicInfoOnline) => Promise<string | null>
   findAlternativesParallel: (
-    musicInfo: AnyListen.Music.MusicInfoOnline,
-    onMatch: (altTrack: AnyListen.Music.MusicInfoOnline) => void,
+    musicInfo: Koda.Music.MusicInfoOnline,
+    onMatch: (altTrack: Koda.Music.MusicInfoOnline) => void,
     options?: { signal?: AbortSignal }
   ) => Promise<void>
   probeCoverUrl: (url: string, signal?: AbortSignal) => Promise<boolean>
@@ -175,7 +175,7 @@ export interface ResolveMusicPicDeps {
 }
 
 const buildExcludedSet = (
-  musicInfo: AnyListen.Music.MusicInfo,
+  musicInfo: Koda.Music.MusicInfo,
   isRefresh: boolean,
   excludeUrls?: readonly string[]
 ): Set<string> => {
@@ -261,7 +261,7 @@ export const resolveMusicPicWithDeps = async (
         resolve(url)
       }
 
-      const inspectAlternative = async (altTrack: AnyListen.Music.MusicInfoOnline) => {
+      const inspectAlternative = async (altTrack: Koda.Music.MusicInfoOnline) => {
         if (settled || altController.signal.aborted) return
         // Prefer picUrl already present in search metadata before making an extra musicPic call
         if (altTrack.meta.picUrl) {

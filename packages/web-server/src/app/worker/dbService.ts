@@ -1,9 +1,9 @@
 import path from 'node:path'
 import nodeProcess from 'node:process'
 
-import { startDBServiceWorker as _startDBServiceWorker, workers } from '@any-listen/app/modules/worker'
-import { DB_NAME } from '@any-listen/common/constants'
-import { getNativeName } from '@any-listen/nodejs'
+import { startDBServiceWorker as _startDBServiceWorker, workers } from '@koda/app/modules/worker'
+import { DB_NAME } from '@koda/common/constants'
+import { getNativeName } from '@koda/nodejs'
 
 // import { log } from '@/shared/log'
 import { i18n } from '@/app/i18n'

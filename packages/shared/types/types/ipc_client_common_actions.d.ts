@@ -4,32 +4,32 @@ export declare type ClientCommonActions = WarpPromiseRecord<{
   /** 深链接 */
   deeplink: (deeplink: string) => void
   /** 设置更新 */
-  settingChanged: (keys: Array<keyof AnyListen.AppSetting>, setting: Partial<AnyListen.AppSetting>) => void
+  settingChanged: (keys: Array<keyof Koda.AppSetting>, setting: Partial<Koda.AppSetting>) => void
   /** 快捷键配置更新 */
-  hotKeyConfigUpdated: (config: AnyListen.HotKey.Config) => void
+  hotKeyConfigUpdated: (config: Koda.HotKey.Config) => void
   /** 快捷键启用状态变更 */
-  hotKeyEnabled: (config: AnyListen.HotKey.Enable) => void
+  hotKeyEnabled: (config: Koda.HotKey.Enable) => void
   /** 窗口显示变更 */
   winShow: (show: boolean) => void
   /** 全屏模式变更 */
   fullscreen: (fullscreen: boolean) => void
   /** 显示消息弹窗 */
-  showMessageBox: (key: string, extensionId: string, options: AnyListen.IPCCommon.MessageDialogOptions) => Promise<number>
+  showMessageBox: (key: string, extensionId: string, options: Koda.IPCCommon.MessageDialogOptions) => Promise<number>
   showInputBox: (
     key: string,
     extensionId: string,
-    options: Omit<AnyListen.IPCCommon.InputDialogOptions, 'validateInput'>,
-    validateInput: AnyListen.IPCCommon.InputDialogOptions['validateInput']
+    options: Omit<Koda.IPCCommon.InputDialogOptions, 'validateInput'>,
+    validateInput: Koda.IPCCommon.InputDialogOptions['validateInput']
   ) => Promise<string>
-  showOpenBox: (key: string, extensionId: string, options: AnyListen.IPCCommon.OpenDialogOptions) => Promise<string[]>
-  showSaveBox: (key: string, extensionId: string, options: AnyListen.IPCCommon.SaveDialogOptions) => Promise<string>
+  showOpenBox: (key: string, extensionId: string, options: Koda.IPCCommon.OpenDialogOptions) => Promise<string[]>
+  showSaveBox: (key: string, extensionId: string, options: Koda.IPCCommon.SaveDialogOptions) => Promise<string>
   closeMessageBox: (key: string) => void
-  appLog: (type: AnyListen.LogType, log: string) => void
+  appLog: (type: Koda.LogType, log: string) => void
   executeCommand: (commandName: string, args: unknown[]) => Promise<unknown>
 }>
 
 declare global {
-  namespace AnyListen {
+  namespace Koda {
     namespace IPCCommon {
       interface MessageButton {
         /** A short title like 'Retry', 'Open Log' etc. */

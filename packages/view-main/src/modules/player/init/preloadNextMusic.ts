@@ -28,7 +28,7 @@ import { playerState } from '../store/state'
 
 const prewarmGuard = createPrewarmGuard()
 const metadataWarmed = new Set<string>()
-let currentNextPrepared: { track: AnyListen.Music.MusicInfo | null; status: string } = {
+let currentNextPrepared: { track: Koda.Music.MusicInfo | null; status: string } = {
   track: null,
   status: 'idle',
 }
@@ -40,7 +40,7 @@ export const peekPrewarmedUrl = (musicId: string): string | null => {
   return url
 }
 
-const warmTrackMetadata = (track: AnyListen.Music.MusicInfo) => {
+const warmTrackMetadata = (track: Koda.Music.MusicInfo) => {
   if (metadataWarmed.has(track.id)) return
   if (metadataWarmed.size > 200) metadataWarmed.clear()
   metadataWarmed.add(track.id)
@@ -60,7 +60,7 @@ const invalidateStalePrewarm = (keepTrackId?: string | null) => {
  * Proactively resolve next track URL (warming head + tail-moov into shared cache)
  * and pre-load the standby `<audio>` deck so advancing achieves 0ms gapless transition.
  */
-const prewarmNextTrack = async (track: AnyListen.Music.MusicInfo, allowDirectResolve: boolean) => {
+const prewarmNextTrack = async (track: Koda.Music.MusicInfo, allowDirectResolve: boolean) => {
   if (!playerState.playing || !track.id) return
   if (settingState.setting['player.togglePlayMethod'] === 'singleLoop') return
   if (playerState.musicInfo.id === track.id) return
@@ -115,7 +115,7 @@ const triggerPredictivePrewarm = async () => {
 let crossfadeTriggeredTrackId = ''
 let statTracker: {
   trackId: string
-  musicInfo: AnyListen.Music.MusicInfo | null
+  musicInfo: Koda.Music.MusicInfo | null
   accumulatedSec: number
   lastTime: number
   recorded: boolean

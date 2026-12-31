@@ -1,13 +1,13 @@
 import { existsSync, mkdirSync } from 'node:fs'
 import path from 'node:path'
 
-import { initCommon } from '@any-listen/app/common'
+import { initCommon } from '@koda/app/common'
 // import { navigationUrlWhiteList } from '@common/config'
-import { initDeviceId } from '@any-listen/app/common/deviceId'
-import { DEFAULT_LANG, URL_SCHEME_RXP } from '@any-listen/common/constants'
-import { isUrl } from '@any-listen/common/utils'
-import { parseEnvParams } from '@any-listen/nodejs/env'
-import { checkAndCreateDir } from '@any-listen/nodejs/index'
+import { initDeviceId } from '@koda/app/common/deviceId'
+import { DEFAULT_LANG, URL_SCHEME_RXP } from '@koda/common/constants'
+import { isUrl } from '@koda/common/utils'
+import { parseEnvParams } from '@koda/nodejs/env'
+import { checkAndCreateDir } from '@koda/nodejs/index'
 import { app, nativeTheme, screen, shell, webContents } from 'electron'
 
 import { i18n } from '@/i18n'
@@ -24,7 +24,7 @@ import { appState } from './state'
 import { DESKTOP_DATA_SUBDIR_NAME, migrateLegacyDesktopUserData } from './userDataMigration'
 
 export const initState = () => {
-  const envParams = parseEnvParams<AnyListen.CmdParams>()
+  const envParams = parseEnvParams<Koda.CmdParams>()
   appState.envParams = {
     cmdParams: envParams.cmdParams,
   }
@@ -302,7 +302,7 @@ export const initAppEnv = async () => {
  * 更新配置
  * @param setting 新设置
  */
-export const updateSetting = (setting: Partial<AnyListen.AppSetting>) => {
+export const updateSetting = (setting: Partial<Koda.AppSetting>) => {
   const { setting: newSetting, updatedSettingKeys, updatedSetting } = saveSetting(setting)
   appState.appSetting = newSetting
   if (!updatedSettingKeys.length) return

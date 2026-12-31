@@ -1,5 +1,5 @@
 export interface InitState {
-  config: AnyListen.HotKey.HotKeyConfigAll
+  config: Koda.HotKey.HotKeyConfigAll
   isEditingHotKey: boolean
 }
 

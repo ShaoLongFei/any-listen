@@ -7,7 +7,7 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 
-import { sourceDiagnostics } from '@any-listen/app/modules/resources/sourceDiagnostics'
+import { sourceDiagnostics } from '@koda/app/modules/resources/sourceDiagnostics'
 import Router from '@koa/router'
 import Koa from 'koa'
 

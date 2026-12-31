@@ -1,7 +1,7 @@
 import path from 'node:path'
 
-import { startDBServiceWorker as _startDBServiceWorker, workers } from '@any-listen/app/modules/worker'
-import { DB_NAME } from '@any-listen/common/constants'
+import { startDBServiceWorker as _startDBServiceWorker, workers } from '@koda/app/modules/worker'
+import { DB_NAME } from '@koda/common/constants'
 import { app, dialog } from 'electron'
 
 import { appState } from '@/app'

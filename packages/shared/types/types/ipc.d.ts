@@ -27,26 +27,26 @@ import './diagnostics_ipc'
 // }
 // type WarpSendActions<Actions extends Record<string, (...args: any[]) => any>> = WarpOnActions<PickSendActions<Actions>>
 
-type ClientAllActions = AnyListen.IPC.ClientCommonActions &
-  AnyListen.IPCPlayer.ClientActions &
-  AnyListen.IPCList.ClientActions &
-  AnyListen.IPCDislikeList.ClientActions &
-  AnyListen.IPCDownload.ClientActions &
-  AnyListen.IPCExtension.ClientActions
-type ServerAllActions = AnyListen.IPC.ServerCommonActions &
-  AnyListen.IPCMusic.ServerActions &
-  AnyListen.IPCResource.ServerActions &
-  AnyListen.IPCTheme.ServerActions &
-  AnyListen.IPCPlayer.ServerActions &
-  AnyListen.IPCList.ServerActions &
-  AnyListen.IPCDislikeList.ServerActions &
-  AnyListen.IPCDownload.ServerActions &
-  AnyListen.IPCExtension.ServerActions &
-  AnyListen.IPCDesktopLyric.ServerActions &
-  AnyListen.IPCSoundEffect.ServerActions
+type ClientAllActions = Koda.IPC.ClientCommonActions &
+  Koda.IPCPlayer.ClientActions &
+  Koda.IPCList.ClientActions &
+  Koda.IPCDislikeList.ClientActions &
+  Koda.IPCDownload.ClientActions &
+  Koda.IPCExtension.ClientActions
+type ServerAllActions = Koda.IPC.ServerCommonActions &
+  Koda.IPCMusic.ServerActions &
+  Koda.IPCResource.ServerActions &
+  Koda.IPCTheme.ServerActions &
+  Koda.IPCPlayer.ServerActions &
+  Koda.IPCList.ServerActions &
+  Koda.IPCDislikeList.ServerActions &
+  Koda.IPCDownload.ServerActions &
+  Koda.IPCExtension.ServerActions &
+  Koda.IPCDesktopLyric.ServerActions &
+  Koda.IPCSoundEffect.ServerActions
 
 declare global {
-  namespace AnyListen {
+  namespace Koda {
     namespace IPC {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       type WarpIPCHandlerActions<Socket, Actions extends Record<string, (...args: any[]) => Promise<any>>> = {

@@ -17,7 +17,7 @@ export const lyricSearch = async ({
   name: string
   artist?: string
   interval?: number
-}): Promise<AnyListen.IPCExtension.LyricSearchResult[]> => {
+}): Promise<Koda.IPCExtension.LyricSearchResult[]> => {
   if (!name.trim().length) return []
   return services.extensionSerive.resourceAction('lyricSearch', {
     extensionId,
@@ -36,7 +36,7 @@ export const getLyric = async ({
   extensionId: string
   source: string
   id: string
-}): Promise<AnyListen.Music.LyricInfo> => {
+}): Promise<Koda.Music.LyricInfo> => {
   return services.extensionSerive.resourceAction('lyricDetail', {
     extensionId,
     source,
@@ -51,8 +51,8 @@ export const getMusicLyricByExtensionSource = async ({
 }: {
   extensionId: string
   source: string
-  musicInfo: AnyListen.Music.MusicInfoOnline
-}): Promise<AnyListen.Music.LyricInfo> => {
+  musicInfo: Koda.Music.MusicInfoOnline
+}): Promise<Koda.Music.LyricInfo> => {
   const result = await services.extensionSerive.resourceAction('musicLyric', {
     extensionId,
     source,
@@ -66,10 +66,10 @@ const handleGetMusicLyric = async (
   {
     musicInfo,
   }: {
-    musicInfo: AnyListen.Music.MusicInfoOnline
+    musicInfo: Koda.Music.MusicInfoOnline
   },
   excludeList: string[] = []
-): Promise<AnyListen.Music.LyricInfo> => {
+): Promise<Koda.Music.LyricInfo> => {
   const source = getExtSource('musicLyric', excludeList, musicInfo.meta.source)
   if (!source) throw new Error('Get lyric failed, no source')
   return getMusicLyricByExtensionSource({
@@ -82,7 +82,7 @@ const handleGetMusicLyric = async (
   })
 }
 
-export const getMusicLyric = async (data: { musicInfo: AnyListen.Music.MusicInfo }): Promise<AnyListen.Music.LyricInfo> => {
+export const getMusicLyric = async (data: { musicInfo: Koda.Music.MusicInfo }): Promise<Koda.Music.LyricInfo> => {
   return getMusicLyricWithFallback(
     data.musicInfo,
     (track) => handleGetMusicLyric({ musicInfo: track }),

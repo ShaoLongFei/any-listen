@@ -1,4 +1,4 @@
-import { buildMusicName } from '@any-listen/common/tools'
+import { buildMusicName } from '@koda/common/tools'
 
 import { showSimpleConfirmModal } from '@/components/apis/dialog'
 import { addInfo } from '@/modules/dislikeList/actions'
@@ -10,7 +10,7 @@ import { settingState } from '@/modules/setting/store/state'
 import { i18n } from '@/plugins/i18n'
 import { clipboardWriteText } from '@/shared/ipc/app'
 
-export const playLocalListMusic = async (listId: string, musicInfo: AnyListen.Music.MusicInfo, isClianHistory?: boolean) => {
+export const playLocalListMusic = async (listId: string, musicInfo: Koda.Music.MusicInfo, isClianHistory?: boolean) => {
   const list = await getListMusics(listId)
   const idx = list.findIndex((m) => m.id == musicInfo.id)
   if (idx < 0) return
@@ -19,9 +19,9 @@ export const playLocalListMusic = async (listId: string, musicInfo: AnyListen.Mu
 
 export const playOnlineListMusic = async (
   listId: string,
-  list: AnyListen.Music.MusicInfo[],
-  musicInfo: AnyListen.Music.MusicInfo,
-  source: AnyListen.Player.SourceType,
+  list: Koda.Music.MusicInfo[],
+  musicInfo: Koda.Music.MusicInfo,
+  source: Koda.Player.SourceType,
   metaInfo: OnlineListMetaInfo,
   isClianHistory?: boolean
 ) => {
@@ -32,9 +32,9 @@ export const playOnlineListMusic = async (
 
 export const playMusic = async (
   listId: string,
-  list: AnyListen.Music.MusicInfo[],
-  musicInfo: AnyListen.Music.MusicInfo,
-  source: AnyListen.Player.SourceType,
+  list: Koda.Music.MusicInfo[],
+  musicInfo: Koda.Music.MusicInfo,
+  source: Koda.Player.SourceType,
   metaInfo?: OnlineListMetaInfo,
   isClianHistory?: boolean
 ) => {
@@ -47,12 +47,12 @@ export const playMusic = async (
 }
 
 let clickTime = 0
-let clickInfo: AnyListen.Music.MusicInfo | null = null
+let clickInfo: Koda.Music.MusicInfo | null = null
 export const musicClick = async (
-  list: AnyListen.Music.MusicInfo[],
+  list: Koda.Music.MusicInfo[],
   listId: string,
-  musicInfo: AnyListen.Music.MusicInfo,
-  source: AnyListen.Player.SourceType,
+  musicInfo: Koda.Music.MusicInfo,
+  source: Koda.Player.SourceType,
   metaInfo?: OnlineListMetaInfo
 ) => {
   if (window.performance.now() - clickTime > 400 || clickInfo !== musicInfo) {
@@ -68,9 +68,9 @@ export const musicClick = async (
 
 export const playMusicLater = async (
   listId: string,
-  musicInfo: AnyListen.Music.MusicInfo,
-  selectedList: AnyListen.Music.MusicInfo[],
-  source: AnyListen.Player.SourceType,
+  musicInfo: Koda.Music.MusicInfo,
+  selectedList: Koda.Music.MusicInfo[],
+  source: Koda.Player.SourceType,
   removeAllSelect?: () => void
 ) => {
   if (selectedList.length) {
@@ -91,11 +91,11 @@ export const updateMusicPosition = async (listId: string, position: number, ids:
   })
 }
 
-export const copyName = (musicInfo: AnyListen.Music.MusicInfo) => {
+export const copyName = (musicInfo: Koda.Music.MusicInfo) => {
   void clipboardWriteText(buildMusicName(settingState.setting['download.fileName'], musicInfo.name, musicInfo.singer))
 }
 
-export const dislikeMusic = async (musicInfo: AnyListen.Music.MusicInfo) => {
+export const dislikeMusic = async (musicInfo: Koda.Music.MusicInfo) => {
   const confirm = await showSimpleConfirmModal(
     musicInfo.singer
       ? i18n.t('music_list__dislike_music_singer_tip', { name: musicInfo.name, singer: musicInfo.singer })
@@ -111,8 +111,8 @@ export const dislikeMusic = async (musicInfo: AnyListen.Music.MusicInfo) => {
 
 export const removeMusic = async (
   listId: string,
-  musicInfo: AnyListen.Music.MusicInfo,
-  selectedList: AnyListen.Music.MusicInfo[],
+  musicInfo: Koda.Music.MusicInfo,
+  selectedList: Koda.Music.MusicInfo[],
   removeAllSelect?: () => void
 ) => {
   if (selectedList.length) {

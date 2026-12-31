@@ -1,4 +1,4 @@
-declare namespace AnyListen {
+declare namespace Koda {
   namespace IPCList {
     type ListActionDataOverwrite = List.ListDataFull
     interface ListActionAdd {

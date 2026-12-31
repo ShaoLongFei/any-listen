@@ -1,10 +1,10 @@
-import { DEFAULT_LANG, EXTENSION_ENGINE } from '@any-listen/common/constants'
+import { DEFAULT_LANG, EXTENSION_ENGINE } from '@koda/common/constants'
 
 const empty = {}
 export const extensionState = {
   version: EXTENSION_ENGINE,
-  clientType: '' as AnyListen.ClientType,
-  locale: DEFAULT_LANG as AnyListen.Locale,
+  clientType: '' as Koda.ClientType,
+  locale: DEFAULT_LANG as Koda.Locale,
   onlineExtensionHost: '',
   extensionI18nMessage: empty as Record<string, string>,
   proxy: {
@@ -16,21 +16,21 @@ export const extensionState = {
   extensionDir: '',
   dataDir: '',
   tempDir: '',
-  extensions: [] as AnyListen.Extension.Extension[],
+  extensions: [] as Koda.Extension.Extension[],
   // prettier-ignore
   // vmContexts: new Map<string, {
-  //   extension: AnyListen.Extension.Extension
+  //   extension: Koda.Extension.Extension
   //   key: string
-  //   vmContext: AnyListen.ExtensionVM.VMContext
+  //   vmContext: Koda.ExtensionVM.VMContext
   // }>(),
   preloadScript: '',
   resourceList: {
     commands: [],
     resources: {},
     listProvider: [],
-  } as AnyListen.Extension.ResourceList,
-  extensionSettings: null as AnyListen.Extension.ExtensionSetting[] | null,
-  remoteFuncs: empty as AnyListen.IPCExtension.MainIPCActions & {
+  } as Koda.Extension.ResourceList,
+  extensionSettings: null as Koda.Extension.ExtensionSetting[] | null,
+  remoteFuncs: empty as Koda.IPCExtension.MainIPCActions & {
     inited: () => void
   },
   newExtensionVersions: empty as Record<string, string>,

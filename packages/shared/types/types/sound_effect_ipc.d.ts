@@ -1,4 +1,4 @@
-declare namespace AnyListen {
+declare namespace Koda {
   namespace IPCSoundEffect {
     type ServerActions = WarpPromiseRecord<{
       /** 获取均衡器预设 */

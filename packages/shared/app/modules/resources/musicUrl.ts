@@ -1,5 +1,5 @@
-import { QUALITYS } from '@any-listen/common/constants'
-import { getFileType } from '@any-listen/common/tools'
+import { QUALITYS } from '@koda/common/constants'
+import { getFileType } from '@koda/common/tools'
 
 import { getSettings } from '../../common'
 import { parseUpstreamMusicUrlResponse } from '../../utils/boundarySchemas'
@@ -22,10 +22,10 @@ export const getMusicUrlByExtensionSource = async ({
 }: {
   extensionId: string
   source: string
-  musicInfo: AnyListen.Music.MusicInfoOnline
+  musicInfo: Koda.Music.MusicInfoOnline
   quality?: string
-  type?: AnyListen.Music.FileType
-}): Promise<AnyListen.IPCExtension.MusicUrlInfo> => {
+  type?: Koda.Music.FileType
+}): Promise<Koda.IPCExtension.MusicUrlInfo> => {
   return services.extensionSerive
     .resourceAction('musicUrl', {
       extensionId,
@@ -66,12 +66,12 @@ const handleGetMusicUrlLegacy = async (
     quality,
     type,
   }: {
-    musicInfo: AnyListen.Music.MusicInfoOnline
+    musicInfo: Koda.Music.MusicInfoOnline
     quality?: string
-    type?: AnyListen.Music.FileType
+    type?: Koda.Music.FileType
   },
   excludeList: string[] = []
-): Promise<AnyListen.IPCExtension.MusicUrlInfo> => {
+): Promise<Koda.IPCExtension.MusicUrlInfo> => {
   const source = getExtSource('musicUrl', excludeList, musicInfo.meta.source)
   if (!source) throw new Error('Get url failed, no source')
   return withTimeout(
@@ -120,9 +120,9 @@ const raceTrackPlatform = async ({
   onBuffering,
   throttle,
 }: {
-  musicInfo: AnyListen.Music.MusicInfoOnline
+  musicInfo: Koda.Music.MusicInfoOnline
   quality?: string
-  type?: AnyListen.Music.FileType
+  type?: Koda.Music.FileType
   signal?: AbortSignal
   traceId?: string
   requestKey: string
@@ -138,7 +138,7 @@ const raceTrackPlatform = async ({
   const sourceList = allCandidates.filter(source => source.sourceId === musicInfo.meta.source)
   const requested = quality ?? '128k'
   const supports = (source: typeof sourceList[number], tier: string) => source.qualities == null || source.qualities.includes(tier)
-  const lower = QUALITYS.slice(0, Math.max(0, QUALITYS.indexOf(requested as AnyListen.Music.Quality))).reverse()
+  const lower = QUALITYS.slice(0, Math.max(0, QUALITYS.indexOf(requested as Koda.Music.Quality))).reverse()
   const allEligibleTiers = [requested, ...lower].filter(q => sourceList.some(s => supports(s, q)))
   if (!allEligibleTiers.length) throw new Error('No eligible audio quality')
 
@@ -188,7 +188,7 @@ const raceTrackPlatform = async ({
     entries: Array<{ candidate: SourceCandidate; tier: string; delayMs?: number }>
   ): Promise<PreparedAudio> => {
     const entryByKey = new Map(entries.map(e => [`${e.candidate.id}@${e.tier}`, e]))
-    const prepare = async (result: AnyListen.IPCExtension.MusicUrlInfo, stream: ReadableStream<Uint8Array>, metadata: Record<string, unknown>) => {
+    const prepare = async (result: Koda.IPCExtension.MusicUrlInfo, stream: ReadableStream<Uint8Array>, metadata: Record<string, unknown>) => {
       const wonTier = typeof metadata.qualityTier === 'string' ? metadata.qualityTier : tiersToTry[0]
       const versioned = result as typeof result & { contentVersion?: string; version?: string; versionId?: string }
       const cached = await writeWinnerToCache(result.url, stream, {
@@ -308,9 +308,9 @@ export const prepareMusicUrl = async ({
   onBuffering,
   throttle,
 }: {
-  musicInfo: AnyListen.Music.MusicInfo
+  musicInfo: Koda.Music.MusicInfo
   quality?: string
-  type?: AnyListen.Music.FileType
+  type?: Koda.Music.FileType
   signal?: AbortSignal
   scope?: string
   traceId?: string
@@ -329,7 +329,7 @@ export const prepareMusicUrl = async ({
   const requested = quality ?? '128k'
   const trackKey = `${musicInfo.meta.source}:${musicInfo.meta.musicId || musicInfo.id}`
   const supports = (source: typeof sourceList[number], tier: string) => source.qualities == null || source.qualities.includes(tier)
-  const lower = QUALITYS.slice(0, Math.max(0, QUALITYS.indexOf(requested as AnyListen.Music.Quality))).reverse()
+  const lower = QUALITYS.slice(0, Math.max(0, QUALITYS.indexOf(requested as Koda.Music.Quality))).reverse()
   const tier = [requested, ...lower].find(q => sourceList.some(s => supports(s, q)))
   const eligible = tier ? sourceList.filter(s => supports(s, tier)) : []
   const versions = eligible.map(s => JSON.stringify([s.scriptId, s.extensionVersion, tier])).sort()
@@ -342,7 +342,7 @@ export const prepareMusicUrl = async ({
     const cached = recoveredWinner(requestKey, cacheMinBytes) ?? recoveredHigherTrackWinner(trackKey, requested, cacheMinBytes)
     if (cached) return cached
   }
-  const prepare = async (result: AnyListen.IPCExtension.MusicUrlInfo, stream: ReadableStream<Uint8Array>, metadata: Record<string, unknown>) => {
+  const prepare = async (result: Koda.IPCExtension.MusicUrlInfo, stream: ReadableStream<Uint8Array>, metadata: Record<string, unknown>) => {
     const versioned = result as typeof result & { contentVersion?: string; version?: string; versionId?: string }
     const cached = await writeWinnerToCache(result.url, stream, {
       ...metadata, requestKey, id: musicInfo.id, trackKey,
@@ -429,7 +429,7 @@ export const prepareMusicUrl = async ({
       }
     }
 
-    const spawnBranch = (targetTrack: AnyListen.Music.MusicInfoOnline, isPrimary: boolean) => {
+    const spawnBranch = (targetTrack: Koda.Music.MusicInfoOnline, isPrimary: boolean) => {
       if (settled || signal?.aborted) return
       const ctrl = new AbortController()
       branchControllers.add(ctrl)
@@ -524,10 +524,10 @@ export const prepareMusicUrl = async ({
 }
 
 export const getMusicUrl = async (data: {
-  musicInfo: AnyListen.Music.MusicInfo
+  musicInfo: Koda.Music.MusicInfo
   quality?: string
-  type?: AnyListen.Music.FileType
-}): Promise<AnyListen.IPCExtension.MusicUrlInfo> => {
+  type?: Koda.Music.FileType
+}): Promise<Koda.IPCExtension.MusicUrlInfo> => {
   // This is the original direct playback/refresh path after host preparation fails.
   return findMusic(data.musicInfo, musicInfo => handleGetMusicUrlLegacy({ musicInfo, quality: data.quality, type: data.type }))
 }

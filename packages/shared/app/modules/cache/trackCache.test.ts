@@ -9,7 +9,7 @@ import { getMusicLyricWithFallback, hasSyncedLyric } from '../resources/lyricFal
 import { prefetchTrackAssetsNow } from '../resources/trackPrefetch'
 import { buildTrackBundleKey, TRACK_CACHE_TTL_MS, trackCacheStore, UnifiedTrackCacheStore } from './trackCacheStore'
 
-const sampleTrack = (id = 'kw_100', source = 'kw'): AnyListen.Music.MusicInfoOnline => ({
+const sampleTrack = (id = 'kw_100', source = 'kw'): Koda.Music.MusicInfoOnline => ({
   id,
   name: '晴天',
   singer: '周杰伦',

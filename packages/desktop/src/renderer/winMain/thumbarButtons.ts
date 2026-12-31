@@ -1,11 +1,11 @@
-import { playerEvent } from '@any-listen/app/modules/player'
+import { playerEvent } from '@koda/app/modules/player'
 
 import { languageChangeEvent } from '@/i18n'
 import { getPlayerMusic } from '@/modules/player'
 
 import { setThumbarButtons } from './main'
 
-const taskBarButtonFlags: AnyListen.TaskBarButtonFlags = {
+const taskBarButtonFlags: Koda.TaskBarButtonFlags = {
   empty: true,
   collect: false,
   play: false,

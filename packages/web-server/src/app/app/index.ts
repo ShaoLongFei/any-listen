@@ -1,9 +1,9 @@
-import { initCommon } from '@any-listen/app/common'
-import { setAccountScopeProvider } from '@any-listen/app/common/accountScope'
-import { initDeviceId } from '@any-listen/app/common/deviceId'
-import { setDBAccountResolver } from '@any-listen/app/modules/worker/utils'
-import { DEFAULT_LANG } from '@any-listen/common/constants'
-import { parseEnvParams } from '@any-listen/nodejs/env'
+import { initCommon } from '@koda/app/common'
+import { setAccountScopeProvider } from '@koda/app/common/accountScope'
+import { initDeviceId } from '@koda/app/common/deviceId'
+import { setDBAccountResolver } from '@koda/app/modules/worker/utils'
+import { DEFAULT_LANG } from '@koda/common/constants'
+import { parseEnvParams } from '@koda/nodejs/env'
 
 import { setProxyByHost } from '@/app/shared/request'
 import { getCurrentAccountId, runWithAccountContext } from '@/app/shared/accountContext'
@@ -19,7 +19,7 @@ import { appEvent } from './event'
 import { appState } from './state'
 
 const initState = () => {
-  const envParams = parseEnvParams<AnyListen.CmdParams>()
+  const envParams = parseEnvParams<Koda.CmdParams>()
   appState.envParams = {
     cmdParams: envParams.cmdParams,
   }
@@ -85,7 +85,7 @@ const listenerAppEvent = () => {
   })
 }
 
-export const getAppSetting = (): AnyListen.AppSetting => {
+export const getAppSetting = (): Koda.AppSetting => {
   return getCurrentStoredSetting()
 }
 
@@ -118,7 +118,7 @@ export const initAppEnv = async () => {
  * 更新配置
  * @param setting 新设置
  */
-export const updateSetting = (setting: Partial<AnyListen.AppSetting>) => {
+export const updateSetting = (setting: Partial<Koda.AppSetting>) => {
   const { setting: newSetting, updatedSettingKeys, updatedSetting } = saveSetting(setting)
   if (!getCurrentAccountId()) appState.appSetting = newSetting
   if (!updatedSettingKeys.length) return

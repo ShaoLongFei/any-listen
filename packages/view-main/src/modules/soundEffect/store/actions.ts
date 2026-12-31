@@ -17,7 +17,7 @@ export const initUserEQPresetList = async () => {
 //   await initUserEQPresetList()
 //   return soundEffectState.userEqPresetList!
 // }
-export const saveUserEQPreset = async (preset: AnyListen.SoundEffect.EQPreset) => {
+export const saveUserEQPreset = async (preset: Koda.SoundEffect.EQPreset) => {
   await initUserEQPresetList()
   commit.updateUserEqPresetList(preset)
   void saveUserSoundEffectEQPresetList(soundEffectState.userEqPresetList!)
@@ -37,7 +37,7 @@ export const initUserConvolutionPresetList = async () => {
 //   await initUserConvolutionPresetList()
 //   return soundEffectState.userConvolutionPresetList!
 // }
-export const saveUserConvolutionPreset = async (preset: AnyListen.SoundEffect.ConvolutionPreset) => {
+export const saveUserConvolutionPreset = async (preset: Koda.SoundEffect.ConvolutionPreset) => {
   await initUserConvolutionPresetList()
   commit.updateUserConvolutionPresetList(preset)
   void saveUserSoundEffectConvolutionPresetList(soundEffectState.userConvolutionPresetList!)

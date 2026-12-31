@@ -2,14 +2,14 @@
   "name": "@shared/common",
   "type": "module",
   "scripts": {
-    "check": "node ./node_modules/@any-listen/eslint/node_modules/typescript/bin/tsc -p ./tsconfig.json --noEmit"
+    "check": "node ./node_modules/@koda/eslint/node_modules/typescript/bin/tsc -p ./tsconfig.json --noEmit"
   },
   "dependencies": {
     "lru-cache": "^11.5.4",
     "mime": "^4.1.2"
   },
   "devDependencies": {
-    "@any-listen/eslint": "workspace:@shared/eslint@*",
-    "@any-listen/types": "workspace:@shared/types@*"
+    "@koda/eslint": "workspace:@shared/eslint@*",
+    "@koda/types": "workspace:@shared/types@*"
   }
 }

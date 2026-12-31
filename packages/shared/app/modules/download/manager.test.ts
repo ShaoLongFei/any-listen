@@ -6,7 +6,7 @@ import path from 'node:path'
 import { Readable } from 'node:stream'
 import test, { type TestContext } from 'node:test'
 
-import { LIST_IDS } from '@any-listen/common/constants'
+import { LIST_IDS } from '@koda/common/constants'
 
 import { KNOWN_ERROR_AUDIO_HASHES } from '../proxyServer/cache'
 import { GlobalDownloadFilePool } from './filePool'
@@ -14,7 +14,7 @@ import { computeRetryDelayMs, DEFAULT_MAX_CONCURRENT, DEFAULT_RETRY_DELAY_MS, Do
 import { buildAudioFileKey, buildDownloadTrackKey, maxQuality, qualityRank } from './quality'
 import type { DownloadDbAdapter, DownloadDependencies, ResolvedAudioStream } from './types'
 
-const makeTrack = (source: string, musicId: string, name = `Track ${musicId}`, picUrl?: string): AnyListen.Music.MusicInfo =>
+const makeTrack = (source: string, musicId: string, name = `Track ${musicId}`, picUrl?: string): Koda.Music.MusicInfo =>
   ({
     id: `${source}_${musicId}`,
     name,
@@ -29,7 +29,7 @@ const makeTrack = (source: string, musicId: string, name = `Track ${musicId}`, p
       updateTime: 0,
       posTime: 0,
     },
-  }) as AnyListen.Music.MusicInfo
+  }) as Koda.Music.MusicInfo
 
 const bufferStream = (buf: Buffer): Readable => Readable.from([buf])
 
@@ -53,11 +53,11 @@ const waitFor = async (predicate: () => boolean | Promise<boolean>, timeoutMs = 
 }
 
 interface ScopeState {
-  tracks: Map<string, AnyListen.DownloadV2.DownloadedTrackRecord>
-  collections: Map<string, AnyListen.DownloadV2.DownloadCollectionRecord>
-  collectionTracks: Map<string, Map<string, AnyListen.DownloadV2.DownloadCollectionTrackRecord>>
-  tasks: Map<string, AnyListen.DownloadV2.DownloadTaskRecord>
-  lyrics: Map<string, AnyListen.Music.LyricInfo>
+  tracks: Map<string, Koda.DownloadV2.DownloadedTrackRecord>
+  collections: Map<string, Koda.DownloadV2.DownloadCollectionRecord>
+  collectionTracks: Map<string, Map<string, Koda.DownloadV2.DownloadCollectionTrackRecord>>
+  tasks: Map<string, Koda.DownloadV2.DownloadTaskRecord>
+  lyrics: Map<string, Koda.Music.LyricInfo>
 }
 
 const makeScopeState = (): ScopeState => ({
@@ -94,8 +94,8 @@ const createInMemoryMultiScopeDb = () => {
     return false
   }
 
-  const collectOrphans = (s: ScopeState, trackKeys: string[]): AnyListen.DownloadV2.DownloadOrphanAsset[] => {
-    const orphans: AnyListen.DownloadV2.DownloadOrphanAsset[] = []
+  const collectOrphans = (s: ScopeState, trackKeys: string[]): Koda.DownloadV2.DownloadOrphanAsset[] => {
+    const orphans: Koda.DownloadV2.DownloadOrphanAsset[] = []
     for (const trackKey of new Set(trackKeys)) {
       const row = s.tracks.get(trackKey)
       if (!row || row.isSingle) continue
@@ -138,8 +138,8 @@ const createInMemoryMultiScopeDb = () => {
 
   const computeCollectionSummary = (
     s: ScopeState,
-    col: AnyListen.DownloadV2.DownloadCollectionRecord
-  ): AnyListen.DownloadV2.DownloadCollectionRecord => {
+    col: Koda.DownloadV2.DownloadCollectionRecord
+  ): Koda.DownloadV2.DownloadCollectionRecord => {
     const map = s.collectionTracks.get(col.collectionId)
     let completedCount = 0
     let failedCount = 0
@@ -188,7 +188,7 @@ const createInMemoryMultiScopeDb = () => {
     dlUpsertTrack: (record) => {
       const s = getState()
       const existing = s.tracks.get(record.trackKey)
-      const merged: AnyListen.DownloadV2.DownloadedTrackRecord = {
+      const merged: Koda.DownloadV2.DownloadedTrackRecord = {
         ...clone(record),
         albumName: record.albumName ?? existing?.albumName ?? null,
         interval: record.interval ?? existing?.interval ?? null,
@@ -258,7 +258,7 @@ const createInMemoryMultiScopeDb = () => {
       const s = getState()
       const col = s.collections.get(collectionId)
       if (!col) return null
-      const next: AnyListen.DownloadV2.DownloadCollectionRecord = {
+      const next: Koda.DownloadV2.DownloadCollectionRecord = {
         ...col,
         name: patch.name !== undefined ? patch.name : col.name,
         preferredQuality: patch.preferredQuality !== undefined ? patch.preferredQuality : col.preferredQuality,
@@ -313,7 +313,7 @@ const createInMemoryMultiScopeDb = () => {
     },
     dlUpsertTask: (task) => {
       const s = getState()
-      let existing: AnyListen.DownloadV2.DownloadTaskRecord | undefined
+      let existing: Koda.DownloadV2.DownloadTaskRecord | undefined
       for (const t of s.tasks.values()) {
         if (t.trackKey === task.trackKey) {
           existing = t
@@ -326,12 +326,12 @@ const createInMemoryMultiScopeDb = () => {
         return clone(stored)
       }
       const isActive = existing.status === 'resolving' || existing.status === 'downloading'
-      const nextStatus: AnyListen.DownloadV2.DownloadTaskStatus = isActive
+      const nextStatus: Koda.DownloadV2.DownloadTaskStatus = isActive
         ? existing.status
         : task.status === 'queued'
           ? 'queued'
           : existing.status
-      const merged: AnyListen.DownloadV2.DownloadTaskRecord = {
+      const merged: Koda.DownloadV2.DownloadTaskRecord = {
         ...existing,
         musicId: task.musicId,
         source: task.source,
@@ -387,7 +387,7 @@ const createInMemoryMultiScopeDb = () => {
       }
       return count
     },
-    saveDownloadedLyric: (id: string, lyricInfo: AnyListen.Music.LyricInfo) => {
+    saveDownloadedLyric: (id: string, lyricInfo: Koda.Music.LyricInfo) => {
       getState().lyrics.set(id, clone(lyricInfo))
     },
   } satisfies DownloadDbAdapter
@@ -764,7 +764,7 @@ test('enqueueCollection rejects LIST_IDS.DEFAULT and LIST_IDS.LAST_PLAYED regard
 
 test('disk space below 200 MiB pauses queued and active tasks with disk space message and notifies listeners', async (t) => {
   let freeBytes = 10 * 1024 * 1024 * 1024
-  const notifications: AnyListen.DownloadV2.DownloadOverview[] = []
+  const notifications: Koda.DownloadV2.DownloadOverview[] = []
   const started = createDeferred<void>()
   const gate = createDeferred<void>()
 

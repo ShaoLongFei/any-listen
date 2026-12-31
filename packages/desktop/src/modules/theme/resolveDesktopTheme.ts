@@ -1,7 +1,7 @@
-import { resolveSkinThemeSetting } from '@any-listen/theme/journal.js'
+import { resolveSkinThemeSetting } from '@koda/theme/journal.js'
 
 export interface DesktopResolvedTheme {
-  theme: AnyListen.ThemeSetting
+  theme: Koda.ThemeSetting
   nativeThemeSource: 'light' | 'dark'
   backgroundColor: string
 }

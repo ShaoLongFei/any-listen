@@ -1,4 +1,4 @@
-import { hotKeyEvent, hotKeyState } from '@any-listen/app/modules/hotkey'
+import { hotKeyEvent, hotKeyState } from '@koda/app/modules/hotkey'
 import { globalShortcut } from 'electron'
 
 import { log } from '@/shared/log'

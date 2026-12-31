@@ -2,7 +2,7 @@ export interface InitState {
   names: Set<string>
   musicNames: Set<string>
   singerNames: Set<string>
-  rules: AnyListen.Dislike.DislikeRules
+  rules: Koda.Dislike.DislikeRules
   count: number
 }
 

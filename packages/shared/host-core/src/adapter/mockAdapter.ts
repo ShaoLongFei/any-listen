@@ -1,4 +1,4 @@
-import type Store from '@any-listen/nodejs/Store'
+import type Store from '@koda/nodejs/Store'
 
 import type {
   HostAdapter,
@@ -15,10 +15,10 @@ export interface MockHostOptions<TSession = { id: string }> {
   accountId: string | null
   dataPath: string
   appInfo: Partial<HostAppInfo>
-  setting: Partial<AnyListen.AppSetting>
-  updateSettingFilter: (setting: Partial<AnyListen.AppSetting>) => Partial<AnyListen.AppSetting>
+  setting: Partial<Koda.AppSetting>
+  updateSettingFilter: (setting: Partial<Koda.AppSetting>) => Partial<Koda.AppSetting>
   workers: Partial<HostWorkers>
-  client: Partial<AnyListen.IPC.ClientIPC>
+  client: Partial<Koda.IPC.ClientIPC>
   assertMainSession: (session: TSession) => void
   extension: Partial<HostExtensionAdapter>
   cacheExtras: HostCacheExtras
@@ -45,14 +45,14 @@ export interface MockHostHarness<TSession = { id: string }> {
   setAccountId: (id: string | null) => void
   triggerSessionClose: (session: TSession) => void
   emitAppInited: () => void
-  emitConfigUpdated: (keys: Array<keyof AnyListen.AppSetting>, setting: Partial<AnyListen.AppSetting>) => void
-  emitLocaleChanged: (locale: AnyListen.Locale) => void
+  emitConfigUpdated: (keys: Array<keyof Koda.AppSetting>, setting: Partial<Koda.AppSetting>) => void
+  emitLocaleChanged: (locale: Koda.Locale) => void
   emitProxyChanged: (proxy: HostProxyConfig) => void
   emitClientConnected: () => void
   getStoreData: (name: string, accountId?: string | null) => Record<string, unknown>
 }
 
-const DEFAULT_VERSION: AnyListen.CurrentVersionInfo = {
+const DEFAULT_VERSION: Koda.CurrentVersionInfo = {
   version: '0.0.0-test',
   commit: 'test',
   commitDate: 0,
@@ -102,9 +102,9 @@ const createUnstubbedWorkerProxy = <T extends object>(workerName: string): T => 
   })
 }
 
-const createMockClientProxy = (overrides?: Partial<AnyListen.IPC.ClientIPC>): AnyListen.IPC.ClientIPC => {
+const createMockClientProxy = (overrides?: Partial<Koda.IPC.ClientIPC>): Koda.IPC.ClientIPC => {
   const overrideRecord = (overrides ?? {}) as Record<string, unknown>
-  return new Proxy({} as AnyListen.IPC.ClientIPC, {
+  return new Proxy({} as Koda.IPC.ClientIPC, {
     get(_target, prop) {
       if (prop === 'then') return undefined
       if (typeof prop === 'string' && prop in overrideRecord) {
@@ -119,7 +119,7 @@ export function createMockHostAdapter<TSession = { id: string }>(
   overrides: Partial<MockHostOptions<TSession>> = {}
 ): MockHostHarness<TSession> {
   let currentAccountId: string | null = overrides.accountId === undefined ? '__default__' : overrides.accountId
-  let setting: AnyListen.AppSetting = { ...(overrides.setting ?? {}) } as AnyListen.AppSetting
+  let setting: Koda.AppSetting = { ...(overrides.setting ?? {}) } as Koda.AppSetting
 
   const storeInstances = new Map<string, Store>()
 
@@ -158,9 +158,9 @@ export function createMockHostAdapter<TSession = { id: string }>(
   const logs: MockLogEntry[] = []
 
   const appInitedListeners: Array<() => void> = []
-  const configUpdatedListeners: Array<(keys: Array<keyof AnyListen.AppSetting>, setting: Partial<AnyListen.AppSetting>) => void> =
+  const configUpdatedListeners: Array<(keys: Array<keyof Koda.AppSetting>, setting: Partial<Koda.AppSetting>) => void> =
     []
-  const localeChangedListeners: Array<(locale: AnyListen.Locale) => void> = []
+  const localeChangedListeners: Array<(locale: Koda.Locale) => void> = []
   const proxyChangedListeners: Array<(proxy: HostProxyConfig) => void> = []
   const clientConnectedListeners: Array<() => void> = []
 
@@ -220,7 +220,7 @@ export function createMockHostAdapter<TSession = { id: string }>(
     getSetting: () => setting,
     async updateSetting(partial) {
       const filtered = overrides.updateSettingFilter ? overrides.updateSettingFilter({ ...partial }) : { ...partial }
-      const keys = Object.keys(filtered) as Array<keyof AnyListen.AppSetting>
+      const keys = Object.keys(filtered) as Array<keyof Koda.AppSetting>
       setting = { ...setting, ...filtered }
       for (const listener of configUpdatedListeners) {
         listener(keys, filtered)

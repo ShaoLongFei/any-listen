@@ -1,4 +1,4 @@
-import { createClickHandle } from '@any-listen/web'
+import { createClickHandle } from '@koda/web'
 
 import { setShowPlayDetail } from '@/modules/playDetail/store/commit'
 

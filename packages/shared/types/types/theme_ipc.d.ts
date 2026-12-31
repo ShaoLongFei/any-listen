@@ -1,4 +1,4 @@
-declare namespace AnyListen {
+declare namespace Koda {
   namespace IPCTheme {
     type ServerActions = WarpPromiseRecord<{
       /** 获取主题配置（固定 B1 唱片月刊主题） */

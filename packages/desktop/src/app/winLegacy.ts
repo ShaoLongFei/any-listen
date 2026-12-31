@@ -1,6 +1,6 @@
 import os from 'node:os'
 
-import { STORE_NAMES } from '@any-listen/common/constants'
+import { STORE_NAMES } from '@koda/common/constants'
 import { dialog } from 'electron'
 
 import { i18n } from '@/i18n'

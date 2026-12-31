@@ -39,7 +39,7 @@ export const resourceList = readable(extensionState.resourceList, (set) => {
 })
 
 export const useOnlineExtensionList = () => {
-  let list = $state.raw<AnyListen.IPCExtension.OnlineListItem[]>(extensionState.onlineExtensionList)
+  let list = $state.raw<Koda.IPCExtension.OnlineListItem[]>(extensionState.onlineExtensionList)
 
   $effect(() => {
     list = extensionState.onlineExtensionList
@@ -107,10 +107,10 @@ export const useExtensionLatestVersion = (ext: string) => {
 }
 
 export const useExtensionCommands = () => {
-  let list = $state.raw<AnyListen.Extension.Command[]>([])
+  let list = $state.raw<Koda.Extension.Command[]>([])
 
   onMount(() => {
-    const buildCommands = (resourceList: AnyListen.Extension.ResourceList): AnyListen.Extension.Command[] => {
+    const buildCommands = (resourceList: Koda.Extension.ResourceList): Koda.Extension.Command[] => {
       return resourceList.commands
         .filter((c) => !c.hidden)
         .map((cmd) => {

@@ -1,6 +1,6 @@
 // export const playerState: {
 //   status: {
-//     status: AnyListen.IPCPlayer.Status
+//     status: Koda.IPCPlayer.Status
 //     name: string
 //     singer: string
 //     album: string

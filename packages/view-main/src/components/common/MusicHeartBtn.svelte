@@ -5,7 +5,7 @@
   import { musicLibraryEvent } from '@/modules/musicLibrary/store/event'
   import { checkCollectMusic } from '@/modules/player/store/actions'
   import { t } from '@/plugins/i18n'
-  import { LIST_IDS } from '@any-listen/common/constants'
+  import { LIST_IDS } from '@koda/common/constants'
   import { onMount } from 'svelte'
 
   let {
@@ -13,7 +13,7 @@
     min = false,
     link = false,
   }: {
-    musicinfo?: AnyListen.Music.MusicInfo | null
+    musicinfo?: Koda.Music.MusicInfo | null
     min?: boolean
     link?: boolean
   } = $props()

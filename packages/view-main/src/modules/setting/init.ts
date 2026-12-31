@@ -8,7 +8,7 @@ import { settingEvent } from './store/event'
 
 const init = async () => {
   const setting = await getSetting()
-  const newSetting = new Map<keyof AnyListen.AppSetting, unknown>()
+  const newSetting = new Map<keyof Koda.AppSetting, unknown>()
 
   if (!setting['common.langId'] || !i18n.availableLocales.includes(setting['common.langId'])) {
     const langId = getEnvLocale()

@@ -5,10 +5,10 @@
 
   let header = $state.raw<ComponentExports<typeof Header> | null>(null)
   let main = $state.raw<ComponentExports<typeof Main> | null>(null)
-  let currentMusicInfo: AnyListen.Music.MusicInfo | null = null
-  let handleRefresh: (() => AnyListen.Music.MusicInfo | null) | undefined
+  let currentMusicInfo: Koda.Music.MusicInfo | null = null
+  let handleRefresh: (() => Koda.Music.MusicInfo | null) | undefined
 
-  export const loadComment = async (musicInfo: AnyListen.Music.MusicInfo, onrefresh?: () => AnyListen.Music.MusicInfo | null) => {
+  export const loadComment = async (musicInfo: Koda.Music.MusicInfo, onrefresh?: () => Koda.Music.MusicInfo | null) => {
     currentMusicInfo = musicInfo
     handleRefresh = onrefresh
     header?.setMusicInfo(musicInfo)

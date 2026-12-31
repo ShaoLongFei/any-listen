@@ -1,11 +1,11 @@
-import _Event, { type EventType } from '@any-listen/nodejs/Event'
+import _Event, { type EventType } from '@koda/nodejs/Event'
 
 export class Event extends _Event {
   emitEvent<K extends keyof EventMethods>(eventName: K, ...args: unknown[]) {
     this.emit(eventName, ...args)
   }
 
-  logOutput(type: AnyListen.LogType, log: string) {
+  logOutput(type: Koda.LogType, log: string) {
     this.emit('logOutput', type, log)
   }
 }

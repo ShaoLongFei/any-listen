@@ -1,4 +1,4 @@
-// import { getSystemThemeIsDark, onSystemThemeModeChanged } from '@any-listen/web'
+// import { getSystemThemeIsDark, onSystemThemeModeChanged } from '@koda/web'
 // import { createUnsubscriptionSet } from '@/shared'
 
 import { settingEvent } from '../setting/store/event'

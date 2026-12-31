@@ -1,4 +1,4 @@
-declare namespace AnyListen {
+declare namespace Koda {
   interface IpcRendererEvent {
     event: Electron.IpcRendererEvent
   }
@@ -6,6 +6,6 @@ declare namespace AnyListen {
     event: Electron.IpcRendererEvent
     params: T
   }
-  type IpcRendererEventListener = (params: AnyListen.IpcRendererEvent) => any
-  type IpcRendererEventListenerParams<T> = (params: AnyListen.IpcRendererEventParams<T>) => any
+  type IpcRendererEventListener = (params: Koda.IpcRendererEvent) => any
+  type IpcRendererEventListenerParams<T> = (params: Koda.IpcRendererEventParams<T>) => any
 }

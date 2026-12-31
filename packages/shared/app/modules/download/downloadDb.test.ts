@@ -26,7 +26,7 @@ const {
   stdin: {
     resolveDir: dbServiceDir,
     contents: `
-      export { DB_NAME } from '@any-listen/common/constants'
+      export { DB_NAME } from '@koda/common/constants'
       export { getDB, init, runWithAccount } from './db'
       export {
         dlDeleteTask,

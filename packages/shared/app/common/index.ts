@@ -1,23 +1,23 @@
-import { generateId } from '@any-listen/common/utils'
-import type { Message, TranslateValues } from '@any-listen/i18n'
-import { removeFile } from '@any-listen/nodejs'
+import { generateId } from '@koda/common/utils'
+import type { Message, TranslateValues } from '@koda/i18n'
+import { removeFile } from '@koda/nodejs'
 
 let platformEnv: {
-  getSettings: () => AnyListen.AppSetting
-  showMessageBox: (key: string, options: AnyListen.IPCCommon.MessageDialogOptions) => Promise<number>
+  getSettings: () => Koda.AppSetting
+  showMessageBox: (key: string, options: Koda.IPCCommon.MessageDialogOptions) => Promise<number>
   translate: (key: keyof Message, val?: TranslateValues) => string
-  logger: AnyListen.Logger
+  logger: Koda.Logger
 }
 
 export const initCommon = (options: typeof platformEnv) => {
   platformEnv = options
 }
 
-export const getSettings = (): AnyListen.AppSetting => {
+export const getSettings = (): Koda.AppSetting => {
   return platformEnv.getSettings()
 }
 
-export const showMessageBox = async (options: AnyListen.IPCCommon.MessageDialogOptions) => {
+export const showMessageBox = async (options: Koda.IPCCommon.MessageDialogOptions) => {
   return platformEnv.showMessageBox(generateId(), options)
 }
 
@@ -25,7 +25,7 @@ export const t = (key: keyof Message, val?: TranslateValues) => {
   return platformEnv.translate(key, val)
 }
 
-export const logger: AnyListen.Logger = {
+export const logger: Koda.Logger = {
   debug(message, ...args) {
     platformEnv.logger.debug(message, ...args)
   },

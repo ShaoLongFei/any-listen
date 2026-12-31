@@ -1,4 +1,4 @@
-declare namespace AnyListen {
+declare namespace Koda {
   namespace IPCDesktopLyric {
     type ServerActions = WarpPromiseRecord<{
       showDesktopLyric: () => void

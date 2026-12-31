@@ -1,11 +1,11 @@
 import { soundEffectEvent } from './event'
 import { soundEffectState } from './state'
 
-export const setUserEqPresetList = (list: AnyListen.SoundEffect.EQPreset[]) => {
+export const setUserEqPresetList = (list: Koda.SoundEffect.EQPreset[]) => {
   soundEffectState.userEqPresetList = list
   soundEffectEvent.userEqPresetListUpdated(list)
 }
-export const updateUserEqPresetList = (preset: AnyListen.SoundEffect.EQPreset) => {
+export const updateUserEqPresetList = (preset: Koda.SoundEffect.EQPreset) => {
   const target = soundEffectState.userEqPresetList!.find((p) => p.id == preset.id)
   if (target) Object.assign(target, preset)
   else soundEffectState.userEqPresetList!.push(preset)
@@ -18,11 +18,11 @@ export const removeUserEqPresetList = (id: string) => {
   soundEffectEvent.userEqPresetListUpdated([...soundEffectState.userEqPresetList!])
 }
 
-export const setUserConvolutionPresetList = (list: AnyListen.SoundEffect.ConvolutionPreset[]) => {
+export const setUserConvolutionPresetList = (list: Koda.SoundEffect.ConvolutionPreset[]) => {
   soundEffectState.userConvolutionPresetList = list
   soundEffectEvent.userConvolutionPresetListUpdated(list)
 }
-export const updateUserConvolutionPresetList = (preset: AnyListen.SoundEffect.ConvolutionPreset) => {
+export const updateUserConvolutionPresetList = (preset: Koda.SoundEffect.ConvolutionPreset) => {
   const target = soundEffectState.userConvolutionPresetList!.find((p) => p.id == preset.id)
   if (target) Object.assign(target, preset)
   else soundEffectState.userConvolutionPresetList!.push(preset)

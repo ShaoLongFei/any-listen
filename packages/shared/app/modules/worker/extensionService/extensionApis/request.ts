@@ -1,9 +1,9 @@
-import { cloneData } from '@any-listen/common/utils'
-import { request as rawRequest } from '@any-listen/nodejs/request'
+import { cloneData } from '@koda/common/utils'
+import { request as rawRequest } from '@koda/nodejs/request'
 
-type RequestOptions = Omit<AnyListen.IPCExtension.RequestOptions, 'signal'> & { requestKey?: string }
-type Response<Resp> = AnyListen.IPCExtension.Response<Resp>
-// type RespCallback<Resp> = AnyListen.IPCExtension.RespCallback<Resp>
+type RequestOptions = Omit<Koda.IPCExtension.RequestOptions, 'signal'> & { requestKey?: string }
+type Response<Resp> = Koda.IPCExtension.Response<Resp>
+// type RespCallback<Resp> = Koda.IPCExtension.RespCallback<Resp>
 
 const requestSignalMap = new Map<string, AbortController>()
 const request = async <Resp = unknown>(url: string, options: RequestOptions = {}): Promise<Response<Resp>> => {
@@ -50,7 +50,7 @@ const cancelRequest = (requestKey: string) => {
   requestSignalMap.delete(requestKey)
 }
 
-export const createRequest = (extension: AnyListen.Extension.Extension) => {
+export const createRequest = (extension: Koda.Extension.Extension) => {
   const req = {
     request,
     cancelRequest,

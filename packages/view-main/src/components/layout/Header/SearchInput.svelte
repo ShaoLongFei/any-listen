@@ -35,7 +35,7 @@
     let cmds = [...commands.val]
     const lastUsedCommands = getLastUsedCommands()
     if (lastUsedCommands.length) {
-      const newCommands: AnyListen.Extension.Command[] = []
+      const newCommands: Koda.Extension.Command[] = []
       for (let i = cmds.length - 1; i >= 0; i--) {
         const cmd = cmds[i]
         const idx = lastUsedCommands.indexOf(cmd.fullCommand)

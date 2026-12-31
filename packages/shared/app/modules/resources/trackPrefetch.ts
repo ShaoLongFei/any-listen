@@ -3,15 +3,15 @@ import { buildTrackBundleKey, trackCacheStore } from '../cache/trackCacheStore'
 const CATALOG_EXTENSION_ID = 'online-metadata'
 const MAX_CONCURRENT_ASSET_PREFETCH = 4
 const inFlight = new Set<string>()
-const queue: AnyListen.Music.MusicInfoOnline[] = []
+const queue: Koda.Music.MusicInfoOnline[] = []
 let activeCount = 0
 
 export interface TrackAssetPrefetchDeps {
-  fetchCover?: (musicInfo: AnyListen.Music.MusicInfoOnline) => Promise<string | null>
-  fetchLyric?: (musicInfo: AnyListen.Music.MusicInfoOnline) => Promise<AnyListen.Music.LyricInfo | null>
-  saveLyric?: (musicInfo: AnyListen.Music.MusicInfoOnline, lyric: AnyListen.Music.LyricInfo) => Promise<void>
-  hasCachedLyric?: (musicInfo: AnyListen.Music.MusicInfoOnline) => Promise<boolean>
-  fetchHotComments?: (musicInfo: AnyListen.Music.MusicInfoOnline) => Promise<AnyListen.IPCResource.MusicCommentResult | null>
+  fetchCover?: (musicInfo: Koda.Music.MusicInfoOnline) => Promise<string | null>
+  fetchLyric?: (musicInfo: Koda.Music.MusicInfoOnline) => Promise<Koda.Music.LyricInfo | null>
+  saveLyric?: (musicInfo: Koda.Music.MusicInfoOnline, lyric: Koda.Music.LyricInfo) => Promise<void>
+  hasCachedLyric?: (musicInfo: Koda.Music.MusicInfoOnline) => Promise<boolean>
+  fetchHotComments?: (musicInfo: Koda.Music.MusicInfoOnline) => Promise<Koda.IPCResource.MusicCommentResult | null>
 }
 
 const defaultDeps: Required<TrackAssetPrefetchDeps> = {
@@ -59,7 +59,7 @@ const defaultDeps: Required<TrackAssetPrefetchDeps> = {
 }
 
 export const prefetchTrackAssetsNow = async (
-  musicInfo: AnyListen.Music.MusicInfoOnline,
+  musicInfo: Koda.Music.MusicInfoOnline,
   deps: TrackAssetPrefetchDeps = {}
 ): Promise<void> => {
   const d = { ...defaultDeps, ...deps }
@@ -126,7 +126,7 @@ const pumpAssetQueue = () => {
   }
 }
 
-export const scheduleTrackAssetPrefetch = (musicInfo: AnyListen.Music.MusicInfo): void => {
+export const scheduleTrackAssetPrefetch = (musicInfo: Koda.Music.MusicInfo): void => {
   if (!musicInfo) return
   const status = trackCacheStore.hasCompleteAssets(musicInfo)
   if (status.cover && status.lyric && status.comments) return

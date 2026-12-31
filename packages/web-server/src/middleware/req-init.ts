@@ -1,7 +1,7 @@
 export default () => {
   const proxyHeaderKey = global.anylisten.config['upstreamProxy.enabled'] && global.anylisten.config['upstreamProxy.header']
 
-  const reqInitMiddleware = async (ctx: AnyListen.RequestContext, next: AnyListen.Next): Promise<unknown> => {
+  const reqInitMiddleware = async (ctx: Koda.RequestContext, next: Koda.Next): Promise<unknown> => {
     let ip = ctx.ip
     if (proxyHeaderKey) {
       const proxyIp = ctx.headers[proxyHeaderKey]

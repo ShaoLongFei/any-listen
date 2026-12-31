@@ -1,7 +1,7 @@
-import SingleEvent from '@any-listen/web/SimpleSingleEvent'
+import SingleEvent from '@koda/web/SimpleSingleEvent'
 
-export const playerActionEvent = new SingleEvent<[action: AnyListen.IPCPlayer.ActionPlayer]>()
+export const playerActionEvent = new SingleEvent<[action: Koda.IPCPlayer.ActionPlayer]>()
 
-export const playListActionEvent = new SingleEvent<[action: AnyListen.IPCPlayer.PlayListAction]>()
+export const playListActionEvent = new SingleEvent<[action: Koda.IPCPlayer.PlayListAction]>()
 
-export const playHistoryListActionEvent = new SingleEvent<[action: AnyListen.IPCPlayer.PlayHistoryListAction]>()
+export const playHistoryListActionEvent = new SingleEvent<[action: Koda.IPCPlayer.PlayHistoryListAction]>()

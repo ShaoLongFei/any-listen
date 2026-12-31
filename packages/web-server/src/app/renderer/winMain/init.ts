@@ -1,5 +1,5 @@
-import { winMainReadyEvent } from '@any-listen/app/common/event'
-import { bindSharedServerPush } from '@any-listen/host-core/handlers'
+import { winMainReadyEvent } from '@koda/app/common/event'
+import { bindSharedServerPush } from '@koda/host-core/handlers'
 
 import { appEvent } from '@/app/app'
 import { webHostAdapter } from '@/app/hostAdapter'

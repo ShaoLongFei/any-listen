@@ -25,4 +25,4 @@ export {
   type PlatformId,
   type PlatformSearchBatch,
   type QualityId,
-} from '@any-listen/common/searchAggregator'
+} from '@koda/common/searchAggregator'

@@ -1,5 +1,5 @@
-import { API_PREFIX, DOWNLOAD_ASSET_PATH } from '@any-listen/common/constants'
-import { buildRealPublicPath, buildVirtualPublicPath } from '@any-listen/common/tools'
+import { API_PREFIX, DOWNLOAD_ASSET_PATH } from '@koda/common/constants'
+import { buildRealPublicPath, buildVirtualPublicPath } from '@koda/common/tools'
 
 import { onConnected, onRelease } from '@/modules/app/shared'
 import { appState } from '@/modules/app/store/state'
@@ -9,31 +9,31 @@ import { getOverview, onStateChanged } from '@/shared/ipc/download'
 export type DownloadModalRequest =
   | {
       kind: 'single'
-      tracks: AnyListen.Music.MusicInfo[]
+      tracks: Koda.Music.MusicInfo[]
     }
   | {
       kind: 'collection'
-      collection: AnyListen.DownloadV2.EnqueueCollectionMeta
-      tracks: AnyListen.Music.MusicInfo[]
+      collection: Koda.DownloadV2.EnqueueCollectionMeta
+      tracks: Koda.Music.MusicInfo[]
       autoSync?: boolean
       merge?: boolean
     }
 
-const ACTIVE_TASK_STATUSES = new Set<AnyListen.DownloadV2.DownloadTaskStatus>([
+const ACTIVE_TASK_STATUSES = new Set<Koda.DownloadV2.DownloadTaskStatus>([
   'queued',
   'resolving',
   'downloading',
   'waiting_wifi',
 ])
 
-const createEmptyOverview = (): AnyListen.DownloadV2.DownloadOverview => ({
+const createEmptyOverview = (): Koda.DownloadV2.DownloadOverview => ({
   singles: [],
   collections: [],
   tasks: [],
   totalBytes: 0,
 })
 
-let overview = $state<AnyListen.DownloadV2.DownloadOverview>(createEmptyOverview())
+let overview = $state<Koda.DownloadV2.DownloadOverview>(createEmptyOverview())
 let modalRequest = $state<DownloadModalRequest | null>(null)
 let loaded = $state(false)
 let stateSeq = 0
@@ -60,7 +60,7 @@ export const resolveDownloadCoverUrl = (coverFileKey?: string | null, fallbackUr
   return appState.proxyServerHost ? buildRealPublicPath(fallback, appState.proxyServerHost) : fallback
 }
 
-export const applyDownloadOverview = (next: AnyListen.DownloadV2.DownloadOverview): void => {
+export const applyDownloadOverview = (next: Koda.DownloadV2.DownloadOverview): void => {
   stateSeq++
   overview = next
   loaded = true
@@ -93,7 +93,7 @@ export const setDownloadModalRequest = (request: DownloadModalRequest | null): v
  * Returns the downloaded actual quality for a track from `downloadedQualities`
  * (covering both singles and playlist-only tracks), falling back to `singlesByKey`.
  */
-export const getTrackDownloadedQuality = (trackKey: string): AnyListen.DownloadV2.DownloadQuality | null => {
+export const getTrackDownloadedQuality = (trackKey: string): Koda.DownloadV2.DownloadQuality | null => {
   return overview.downloadedQualities?.[trackKey] ?? singlesByKey.get(trackKey)?.actualQuality ?? null
 }
 
@@ -110,7 +110,7 @@ export const isTrackSingleDownloaded = (trackKey: string): boolean => {
 
 export const getCollectionDownloadState = (
   collectionId: string
-): AnyListen.DownloadV2.DownloadCollectionRecord | null => {
+): Koda.DownloadV2.DownloadCollectionRecord | null => {
   return collectionsById.get(collectionId) ?? null
 }
 

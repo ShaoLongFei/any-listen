@@ -1,4 +1,4 @@
-import { createSharedMainHandlers } from '@any-listen/host-core/handlers'
+import { createSharedMainHandlers } from '@koda/host-core/handlers'
 import { createMessage2Call } from 'message2call'
 
 import { webHostAdapter } from '@/app/hostAdapter'
@@ -11,7 +11,7 @@ import { appLog } from '@/shared/log4js'
 import { createExposeApp } from './app'
 
 export type ExposeClientFunctions = Omit<
-  AnyListen.IPC.ServerIPCActions<ServerSocketWinMain>,
+  Koda.IPC.ServerIPCActions<ServerSocketWinMain>,
   | 'closeWindow'
   | 'exitApp'
   | 'minWindow'
@@ -43,7 +43,7 @@ export const init = () => {
 
   socketEvent.on('new_socket', (socket) => {
     if (socket.winType != 'main') return
-    const msg2call = createMessage2Call<AnyListen.IPC.ClientCommonActions>({
+    const msg2call = createMessage2Call<Koda.IPC.ClientCommonActions>({
       exposeObj,
       timeout: 0,
       isSendErrorStack: import.meta.env.DEV,

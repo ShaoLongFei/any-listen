@@ -6,7 +6,7 @@
   import { buildFilesPath, type File, type FileExplorerOptions } from './shared'
   import { useSelect } from './useSelect.svelte'
   import { useHotkey } from './useHotkey.svelte'
-  import { createClickHandle } from '@any-listen/web'
+  import { createClickHandle } from '@koda/web'
   import FileListModal from './FileListModal.svelte'
   import { closeMessageBoxEvent } from '@/shared/ipc/app/event'
 
@@ -15,7 +15,7 @@
     onsubmit,
   }: {
     onafterleave: () => void
-    onsubmit: (result: AnyListen.OpenDialogResult) => void
+    onsubmit: (result: Koda.OpenDialogResult) => void
   } = $props()
 
   let fileListModal = $state<ComponentExports<typeof FileListModal> | null>(null)

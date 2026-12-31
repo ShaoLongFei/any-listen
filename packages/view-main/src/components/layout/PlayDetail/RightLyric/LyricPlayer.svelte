@@ -7,7 +7,7 @@
   import Btn from '@/components/base/Btn.svelte'
   import { fade } from 'svelte/transition'
   import { onMount, type ComponentExports } from 'svelte'
-  import { onDomSizeChanged } from '@any-listen/web'
+  import { onDomSizeChanged } from '@koda/web'
   import LyricMenu from './LyricMenu.svelte'
 
   let domLyric = $state<HTMLElement>()

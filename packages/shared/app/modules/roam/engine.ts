@@ -31,7 +31,7 @@ import { WyGraphClient, type WyGraphFetcher } from './wyGraphClient'
 interface RoamSession {
   id: string
   mode: RoamMode
-  seedTrack: AnyListen.Music.MusicInfo | null
+  seedTrack: Koda.Music.MusicInfo | null
   coldStartTags: string[]
   affinity: SessionAffinityState
   consecutiveEarlySkips: number

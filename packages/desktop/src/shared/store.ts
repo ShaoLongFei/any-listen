@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
-import Store from '@any-listen/nodejs/Store'
+import Store from '@koda/nodejs/Store'
 // import { writeFileSync } from 'atomically'
 import { app, dialog, shell } from 'electron'
 

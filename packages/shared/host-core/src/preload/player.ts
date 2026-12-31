@@ -1,6 +1,6 @@
 import type { PreloadRemoteChannels } from '.'
 
-export const createExposePlayer = (client: AnyListen.IPC.ClientIPC) => {
+export const createExposePlayer = (client: Koda.IPC.ClientIPC) => {
   return {
     async playerAction(_event, action) {
       return client.playerAction(action)
@@ -11,7 +11,7 @@ export const createExposePlayer = (client: AnyListen.IPC.ClientIPC) => {
     async playHistoryListAction(_event, action) {
       return client.playHistoryListAction(action)
     },
-  } satisfies Partial<AnyListen.IPC.ClientIPCActions<unknown>>
+  } satisfies Partial<Koda.IPC.ClientIPCActions<unknown>>
 }
 
 export const createClientPlayer = (channels: PreloadRemoteChannels) => {
@@ -47,5 +47,5 @@ export const createClientPlayer = (channels: PreloadRemoteChannels) => {
     async roamGetProfile() {
       return player.roamGetProfile()
     },
-  } satisfies Partial<AnyListen.IPC.ServerIPC>
+  } satisfies Partial<Koda.IPC.ServerIPC>
 }

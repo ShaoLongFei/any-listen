@@ -1,5 +1,5 @@
-import { getCurrentAccountScope } from '@any-listen/app/common/accountScope'
-import { type DownloadManager, waitForDownloadModuleReady } from '@any-listen/app/modules/download'
+import { getCurrentAccountScope } from '@koda/app/common/accountScope'
+import { type DownloadManager, waitForDownloadModuleReady } from '@koda/app/modules/download'
 
 import type { HostAdapter } from '../adapter'
 
@@ -12,16 +12,16 @@ export function createExposeDownload<TSession>(host: HostAdapter<TSession>, opti
   const getScope = () => host.getAccountId() ?? getCurrentAccountScope()
 
   return {
-    async downloadEnqueueTracks(_session: TSession, req: AnyListen.DownloadV2.EnqueueTracksRequest) {
+    async downloadEnqueueTracks(_session: TSession, req: Koda.DownloadV2.EnqueueTracksRequest) {
       return (await getReadyManager()).enqueueTracks(getScope(), req)
     },
-    async downloadEnqueueCollection(_session: TSession, req: AnyListen.DownloadV2.EnqueueCollectionRequest) {
+    async downloadEnqueueCollection(_session: TSession, req: Koda.DownloadV2.EnqueueCollectionRequest) {
       return (await getReadyManager()).enqueueCollection(getScope(), req)
     },
     async downloadUpgradeCollectionQuality(
       _session: TSession,
       collectionId: string,
-      newQuality: AnyListen.DownloadV2.DownloadQuality
+      newQuality: Koda.DownloadV2.DownloadQuality
     ) {
       return (await getReadyManager()).upgradeCollectionQuality(getScope(), collectionId, newQuality)
     },

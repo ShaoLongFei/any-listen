@@ -1,5 +1,5 @@
-import { checkAndCreateDirSync } from '@any-listen/nodejs/index'
-export * from '@any-listen/nodejs/index'
+import { checkAndCreateDirSync } from '@koda/nodejs/index'
+export * from '@koda/nodejs/index'
 
 export const exit = (message: string): never => {
   console.error(message)

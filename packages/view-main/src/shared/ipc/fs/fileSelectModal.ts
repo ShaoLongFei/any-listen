@@ -3,9 +3,9 @@ import { showFileExplorerModal, showFileSaveModal as showFileSaveModalApi } from
 import { createDir, readDir, readRootDir } from './fs'
 
 export const showFileSelectModal = async (
-  options: AnyListen.OpenDialogOptions,
+  options: Koda.OpenDialogOptions,
   key?: string
-): Promise<AnyListen.OpenDialogResult> => {
+): Promise<Koda.OpenDialogResult> => {
   const filters = options.filters?.map((f) => f.extensions).flat()
   const openDir = options.properties?.includes('openDirectory')
   return showFileExplorerModal({
@@ -28,9 +28,9 @@ export const showFileSelectModal = async (
 }
 
 export const showFileSaveModal = async (
-  options: AnyListen.SaveDialogOptions,
+  options: Koda.SaveDialogOptions,
   key?: string
-): Promise<AnyListen.SaveDialogResult> => {
+): Promise<Koda.SaveDialogResult> => {
   const filters = options.filters?.map((f) => f.extensions).flat()
   return showFileSaveModalApi({
     key,

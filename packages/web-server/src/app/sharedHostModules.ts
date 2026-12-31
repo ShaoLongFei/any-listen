@@ -1,4 +1,4 @@
-import { createSharedHostModules } from '@any-listen/host-core/modules'
+import { createSharedHostModules } from '@koda/host-core/modules'
 
 import { webHostAdapter } from './hostAdapter'
 import defaultHotKey from './modules/hotKey/config/defaultHotKey'

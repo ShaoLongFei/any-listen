@@ -17,7 +17,7 @@
     updatedAt: number
   }
 
-  const EMPTY_DETAIL: AnyListen.ResourceCacheDetail = {
+  const EMPTY_DETAIL: Koda.ResourceCacheDetail = {
     totalSize: 0,
     quotaBytes: DEFAULT_QUOTA_BYTES,
     audioSize: 0,
@@ -60,7 +60,7 @@
     }
   }
 
-  const savePersistedSummary = (detail: AnyListen.ResourceCacheDetail, updatedAt: number): void => {
+  const savePersistedSummary = (detail: Koda.ResourceCacheDetail, updatedAt: number): void => {
     try {
       const payload: PersistedCacheSummary = {
         totalSize: detail.totalSize,
@@ -82,7 +82,7 @@
     }
   }
 
-  let memoryDetail: AnyListen.ResourceCacheDetail | null = null
+  let memoryDetail: Koda.ResourceCacheDetail | null = null
   let memoryUpdatedAt: number | null = null
 </script>
 
@@ -99,7 +99,7 @@
 
   const persistedInitial = memoryDetail ? null : loadPersistedSummary()
 
-  let detail = $state<AnyListen.ResourceCacheDetail>(
+  let detail = $state<Koda.ResourceCacheDetail>(
     memoryDetail ??
       (persistedInitial
         ? {
@@ -248,7 +248,7 @@
       })
       clearPicCache()
       const now = Date.now()
-      const emptyAfterClear: AnyListen.ResourceCacheDetail = {
+      const emptyAfterClear: Koda.ResourceCacheDetail = {
         ...EMPTY_DETAIL,
         quotaBytes,
       }
@@ -265,7 +265,7 @@
     }
   }
 
-  const handleDeleteItem = async (item: AnyListen.ResourceCacheItem) => {
+  const handleDeleteItem = async (item: Koda.ResourceCacheItem) => {
     if (item.active || deletingKey) return
     deletingKey = item.key
     try {

@@ -1,6 +1,6 @@
-import { LIST_IDS } from '@any-listen/common/constants'
+import { LIST_IDS } from '@koda/common/constants'
 
-export const GENERAL_LIST_TYPES: Array<AnyListen.List.MyListInfo['type']> = ['default', 'general']
+export const GENERAL_LIST_TYPES: Array<Koda.List.MyListInfo['type']> = ['default', 'general']
 
 export const LIST_PIC_ICON = {
   [LIST_IDS.LOVE]: 'music_heart',

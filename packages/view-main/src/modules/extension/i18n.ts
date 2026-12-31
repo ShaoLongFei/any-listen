@@ -1,4 +1,4 @@
-import SingleEvent from '@any-listen/web/SimpleSingleEvent'
+import SingleEvent from '@koda/web/SimpleSingleEvent'
 import { derived, writable } from 'svelte/store'
 const $messages = writable<Record<string, string>>({})
 
@@ -28,7 +28,7 @@ export const extI18n = {
   },
 }
 
-const buildMessages = (extensions: AnyListen.Extension.Extension[]) => {
+const buildMessages = (extensions: Koda.Extension.Extension[]) => {
   const messages: Record<string, string> = {}
   for (const ext of extensions) {
     for (const [key, val] of Object.entries(ext.i18nMessages)) {
@@ -37,7 +37,7 @@ const buildMessages = (extensions: AnyListen.Extension.Extension[]) => {
   }
   return messages
 }
-export const setMessages = (extensions: AnyListen.Extension.Extension[]) => {
+export const setMessages = (extensions: Koda.Extension.Extension[]) => {
   extI18n.setMessage(buildMessages(extensions))
 }
 

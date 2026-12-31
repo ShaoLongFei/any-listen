@@ -26,7 +26,7 @@ async function createPoolFixture(t: TestContext) {
   return { dir, pool }
 }
 
-const makeTrack = (source: string, musicId: string, id = 'fallback-id'): AnyListen.Music.MusicInfo =>
+const makeTrack = (source: string, musicId: string, id = 'fallback-id'): Koda.Music.MusicInfo =>
   ({
     id,
     name: 'Test Track',
@@ -40,7 +40,7 @@ const makeTrack = (source: string, musicId: string, id = 'fallback-id'): AnyList
       updateTime: 0,
       posTime: 0,
     },
-  }) as AnyListen.Music.MusicInfo
+  }) as Koda.Music.MusicInfo
 
 test('quality ranking, fallback chain, safe key validation, and deterministic key builders', () => {
   assert.deepEqual(DOWNLOAD_QUALITIES, ['128k', '320k', 'flac', 'flac24bit'])

@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { generateId } from '@any-listen/common/common'
-  import { normalizeCoverUrl } from '@any-listen/common/coverUrl'
+  import { generateId } from '@koda/common/common'
+  import { normalizeCoverUrl } from '@koda/common/coverUrl'
   import {
     aggregateSearchResults,
     formatQualityBadge,
@@ -8,7 +8,7 @@
     type AggregatedTrackGroup,
     type AggregatedVariant,
     type PlatformSearchBatch,
-  } from '@any-listen/common/searchAggregator'
+  } from '@koda/common/searchAggregator'
   import { untrack } from 'svelte'
   import { slide } from 'svelte/transition'
 
@@ -194,7 +194,7 @@
     })
   }
 
-  const resolveExtensionId = (track: AnyListen.Music.MusicInfoOnline, fallbackExtId?: string): string => {
+  const resolveExtensionId = (track: Koda.Music.MusicInfoOnline, fallbackExtId?: string): string => {
     if (fallbackExtId) return fallbackExtId
     return sourceById.get(track.meta.source)?.extensionId ?? sources[0]?.extensionId ?? ''
   }
