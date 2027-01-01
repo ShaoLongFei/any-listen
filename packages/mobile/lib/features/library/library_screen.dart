@@ -726,7 +726,7 @@ class _PlaylistDetailPageState extends ConsumerState<_PlaylistDetailPage> {
   Widget build(BuildContext context) {
     final playlist = widget.playlist;
     ref.watch(libraryRevisionProvider);
-    final snap = ref.watch(playerSnapshotProvider).asData?.value;
+    final snap = ref.watch(playerStateProvider).asData?.value;
     final services = _services;
     final overview = ref.watch(downloadOverviewProvider).asData?.value ??
         services.downloadService.snapshot;

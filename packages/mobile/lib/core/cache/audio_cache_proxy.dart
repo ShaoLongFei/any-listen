@@ -48,6 +48,8 @@ class _ActiveDownload {
     required this.finalPath,
     required this.contentType,
     required this.expectedLength,
+    this.upstreamUrl,
+    this.cancelToken,
     this.tailRange,
   }) {
     // Prevent unhandled async errors in root Zone when no caller awaits waitForDownload().
@@ -59,6 +61,8 @@ class _ActiveDownload {
   final String finalPath;
   final String contentType;
   final int? expectedLength;
+  final String? upstreamUrl;
+  final Object? cancelToken;
   TailRangePrefetch? tailRange;
   int writtenBytes = 0;
   bool completed = false;
@@ -197,6 +201,8 @@ class AudioCacheProxy {
       finalPath: finalPath,
       contentType: validated.contentType,
       expectedLength: validated.contentLength,
+      upstreamUrl: validated.url,
+      cancelToken: validated.cancelToken,
       tailRange: validated.tailRange,
     );
     _active[key] = dl;
@@ -291,6 +297,10 @@ class AudioCacheProxy {
           dl.expectedLength! > 0 &&
           size < dl.expectedLength!) {
         throw Exception('Incomplete audio stream ($size/${dl.expectedLength})');
+      }
+      // Guard against prematurely terminated chunked transfers with no Content-Length.
+      if ((dl.expectedLength == null || dl.expectedLength! <= 0) && size < 4096) {
+        throw Exception('Suspiciously short chunked audio stream ($size bytes)');
       }
       final finalFile = File(dl.finalPath);
       if (finalFile.existsSync()) finalFile.deleteSync();
@@ -405,6 +415,10 @@ class AudioCacheProxy {
       req.response.statusCode = HttpStatus.partialContent;
       req.response.headers.set(HttpHeaders.contentRangeHeader, 'bytes $start-$end/$totalLen');
       req.response.contentLength = end - start + 1;
+      if (req.method == 'HEAD') {
+        await req.response.close();
+        return;
+      }
       await req.response.addStream(file.openRead(start, end + 1));
       await req.response.close();
       return;
@@ -412,8 +426,49 @@ class AudioCacheProxy {
 
     req.response.statusCode = HttpStatus.ok;
     req.response.contentLength = totalLen;
+    if (req.method == 'HEAD') {
+      await req.response.close();
+      return;
+    }
     await req.response.addStream(file.openRead());
     await req.response.close();
+  }
+
+  Future<bool> _tryProxyUpstreamRange(
+    HttpRequest req,
+    _ActiveDownload dl, {
+    required int start,
+    required int end,
+    required int total,
+  }) async {
+    final url = dl.upstreamUrl;
+    if (url == null || url.isEmpty || !url.startsWith('http')) return false;
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 5);
+    try {
+      final upstreamReq = await client.getUrl(Uri.parse(url));
+      upstreamReq.headers.set(HttpHeaders.rangeHeader, 'bytes=$start-$end');
+      upstreamReq.headers.set(
+        HttpHeaders.userAgentHeader,
+        'Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/69.0.3497.100 Safari/537.36',
+      );
+      final upstreamResp = await upstreamReq.close().timeout(const Duration(seconds: 6));
+      if (upstreamResp.statusCode != HttpStatus.partialContent) {
+        await upstreamResp.drain<void>().catchError((_) {});
+        return false;
+      }
+      req.response.statusCode = HttpStatus.partialContent;
+      req.response.headers.set(HttpHeaders.acceptRangesHeader, 'bytes');
+      req.response.headers.set(HttpHeaders.contentRangeHeader, 'bytes $start-$end/$total');
+      req.response.headers.set(HttpHeaders.contentTypeHeader, dl.contentType);
+      req.response.contentLength = end - start + 1;
+      await req.response.addStream(upstreamResp);
+      await req.response.close();
+      return true;
+    } catch (_) {
+      return false;
+    } finally {
+      client.close(force: true);
+    }
   }
 
   Future<void> _serveActiveDownload(HttpRequest req, _ActiveDownload dl) async {
@@ -424,14 +479,18 @@ class AudioCacheProxy {
 
     if (rangeHeader != null && rangeHeader.startsWith('bytes=') && total != null && total > 0) {
       final parsed = _parseRange(rangeHeader, total);
-      if (parsed != null) {
-        start = parsed.$1;
-        end = parsed.$2;
-        req.response.statusCode = HttpStatus.partialContent;
-        req.response.headers.set(HttpHeaders.acceptRangesHeader, 'bytes');
-        req.response.headers.set(HttpHeaders.contentRangeHeader, 'bytes $start-$end/$total');
-        req.response.contentLength = end - start + 1;
+      if (parsed == null) {
+        req.response.statusCode = HttpStatus.requestedRangeNotSatisfiable;
+        req.response.headers.set(HttpHeaders.contentRangeHeader, 'bytes */$total');
+        await req.response.close();
+        return;
       }
+      start = parsed.$1;
+      end = parsed.$2;
+      req.response.statusCode = HttpStatus.partialContent;
+      req.response.headers.set(HttpHeaders.acceptRangesHeader, 'bytes');
+      req.response.headers.set(HttpHeaders.contentRangeHeader, 'bytes $start-$end/$total');
+      req.response.contentLength = end - start + 1;
     } else {
       req.response.statusCode = HttpStatus.ok;
       if (total != null && total > 0) {
@@ -440,6 +499,11 @@ class AudioCacheProxy {
       }
     }
     req.response.headers.set(HttpHeaders.contentTypeHeader, dl.contentType);
+
+    if (req.method == 'HEAD') {
+      await req.response.close();
+      return;
+    }
 
     // Fast path for tail-moov M4A: serve tail Range requests immediately from parallel tail prefetch
     // without blocking on sequential mdat download.
@@ -461,62 +525,108 @@ class AudioCacheProxy {
       }
     }
 
-    var cursor = start;
-    var bufferedSinceFlush = 0;
-    while (true) {
-      final file = File(dl.completed ? dl.finalPath : dl.partPath);
-      final available = dl.completed
-          ? (file.existsSync() ? file.lengthSync() : 0)
-          : dl.writtenBytes;
-      final targetEnd = end != null ? min(available, end + 1) : available;
-
-      if (targetEnd > cursor && file.existsSync()) {
-        final raf = file.openSync(mode: FileMode.read);
-        final List<int> chunk;
-        try {
-          raf.setPositionSync(cursor);
-          final toRead = targetEnd - cursor;
-          chunk = raf.readSync(min(toRead, 64 * 1024));
-        } finally {
-          raf.closeSync();
-        }
-        if (chunk.isNotEmpty) {
-          req.response.add(chunk);
-          cursor += chunk.length;
-          bufferedSinceFlush += chunk.length;
-          if (bufferedSinceFlush >= 256 * 1024) {
-            await req.response.flush();
-            bufferedSinceFlush = 0;
-          }
-          continue;
-        }
-      }
-
-      if (end != null && cursor > end) break;
-      if (dl.completed || dl.error != null) break;
-
-      // Flush any buffered bytes to ExoPlayer BEFORE waiting for the next network chunk so
-      // stream-while-cache starts playing immediately instead of stalling in HttpResponse buffer.
-      if (bufferedSinceFlush > 0) {
-        await req.response.flush();
-        bufferedSinceFlush = 0;
-      }
-
-      // Re-check after await: if _pumpDownload finished during flush(), loop back to drain
-      // any remaining tail bytes from dl.finalPath instead of waiting on a closed stream.
-      if (dl.completed || dl.error != null) continue;
-
-      try {
-        await dl.progressStream.first.timeout(
-          const Duration(seconds: 2),
-          onTimeout: () {},
-        );
-      } on StateError {
-        // Stream closed concurrently after final chunk; re-enter loop to flush tail bytes.
-      }
+    // On-demand upstream Range bypass when seeking far past currently cached bytes
+    // (e.g. scrubbing forward in a large FLAC), so seeking never stalls waiting for sequential download.
+    if (!dl.completed &&
+        total != null &&
+        total > 0 &&
+        end != null &&
+        start > dl.writtenBytes + 512 * 1024) {
+      final proxied = await _tryProxyUpstreamRange(
+        req,
+        dl,
+        start: start,
+        end: end,
+        total: total,
+      );
+      if (proxied) return;
     }
 
-    await req.response.close();
+    // Detect client disconnect (e.g. fast scrub cancelling prior HTTP Range request)
+    // so we exit immediately instead of leaking spinning coroutines.
+    var clientDisconnected = false;
+    final disconnectCompleter = Completer<void>();
+    req.response.done.then(
+      (_) {
+        clientDisconnected = true;
+        if (!disconnectCompleter.isCompleted) disconnectCompleter.complete();
+      },
+      onError: (_) {
+        clientDisconnected = true;
+        if (!disconnectCompleter.isCompleted) disconnectCompleter.complete();
+      },
+    );
+
+    var cursor = start;
+    var bufferedSinceFlush = 0;
+    RandomAccessFile? raf;
+    String? rafPath;
+
+    try {
+      while (!clientDisconnected) {
+        final currentPath = dl.completed ? dl.finalPath : dl.partPath;
+        final file = File(currentPath);
+        final available = dl.completed
+            ? (await file.exists() ? await file.length() : 0)
+            : dl.writtenBytes;
+        final targetEnd = end != null ? min(available, end + 1) : available;
+
+        if (targetEnd > cursor && await file.exists()) {
+          if (raf == null || rafPath != currentPath) {
+            await raf?.close().catchError((_) {});
+            raf = await file.open(mode: FileMode.read);
+            rafPath = currentPath;
+          }
+          await raf.setPosition(cursor);
+          final toRead = targetEnd - cursor;
+          final chunk = await raf.read(min(toRead, 64 * 1024));
+          if (chunk.isNotEmpty) {
+            if (clientDisconnected) break;
+            req.response.add(chunk);
+            cursor += chunk.length;
+            bufferedSinceFlush += chunk.length;
+            if (bufferedSinceFlush >= 256 * 1024) {
+              await req.response.flush();
+              bufferedSinceFlush = 0;
+            }
+            continue;
+          }
+        }
+
+        if (end != null && cursor > end) break;
+        if (dl.completed || dl.error != null) break;
+
+        // Flush any buffered bytes to ExoPlayer BEFORE waiting for the next network chunk so
+        // stream-while-cache starts playing immediately instead of stalling in HttpResponse buffer.
+        if (bufferedSinceFlush > 0) {
+          await req.response.flush();
+          bufferedSinceFlush = 0;
+        }
+
+        if (clientDisconnected) break;
+        // Re-check after await: if _pumpDownload finished during flush(), loop back to drain
+        // any remaining tail bytes from dl.finalPath instead of waiting on a closed stream.
+        if (dl.completed || dl.error != null) continue;
+
+        try {
+          await Future.any<void>([
+            dl.progressStream.first,
+            disconnectCompleter.future,
+          ]).timeout(
+            const Duration(seconds: 2),
+            onTimeout: () {},
+          );
+        } on StateError {
+          // Stream closed concurrently after final chunk; re-enter loop to flush tail bytes.
+        }
+      }
+    } finally {
+      await raf?.close().catchError((_) {});
+    }
+
+    if (!clientDisconnected) {
+      await req.response.close();
+    }
   }
 
   static (int, int)? _parseRange(String header, int totalLen) {
@@ -602,11 +712,33 @@ class AudioCacheProxy {
   void _loadIndex() {
     if (_indexLoaded) return;
     _indexLoaded = true;
-    // Remove orphaned .part files left by interrupted downloads from prior sessions
+    final idxFile = File(p.join(_cacheDir.path, 'index.json'));
+    final indexedPaths = <String>{};
+    if (idxFile.existsSync()) {
+      try {
+        final decoded = jsonDecode(idxFile.readAsStringSync());
+        if (decoded is Map) {
+          for (final entry in decoded.entries) {
+            if (entry.value is Map) {
+              final item = CachedTrackEntry.fromJson(Map<String, dynamic>.from(entry.value as Map));
+              if (File(item.filePath).existsSync()) {
+                _index[entry.key.toString()] = item;
+                indexedPaths.add(p.normalize(item.filePath));
+              }
+            }
+          }
+        }
+      } catch (_) {}
+    }
+    // Remove orphaned .part files, stale .tmp files, and unindexed audio files left by crashes.
     if (_cacheDir.existsSync()) {
+      final idxNorm = p.normalize(idxFile.path);
       try {
         for (final entity in _cacheDir.listSync()) {
-          if (entity is File && entity.path.endsWith('.part')) {
+          if (entity is! File) continue;
+          final norm = p.normalize(entity.path);
+          if (norm == idxNorm) continue;
+          if (norm.endsWith('.part') || norm.endsWith('.tmp') || !indexedPaths.contains(norm)) {
             try {
               entity.deleteSync();
             } catch (_) {}
@@ -614,31 +746,32 @@ class AudioCacheProxy {
         }
       } catch (_) {}
     }
-    final idxFile = File(p.join(_cacheDir.path, 'index.json'));
-    if (!idxFile.existsSync()) return;
-    try {
-      final decoded = jsonDecode(idxFile.readAsStringSync());
-      if (decoded is Map) {
-        for (final entry in decoded.entries) {
-          if (entry.value is Map) {
-            final item = CachedTrackEntry.fromJson(Map<String, dynamic>.from(entry.value as Map));
-            if (File(item.filePath).existsSync()) {
-              _index[entry.key.toString()] = item;
-            }
-          }
-        }
-      }
-    } catch (_) {}
   }
 
   void _persistIndex() {
     if (!_cacheDir.existsSync()) _cacheDir.createSync(recursive: true);
-    final idxFile = File(p.join(_cacheDir.path, 'index.json'));
+    final idxPath = p.join(_cacheDir.path, 'index.json');
+    final tmpFile = File('$idxPath.tmp');
     final data = {for (final e in _index.entries) e.key: e.value.toJson()};
-    idxFile.writeAsStringSync(jsonEncode(data));
+    try {
+      tmpFile.writeAsStringSync(jsonEncode(data));
+      tmpFile.renameSync(idxPath);
+    } catch (_) {
+      try {
+        if (tmpFile.existsSync()) tmpFile.deleteSync();
+      } catch (_) {}
+    }
   }
 
   Future<void> dispose() async {
+    for (final dl in List<_ActiveDownload>.from(_active.values)) {
+      final ct = dl.cancelToken;
+      if (ct != null) {
+        try {
+          (ct as dynamic).cancel('proxy disposed');
+        } catch (_) {}
+      }
+    }
     await _server?.close(force: true);
     _server = null;
   }

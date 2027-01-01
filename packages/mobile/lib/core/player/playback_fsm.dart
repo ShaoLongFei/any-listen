@@ -230,6 +230,15 @@ class MobilePlaybackFsm {
     _state = _state.copyWith(phase: MobilePlaybackPhase.autoSkipping);
   }
 
+  /// Exits `loading`/`resolving` on a terminal error (when auto-skip will not run)
+  /// so subsequent user `play()` calls reload the track instead of deadlocking.
+  void markErrorIdle() {
+    _state = _state.copyWith(
+      phase: MobilePlaybackPhase.idle,
+      completedHandledSeq: -1,
+    );
+  }
+
   void markStopped() {
     _state = _state.copyWith(
       phase: MobilePlaybackPhase.stopped,

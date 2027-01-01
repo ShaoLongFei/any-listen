@@ -198,15 +198,15 @@ class FastHttpPool {
     return dio;
   }
 
-  /// Drops cached DNS entries, force-closes stale Keep-Alive sockets, and
+  /// Drops cached DNS entries, closes idle Keep-Alive sockets, and
   /// rebinds all live [Dio] instances to a fresh [HttpClient] adapter.
-  /// Call on OS network transport transitions (e.g. Wi-Fi <-> cellular).
+  /// Uses graceful `close(force: false)` so active audio downloads are not abruptly severed.
   void resetConnections() {
     dnsCache.clear();
     final oldClient = _sharedClient;
     _sharedClient = null;
     try {
-      oldClient?.close(force: true);
+      oldClient?.close(force: false);
     } catch (_) {}
 
     _boundDios.removeWhere((ref) => ref.target == null);
@@ -218,7 +218,7 @@ class FastHttpPool {
         createHttpClient: () => sharedHttpClient,
       );
       try {
-        oldAdapter.close(force: true);
+        oldAdapter.close(force: false);
       } catch (_) {}
     }
   }

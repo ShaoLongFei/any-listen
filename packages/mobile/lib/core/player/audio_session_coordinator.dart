@@ -18,15 +18,29 @@ class AudioSessionCoordinator {
   final void Function(double volume) _onSetVolume;
 
   final List<StreamSubscription<dynamic>> _subs = [];
+  AudioSession? _session;
   bool _resumeAfterTransientInterruption = false;
   bool _disposed = false;
 
-  Future<void> init() async {
+  Future<AudioSession?> _ensureSession() async {
+    if (_disposed) return null;
+    if (_session != null) return _session;
     try {
       final session = await AudioSession.instance;
-      if (_disposed) return;
+      if (_disposed) return null;
       await session.configure(const AudioSessionConfiguration.music());
-      if (_disposed) return;
+      if (_disposed) return null;
+      _session = session;
+      return session;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> init() async {
+    try {
+      final session = await _ensureSession();
+      if (session == null || _disposed) return;
 
       _subs.add(
         session.interruptionEventStream.listen((event) {
@@ -64,6 +78,32 @@ class AudioSessionCoordinator {
     } catch (_) {
       // Safe fallback in unit tests without platform audio session plugin.
     }
+  }
+
+  /// Requests OS audio focus and activates `ACTION_AUDIO_BECOMING_NOISY` on Android.
+  /// Returns `true` when focus is granted or when running without a platform plugin.
+  Future<bool> activate() async {
+    if (_disposed) return false;
+    try {
+      final session = await _ensureSession();
+      if (session == null) return true;
+      return await session.setActive(true);
+    } catch (_) {
+      return true;
+    }
+  }
+
+  /// Releases OS audio focus when playback stops or pause keep-alive expires.
+  Future<void> deactivate() async {
+    _resumeAfterTransientInterruption = false;
+    try {
+      await _session?.setActive(false);
+    } catch (_) {}
+  }
+
+  /// Clears any pending transient-interruption resume flag on explicit user control.
+  void clearPendingInterruptionResume() {
+    _resumeAfterTransientInterruption = false;
   }
 
   void _invoke(FutureOr<void> Function() callback) {

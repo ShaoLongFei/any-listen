@@ -165,11 +165,16 @@ class JamesDspExoPlayer(private val context: Context) {
                 val uriStr = call.argument<String>("uri") ?: ""
                 val isFile = call.argument<Boolean>("isFile") ?: false
                 val seqArg = call.argument<Number>("sourceSeq")?.toLong()
+                val initialPosMs = (call.argument<Number>("initialPositionMs")?.toLong() ?: 0L).coerceAtLeast(0L)
                 currentSourceSeq = if (seqArg != null && seqArg > 0L) seqArg else (currentSourceSeq + 1L)
                 val uri = if (isFile) Uri.fromFile(File(uriStr)) else Uri.parse(uriStr)
                 val sourceTag = if (isFile) "file" else "${uri.scheme ?: "uri"}://${uri.host ?: "local"}"
-                CrashDiagnosticsManager.recordBreadcrumb("exoplayer", "setSource ($sourceTag seq=$currentSourceSeq)")
-                player.setMediaItem(MediaItem.fromUri(uri))
+                CrashDiagnosticsManager.recordBreadcrumb("exoplayer", "setSource ($sourceTag seq=$currentSourceSeq pos=$initialPosMs)")
+                if (initialPosMs > 0L) {
+                    player.setMediaItem(MediaItem.fromUri(uri), initialPosMs)
+                } else {
+                    player.setMediaItem(MediaItem.fromUri(uri))
+                }
                 player.prepare()
                 emitState()
                 result.success(true)

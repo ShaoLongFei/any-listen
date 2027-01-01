@@ -121,10 +121,8 @@ class JamesDspEngineAdapter implements PlaybackEngineAdapter {
       resolved.pathOrUrl,
       isFile: resolved.isFile,
       sourceSeq: sourceSeq,
+      initialPosition: initialPosition,
     );
-    if (initialPosition != null && initialPosition > Duration.zero) {
-      await _bridge.seek(initialPosition);
-    }
   }
 
   @override

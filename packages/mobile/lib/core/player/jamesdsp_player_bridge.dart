@@ -81,11 +81,20 @@ class JamesDspPlayerBridge {
     return _available;
   }
 
-  Future<void> setSource(String uri, {required bool isFile, int sourceSeq = 0}) async {
+  Future<void> setSource(
+    String uri, {
+    required bool isFile,
+    int sourceSeq = 0,
+    Duration? initialPosition,
+  }) async {
+    final initialPosMs = initialPosition != null && initialPosition > Duration.zero
+        ? initialPosition.inMilliseconds
+        : 0;
     await _method.invokeMethod('setSource', {
       'uri': uri,
       'isFile': isFile,
       if (sourceSeq > 0) 'sourceSeq': sourceSeq,
+      if (initialPosMs > 0) 'initialPositionMs': initialPosMs,
     });
   }
 

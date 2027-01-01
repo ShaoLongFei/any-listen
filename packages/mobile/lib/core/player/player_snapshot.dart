@@ -13,6 +13,7 @@ class PlayerSnapshot {
     this.loopMode = PlaybackLoopMode.listLoop,
     this.resolveStatus = const PlaybackResolveStatus(),
     this.lyric,
+    this.isLyricLoading = false,
   });
 
   final List<MusicTrack> queue;
@@ -25,6 +26,7 @@ class PlayerSnapshot {
   final PlaybackLoopMode loopMode;
   final PlaybackResolveStatus resolveStatus;
   final LyricData? lyric;
+  final bool isLyricLoading;
 
   MusicTrack? get currentTrack =>
       (currentIndex >= 0 && currentIndex < queue.length) ? queue[currentIndex] : null;
@@ -45,6 +47,7 @@ class PlayerSnapshot {
     PlaybackResolveStatus? resolveStatus,
     LyricData? lyric,
     bool clearLyric = false,
+    bool? isLyricLoading,
   }) {
     return PlayerSnapshot(
       queue: queue ?? this.queue,
@@ -57,6 +60,7 @@ class PlayerSnapshot {
       loopMode: loopMode ?? this.loopMode,
       resolveStatus: resolveStatus ?? this.resolveStatus,
       lyric: clearLyric ? null : (lyric ?? this.lyric),
+      isLyricLoading: isLyricLoading ?? this.isLyricLoading,
     );
   }
 }

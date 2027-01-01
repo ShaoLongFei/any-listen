@@ -81,6 +81,10 @@ class TrackWarmupCoordinator {
   int _lastLookahead = defaultQueuePrefetchLookahead;
   List<MusicTrack>? _lastPrefetchQueue;
   int _lastPrefetchQueueIndex = 0;
+  List<MusicTrack>? _lastUpcomingOverride;
+  final Map<String, DateTime> _qualityUpgradeCooldown = {};
+  final Set<CancelToken> _upgradeCancelTokens = {};
+  Timer? _upgradeDelayTimer;
 
   final Set<String> _prefetchInFlight = {};
   final Map<String, Future<ResolvedPlayableMedia>> _inFlightAudio = {};
@@ -132,7 +136,11 @@ class TrackWarmupCoordinator {
     if (policy.queuePrefetchLookahead > prevLookahead &&
         _lastPrefetchQueue != null &&
         _lastPrefetchQueue!.isNotEmpty) {
-      prefetchUpcoming(_lastPrefetchQueue!, _lastPrefetchQueueIndex);
+      prefetchUpcoming(
+        _lastPrefetchQueue!,
+        _lastPrefetchQueueIndex,
+        upcomingOverride: _lastUpcomingOverride,
+      );
     }
   }
 
@@ -159,21 +167,27 @@ class TrackWarmupCoordinator {
 
   /// Claims up to the network-policy lookahead (default 15) upcoming queue tracks
   /// and schedules bundled asset prefetch for current + immediate successors.
-  void prefetchUpcoming(List<MusicTrack> queue, int currentIndex) {
+  /// When [upcomingOverride] is supplied (e.g. from shuffle bag or empty for single-loop),
+  /// it is used directly instead of sequential queue order.
+  void prefetchUpcoming(
+    List<MusicTrack> queue,
+    int currentIndex, {
+    List<MusicTrack>? upcomingOverride,
+  }) {
     if (queue.isEmpty) {
       _lastPrefetchQueue = null;
+      _lastUpcomingOverride = null;
       scheduler.release('queue');
       return;
     }
     _lastPrefetchQueue = List<MusicTrack>.of(queue);
     _lastPrefetchQueueIndex = currentIndex;
+    _lastUpcomingOverride = upcomingOverride != null ? List<MusicTrack>.of(upcomingOverride) : null;
     final lookahead = networkProbe?.currentPolicy.queuePrefetchLookahead ??
         defaultQueuePrefetchLookahead;
     if (lookahead <= 0) {
       return;
     }
-    final upcoming = <MusicTrack>[];
-    final seen = <String>{};
     final count = queue.length;
     final start = currentIndex < 0 ? 0 : currentIndex;
 
@@ -181,6 +195,29 @@ class TrackWarmupCoordinator {
       scheduler.scheduleAssets(queue[start], includeComments: true);
     }
 
+    final upcoming = <MusicTrack>[];
+    if (upcomingOverride != null) {
+      final seen = <String>{};
+      for (final t in upcomingOverride) {
+        if (upcoming.length >= lookahead) break;
+        if (seen.add(t.id)) {
+          upcoming.add(t);
+          if (upcoming.length <= 3) {
+            scheduler.scheduleAssets(t, includeComments: true);
+          } else if (upcoming.length <= 6) {
+            scheduler.scheduleAssets(t, includeComments: false);
+          }
+        }
+      }
+      if (upcoming.isEmpty) {
+        scheduler.release('queue');
+        return;
+      }
+      scheduler.claim('queue', upcoming, limit: lookahead);
+      return;
+    }
+
+    final seen = <String>{};
     for (var offset = 1; offset <= lookahead && offset < count; offset++) {
       final idx = (start + offset) % count;
       final t = queue[idx];
@@ -194,6 +231,50 @@ class TrackWarmupCoordinator {
       }
     }
     scheduler.claim('queue', upcoming, limit: lookahead);
+  }
+
+  /// Stale-while-revalidate silent quality upgrade: while the user plays an instant
+  /// lower-tier cached copy with 0ms latency, quietly fetch a strictly higher tier
+  /// in the background on good/excellent networks so future plays upgrade seamlessly.
+  void scheduleSilentQualityUpgrade(
+    MusicTrack track, {
+    required String cachedQuality,
+    required String targetQuality,
+  }) {
+    if (_disposed || track.id.isEmpty) return;
+    final cachedRank = kQualityOrder.indexOf(cachedQuality);
+    final targetRank = kQualityOrder.indexOf(targetQuality);
+    if (cachedRank < 0 || targetRank <= cachedRank) return;
+
+    final tier = networkProbe?.snapshot.tier;
+    if (tier == NetworkQualityTier.offline || tier == NetworkQualityTier.poor) {
+      return;
+    }
+
+    final cooldownKey = '${track.id}::$targetQuality';
+    final now = DateTime.now();
+    final lastTried = _qualityUpgradeCooldown[cooldownKey];
+    if (lastTried != null && now.difference(lastTried) < const Duration(minutes: 30)) {
+      return;
+    }
+    _qualityUpgradeCooldown[cooldownKey] = now;
+    if (_qualityUpgradeCooldown.length > 200) {
+      _qualityUpgradeCooldown.remove(_qualityUpgradeCooldown.keys.first);
+    }
+
+    // Defer briefly so the instant cached playback finishes opening cleanly before
+    // background upgrade racing runs.
+    _upgradeDelayTimer?.cancel();
+    _upgradeDelayTimer = Timer(const Duration(milliseconds: 1200), () {
+      if (_disposed) return;
+      final token = CancelToken();
+      _upgradeCancelTokens.add(token);
+      unawaited(
+        prefetchTrack(track, cancelToken: token)
+            .catchError((_) {})
+            .whenComplete(() => _upgradeCancelTokens.remove(token)),
+      );
+    });
   }
 
   /// Claims a page/owner's top tracks for two-tier background warmup:
@@ -468,16 +549,19 @@ class TrackWarmupCoordinator {
             maxConcurrency: specs.length,
             outerCancel: cancelToken,
             onAttempt: (compositeId, outcome, latencyMs, _) {
+              if (_disposed || cancelToken?.isCancelled == true) return;
               final parts = compositeId.split('@');
               final rawSourceId = parts.first;
               final tier = parts.length > 1 ? parts[1] : quality;
-              scorer.recordAttempt(
-                sourceId: rawSourceId,
-                platform: track.source,
-                quality: tier,
-                outcome: outcome,
-                latencyMs: latencyMs,
-              );
+              try {
+                scorer.recordAttempt(
+                  sourceId: rawSourceId,
+                  platform: track.source,
+                  quality: tier,
+                  outcome: outcome,
+                  latencyMs: latencyMs,
+                );
+              } catch (_) {}
             },
           );
         } catch (_) {
@@ -488,7 +572,11 @@ class TrackWarmupCoordinator {
       if (winner == null) {
         if (tried.isNotEmpty) {
           scorer.releaseTrackWideCooldown(tried, track.source, quality);
-          urlCache.markUnplayable(track.id);
+          // Do not mark track unplayable if a lower-quality local cache already exists
+          // (e.g. during a silent quality upgrade from 128k -> flac).
+          if (!hasInstantCache(track)) {
+            urlCache.markUnplayable(track.id);
+          }
         }
         if (!completer.isCompleted) {
           completer.completeError(Exception('Prefetch waves exhausted'));
@@ -535,6 +623,12 @@ class TrackWarmupCoordinator {
 
   void dispose() {
     _disposed = true;
+    _upgradeDelayTimer?.cancel();
+    _upgradeDelayTimer = null;
+    for (final token in List<CancelToken>.from(_upgradeCancelTokens)) {
+      if (!token.isCancelled) token.cancel('warmup disposed');
+    }
+    _upgradeCancelTokens.clear();
     cancelPredictiveNext();
     _urlPreResolveQueue.clear();
     unawaited(_networkSub?.cancel());

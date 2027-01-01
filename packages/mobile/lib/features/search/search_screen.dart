@@ -336,7 +336,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   @override
   Widget build(BuildContext context) {
     final services = ref.read(mobileServicesProvider);
-    final snap = ref.watch(playerSnapshotProvider).asData?.value;
+    final snap = ref.watch(playerStateProvider).asData?.value;
     final history = services.db.getSearchHistory(limit: 12);
     final cs = Theme.of(context).colorScheme;
     final hasActiveResults = _aggregated ? _aggregatedGroups.isNotEmpty : _results.isNotEmpty;

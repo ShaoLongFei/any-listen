@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/app_providers.dart';
@@ -41,13 +42,12 @@ class PlayDetailSheet extends ConsumerStatefulWidget {
 
 class _PlayDetailSheetState extends ConsumerState<PlayDetailSheet> {
   _PlayDetailTab _activeTab = _PlayDetailTab.cover;
-  double? _draggingSeconds;
 
   @override
   Widget build(BuildContext context) {
     ref.watch(libraryRevisionProvider);
     ref.watch(downloadOverviewProvider);
-    final snap = ref.watch(playerSnapshotProvider).asData?.value;
+    final snap = ref.watch(playerStateProvider).asData?.value;
     final services = ref.read(mobileServicesProvider);
     final handler = services.audioHandler;
     final track = snap?.currentTrack;
@@ -66,9 +66,10 @@ class _PlayDetailSheetState extends ConsumerState<PlayDetailSheet> {
     final downloaded = services.downloadStore.getDownloadedTrack(buildTrackKey(track));
     final localCover = localDownloadCoverPath(services, downloaded);
     final fxState = ref.watch(soundEffectStateProvider).asData?.value ?? services.soundEffects.state;
-    final totalSec = snap.duration.inMilliseconds / 1000.0;
-    final curSec = _draggingSeconds ?? (snap.position.inMilliseconds / 1000.0);
-    final safeMax = totalSec > 0 ? totalSec : 1.0;
+    final isBusyResolving = snap.resolveStatus.stage == 'resolving' ||
+        snap.resolveStatus.stage == 'resolving_primary' ||
+        snap.resolveStatus.stage == 'resolving_alternatives' ||
+        snap.resolveStatus.stage == 'buffering';
 
     final mq = MediaQuery.of(context);
     final view = View.of(context);
@@ -147,13 +148,13 @@ class _PlayDetailSheetState extends ConsumerState<PlayDetailSheet> {
                           onTap: () => setState(() => _activeTab = _PlayDetailTab.lyrics),
                           child: _buildCoverPanel(track, snap.isPlaying, localCover),
                         ),
-                      _PlayDetailTab.lyrics => NetEaseLyricsView(
+                      _PlayDetailTab.lyrics => _PlayDetailLyricsSection(
                           key: const ValueKey('lyrics'),
                           lyric: snap.lyric,
-                          position: snap.position,
+                          isLoading: snap.isLyricLoading,
                           onSeekAndPlay: (target) async {
                             await handler.seek(target);
-                            if (!snap.isPlaying) {
+                            if (!handler.snapshot.isPlaying) {
                               await handler.play();
                             }
                           },
@@ -277,6 +278,15 @@ class _PlayDetailSheetState extends ConsumerState<PlayDetailSheet> {
                               : '音源 · ${snap.resolveStatus.sourceName}',
                           highlighted: snap.resolveStatus.fromCache,
                         ),
+                      if (isBusyResolving)
+                        _MetaPill(
+                          label: snap.resolveStatus.stage == 'buffering'
+                              ? '缓冲中...'
+                              : snap.resolveStatus.stage == 'resolving_alternatives'
+                                  ? '切换备选音源中...'
+                                  : '解析音源中...',
+                          highlighted: true,
+                        ),
                     ],
                   ),
                 ),
@@ -285,58 +295,43 @@ class _PlayDetailSheetState extends ConsumerState<PlayDetailSheet> {
                   Container(
                     width: double.infinity,
                     margin: const EdgeInsets.only(top: 8),
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                     decoration: BoxDecoration(
                       color: tokens.errorWash,
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(10),
                     ),
-                    child: Text(
-                      FriendlyError.message(
-                        snap.resolveStatus.error,
-                        fallback: '歌曲加载失败，请稍后重试',
-                      ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12, color: tokens.error),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            FriendlyError.message(
+                              snap.resolveStatus.error,
+                              fallback: '歌曲加载失败，请稍后重试',
+                            ),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 12, color: tokens.error),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        TextButton(
+                          style: TextButton.styleFrom(
+                            foregroundColor: tokens.error,
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            minimumSize: const Size(48, 32),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          onPressed: () => unawaited(handler.retryCurrentTrack()),
+                          child: const Text('重试', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+                        ),
+                      ],
                     ),
                   ),
 
                 const SizedBox(height: 8),
-                SliderTheme(
-                  data: SliderTheme.of(context).copyWith(
-                    trackHeight: 4.5,
-                    activeTrackColor: cs.primary,
-                    inactiveTrackColor: cs.surfaceContainerHighest,
-                    thumbColor: cs.primary,
-                    thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
-                    overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
-                  ),
-                  child: Slider(
-                    min: 0,
-                    max: safeMax,
-                    value: curSec.clamp(0.0, safeMax),
-                    onChanged: (v) => setState(() => _draggingSeconds = v),
-                    onChangeEnd: (v) {
-                      setState(() => _draggingSeconds = null);
-                      handler.seek(Duration(milliseconds: (v * 1000).round()));
-                    },
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        _formatDuration(Duration(milliseconds: (curSec * 1000).round())),
-                        style: JournalTheme.monoMeta(fontSize: 11.5),
-                      ),
-                      Text(
-                        _formatDuration(snap.duration),
-                        style: JournalTheme.monoMeta(fontSize: 11.5),
-                      ),
-                    ],
-                  ),
+                _PlayDetailSeekSection(
+                  trackId: track.id,
+                  onSeek: (target) => handler.seek(target),
                 ),
 
                 const SizedBox(height: 14),
@@ -387,11 +382,22 @@ class _PlayDetailSheetState extends ConsumerState<PlayDetailSheet> {
                             ),
                           ],
                         ),
-                        child: Icon(
-                          snap.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                          color: cs.onPrimary,
-                          size: 38,
-                        ),
+                        child: isBusyResolving && !snap.isPlaying
+                            ? Center(
+                                child: SizedBox(
+                                  width: 28,
+                                  height: 28,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2.8,
+                                    color: cs.onPrimary,
+                                  ),
+                                ),
+                              )
+                            : Icon(
+                                snap.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                                color: cs.onPrimary,
+                                size: 38,
+                              ),
                       ),
                     ),
                     IconButton.filledTonal(
@@ -487,6 +493,154 @@ class _PlayDetailSheetState extends ConsumerState<PlayDetailSheet> {
       PlaybackLoopMode.singleLoop => '单曲循环',
       PlaybackLoopMode.shuffle => '随机播放',
     };
+  }
+}
+
+class _PlayDetailLyricsSection extends ConsumerWidget {
+  const _PlayDetailLyricsSection({
+    super.key,
+    required this.lyric,
+    required this.isLoading,
+    required this.onSeekAndPlay,
+    required this.onTapBackground,
+  });
+
+  final LyricData? lyric;
+  final bool isLoading;
+  final Future<void> Function(Duration target) onSeekAndPlay;
+  final VoidCallback onTapBackground;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final pos = ref.watch(playerProgressProvider).asData?.value.position ??
+        ref.read(mobileServicesProvider).audioHandler.snapshot.position;
+    return NetEaseLyricsView(
+      lyric: lyric,
+      isLoading: isLoading,
+      position: pos,
+      onSeekAndPlay: onSeekAndPlay,
+      onTapBackground: onTapBackground,
+    );
+  }
+}
+
+class _PlayDetailSeekSection extends ConsumerStatefulWidget {
+  const _PlayDetailSeekSection({
+    required this.trackId,
+    required this.onSeek,
+  });
+
+  final String trackId;
+  final Future<void> Function(Duration target) onSeek;
+
+  @override
+  ConsumerState<_PlayDetailSeekSection> createState() => _PlayDetailSeekSectionState();
+}
+
+class _PlayDetailSeekSectionState extends ConsumerState<_PlayDetailSeekSection> {
+  double? _draggingSeconds;
+  double? _pendingSeekSeconds;
+  Timer? _pendingSeekTimer;
+
+  @override
+  void didUpdateWidget(covariant _PlayDetailSeekSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.trackId != widget.trackId) {
+      _pendingSeekTimer?.cancel();
+      _draggingSeconds = null;
+      _pendingSeekSeconds = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _pendingSeekTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final snap = ref.watch(playerProgressProvider).asData?.value;
+    final fallback = ref.read(mobileServicesProvider).audioHandler.snapshot;
+    final position = snap?.position ?? fallback.position;
+    final buffered = snap?.bufferedPosition ?? fallback.bufferedPosition;
+    final duration = snap?.duration ?? fallback.duration;
+
+    final totalSec = duration.inMilliseconds / 1000.0;
+    final engineSec = position.inMilliseconds / 1000.0;
+    final bufferedSec = buffered.inMilliseconds / 1000.0;
+    final safeMax = totalSec > 0 ? totalSec : 1.0;
+
+    if (_pendingSeekSeconds != null && (engineSec - _pendingSeekSeconds!).abs() <= 1.5) {
+      _pendingSeekTimer?.cancel();
+      _pendingSeekSeconds = null;
+    }
+
+    final displaySec = _draggingSeconds ?? _pendingSeekSeconds ?? engineSec;
+    final canSeek = totalSec > 0;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SliderTheme(
+          data: SliderTheme.of(context).copyWith(
+            trackHeight: 4.5,
+            activeTrackColor: cs.primary,
+            secondaryActiveTrackColor: cs.primary.withValues(alpha: 0.28),
+            inactiveTrackColor: cs.surfaceContainerHighest,
+            thumbColor: cs.primary,
+            thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
+            overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
+          ),
+          child: Slider(
+            min: 0,
+            max: safeMax,
+            value: displaySec.clamp(0.0, safeMax),
+            secondaryTrackValue: canSeek ? bufferedSec.clamp(0.0, safeMax) : null,
+            onChangeStart: canSeek
+                ? (v) {
+                    unawaited(HapticFeedback.selectionClick());
+                    setState(() => _draggingSeconds = v);
+                  }
+                : null,
+            onChanged: canSeek ? (v) => setState(() => _draggingSeconds = v) : null,
+            onChangeEnd: canSeek
+                ? (v) {
+                    unawaited(HapticFeedback.selectionClick());
+                    _pendingSeekTimer?.cancel();
+                    setState(() {
+                      _draggingSeconds = null;
+                      _pendingSeekSeconds = v;
+                    });
+                    _pendingSeekTimer = Timer(const Duration(milliseconds: 650), () {
+                      if (mounted && _pendingSeekSeconds != null) {
+                        setState(() => _pendingSeekSeconds = null);
+                      }
+                    });
+                    unawaited(widget.onSeek(Duration(milliseconds: (v * 1000).round())));
+                  }
+                : null,
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                _formatDuration(Duration(milliseconds: (displaySec * 1000).round())),
+                style: JournalTheme.monoMeta(fontSize: 11.5),
+              ),
+              Text(
+                _formatDuration(duration),
+                style: JournalTheme.monoMeta(fontSize: 11.5),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
   }
 
   static String _formatDuration(Duration d) {

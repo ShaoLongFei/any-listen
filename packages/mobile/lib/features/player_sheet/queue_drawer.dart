@@ -21,7 +21,7 @@ class QueueDrawer extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final snap = ref.watch(playerSnapshotProvider).asData?.value;
+    final snap = ref.watch(playerStateProvider).asData?.value;
     final handler = ref.read(mobileServicesProvider).audioHandler;
     final queue = snap?.queue ?? const [];
     final currentIndex = snap?.currentIndex ?? -1;

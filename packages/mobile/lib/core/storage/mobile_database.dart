@@ -560,7 +560,7 @@ class MobileDatabase {
       lyric: lrc,
       tlyric: tlrc,
       rlyric: rlrc,
-      lines: LyricData.parseLrc(lrc, tlrc),
+      lines: LyricData.parseLrc(lrc, tlrc, rlrc),
     );
   }
 
@@ -626,7 +626,7 @@ class MobileDatabase {
       lyric: lrc,
       tlyric: tlrc,
       rlyric: rlrc,
-      lines: LyricData.parseLrc(lrc, tlrc),
+      lines: LyricData.parseLrc(lrc, tlrc, rlrc),
     );
   }
 

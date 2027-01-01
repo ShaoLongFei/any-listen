@@ -321,7 +321,7 @@ class _DownloadedCollectionDetailPageState
     final services = ref.read(mobileServicesProvider);
     final overview = ref.watch(downloadOverviewProvider).asData?.value ??
         services.downloadService.snapshot;
-    final playerSnap = ref.watch(playerSnapshotProvider).asData?.value;
+    final playerSnap = ref.watch(playerStateProvider).asData?.value;
     final activeTrackId = playerSnap?.currentTrack?.id;
     final isPlaying = playerSnap?.isPlaying ?? false;
     final collection = overview.collections

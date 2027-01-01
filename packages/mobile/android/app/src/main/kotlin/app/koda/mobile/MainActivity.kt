@@ -181,8 +181,8 @@ class MainActivity : AudioServiceActivity() {
         downloadPauseAllListener = null
         downloadFgChannel?.setMethodCallHandler(null)
         downloadFgChannel = null
-        NetworkMonitorManager.detachEventSink(applicationContext, networkEventSink)
-        networkEventSink = null
+        // Keep NetworkMonitorManager attached while AudioService keeps the shared FlutterEngine
+        // alive in the background; EventChannel.StreamHandler.onCancel cleans it up on engine teardown.
         BackgroundKeepAliveManager.detachActivity(this)
         super.onDestroy()
     }

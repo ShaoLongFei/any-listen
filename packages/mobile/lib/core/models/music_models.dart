@@ -306,11 +306,13 @@ class LyricLine {
     required this.time,
     required this.text,
     this.translation,
+    this.romanization,
   });
 
   final Duration time;
   final String text;
   final String? translation;
+  final String? romanization;
 }
 
 class LyricData {
@@ -326,20 +328,55 @@ class LyricData {
   final String? rlyric;
   final List<LyricLine> lines;
 
-  static List<LyricLine> parseLrc(String raw, [String? tRaw]) {
+  static List<LyricLine> parseLrc(String raw, [String? tRaw, String? rRaw]) {
     final timeExp = RegExp(r'\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]');
-    final translations = <int, String>{};
-    if (tRaw != null && tRaw.trim().isNotEmpty) {
-      for (final line in tRaw.split(RegExp(r'\r?\n'))) {
+    final offsetMatch = RegExp(r'\[offset:\s*([+-]?\d+)\s*\]', caseSensitive: false).firstMatch(raw);
+    final offsetMs = offsetMatch != null ? (int.tryParse(offsetMatch.group(1)!) ?? 0) : 0;
+
+    List<({int ms, String text})> parseAux(String? aux) {
+      if (aux == null || aux.trim().isEmpty) return const [];
+      final list = <({int ms, String text})>[];
+      for (final line in aux.split(RegExp(r'\r?\n'))) {
         final matches = timeExp.allMatches(line).toList();
         if (matches.isEmpty) continue;
         final text = line.replaceAll(timeExp, '').trim();
         if (text.isEmpty) continue;
         for (final m in matches) {
-          translations[_matchToMs(m)] = text;
+          final ms = (_matchToMs(m) + offsetMs).clamp(0, 86400000);
+          list.add((ms: ms, text: text));
         }
       }
+      list.sort((a, b) => a.ms.compareTo(b.ms));
+      return list;
     }
+
+    String? findNearest(List<({int ms, String text})> entries, int targetMs, {int toleranceMs = 300}) {
+      if (entries.isEmpty) return null;
+      var lo = 0;
+      var hi = entries.length - 1;
+      while (lo < hi) {
+        final mid = (lo + hi) >> 1;
+        if (entries[mid].ms < targetMs) {
+          lo = mid + 1;
+        } else {
+          hi = mid;
+        }
+      }
+      String? best;
+      var bestDist = toleranceMs + 1;
+      for (final idx in [lo - 1, lo, lo + 1]) {
+        if (idx < 0 || idx >= entries.length) continue;
+        final dist = (entries[idx].ms - targetMs).abs();
+        if (dist < bestDist) {
+          bestDist = dist;
+          best = entries[idx].text;
+        }
+      }
+      return best;
+    }
+
+    final translations = parseAux(tRaw);
+    final romanizations = parseAux(rRaw);
 
     final result = <LyricLine>[];
     for (final line in raw.split(RegExp(r'\r?\n'))) {
@@ -348,12 +385,13 @@ class LyricData {
       final text = line.replaceAll(timeExp, '').trim();
       if (text.isEmpty) continue;
       for (final m in matches) {
-        final ms = _matchToMs(m);
+        final ms = (_matchToMs(m) + offsetMs).clamp(0, 86400000);
         result.add(
           LyricLine(
             time: Duration(milliseconds: ms),
             text: text,
-            translation: translations[ms],
+            translation: findNearest(translations, ms),
+            romanization: findNearest(romanizations, ms),
           ),
         );
       }

@@ -16,7 +16,7 @@ class MiniPlayerBar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     ref.watch(downloadOverviewProvider);
-    final snap = ref.watch(playerSnapshotProvider).asData?.value;
+    final snap = ref.watch(playerStateProvider).asData?.value;
     final track = snap?.currentTrack;
     if (snap == null || track == null) return const SizedBox.shrink();
 
@@ -25,9 +25,9 @@ class MiniPlayerBar extends ConsumerWidget {
     final downloaded = services.downloadStore.getDownloadedTrack(buildTrackKey(track));
     final cs = Theme.of(context).colorScheme;
     final tokens = context.skinTokens;
-    final progress = (snap.duration.inMilliseconds > 0)
-        ? (snap.position.inMilliseconds / snap.duration.inMilliseconds).clamp(0.0, 1.0)
-        : 0.0;
+    final isIndeterminate = snap.resolveStatus.stage == 'resolving' ||
+        snap.resolveStatus.stage == 'resolving_primary' ||
+        snap.resolveStatus.stage == 'resolving_alternatives';
 
     return Container(
       color: tokens.hasBackdrop ? Colors.transparent : cs.surface,
@@ -125,17 +125,8 @@ class MiniPlayerBar extends ConsumerWidget {
                     ],
                   ),
                 ),
-                // Crisp M3 linear progress indicator integrated along card bottom
-                LinearProgressIndicator(
-                  value: snap.resolveStatus.stage == 'resolving' ||
-                          snap.resolveStatus.stage == 'resolving_primary' ||
-                          snap.resolveStatus.stage == 'resolving_alternatives'
-                      ? null
-                      : progress,
-                  minHeight: 2.5,
-                  backgroundColor: cs.surfaceContainerHighest,
-                  valueColor: AlwaysStoppedAnimation<Color>(cs.primary),
-                ),
+                // Crisp M3 linear progress indicator isolated to its own ConsumerWidget
+                _MiniPlayerProgressBar(isIndeterminate: isIndeterminate),
               ],
             ),
           ),
@@ -171,5 +162,34 @@ class MiniPlayerBar extends ConsumerWidget {
       default:
         return sourceName != null ? '$singer · $sourceName' : singer;
     }
+  }
+}
+
+class _MiniPlayerProgressBar extends ConsumerWidget {
+  const _MiniPlayerProgressBar({required this.isIndeterminate});
+
+  final bool isIndeterminate;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final cs = Theme.of(context).colorScheme;
+    if (isIndeterminate) {
+      return LinearProgressIndicator(
+        value: null,
+        minHeight: 2.5,
+        backgroundColor: cs.surfaceContainerHighest,
+        valueColor: AlwaysStoppedAnimation<Color>(cs.primary),
+      );
+    }
+    final prog = ref.watch(playerProgressProvider).asData?.value;
+    final durMs = prog?.duration.inMilliseconds ?? 0;
+    final posMs = prog?.position.inMilliseconds ?? 0;
+    final progress = durMs > 0 ? (posMs / durMs).clamp(0.0, 1.0) : 0.0;
+    return LinearProgressIndicator(
+      value: progress,
+      minHeight: 2.5,
+      backgroundColor: cs.surfaceContainerHighest,
+      valueColor: AlwaysStoppedAnimation<Color>(cs.primary),
+    );
   }
 }

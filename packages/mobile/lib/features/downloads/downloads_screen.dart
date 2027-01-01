@@ -678,7 +678,7 @@ class _SinglesTab extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final services = ref.read(mobileServicesProvider);
-    final playerSnap = ref.watch(playerSnapshotProvider).asData?.value;
+    final playerSnap = ref.watch(playerStateProvider).asData?.value;
     final activeTrackId = playerSnap?.currentTrack?.id;
     final isPlaying = playerSnap?.isPlaying ?? false;
     final cs = Theme.of(context).colorScheme;

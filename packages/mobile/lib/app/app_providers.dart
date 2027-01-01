@@ -406,6 +406,80 @@ final playerSnapshotProvider = StreamProvider<PlayerSnapshot>((ref) async* {
   yield* handler.snapshotStream;
 });
 
+class _LowFreqPlayerBox {
+  const _LowFreqPlayerBox(this.snapshot);
+  final PlayerSnapshot snapshot;
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    if (other is! _LowFreqPlayerBox) return false;
+    final a = snapshot;
+    final b = other.snapshot;
+    return a.isPlaying == b.isPlaying &&
+        a.currentIndex == b.currentIndex &&
+        a.queueContextId == b.queueContextId &&
+        a.loopMode == b.loopMode &&
+        a.isLyricLoading == b.isLyricLoading &&
+        identical(a.queue, b.queue) &&
+        identical(a.lyric, b.lyric) &&
+        a.resolveStatus.stage == b.resolveStatus.stage &&
+        a.resolveStatus.sourceName == b.resolveStatus.sourceName &&
+        a.resolveStatus.quality == b.resolveStatus.quality &&
+        a.resolveStatus.fromCache == b.resolveStatus.fromCache &&
+        a.resolveStatus.error == b.resolveStatus.error;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+        snapshot.isPlaying,
+        snapshot.currentIndex,
+        snapshot.queueContextId,
+        snapshot.loopMode,
+        snapshot.isLyricLoading,
+        identityHashCode(snapshot.queue),
+        identityHashCode(snapshot.lyric),
+        snapshot.resolveStatus.stage,
+        snapshot.resolveStatus.sourceName,
+        snapshot.resolveStatus.quality,
+        snapshot.resolveStatus.fromCache,
+        snapshot.resolveStatus.error,
+      );
+}
+
+/// Low-frequency playback state provider derived from [playerSnapshotProvider] via
+/// selective equality that ignores 200ms position/buffered ticks, avoiding 5Hz
+/// app-wide rebuild storms while preserving full test override compatibility.
+final playerStateProvider = Provider<AsyncValue<PlayerSnapshot>>((ref) {
+  final box = ref.watch(
+    playerSnapshotProvider.select(
+      (asyncSnap) => asyncSnap.whenData(_LowFreqPlayerBox.new),
+    ),
+  );
+  return box.whenData((b) => b.snapshot);
+});
+
+typedef PlayerProgressSnapshot = ({
+  Duration position,
+  Duration bufferedPosition,
+  Duration duration,
+});
+
+/// High-frequency (5Hz) timing stream scoped strictly to leaf seekbar/lyric widgets.
+final playerProgressProvider = Provider<AsyncValue<PlayerProgressSnapshot>>((ref) {
+  return ref.watch(
+    playerSnapshotProvider.select(
+      (asyncSnap) => asyncSnap.whenData(
+        (s) => (
+          position: s.position,
+          bufferedPosition: s.bufferedPosition,
+          duration: s.duration,
+        ),
+      ),
+    ),
+  );
+});
+
 final soundEffectStateProvider = StreamProvider<SoundEffectState>((ref) async* {
   final fx = ref.watch(mobileServicesProvider).soundEffects;
   yield fx.state;

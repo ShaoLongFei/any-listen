@@ -939,7 +939,7 @@ class CatalogEngine {
         lyric: lyric,
         tlyric: tlyric,
         rlyric: rlyric,
-        lines: LyricData.parseLrc(lyric, tlyric),
+        lines: LyricData.parseLrc(lyric, tlyric, rlyric),
       );
     } catch (e) {
       _onLog?.call('warn', '[catalog] getMusicLyric failed (${track.id}): $e');

@@ -292,6 +292,40 @@ class PlaybackQueueController {
     }
   }
 
+  /// Non-mutating peek at the next [count] upcoming tracks respecting active loop & shuffle mode.
+  /// Returns an empty list in [PlaybackLoopMode.singleLoop] so bandwidth isn't wasted prefetching.
+  List<MusicTrack> peekUpcomingTracks(int count) {
+    final len = _queue.length;
+    if (len <= 1 || count <= 0 || _currentIndex < 0 || _loopMode == PlaybackLoopMode.singleLoop) {
+      return const [];
+    }
+    final result = <MusicTrack>[];
+    final curId = currentTrack?.id;
+    final seen = <String>{?curId};
+
+    if (_loopMode == PlaybackLoopMode.shuffle && _shuffleOrder.isNotEmpty) {
+      final byId = <String, MusicTrack>{for (final t in _queue) t.id: t};
+      final pos = curId != null ? _shuffleOrder.indexOf(curId) : -1;
+      final start = pos >= 0 ? pos : 0;
+      for (var step = 1; step < _shuffleOrder.length && result.length < count; step++) {
+        final id = _shuffleOrder[(start + step) % _shuffleOrder.length];
+        final track = byId[id];
+        if (track != null && seen.add(track.id)) {
+          result.add(track);
+        }
+      }
+      return result;
+    }
+
+    for (var offset = 1; offset < len && result.length < count; offset++) {
+      final t = _queue[(_currentIndex + offset) % len];
+      if (seen.add(t.id)) {
+        result.add(t);
+      }
+    }
+    return result;
+  }
+
   /// Non-mutating peek at the next track index for predictive prefetching.
   /// Returns `-1` when queue has <= 1 track or when [PlaybackLoopMode.singleLoop] is active.
   int peekNextIndex() {

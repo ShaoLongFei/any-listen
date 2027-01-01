@@ -23,7 +23,7 @@ class RoamRadioCard extends ConsumerWidget {
     final services = ref.watch(mobileServicesProvider);
     ref.watch(libraryRevisionProvider);
 
-    final playerSnap = ref.watch(playerSnapshotProvider).value ?? services.audioHandler.snapshot;
+    final playerSnap = ref.watch(playerStateProvider).value ?? services.audioHandler.snapshot;
     final isRoamActive = playerSnap.isRoamActive;
     final currentTrack = playerSnap.currentTrack;
     final isPlaying = playerSnap.isPlaying;

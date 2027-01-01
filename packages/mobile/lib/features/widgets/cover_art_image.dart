@@ -187,6 +187,14 @@ class _CoverArtImageState extends State<CoverArtImage> {
             : null;
     final int currentRound = _retryRound;
 
+    final dpr = MediaQuery.devicePixelRatioOf(context).clamp(1.0, 3.0);
+    final cacheW = widget.width != null && widget.width!.isFinite
+        ? (widget.width! * dpr).round().clamp(64, 1200)
+        : null;
+    final cacheH = widget.height != null && widget.height!.isFinite
+        ? (widget.height! * dpr).round().clamp(64, 1200)
+        : null;
+
     final Widget networkOrPlaceholder = activeUrl == null
         ? placeholder
         : CachedNetworkImage(
@@ -196,6 +204,8 @@ class _CoverArtImageState extends State<CoverArtImage> {
             httpHeaders: CoverUrlUtils.headersForUrl(activeUrl),
             width: widget.width,
             height: widget.height,
+            memCacheWidth: cacheW,
+            memCacheHeight: cacheH,
             fit: BoxFit.cover,
             fadeInDuration: const Duration(milliseconds: 180),
             placeholder: (_, _) => placeholder,

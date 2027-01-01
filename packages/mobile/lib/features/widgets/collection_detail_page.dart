@@ -166,7 +166,7 @@ class _CollectionDetailPageState extends ConsumerState<CollectionDetailPage> {
   @override
   Widget build(BuildContext context) {
     ref.watch(libraryRevisionProvider);
-    final snap = ref.watch(playerSnapshotProvider).asData?.value;
+    final snap = ref.watch(playerStateProvider).asData?.value;
     final services = ref.read(mobileServicesProvider);
     final overview = ref.watch(downloadOverviewProvider).asData?.value ??
         services.downloadService.snapshot;

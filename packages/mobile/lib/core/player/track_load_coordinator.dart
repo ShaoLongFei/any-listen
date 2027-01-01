@@ -33,6 +33,7 @@ class TrackLoadCoordinator {
     required this._getMediaItem,
     required this._setMediaItem,
     required this._isDisposed,
+    this._ensureAudioFocus,
   });
 
   final MobileDatabase _db;
@@ -49,6 +50,7 @@ class TrackLoadCoordinator {
   final MediaItem? Function() _getMediaItem;
   final void Function(MediaItem) _setMediaItem;
   final bool Function() _isDisposed;
+  final Future<bool> Function()? _ensureAudioFocus;
 
   CancelToken? _activeResolveCancel;
 
@@ -118,10 +120,11 @@ class TrackLoadCoordinator {
     _stateProjector.reset();
     _emitSnapshot(_getSnapshot().copyWith(
       currentIndex: index,
-      position: Duration.zero,
+      position: resumePos ?? Duration.zero,
       bufferedPosition: Duration.zero,
       duration: Duration.zero,
       clearLyric: true,
+      isLyricLoading: true,
       resolveStatus: PlaybackResolveStatus(
         stage: 'resolving_primary',
         quality: _resolver.preferredQuality,
@@ -137,7 +140,8 @@ class TrackLoadCoordinator {
           : null,
     ));
     unawaited(loadMetadataAsync(track, index));
-    _resolver.prefetchUpcoming(List<MusicTrack>.from(queue), index);
+    final upcoming = _queueController.peekUpcomingTracks(TrackResolver.queuePrefetchLookahead);
+    _resolver.prefetchUpcoming(List<MusicTrack>.from(queue), index, upcomingOverride: upcoming);
 
     try {
       final resolved = await _resolver.resolveForPlayback(
@@ -183,8 +187,13 @@ class TrackLoadCoordinator {
           fromCache: resolved.fromCache,
         ),
       ));
-      await eng.play();
-      _resolver.prefetchUpcoming(_queueController.queue, index);
+      final focusGranted = await (_ensureAudioFocus?.call() ?? Future<bool>.value(true));
+      if (cancelToken.isCancelled || _isDisposed()) return;
+      if (focusGranted) {
+        await eng.play();
+      }
+      final nextUpcoming = _queueController.peekUpcomingTracks(TrackResolver.queuePrefetchLookahead);
+      _resolver.prefetchUpcoming(_queueController.queue, index, upcomingOverride: nextUpcoming);
     } catch (e) {
       sourceStarted = false;
       if (cancelToken.isCancelled) return;
@@ -236,8 +245,12 @@ class TrackLoadCoordinator {
         _queueController.queue[expectedIndex].id == track.id;
 
     final lyric = await _resolver.resolveLyric(track);
-    if (lyric != null && matches()) {
-      _emitSnapshot(_getSnapshot().copyWith(lyric: lyric));
+    if (matches()) {
+      _emitSnapshot(_getSnapshot().copyWith(
+        lyric: lyric,
+        clearLyric: lyric == null,
+        isLyricLoading: false,
+      ));
     }
     if (track.picUrl == null || !track.picUrl!.startsWith('http')) {
       final pic = await _resolver.resolveCoverUrl(track);

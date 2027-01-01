@@ -20,12 +20,14 @@ class NetEaseLyricsView extends StatefulWidget {
     required this.position,
     required this.onSeekAndPlay,
     required this.onTapBackground,
+    this.isLoading = false,
   });
 
   final LyricData? lyric;
   final Duration position;
   final Future<void> Function(Duration target) onSeekAndPlay;
   final VoidCallback onTapBackground;
+  final bool isLoading;
 
   @override
   State<NetEaseLyricsView> createState() => _NetEaseLyricsViewState();
@@ -228,6 +230,70 @@ class _NetEaseLyricsViewState extends State<NetEaseLyricsView> {
     final lines = widget.lyric?.lines ?? const <LyricLine>[];
 
     if (lines.isEmpty) {
+      if (widget.isLoading && widget.lyric == null) {
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTapBackground,
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.2,
+                    color: cs.primary,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  '正在加载歌词...',
+                  style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13.5),
+                ),
+              ],
+            ),
+          ),
+        );
+      }
+      final rawPlain = widget.lyric?.lyric.trim() ?? '';
+      if (rawPlain.isNotEmpty) {
+        final plainLines = rawPlain
+            .split(RegExp(r'\r?\n'))
+            .map((l) => l.trim())
+            .where((l) => l.isNotEmpty)
+            .toList();
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTapBackground,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 32),
+            child: Column(
+              children: [
+                Text(
+                  '纯文本歌词（暂不支持滚动同步）',
+                  style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant.withValues(alpha: 0.7)),
+                ),
+                const SizedBox(height: 16),
+                for (final l in plainLines)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Text(
+                      l,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 15.5,
+                        height: 1.55,
+                        color: cs.onSurface.withValues(alpha: 0.88),
+                        fontFamilyFallback: JournalTheme.sansFallback,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      }
       return GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: widget.onTapBackground,
@@ -335,8 +401,8 @@ class _NetEaseLyricsViewState extends State<NetEaseLyricsView> {
             Positioned(
               left: 0,
               right: 0,
-              top: math.max(0.0, viewportHeight / 2 - 20.0),
-              height: 40,
+              top: math.max(0.0, viewportHeight / 2 - 24.0),
+              height: 48,
               child: IgnorePointer(
                 ignoring: !_isUserScrolling,
                 child: AnimatedOpacity(
@@ -398,22 +464,28 @@ class _NetEaseLyricsViewState extends State<NetEaseLyricsView> {
                           ),
                         ),
                       ),
-                      // Right play-at-line button (captures tap so it seeks instead of closing lyrics)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 4),
-                        child: Material(
-                          color: cs.primaryContainer,
-                          shape: const CircleBorder(),
-                          clipBehavior: Clip.antiAlias,
-                          child: InkWell(
-                            onTap: () => _playFocusedLine(lines),
-                            child: SizedBox(
-                              width: 34,
-                              height: 34,
-                              child: Icon(
-                                Icons.play_arrow_rounded,
-                                size: 20,
-                                color: cs.onPrimaryContainer,
+                      // Right play-at-line button (48x48 touch target, visual 36x36 pill)
+                      Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          customBorder: const CircleBorder(),
+                          onTap: () => _playFocusedLine(lines),
+                          child: SizedBox(
+                            width: 48,
+                            height: 48,
+                            child: Center(
+                              child: Container(
+                                width: 36,
+                                height: 36,
+                                decoration: BoxDecoration(
+                                  color: cs.primaryContainer,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Icon(
+                                  Icons.play_arrow_rounded,
+                                  size: 20,
+                                  color: cs.onPrimaryContainer,
+                                ),
                               ),
                             ),
                           ),
@@ -458,46 +530,63 @@ class _LyricRow extends StatelessWidget {
         : isFocused
             ? cs.onSurface
             : cs.onSurfaceVariant.withValues(alpha: 0.56);
-    final mainSize = isActive ? 19.0 : (isFocused ? 16.5 : 15.0);
     final mainWeight = isActive
         ? FontWeight.w700
         : (isFocused ? FontWeight.w600 : FontWeight.w400);
+    // Use compositor scale instead of fontSize re-layout so centering measurement stays rock-solid.
+    final scale = isActive ? 1.14 : (isFocused ? 1.05 : 1.0);
 
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 62),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AnimatedDefaultTextStyle(
-            duration: const Duration(milliseconds: 180),
-            style: TextStyle(
-              fontSize: mainSize,
-              fontWeight: mainWeight,
-              color: mainColor,
-              height: 1.45,
-              fontFamilyFallback: JournalTheme.sansFallback,
-            ),
-            child: Text(
-              line.text,
-              textAlign: TextAlign.center,
-            ),
-          ),
-          if (line.translation != null && line.translation!.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            Text(
-              line.translation!,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 12.5,
-                height: 1.35,
-                color: isActive
-                    ? cs.onSurface.withValues(alpha: 0.82)
-                    : cs.onSurfaceVariant.withValues(alpha: 0.48),
+      padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 58),
+      child: AnimatedScale(
+        scale: scale,
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOutCubic,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+              Text(
+                line.text,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 16.0,
+                  fontWeight: mainWeight,
+                  color: mainColor,
+                  height: 1.45,
+                  fontFamilyFallback: JournalTheme.sansFallback,
+                ),
               ),
-            ),
-          ],
-        ],
-      ),
-    );
+              if (line.romanization != null && line.romanization!.isNotEmpty) ...[
+                const SizedBox(height: 3),
+                Text(
+                  line.romanization!,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 12.0,
+                    color: isActive
+                        ? cs.primary.withValues(alpha: 0.72)
+                        : cs.onSurfaceVariant.withValues(alpha: isFocused ? 0.72 : 0.42),
+                    height: 1.3,
+                  ),
+                ),
+              ],
+              if (line.translation != null && line.translation!.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(
+                  line.translation!,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    height: 1.35,
+                    color: isActive
+                        ? cs.onSurface.withValues(alpha: 0.82)
+                        : cs.onSurfaceVariant.withValues(alpha: 0.48),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      );
   }
 }

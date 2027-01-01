@@ -6,6 +6,7 @@ import 'package:just_audio/just_audio.dart';
 
 import '../diagnostics/crash_diagnostics.dart';
 import '../models/music_models.dart';
+import '../net/network_probe.dart';
 import '../storage/mobile_database.dart';
 import 'audio_session_coordinator.dart';
 import 'background_keepalive.dart';
@@ -37,7 +38,12 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
     BackgroundKeepAliveService? keepAlive,
   }) {
     final fx = soundEffects ?? SoundEffectController(db: db);
-    final audioPlayer = player ?? AudioPlayer(audioPipeline: fx.buildFallbackAudioPipeline());
+    final audioPlayer = player ??
+        AudioPlayer(
+          audioPipeline: fx.buildFallbackAudioPipeline(),
+          handleInterruptions: false,
+          handleAudioSessionActivation: false,
+        );
     return AnyListenAudioHandler._(
       db: db,
       resolver: resolver,
@@ -77,6 +83,7 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
       emitSnapshot: _emit, syncQueue: _syncQueueToSnapshot,
       getMediaItem: () => mediaItem.value, setMediaItem: mediaItem.add,
       isDisposed: () => _disposed,
+      ensureAudioFocus: _sessionCoordinator.activate,
     );
     _init();
   }
@@ -100,12 +107,19 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
 
   StreamSubscription<NormalizedEngineEvent>? _engineSub;
   StreamSubscription<SoundEffectState>? _fxSub;
+  StreamSubscription<NetworkProbeSnapshot>? _networkSub;
   PlaybackEngineAdapter? _engine;
   PlayerSnapshot _snapshot = const PlayerSnapshot();
   final LoudnessNormalizer _loudnessNormalizer = const LoudnessNormalizer();
   LoudnessNormalizationResult _activeLoudnessResult = LoudnessNormalizationResult.unity;
   double _sessionVolumeFactor = 1.0;
+  double _lastBroadcastSpeed = 1.0;
   String? _predictivePrefetchedKey;
+  DateTime? _lastPositionPersistedAt;
+  String? _midPlaybackRetryKey;
+  String? _pendingNetworkRecoveryTrackId;
+  Duration _pendingNetworkRecoveryPosition = Duration.zero;
+  NetworkQualityTier? _lastNetworkTier;
   bool _disposed = false;
 
   PlayerSnapshot get snapshot => _snapshot;
@@ -165,8 +179,74 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
 
   void _prefetchIfActive() {
     if (_queueController.currentIndex >= 0) {
-      resolver.prefetchUpcoming(_queueController.queue, _queueController.currentIndex);
+      final upcoming = _queueController.peekUpcomingTracks(TrackResolver.queuePrefetchLookahead);
+      resolver.prefetchUpcoming(
+        _queueController.queue,
+        _queueController.currentIndex,
+        upcomingOverride: upcoming,
+      );
     }
+  }
+
+  void _persistQueuePosition(String? trackId, Duration position) {
+    if (trackId == null || trackId.isEmpty) return;
+    db.setSetting('queue_position_ms', position.inMilliseconds.toString());
+    db.setSetting('queue_position_track_id', trackId);
+    _lastPositionPersistedAt = DateTime.now();
+  }
+
+  void _persistPositionThrottled(Duration position) {
+    final cur = _queueController.currentTrack;
+    if (cur == null || position <= Duration.zero) return;
+    final now = DateTime.now();
+    if (_lastPositionPersistedAt == null ||
+        now.difference(_lastPositionPersistedAt!) >= const Duration(seconds: 10)) {
+      _persistQueuePosition(cur.id, position);
+    }
+  }
+
+  void _clearPendingNetworkRecovery() {
+    _pendingNetworkRecoveryTrackId = null;
+    _pendingNetworkRecoveryPosition = Duration.zero;
+  }
+
+  void _onNetworkProbeChanged(NetworkProbeSnapshot snap) {
+    final prevTier = _lastNetworkTier;
+    _lastNetworkTier = snap.tier;
+    if (_disposed) return;
+    if (prevTier == NetworkQualityTier.offline &&
+        snap.tier != NetworkQualityTier.offline &&
+        _pendingNetworkRecoveryTrackId != null) {
+      final cur = _queueController.currentTrack;
+      if (cur != null && cur.id == _pendingNetworkRecoveryTrackId && _queueController.currentIndex >= 0) {
+        final resumePos = _pendingNetworkRecoveryPosition;
+        _clearPendingNetworkRecovery();
+        unawaited(_recoverCurrentTrack(
+          index: _queueController.currentIndex,
+          resumePosition: resumePos,
+        ));
+      } else {
+        _clearPendingNetworkRecovery();
+      }
+    }
+  }
+
+  Future<void> _recoverCurrentTrack({
+    required int index,
+    required Duration resumePosition,
+  }) async {
+    if (_disposed || _queueController.currentIndex != index) return;
+    try {
+      await resolver.cacheProxy.ensureRunning();
+    } catch (_) {}
+    if (_disposed || _queueController.currentIndex != index) return;
+    await _trackLoader.loadAndPlayIndex(
+      index,
+      isAutoSkip: true,
+      allowNegativeCache: false,
+      resumePosition: resumePosition > Duration.zero ? resumePosition : null,
+    );
+    unawaited(_applyNormalizedPlaybackVolume());
   }
 
   void _resetPredictivePrefetch() {
@@ -222,12 +302,13 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
     final currentTrack = _queueController.currentTrack;
     if (currentTrack != null && _snapshot.position > Duration.zero) {
       _keepAliveController.recordPendingResume(currentTrack.id, _snapshot.position);
-      db.setSetting('queue_position_ms', _snapshot.position.inMilliseconds.toString());
+      _persistQueuePosition(currentTrack.id, _snapshot.position);
     }
     CrashDiagnosticsService.instance.recordBreadcrumb(
         'player', 'pause keep-alive expired (${pauseKeepAliveDuration.inMinutes}m); releasing FGS');
     _fsm.markStopped();
     try { await _engine?.stop(); } catch (_) {}
+    await _sessionCoordinator.deactivate();
     _emit(_snapshot.copyWith(isPlaying: false));
     _stateProjector.recordManualState(processingState: 'idle', playing: false);
     playbackState.add(playbackState.value
@@ -260,6 +341,24 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
     _syncQueueToSnapshot();
     final cur = _queueController.currentTrack;
     if (cur != null) {
+      final savedPosMs = int.tryParse(db.getSetting('queue_position_ms') ?? '') ?? 0;
+      final savedPosTrackId = db.getSetting('queue_position_track_id');
+      final canRestorePos = savedPosMs > 0 &&
+          (savedPosTrackId == null || savedPosTrackId.isEmpty || savedPosTrackId == cur.id);
+      if (canRestorePos) {
+        final savedPos = Duration(milliseconds: savedPosMs);
+        _keepAliveController.recordPendingResume(cur.id, savedPos);
+        _emit(_snapshot.copyWith(position: savedPos));
+      }
+      mediaItem.add(MediaItem(
+        id: cur.id,
+        title: cur.name,
+        artist: cur.singer,
+        album: cur.albumName,
+        artUri: cur.picUrl != null && cur.picUrl!.startsWith('http')
+            ? Uri.tryParse(cur.picUrl!)
+            : null,
+      ));
       unawaited(_trackLoader.loadMetadataAsync(cur, _queueController.currentIndex));
       resolver.claimPagePrefetch('restored_head', [cur], limit: 1);
     }
@@ -267,9 +366,22 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
     await _sessionCoordinator.init();
     final eng = _engine;
     if (eng != null && !_disposed) _engineSub = eng.eventStream.listen(_onEngineEvent);
+    final probe = resolver.networkProbe;
+    if (probe != null && !_disposed) {
+      _lastNetworkTier = probe.snapshot.tier;
+      _networkSub = probe.stream.listen(_onNetworkProbeChanged);
+    }
     if (!_disposed) {
-      _fxSub = soundEffects.stream.listen((_) {
+      _lastBroadcastSpeed = soundEffects.state.speed;
+      _fxSub = soundEffects.stream.listen((fxState) {
         unawaited(_applyNormalizedPlaybackVolume());
+        if ((fxState.speed - _lastBroadcastSpeed).abs() > 0.001) {
+          _lastBroadcastSpeed = fxState.speed;
+          playbackState.add(playbackState.value.copyWith(
+            speed: fxState.speed,
+            updatePosition: _snapshot.position,
+          ));
+        }
       });
       unawaited(_applyNormalizedPlaybackVolume());
     }
@@ -279,20 +391,54 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
     if (_disposed || !_fsm.acceptEngineEvent(sourceSeq: event.sourceSeq)) return;
     final hasError = event.errorMessage != null && event.errorMessage!.isNotEmpty;
     final failedIdx = _queueController.currentIndex;
+    final failedTrack = _queueController.currentTrack;
     var willAutoSkip = false;
+    var willRetryCurrent = false;
+    var waitingForNetwork = false;
     var nextIdxOnError = failedIdx;
     if (hasError) {
-      if (_fsm.recordLoadErrorAndShouldAutoSkip() && failedIdx >= 0 && _queueController.queue.length > 1) {
-        nextIdxOnError = _queueController.resolveNextIndex();
-        willAutoSkip = nextIdxOnError != failedIdx;
-        if (willAutoSkip) _fsm.markAutoSkipping();
+      final isOffline = resolver.networkProbe?.snapshot.tier == NetworkQualityTier.offline;
+      if (isOffline && failedTrack != null) {
+        waitingForNetwork = true;
+        _pendingNetworkRecoveryTrackId = failedTrack.id;
+        _pendingNetworkRecoveryPosition = event.position;
+        _fsm.markErrorIdle();
+      } else {
+        final retryKey = '${failedTrack?.id ?? ''}@${event.sourceSeq}';
+        final shouldRetryCurrent = failedTrack != null &&
+            failedIdx >= 0 &&
+            event.position > Duration.zero &&
+            _midPlaybackRetryKey != retryKey;
+        if (shouldRetryCurrent) {
+          _midPlaybackRetryKey = retryKey;
+          willRetryCurrent = true;
+          _fsm.markAutoSkipping();
+        } else if (_fsm.recordLoadErrorAndShouldAutoSkip() &&
+            failedIdx >= 0 &&
+            _queueController.queue.length > 1) {
+          nextIdxOnError = _queueController.resolveNextIndex();
+          willAutoSkip = nextIdxOnError != failedIdx;
+          if (willAutoSkip) {
+            _fsm.markAutoSkipping();
+          } else {
+            _fsm.markErrorIdle();
+          }
+        } else {
+          _fsm.markErrorIdle();
+        }
       }
     } else {
       _fsm.onEngineState(processingState: event.processingState, playing: event.playing, sourceSeq: event.sourceSeq);
     }
 
     final effectivePlaying = hasError ? false : event.playing;
-    final friendlyErr = hasError ? _trackLoader.reportEngineError(event.errorMessage) : null;
+    final friendlyErr = hasError
+        ? (waitingForNetwork
+            ? '网络已断开，恢复后将自动续播'
+            : willRetryCurrent
+                ? '网络波动，正在断点续连...'
+                : _trackLoader.reportEngineError(event.errorMessage))
+        : null;
     final prevDur = _snapshot.duration;
     _emit(_snapshot.copyWith(
       isPlaying: effectivePlaying, position: event.position, bufferedPosition: event.bufferedPosition,
@@ -306,30 +452,45 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
 
     final effectiveDuration = event.duration > Duration.zero ? event.duration : prevDur;
     if (effectivePlaying) {
+      _clearPendingNetworkRecovery();
       _keepAliveController.cancel();
+      _persistPositionThrottled(event.position);
       _maybeTriggerPredictiveNextPrefetch(
         position: event.position,
         duration: effectiveDuration,
         isPlaying: true,
       );
-    } else if (!hasError && !_fsm.state.isSwitchingTrack &&
-        event.processingState == 'ready' && !_keepAliveController.isActive) {
+    } else if (((hasError && !willAutoSkip && !willRetryCurrent) ||
+            (!hasError && !_fsm.state.isSwitchingTrack && event.processingState == 'ready')) &&
+        !_keepAliveController.isActive) {
       _keepAliveController.arm();
     }
 
     final eng = _engine;
-    if (_stateProjector.shouldBroadcastPlaybackState(event,
-        effectivePlaying: effectivePlaying, isJamesDsp: eng is JamesDspEngineAdapter, hasError: hasError)) {
+    final activeSpeed = eng is JustAudioEngineAdapter ? eng.player.speed : soundEffects.state.speed;
+    if (_stateProjector.shouldBroadcastPlaybackState(
+      event,
+      effectivePlaying: effectivePlaying,
+      isJamesDsp: eng is JamesDspEngineAdapter,
+      hasError: hasError,
+      speed: activeSpeed,
+      queueIndex: failedIdx,
+    )) {
       playbackState.add(_stateProjector.buildPlaybackState(
         current: playbackState.value, event: event, effectivePlaying: effectivePlaying,
         isSwitchingTrack: _fsm.state.isSwitchingTrack,
-        speed: eng is JustAudioEngineAdapter ? eng.player.speed : soundEffects.state.speed,
+        speed: activeSpeed,
         queueIndex: failedIdx,
       ));
     }
 
     if (hasError) {
-      if (willAutoSkip) {
+      if (willRetryCurrent) {
+        unawaited(_recoverCurrentTrack(
+          index: failedIdx,
+          resumePosition: event.position,
+        ));
+      } else if (willAutoSkip) {
         _trackLoader.scheduleAutoSkip(
           failedIdx: failedIdx, nextIdx: nextIdxOnError,
           generation: _fsm.state.switchGeneration, delay: const Duration(milliseconds: 200),
@@ -427,6 +588,21 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
     _resetPredictivePrefetch();
     _queueController.cycleLoopMode();
     _emit(_snapshot.copyWith(loopMode: _queueController.loopMode));
+    _prefetchIfActive();
+  }
+
+  /// Explicitly retries the current track (bypassing negative cache), used by UI retry buttons.
+  Future<void> retryCurrentTrack() async {
+    _clearPendingNetworkRecovery();
+    _midPlaybackRetryKey = null;
+    if (_queueController.currentIndex >= 0) {
+      await _trackLoader.loadAndPlayIndex(
+        _queueController.currentIndex,
+        allowNegativeCache: false,
+        resumePosition: _snapshot.position > Duration.zero ? _snapshot.position : null,
+      );
+      unawaited(_applyNormalizedPlaybackVolume());
+    }
   }
 
   Future<void> _handleTrackCompleted() async {
@@ -441,6 +617,8 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
 
   @override
   Future<void> play() async {
+    _clearPendingNetworkRecovery();
+    _sessionCoordinator.clearPendingInterruptionResume();
     _keepAliveController.cancel();
     await _engineReady.future;
     final phase = _fsm.state.phase;
@@ -453,12 +631,19 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
           resumePosition: pending > Duration.zero ? pending : null);
       return;
     }
+    final focusGranted = await _sessionCoordinator.activate();
+    if (!focusGranted || _disposed) return;
     _keepAliveController.clearPendingResume();
+    if (phase == MobilePlaybackPhase.completed) {
+      await _engine?.seek(Duration.zero);
+    }
     await _engine?.play();
   }
 
   @override
   Future<void> pause() async {
+    _clearPendingNetworkRecovery();
+    _sessionCoordinator.clearPendingInterruptionResume();
     _keepAliveController.arm();
     await _engineReady.future;
     final eng = _engine;
@@ -467,8 +652,10 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
     final curTrack = _queueController.currentTrack;
     if (pos > Duration.zero && curTrack != null) {
       _keepAliveController.recordPendingResume(curTrack.id, pos);
+      _persistQueuePosition(curTrack.id, pos);
+    } else if (curTrack != null) {
+      _persistQueuePosition(curTrack.id, Duration.zero);
     }
-    db.setSetting('queue_position_ms', pos.inMilliseconds.toString());
     await eng.pause();
   }
 
@@ -515,6 +702,7 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
 
   @override
   Future<void> stop() async {
+    _clearPendingNetworkRecovery();
     _resetPredictivePrefetch();
     _keepAliveController.cancel();
     _keepAliveController.clearPendingResume();
@@ -522,12 +710,14 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
     _fsm.markStopped();
     _stateProjector.reset();
     try { await _engine?.stop(); } catch (_) {}
+    await _sessionCoordinator.deactivate();
     try { await super.stop(); } catch (_) {}
     await _keepAlive.releaseForegroundService();
   }
 
   Future<void> disposeHandler() async {
     _disposed = true;
+    _clearPendingNetworkRecovery();
     _resetPredictivePrefetch();
     _keepAliveController.dispose();
     _trackLoader.cancelActive('disposed');
@@ -535,6 +725,8 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
     _engineSub = null;
     await _fxSub?.cancel();
     _fxSub = null;
+    await _networkSub?.cancel();
+    _networkSub = null;
     await _sessionCoordinator.dispose();
     await _jdspAdapter.dispose();
     await _fallbackAdapter.dispose();

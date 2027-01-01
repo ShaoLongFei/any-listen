@@ -180,6 +180,16 @@ class TrackResolver {
         _urlCache.clearUnplayable(track.id);
         cacheProxy.setPinnedKey(key);
         onLog?.call('info', '[resolver] cache hit ${track.name} ($q)');
+        // Preserve 0ms instant start on cached tier, while quietly upgrading to user's
+        // preferred higher quality in the background when network permits.
+        final targetQuality = effectiveNetworkQuality(preferred: userPreferred);
+        if (targetQuality != q) {
+          _warmup.scheduleSilentQualityUpgrade(
+            track,
+            cachedQuality: q,
+            targetQuality: targetQuality,
+          );
+        }
         return ResolvedPlayableMedia(
           uri: Uri.file(completeFile.path), cacheKey: key, quality: q,
           fromCache: true, localFile: completeFile, sourceName: '本地缓存',
@@ -264,8 +274,12 @@ class TrackResolver {
     }
   }
 
-  void prefetchUpcoming(List<MusicTrack> queue, int currentIndex) =>
-      _warmup.prefetchUpcoming(queue, currentIndex);
+  void prefetchUpcoming(
+    List<MusicTrack> queue,
+    int currentIndex, {
+    List<MusicTrack>? upcomingOverride,
+  }) =>
+      _warmup.prefetchUpcoming(queue, currentIndex, upcomingOverride: upcomingOverride);
 
   void warmPredictiveNext(MusicTrack track) => _warmup.warmPredictiveNext(track);
 

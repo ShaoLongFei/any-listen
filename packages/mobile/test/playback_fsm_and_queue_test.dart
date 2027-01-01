@@ -11,6 +11,7 @@ import 'package:koda_mobile/core/player/pause_keep_alive_controller.dart';
 import 'package:koda_mobile/core/player/playback_engine_adapter.dart';
 import 'package:koda_mobile/core/player/playback_fsm.dart';
 import 'package:koda_mobile/core/player/playback_queue_controller.dart';
+import 'package:koda_mobile/core/player/playback_state_projector.dart';
 import 'package:koda_mobile/core/player/track_resolver.dart';
 import 'package:koda_mobile/core/sources/lx_source_sandbox.dart';
 import 'package:koda_mobile/core/sources/source_racer.dart';
@@ -850,6 +851,141 @@ void main() {
       expect(events, hasLength(3));
       expect(events.last.processingState, 'completed');
       expect(events.last.sourceSeq, 2);
+    });
+  });
+
+  group('Playback UX regression guards', () {
+    test('MobilePlaybackFsm.markErrorIdle exits loading deadlock on terminal error', () {
+      final fsm = MobilePlaybackFsm();
+      final gen = fsm.beginTrackSwitch();
+      final seq = fsm.nextSourceSeq();
+      fsm.markLoadingSource(generation: gen, sourceSeq: seq);
+      fsm.finishTrackSwitch(gen, scheduledAutoSkip: false, keepLoading: true);
+      expect(fsm.state.phase, MobilePlaybackPhase.loading);
+      expect(fsm.state.isSwitchingTrack, isTrue);
+
+      fsm.markErrorIdle();
+      expect(fsm.state.phase, MobilePlaybackPhase.idle);
+      expect(fsm.state.isSwitchingTrack, isFalse);
+    });
+
+    test('PlaybackStateProjector suppresses steady 200ms JamesDSP ticks and broadcasts on seek/speed/buffer jump', () {
+      final projector = PlaybackStateProjector();
+      final t0 = DateTime(2027, 1, 1, 12, 0, 0);
+      final initial = const NormalizedEngineEvent(
+        playing: true,
+        processingState: 'ready',
+        position: Duration(seconds: 10),
+        bufferedPosition: Duration(seconds: 30),
+        duration: Duration(minutes: 3),
+        sourceSeq: 1,
+      );
+      expect(
+        projector.shouldBroadcastPlaybackState(
+          initial,
+          effectivePlaying: true,
+          isJamesDsp: true,
+          hasError: false,
+          speed: 1.0,
+          queueIndex: 0,
+          now: t0,
+        ),
+        isTrue,
+      );
+      projector.buildPlaybackState(
+        current: PlaybackState(),
+        event: initial,
+        effectivePlaying: true,
+        isSwitchingTrack: false,
+        speed: 1.0,
+        queueIndex: 0,
+        now: t0,
+      );
+
+      // 200ms later, position advanced 200ms steadily -> MUST NOT broadcast!
+      final steadyTick = const NormalizedEngineEvent(
+        playing: true,
+        processingState: 'ready',
+        position: Duration(milliseconds: 10200),
+        bufferedPosition: Duration(milliseconds: 30500),
+        duration: Duration(minutes: 3),
+        sourceSeq: 1,
+      );
+      expect(
+        projector.shouldBroadcastPlaybackState(
+          steadyTick,
+          effectivePlaying: true,
+          isJamesDsp: true,
+          hasError: false,
+          speed: 1.0,
+          queueIndex: 0,
+          now: t0.add(const Duration(milliseconds: 200)),
+        ),
+        isFalse,
+      );
+
+      // User seeks +15s -> MUST broadcast!
+      final seekTick = const NormalizedEngineEvent(
+        playing: true,
+        processingState: 'ready',
+        position: Duration(seconds: 25),
+        bufferedPosition: Duration(seconds: 30),
+        duration: Duration(minutes: 3),
+        sourceSeq: 1,
+      );
+      expect(
+        projector.shouldBroadcastPlaybackState(
+          seekTick,
+          effectivePlaying: true,
+          isJamesDsp: true,
+          hasError: false,
+          speed: 1.0,
+          queueIndex: 0,
+          now: t0.add(const Duration(milliseconds: 400)),
+        ),
+        isTrue,
+      );
+    });
+
+    test('PlaybackQueueController.peekUpcomingTracks honors shuffle bag and returns empty on singleLoop', () {
+      final tmpDir = Directory.systemTemp.createTempSync('koda_peek_upcoming_');
+      addTearDown(() => tmpDir.deleteSync(recursive: true));
+      final db = MobileDatabase.open('${tmpDir.path}/q.sqlite');
+      addTearDown(db.close);
+
+      final qc = PlaybackQueueController(db: db, rng: Random(7));
+      final tracks = [for (var i = 0; i < 6; i++) _track(i)];
+
+      qc.seedForTest(tracks, currentIndex: 0, loopMode: PlaybackLoopMode.singleLoop);
+      expect(qc.peekUpcomingTracks(5), isEmpty);
+
+      qc.seedForTest(tracks, currentIndex: 0, loopMode: PlaybackLoopMode.shuffle);
+      final peeked = qc.peekUpcomingTracks(3);
+      expect(peeked, hasLength(3));
+      final firstNextIdx = qc.resolveNextIndex();
+      expect(peeked.first.id, tracks[firstNextIdx].id);
+    });
+
+    test('LyricData.parseLrc matches skewed translations/romanizations within 300ms and applies [offset:]', () {
+      const raw = '''
+[offset:200]
+[00:10.00]Hello world
+[00:20.50]Second line
+''';
+      const tRaw = '''
+[00:10.12]你好世界
+[00:20.38]第二行
+''';
+      const rRaw = '''
+[00:10.05]ha lo wo ru do
+''';
+      final lines = LyricData.parseLrc(raw, tRaw, rRaw);
+      expect(lines, hasLength(2));
+      expect(lines[0].time, const Duration(milliseconds: 10200));
+      expect(lines[0].translation, '你好世界');
+      expect(lines[0].romanization, 'ha lo wo ru do');
+      expect(lines[1].translation, '第二行');
+      expect(lines[1].romanization, isNull);
     });
   });
 }
