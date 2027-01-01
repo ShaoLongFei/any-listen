@@ -123,6 +123,7 @@ class FastHttpPool {
 
   static const List<String> _dnsWarmHosts = [
     'www2.kugou.kugou.com',
+    'everydayrec.service.kugou.com',
     'mobilecdn.kugou.com',
     'imge.kugou.com',
     'music.163.com',
@@ -135,7 +136,6 @@ class FastHttpPool {
   ];
 
   static const List<String> _preconnectOrigins = [
-    'http://www2.kugou.kugou.com/',
     'https://m-api.ceseet.me/',
     'https://musicserver.haitangw.cc/',
   ];

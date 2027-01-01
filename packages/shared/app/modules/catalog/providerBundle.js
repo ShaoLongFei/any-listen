@@ -4960,25 +4960,31 @@ export function initOnlineMetadataProvider(api) {
 	};
 	var filterInfoHotTag$2 = (rawData) => {
 		const result = [];
-		if (rawData.status !== 1) return result;
+		if (!rawData || rawData.status !== 1 || !rawData.data || typeof rawData.data !== "object") return result;
 		for (const key of Object.keys(rawData.data)) {
 			const tag = rawData.data[key];
+			if (!tag || tag.special_id == null || !tag.special_name) continue;
 			result.push({
-				id: tag.special_id,
-				name: tag.special_name
+				id: String(tag.special_id),
+				name: String(tag.special_name)
 			});
 		}
 		return result;
 	};
 	var filterTagInfo$3 = (tagMap) => {
 		const result = [];
-		for (const name of Object.keys(tagMap)) result.push({
-			name,
-			list: tagMap[name].data.map((tag) => ({
-				id: String(tag.id),
-				name: tag.name
-			}))
-		});
+		if (!tagMap || typeof tagMap !== "object") return result;
+		for (const name of Object.keys(tagMap)) {
+			const rawList = tagMap[name]?.data;
+			if (!Array.isArray(rawList) || !rawList.length) continue;
+			const list = rawList
+				.filter((tag) => tag && tag.id != null && tag.name)
+				.map((tag) => ({
+					id: String(tag.id),
+					name: String(tag.name)
+				}));
+			if (list.length) result.push({ name, list });
+		}
 		return result;
 	};
 	var filterList$4 = (rawData) => {
@@ -5021,6 +5027,23 @@ export function initOnlineMetadataProvider(api) {
 		if (statusCode !== 200 || body.status !== 1) throw new Error("get songlist recommend failed");
 		return filterList$4(body.data.special_list);
 	};
+	var kgInfoInFlight = new Map();
+	var fetchKgInfo = async (tagId) => {
+		const key = tagId ? String(tagId) : "";
+		const existing = kgInfoInFlight.get(key);
+		if (existing) return existing;
+		const promise = (async () => {
+			const { body, statusCode } = await request(getInfoUrl(tagId));
+			if (statusCode !== 200 || !body || body.status !== 1 || !body.data) {
+				throw new Error("kg getInfo failed");
+			}
+			return body.data;
+		})().finally(() => {
+			kgInfoInFlight.delete(key);
+		});
+		kgInfoInFlight.set(key, promise);
+		return promise;
+	};
 	var currentListInfo = {
 		tagId: null,
 		total: 0,
@@ -5031,11 +5054,10 @@ export function initOnlineMetadataProvider(api) {
 			total: currentListInfo.total,
 			limit: currentListInfo.limit
 		};
-		const { body, statusCode } = await request(getInfoUrl(tagId));
-		if (statusCode !== 200 || body.status !== 1) throw new Error("kg getListInfo failed");
+		const data = await fetchKgInfo(tagId);
 		currentListInfo.tagId = tagId;
-		currentListInfo.total = body.data.params.total;
-		currentListInfo.limit = body.data.params.pagesize;
+		currentListInfo.total = Number(data.params?.total ?? 0);
+		currentListInfo.limit = Number(data.params?.pagesize ?? 30);
 		return {
 			total: currentListInfo.total,
 			limit: currentListInfo.limit
@@ -5048,24 +5070,29 @@ export function initOnlineMetadataProvider(api) {
 		}));
 	};
 	var getTags$4 = async () => {
-		const { body, statusCode } = await request(getInfoUrl());
-		if (statusCode !== 200 || body.status !== 1) throw new Error("kg getTags failed");
+		const data = await fetchKgInfo();
+		const tags = filterTagInfo$3(data.tagids);
+		const hotTags = filterInfoHotTag$2(data.hotTag);
+		if (!tags.length && !hotTags.length) throw new Error("kg getTags empty");
 		return {
-			tags: filterTagInfo$3(body.data.tagids),
-			hotTags: filterInfoHotTag$2(body.data.hotTag)
+			tags,
+			hotTags
 		};
 	};
 	var getList$10 = async (sortId, tagId, page) => {
 		const [list, listInfo, recommendList] = await Promise.all([
 			getSongList(sortId, tagId, page),
-			getListInfo(tagId),
-			!tagId && page === 1 && sortId === pageInfo$11.sortList[0].id ? getSongListRecommend() : Promise.resolve(null)
+			getListInfo(tagId).catch(() => ({
+				total: currentListInfo.total || 0,
+				limit: currentListInfo.limit || 30
+			})),
+			!tagId && page === 1 && sortId === pageInfo$11.sortList[0].id ? getSongListRecommend().catch(() => null) : Promise.resolve(null)
 		]);
-		if (recommendList) list.unshift(...recommendList);
+		if (Array.isArray(recommendList) && recommendList.length) list.unshift(...recommendList);
 		return {
 			list,
-			total: listInfo.total,
-			limit: listInfo.limit,
+			total: listInfo.total || list.length,
+			limit: listInfo.limit || 30,
 			page
 		};
 	};

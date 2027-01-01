@@ -264,3 +264,74 @@ test('BuiltInCatalog falls back to c.y.qq.com client_search_cp when tx desktop s
   assert.equal(seenUrls.length, 1)
   assert.ok(seenUrls[0].includes('c.y.qq.com/soso/fcgi-bin/client_search_cp'))
 })
+
+test('BuiltInCatalog degrades gracefully when kg recommend songlist fails or hotTag is malformed', async () => {
+  const catalog = createBuiltInCatalog({
+    getLocale: () => 'zh-cn',
+    logcat: { info: () => {}, warn: () => {}, error: () => {} },
+    requestFn: (async (url: string) => {
+      if (url.includes('everydayrec.service.kugou.com/guess_special_recommend')) {
+        throw new Error('recommend endpoint timeout')
+      }
+      if (url.includes('getSpecial?is_ajax=1')) {
+        return {
+          statusCode: 200,
+          headers: {},
+          body: {
+            status: 1,
+            special_db: [
+              {
+                specialid: 12345,
+                nickname: '酷狗编辑',
+                specialname: '华语精选',
+                publishtime: '2026-01-01',
+                imgurl: 'http://imge.kugou.com/soft/collection/400/20260101/test.jpg',
+                intro: '精选歌单',
+                play_count: 10000,
+              },
+            ],
+          },
+        }
+      }
+      if (url.includes('getSpecial?is_smarty=1')) {
+        return {
+          statusCode: 200,
+          headers: {},
+          body: {
+            status: 1,
+            data: {
+              params: { total: 100, pagesize: 30 },
+              hotTag: null,
+              tagids: {
+                主题: {
+                  data: [{ id: 12, name: '经典' }],
+                },
+              },
+            },
+          },
+        }
+      }
+      throw new Error(`Unexpected URL: ${url}`)
+    }) as any,
+  })
+
+  const songlists = await catalog.resourceAction('songlist', {
+    extensionId: CATALOG_EXTENSION_ID,
+    source: 'kg',
+    sort: '5',
+    tag: '',
+    page: 1,
+    limit: 24,
+  })
+  assert.equal(songlists.list.length, 1)
+  assert.equal(songlists.list[0].id, 'id_12345')
+
+  const tags = await catalog.resourceAction('songlistTags', {
+    extensionId: CATALOG_EXTENSION_ID,
+    source: 'kg',
+  })
+  assert.equal(tags.hotTags.length, 0)
+  assert.equal(tags.tags.length, 1)
+  assert.equal(tags.tags[0].name, '主题')
+  assert.equal(tags.tags[0].list[0].id, '12')
+})

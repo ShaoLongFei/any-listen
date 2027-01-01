@@ -39,11 +39,78 @@ class _SonglistsScreenState extends ConsumerState<SonglistsScreen> {
   int _page = 1;
   bool _loading = false;
   bool _loadingMore = false;
+  bool _loadingTags = false;
   String? _error;
   List<SonglistSummary> _items = const [];
 
+  Future<void> _loadSorts(MusicPlatform platform) async {
+    final catalog = ref.read(mobileServicesProvider).catalog;
+    try {
+      final sorts = await catalog.getSonglistSorts(platform.id);
+      if (!mounted || _loadedPlatform != platform || sorts.isEmpty) return;
+      setState(() {
+        _sorts = sorts;
+        if (!_sorts.any((s) => s.id == _selectedSortId)) {
+          _selectedSortId = _sorts.first.id;
+        }
+      });
+    } catch (_) {}
+  }
+
+  Future<bool> _loadTags(MusicPlatform platform, {bool forceRefresh = false}) async {
+    final catalog = ref.read(mobileServicesProvider).catalog;
+    if (mounted && _loadedPlatform == platform) {
+      setState(() => _loadingTags = true);
+    }
+    try {
+      final tagCatalog = await catalog.getSonglistTagCatalog(
+        platform.id,
+        forceRefresh: forceRefresh,
+      );
+      if (!mounted || _loadedPlatform != platform) return false;
+      final fetchedHasTags = tagCatalog.hotTags.isNotEmpty || tagCatalog.groups.isNotEmpty;
+      setState(() {
+        if (fetchedHasTags) {
+          _hotTags = tagCatalog.hotTags;
+          _tagGroups = tagCatalog.groups;
+        }
+        _loadingTags = false;
+      });
+      return fetchedHasTags || _hotTags.isNotEmpty || _tagGroups.isNotEmpty;
+    } catch (_) {
+      if (mounted && _loadedPlatform == platform) {
+        setState(() => _loadingTags = false);
+      }
+      return _hotTags.isNotEmpty || _tagGroups.isNotEmpty;
+    }
+  }
+
+  Future<void> _handleTagButtonTap(MusicPlatform platform) async {
+    if (_hotTags.isNotEmpty || _tagGroups.isNotEmpty) {
+      _openTagPicker(platform);
+      return;
+    }
+    if (_loadingTags) return;
+    final ok = await _loadTags(platform, forceRefresh: true);
+    if (!mounted || _loadedPlatform != platform) return;
+    if (ok) {
+      _openTagPicker(platform);
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('标签加载失败，请稍后重试'),
+          duration: Duration(seconds: 2),
+        ),
+      );
+    }
+  }
+
   Future<void> _loadInitial(MusicPlatform platform, {bool force = false}) async {
-    if (!force && _loadedPlatform == platform && (_items.isNotEmpty || _loading)) {
+    final samePlatform = _loadedPlatform == platform;
+    if (!force && samePlatform && (_items.isNotEmpty || _loading)) {
+      if (_hotTags.isEmpty && _tagGroups.isEmpty && !_loadingTags) {
+        unawaited(_loadTags(platform));
+      }
       return;
     }
     _loadedPlatform = platform;
@@ -55,48 +122,49 @@ class _SonglistsScreenState extends ConsumerState<SonglistsScreen> {
     _selectedSortId = initialSortId;
 
     final snapItems = force ? null : catalog.peekSonglists(platform.id, sortId: initialSortId);
-    final snapSorts = force ? null : catalog.peekSonglistSorts(platform.id);
-    final snapTags = force ? null : catalog.peekSonglistTagCatalog(platform.id);
+    final snapSorts = catalog.peekSonglistSorts(platform.id);
+    final snapTags = catalog.peekSonglistTagCatalog(platform.id);
     final hasSnapshot = snapItems != null && snapItems.isNotEmpty;
 
     setState(() {
       _loading = !hasSnapshot;
       _error = null;
-      _sorts = snapSorts ?? const [];
+      if (snapSorts != null && snapSorts.isNotEmpty) {
+        _sorts = snapSorts;
+      } else if (!samePlatform) {
+        _sorts = const [];
+      }
       if (_sorts.isNotEmpty && !_sorts.any((s) => s.id == _selectedSortId)) {
         _selectedSortId = _sorts.first.id;
       }
-      _hotTags = snapTags?.hotTags ?? const [];
-      _tagGroups = snapTags?.groups ?? const [];
-      _items = snapItems ?? const [];
+      if (snapTags != null && (snapTags.hotTags.isNotEmpty || snapTags.groups.isNotEmpty)) {
+        _hotTags = snapTags.hotTags;
+        _tagGroups = snapTags.groups;
+      } else if (!samePlatform) {
+        _hotTags = const [];
+        _tagGroups = const [];
+      }
+      if (!samePlatform || hasSnapshot) {
+        _items = snapItems ?? const [];
+      }
     });
 
-    try {
-      // Run sorts, tag catalog, and first-page songlists all in parallel (deduped with startup prewarm)!
-      final results = await Future.wait([
-        catalog.getSonglistSorts(platform.id),
-        catalog.getSonglistTagCatalog(platform.id),
-        catalog.getSonglists(
-          source: platform.id,
-          sortId: initialSortId,
-          tagId: '',
-          page: 1,
-          limit: 24,
-          forceRefresh: force,
-        ),
-      ]);
-      if (!mounted || _loadedPlatform != platform) return;
+    // Decouple sorts, tag catalog, and songlist grid so a slow/failed songlist request
+    // (e.g. Kugou recommend endpoint hiccup) never blocks or drops loaded tags.
+    unawaited(_loadSorts(platform));
+    unawaited(_loadTags(platform, forceRefresh: force));
 
-      final sorts = results[0] as List<_TagItem>;
-      final tagCatalog = results[1] as ({List<_TagItem> hotTags, List<_TagGroup> groups});
-      final items = results[2] as List<SonglistSummary>;
+    try {
+      final items = await catalog.getSonglists(
+        source: platform.id,
+        sortId: initialSortId,
+        tagId: '',
+        page: 1,
+        limit: 24,
+        forceRefresh: force,
+      );
+      if (!mounted || _loadedPlatform != platform) return;
       setState(() {
-        _sorts = sorts;
-        if (sorts.isNotEmpty && !sorts.any((s) => s.id == _selectedSortId)) {
-          _selectedSortId = sorts.first.id;
-        }
-        _hotTags = tagCatalog.hotTags;
-        _tagGroups = tagCatalog.groups;
         _items = items;
         _loading = false;
       });
@@ -363,6 +431,7 @@ class _SonglistsScreenState extends ConsumerState<SonglistsScreen> {
                     builder: (ctx) {
                       final cs = Theme.of(ctx).colorScheme;
                       final active = _selectedTagId.isNotEmpty;
+                      final waitingTags = !hasTags && _loadingTags;
                       return FilledButton.tonalIcon(
                         style: FilledButton.styleFrom(
                           backgroundColor: active ? cs.primaryContainer : cs.surfaceContainerHigh,
@@ -370,8 +439,17 @@ class _SonglistsScreenState extends ConsumerState<SonglistsScreen> {
                           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                           minimumSize: const Size(0, 34),
                         ),
-                        onPressed: hasTags ? () => _openTagPicker(platform) : null,
-                        icon: const Icon(Icons.tune_rounded, size: 15),
+                        onPressed: () => _handleTagButtonTap(platform),
+                        icon: waitingTags
+                            ? SizedBox(
+                                width: 13,
+                                height: 13,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 1.8,
+                                  color: cs.onSurfaceVariant,
+                                ),
+                              )
+                            : const Icon(Icons.tune_rounded, size: 15),
                         label: ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 80),
                           child: Text(

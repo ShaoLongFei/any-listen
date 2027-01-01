@@ -703,8 +703,26 @@ class CatalogEngine {
 
   static String _translateSortLabel(String raw) => _sortLabelMap[raw.trim()] ?? raw;
 
-  List<({String id, String name})>? peekSonglistSorts(String source) =>
-      _getCached<List<({String id, String name})>>('songlistSorts::$source');
+  List<({String id, String name})>? peekSonglistSorts(String source) {
+    final key = 'songlistSorts::$source';
+    final mem = _getCached<List<({String id, String name})>>(key);
+    if (mem != null) return mem;
+    final raw = _db?.getCatalogSnapshot(key);
+    if (raw == null) return null;
+    try {
+      final list = (jsonDecode(raw) as List)
+          .whereType<Map>()
+          .map((m) => (
+                id: m['id']?.toString() ?? '',
+                name: m['name']?.toString() ?? '',
+              ))
+          .where((s) => s.id.isNotEmpty && s.name.isNotEmpty)
+          .toList();
+      return list.isEmpty ? null : list;
+    } catch (_) {
+      return null;
+    }
+  }
 
   Future<List<({String id, String name})>> getSonglistSorts(String source) async {
     final cacheKey = 'songlistSorts::$source';
@@ -725,79 +743,140 @@ class CatalogEngine {
               .toList();
           if (list.isNotEmpty) {
             _putCached(cacheKey, list);
+            _db?.saveCatalogSnapshot(
+              cacheKey,
+              jsonEncode(list.map((s) => {'id': s.id, 'name': s.name}).toList()),
+            );
             return list;
           }
         }
-      } catch (_) {}
+      } catch (e) {
+        _onLog?.call('warn', '[catalog] songlistSorts($source) failed: $e');
+      }
+      final persisted = peekSonglistSorts(source);
+      if (persisted != null && persisted.isNotEmpty) return persisted;
       final fallbackId = defaultSortIdSync(source);
       return [(id: fallbackId, name: '最热')];
     });
   }
 
+  static ({
+    List<({String id, String name})> hotTags,
+    List<({String name, List<({String id, String name})> list})> groups,
+  }) _parseSonglistTagPayload(dynamic raw) {
+    if (raw is! Map) {
+      return (
+        hotTags: const <({String id, String name})>[],
+        groups: const <({String name, List<({String id, String name})> list})>[],
+      );
+    }
+
+    List<({String id, String name})> parseItems(dynamic input) {
+      if (input is! List) return const [];
+      return input
+          .whereType<Map>()
+          .map((m) => (
+                id: m['id']?.toString() ?? '',
+                name: m['name']?.toString() ?? '',
+              ))
+          .where((t) => t.id.isNotEmpty && t.name.isNotEmpty)
+          .toList();
+    }
+
+    final hotTags = parseItems(raw['hotTags']);
+    final groups = <({String name, List<({String id, String name})> list})>[];
+    final rawGroups = raw['tags'] ?? raw['groups'];
+    if (rawGroups is List) {
+      for (final g in rawGroups.whereType<Map>()) {
+        final name = g['name']?.toString() ?? '';
+        final items = parseItems(g['list']);
+        if (name.isNotEmpty && items.isNotEmpty) {
+          groups.add((name: name, list: items));
+        }
+      }
+    }
+    return (hotTags: hotTags, groups: groups);
+  }
+
   ({
     List<({String id, String name})> hotTags,
     List<({String name, List<({String id, String name})> list})> groups,
-  })? peekSonglistTagCatalog(String source) => _getCached<({
-        List<({String id, String name})> hotTags,
-        List<({String name, List<({String id, String name})> list})> groups,
-      })>('songlistTags::$source');
+  })? _readPersistedSonglistTags(String cacheKey) {
+    final raw = _db?.getCatalogSnapshot(cacheKey);
+    if (raw == null) return null;
+    try {
+      final parsed = _parseSonglistTagPayload(jsonDecode(raw));
+      if (parsed.hotTags.isEmpty && parsed.groups.isEmpty) return null;
+      return parsed;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  ({
+    List<({String id, String name})> hotTags,
+    List<({String name, List<({String id, String name})> list})> groups,
+  })? peekSonglistTagCatalog(String source) {
+    final key = 'songlistTags::$source';
+    final mem = _getCached<({
+      List<({String id, String name})> hotTags,
+      List<({String name, List<({String id, String name})> list})> groups,
+    })>(key);
+    if (mem != null) return mem;
+    return _readPersistedSonglistTags(key);
+  }
 
   Future<({
     List<({String id, String name})> hotTags,
     List<({String name, List<({String id, String name})> list})> groups,
-  })> getSonglistTagCatalog(String source) async {
+  })> getSonglistTagCatalog(String source, {bool forceRefresh = false}) async {
     final cacheKey = 'songlistTags::$source';
-    final cached = _getCached<({
-      List<({String id, String name})> hotTags,
-      List<({String name, List<({String id, String name})> list})> groups,
-    })>(cacheKey);
-    if (cached != null) return cached;
+    if (!forceRefresh) {
+      final cached = _getCached<({
+        List<({String id, String name})> hotTags,
+        List<({String name, List<({String id, String name})> list})> groups,
+      })>(cacheKey);
+      if (cached != null) return cached;
+    }
 
     return _dedup(cacheKey, () async {
-      try {
-        final raw = await invokeRaw('songlistTags', {'source': source});
-        if (raw is! Map) {
-          return (
-            hotTags: const <({String id, String name})>[],
-            groups: const <({String name, List<({String id, String name})> list})>[],
-          );
+      Object? lastError;
+      for (var attempt = 0; attempt < 2; attempt++) {
+        if (attempt > 0) {
+          await Future<void>.delayed(const Duration(milliseconds: 250));
+          if (_disposed) break;
         }
-
-        List<({String id, String name})> parseItems(dynamic input) {
-          if (input is! List) return const [];
-          return input
-              .whereType<Map>()
-              .map((m) => (
-                    id: m['id']?.toString() ?? '',
-                    name: m['name']?.toString() ?? '',
-                  ))
-              .where((t) => t.id.isNotEmpty && t.name.isNotEmpty)
-              .toList();
-        }
-
-        final hotTags = parseItems(raw['hotTags']);
-        final groups = <({String name, List<({String id, String name})> list})>[];
-        final rawGroups = raw['tags'];
-        if (rawGroups is List) {
-          for (final g in rawGroups.whereType<Map>()) {
-            final name = g['name']?.toString() ?? '';
-            final items = parseItems(g['list']);
-            if (name.isNotEmpty && items.isNotEmpty) {
-              groups.add((name: name, list: items));
-            }
+        try {
+          final raw = await invokeRaw('songlistTags', {'source': source});
+          final result = _parseSonglistTagPayload(raw);
+          if (result.hotTags.isNotEmpty || result.groups.isNotEmpty) {
+            _putCached(cacheKey, result);
+            _db?.saveCatalogSnapshot(
+              cacheKey,
+              jsonEncode({
+                'hotTags': result.hotTags.map((t) => {'id': t.id, 'name': t.name}).toList(),
+                'tags': result.groups
+                    .map((g) => {
+                          'name': g.name,
+                          'list': g.list.map((t) => {'id': t.id, 'name': t.name}).toList(),
+                        })
+                    .toList(),
+              }),
+            );
+            return result;
           }
+          lastError = StateError('empty songlistTags payload');
+        } catch (e) {
+          lastError = e;
         }
-        final result = (hotTags: hotTags, groups: groups);
-        if (hotTags.isNotEmpty || groups.isNotEmpty) {
-          _putCached(cacheKey, result);
-        }
-        return result;
-      } catch (_) {
-        return (
-          hotTags: const <({String id, String name})>[],
-          groups: const <({String name, List<({String id, String name})> list})>[],
-        );
       }
+      _onLog?.call('warn', '[catalog] songlistTags($source) failed after retry: $lastError');
+      final persisted = _readPersistedSonglistTags(cacheKey);
+      if (persisted != null) return persisted;
+      return (
+        hotTags: const <({String id, String name})>[],
+        groups: const <({String name, List<({String id, String name})> list})>[],
+      );
     });
   }
 
