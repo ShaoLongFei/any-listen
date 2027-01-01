@@ -275,6 +275,8 @@ void main() {
 
     final footer = find.byKey(const Key('settings_build_footer'));
     await tester.scrollUntilVisible(footer, 260);
+    await tester.ensureVisible(footer);
+    await tester.pumpAndSettle();
     expect(footer, findsOneWidget);
     expect(find.descendant(of: footer, matching: find.textContaining('v1.2.0+120')), findsOneWidget);
     expect(find.descendant(of: footer, matching: find.textContaining('756e7ca')), findsOneWidget);

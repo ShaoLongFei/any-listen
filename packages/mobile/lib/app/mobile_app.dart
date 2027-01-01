@@ -6,10 +6,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/player/background_keepalive.dart';
+import '../core/update/app_update_service.dart';
 import '../features/charts/charts_screen.dart';
 import '../features/discover/discover_screen.dart';
 import '../features/library/library_screen.dart';
 import '../features/player_sheet/mini_player_bar.dart';
+import '../features/settings/app_update_dialogs.dart';
 import '../features/settings/keepalive_oem_guide_dialog.dart';
 import '../features/songlists/songlists_screen.dart';
 import '../theme/app_skin.dart';
@@ -75,6 +77,10 @@ class AnyListenMobileApp extends ConsumerStatefulWidget {
 class _AnyListenMobileAppState extends ConsumerState<AnyListenMobileApp>
     with WidgetsBindingObserver {
   BackgroundKeepAliveService? _keepAlive;
+  AppUpdateService? _appUpdate;
+  Timer? _silentUpdateTimer;
+  bool _silentUpdateDialogOpen = false;
+  bool _installPermissionDialogOpen = false;
 
   @override
   void initState() {
@@ -83,10 +89,12 @@ class _AnyListenMobileAppState extends ConsumerState<AnyListenMobileApp>
     final services = ref.read(mobileServicesProvider);
     final keepAlive = services.keepAlive;
     _keepAlive = keepAlive;
-    keepAlive.isForegroundCheck = () {
+    bool isForeground() {
       final state = WidgetsBinding.instance.lifecycleState;
       return state == null || state == AppLifecycleState.resumed;
-    };
+    }
+
+    keepAlive.isForegroundCheck = isForeground;
     keepAlive.onPromptIntroConsent = (status) async {
       final navCtx = rootNavigatorKey.currentContext;
       if (navCtx == null || !navCtx.mounted) return false;
@@ -97,9 +105,53 @@ class _AnyListenMobileAppState extends ConsumerState<AnyListenMobileApp>
       if (navCtx == null || !navCtx.mounted) return false;
       return showKeepAliveOemGuideDialog(navCtx, status);
     };
+
+    final appUpdate = services.appUpdate;
+    _appUpdate = appUpdate;
+    appUpdate.isForegroundCheck = isForeground;
+    appUpdate.onSilentReadyToPrompt = (manifest, _) async {
+      if (_silentUpdateDialogOpen) return;
+      final navCtx = rootNavigatorKey.currentContext;
+      if (navCtx == null || !navCtx.mounted) return;
+      _silentUpdateDialogOpen = true;
+      try {
+        await showSilentUpdateReadyDialog(
+          navCtx,
+          manifest,
+          onInstall: () => unawaited(appUpdate.triggerInstall()),
+          onSkip: () => appUpdate.skipVersion(manifest.versionCode),
+          onDefer: () => appUpdate.deferPromptForSession(),
+        );
+      } finally {
+        _silentUpdateDialogOpen = false;
+      }
+    };
+    appUpdate.onInstallPermissionRequired = (_) async {
+      if (_installPermissionDialogOpen) return;
+      final navCtx = rootNavigatorKey.currentContext;
+      if (navCtx == null || !navCtx.mounted) {
+        await appUpdate.installer.openInstallPermissionSettings();
+        return;
+      }
+      _installPermissionDialogOpen = true;
+      try {
+        await showInstallPermissionGuideDialog(
+          navCtx,
+          onOpenSettings: () =>
+              unawaited(appUpdate.installer.openInstallPermissionSettings()),
+        );
+      } finally {
+        _installPermissionDialogOpen = false;
+      }
+    };
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       unawaited(keepAlive.runAutoOnboardingOnceIfNeeded(services.db));
+      _silentUpdateTimer = Timer(const Duration(seconds: 4), () {
+        if (!mounted) return;
+        unawaited(appUpdate.runSilentCheckIfNeeded());
+      });
     });
   }
 
@@ -109,15 +161,21 @@ class _AnyListenMobileAppState extends ConsumerState<AnyListenMobileApp>
       final services = ref.read(mobileServicesProvider);
       unawaited(services.keepAlive.runAutoOnboardingOnceIfNeeded(services.db));
       unawaited(services.networkProbe.probeIfStale());
+      unawaited(services.appUpdate.onAppResumed());
     }
   }
 
   @override
   void dispose() {
+    _silentUpdateTimer?.cancel();
+    _silentUpdateTimer = null;
     WidgetsBinding.instance.removeObserver(this);
     _keepAlive?.onPromptIntroConsent = null;
     _keepAlive?.onPromptOemGuide = null;
     _keepAlive?.isForegroundCheck = null;
+    _appUpdate?.onSilentReadyToPrompt = null;
+    _appUpdate?.onInstallPermissionRequired = null;
+    _appUpdate?.isForegroundCheck = null;
     super.dispose();
   }
 

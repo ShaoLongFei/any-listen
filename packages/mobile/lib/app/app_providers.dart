@@ -31,6 +31,8 @@ import '../core/sources/lx_source_sandbox.dart';
 import '../core/sources/source_racer.dart';
 import '../core/sources/source_scorer.dart';
 import '../core/storage/mobile_database.dart';
+import '../core/update/app_update_installer.dart';
+import '../core/update/app_update_service.dart';
 import '../features/widgets/cover_art_image.dart';
 import '../theme/app_skin.dart';
 import '../theme/skin_registry.dart';
@@ -54,6 +56,7 @@ class MobileAppServices {
     required this.diagnostics,
     required this.keepAlive,
     required this.networkProbe,
+    required this.appUpdate,
     this.dbFilePath,
     this.tempDirPath,
   });
@@ -75,6 +78,7 @@ class MobileAppServices {
     CrashDiagnosticsService? diagnostics,
     BackgroundKeepAliveService? keepAlive,
     NetworkProbeService? networkProbe,
+    AppUpdateService? appUpdate,
     String? dbFilePath,
     String? tempDirPath,
   }) {
@@ -99,6 +103,20 @@ class MobileAppServices {
           resolveAudioStream: (_, _, _) async => null,
           isForegroundBusy: () => resolver.isForegroundResolving,
         );
+    final resolvedDiagnostics = diagnostics ?? CrashDiagnosticsService.instance;
+    final resolvedAppUpdate = appUpdate ??
+        AppUpdateService(
+          db: db,
+          updatesDir: Directory(
+            p.join(
+              tempDirPath ?? Directory.systemTemp.path,
+              'any_listen_updates_fallback',
+            ),
+          ),
+          installer: MethodChannelAppUpdateInstaller(useNativeChannel: false),
+          getBuildInfo: resolvedDiagnostics.getBuildInfo,
+          getTransport: () => resolvedProbe.snapshot.transport,
+        );
     return MobileAppServices._(
       db: db,
       catalog: catalog,
@@ -113,9 +131,10 @@ class MobileAppServices {
       downloadService: resolvedDownloadService,
       commentAggregator: commentAggregator ?? CommentAggregator(catalog: catalog),
       soundEffects: soundEffects ?? audioHandler.soundEffects,
-      diagnostics: diagnostics ?? CrashDiagnosticsService.instance,
+      diagnostics: resolvedDiagnostics,
       keepAlive: keepAlive ?? BackgroundKeepAliveService.instance,
       networkProbe: resolvedProbe,
+      appUpdate: resolvedAppUpdate,
       dbFilePath: dbFilePath,
       tempDirPath: tempDirPath,
     );
@@ -139,6 +158,7 @@ class MobileAppServices {
   final CrashDiagnosticsService diagnostics;
   final BackgroundKeepAliveService keepAlive;
   final NetworkProbeService networkProbe;
+  final AppUpdateService appUpdate;
   final String? dbFilePath;
   final String? tempDirPath;
 
@@ -372,6 +392,15 @@ class MobileAppServices {
 
     await downloadService.init();
 
+    final appUpdate = AppUpdateService(
+      db: db,
+      updatesDir: Directory(p.join(appDir.path, 'updates')),
+      installer: MethodChannelAppUpdateInstaller(),
+      getBuildInfo: diagnostics.getBuildInfo,
+      getTransport: () => networkProbe.snapshot.transport,
+      onLog: logFn,
+    );
+
     logFn('info', '[app] Standalone mobile engine initialized (QuickJS + SQLite WAL + Native Audio)');
 
     return MobileAppServices(
@@ -390,6 +419,7 @@ class MobileAppServices {
       soundEffects: soundEffects,
       diagnostics: diagnostics,
       networkProbe: networkProbe,
+      appUpdate: appUpdate,
       dbFilePath: dbPath,
       tempDirPath: cacheDir.path,
     );

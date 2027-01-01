@@ -18,6 +18,7 @@ import '../../theme/skin_background_shell.dart';
 import '../../theme/skin_registry.dart';
 import '../downloads/downloads_screen.dart';
 import '../player_sheet/sound_effect_sheet.dart';
+import 'app_update_card.dart';
 import 'crash_reports_page.dart';
 import 'skin_gallery_section.dart';
 import 'skin_settings_page.dart';
@@ -670,6 +671,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
               ),
             ),
           ],
+
+          const SizedBox(height: 20),
+          const _SectionHeader('应用更新'),
+          AppUpdateCard(
+            service: services.appUpdate,
+            buildInfo: _buildInfo,
+          ),
 
           const SizedBox(height: 20),
           const _SectionHeader('运行诊断'),

@@ -339,10 +339,13 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.scrollUntilVisible(find.text('小米 / HyperOS 省电策略'), 260);
-      await tester.ensureVisible(find.text('小米 / HyperOS 省电策略'));
+      await tester.scrollUntilVisible(find.text('后台播放保活'), 200);
+      await tester.ensureVisible(find.text('后台播放保活'));
       await tester.pumpAndSettle();
       expect(find.text('后台播放保活'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('小米 / HyperOS 省电策略'), 200);
+      await tester.ensureVisible(find.text('小米 / HyperOS 省电策略'));
+      await tester.pumpAndSettle();
       expect(find.text('媒体通知权限'), findsOneWidget);
       expect(find.text('忽略电池优化'), findsOneWidget);
       expect(find.text('小米 / HyperOS 省电策略'), findsOneWidget);

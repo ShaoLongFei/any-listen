@@ -574,6 +574,7 @@ void main() {
       expect(find.text('永久保留，不受清空缓存影响'), findsOneWidget);
 
       // Clear-cache confirmation dialog explicitly states exemption; Cancel leaves cache intact.
+      await tester.scrollUntilVisible(find.text('清空缓存'), -200);
       await tester.ensureVisible(find.text('清空缓存'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('清空缓存'));
