@@ -7,8 +7,8 @@ import {
   GENERIC_ERROR_MESSAGE,
   isActiveTaskStatus,
   MAX_AUTO_RETRIES,
-  parseMusicInfo,
   resolveTrackLyricKey,
+  resolveTrackMusicInfo,
   toFriendlyErrorMessage,
   UNAVAILABLE_ERROR_MESSAGE,
   type ActiveWorker,
@@ -95,7 +95,7 @@ export class DownloadWorker {
       const existingValid = existingSnapshot != null && existingHasFile
       const existingRank = existingValid ? qualityRank(existingSnapshot.actualQuality) : 0
 
-      const track = parseMusicInfo(task.trackJson, existingSnapshot)
+      const track = resolveTrackMusicInfo(task.track, existingSnapshot)
       if (!track) {
         throw new Error(GENERIC_ERROR_MESSAGE)
       }
@@ -148,21 +148,36 @@ export class DownloadWorker {
             totalBytes,
           })
         )
-        await this.scheduler.emitImmediate(scope)
+        this.scheduler.emitEvent(scope, {
+          type: 'task_updated',
+          task: {
+            ...task,
+            status: 'downloading',
+            progressBytes: 0,
+            totalBytes,
+            updatedAt: Date.now(),
+          },
+        })
 
         partPath = path.join(this.deps.filePool.rootDir, `${randomUUID()}.part`)
-        let lastProgressEmit = 0
+        let lastProgressPersist = 0
         let lastBytes = 0
         try {
           lastBytes = await writeTempFileFromStream(resolved.stream, partPath, controller.signal, (bytes) => {
             const now = Date.now()
-            if (now - lastProgressEmit >= this.scheduler.emitThrottleMs) {
-              lastProgressEmit = now
+            if (now - lastProgressPersist >= this.scheduler.emitThrottleMs) {
+              lastProgressPersist = now
               void this.scheduler
                 .runInScope(scope, () => this.deps.db.dlUpdateTaskProgress(task.taskId, bytes, totalBytes))
                 .catch(() => {})
-              this.scheduler.emitThrottled(scope)
             }
+            this.scheduler.emitProgressThrottled(scope, {
+              type: 'task_progress',
+              taskId: task.taskId,
+              trackKey: task.trackKey,
+              progressBytes: bytes,
+              totalBytes,
+            })
           })
           if (controller.signal.aborted) return
           const targetFileKey = buildAudioFileKey(task.trackKey, resolved.actualQuality, resolved.ext)
@@ -221,6 +236,10 @@ export class DownloadWorker {
       // 1) resurrecting isSingle=true after an in-flight removeSingleTracks
       // 2) overwriting a concurrently committed higher-quality file
       const releaseAfterCommit: Array<{ kind: 'audio' | 'covers'; fileKey: string }> = []
+      let committedRecord: Koda.DownloadV2.DownloadedTrackRecord | null = null
+      let completedTaskId: string | null = null
+      let requeuedTask: Koda.DownloadV2.DownloadTaskRecord | null = null
+      let affectedCollectionIds: string[] = []
       await this.scheduler.withScopeMutationLock(scope, async () => {
         const latestTask = (await this.deps.db.dlListTasks()).find((t) => t.trackKey === task.trackKey) ?? null
         const latestExisting = await this.deps.db.dlGetTrack(task.trackKey)
@@ -259,11 +278,23 @@ export class DownloadWorker {
               retryCount: 0,
               errorMessage: null,
             })
+            requeuedTask = {
+              ...latestTask,
+              status: 'queued',
+              progressBytes: 0,
+              totalBytes: 0,
+              retryCount: 0,
+              errorMessage: null,
+              updatedAt: Date.now(),
+            }
           } else {
             for (const colId of latestTask.targetCollections) {
               await this.deps.db.dlUpdateCollectionTrackStatus(colId, task.trackKey, 'completed')
             }
+            affectedCollectionIds = [...latestTask.targetCollections]
             await this.deps.db.dlDeleteTask(latestTask.taskId)
+            completedTaskId = latestTask.taskId
+            committedRecord = await this.deps.db.dlGetTrack(task.trackKey)
           }
           return
         }
@@ -273,7 +304,7 @@ export class DownloadWorker {
         if (fetchedLyric) {
           await this.deps.db.saveDownloadedLyric(lyricKey, fetchedLyric)
         }
-        const replaced = await this.deps.db.dlUpsertTrack({
+        const upsertedRecord: Koda.DownloadV2.DownloadedTrackRecord = {
           trackKey: task.trackKey,
           musicId: lyricKey,
           source: task.source,
@@ -281,8 +312,8 @@ export class DownloadWorker {
           singer: task.singer,
           albumName: track.meta.albumName ?? null,
           interval: track.interval ?? null,
-          trackJson: latestTask.trackJson,
-          isSingle: latestTask.targetSingle,
+          track: latestTask.track,
+          isSingle: latestTask.targetSingle || Boolean(latestExisting?.isSingle),
           requestedQuality: latestTask.requestedQuality,
           actualQuality: downloaded!.actualQuality,
           audioFileKey: downloaded!.audioFileKey,
@@ -291,10 +322,12 @@ export class DownloadWorker {
           coverFileKey: adoptedCoverKey ?? latestExisting?.coverFileKey ?? null,
           coverUrl,
           hasLyric: Boolean(fetchedLyric) || Boolean(latestExisting?.hasLyric),
-          singleAddedAt: latestTask.targetSingle ? now : null,
+          singleAddedAt: latestTask.targetSingle ? now : (latestExisting?.singleAddedAt ?? null),
           downloadedAt: now,
           updatedAt: now,
-        })
+        }
+        const replaced = await this.deps.db.dlUpsertTrack(upsertedRecord)
+        committedRecord = (await this.deps.db.dlGetTrack(task.trackKey)) ?? upsertedRecord
         if (replaced.audioFileKey && replaced.audioFileKey !== downloaded!.audioFileKey) {
           releaseAfterCommit.push({ kind: 'audio', fileKey: replaced.audioFileKey })
         }
@@ -310,21 +343,52 @@ export class DownloadWorker {
             retryCount: 0,
             errorMessage: null,
           })
+          requeuedTask = {
+            ...latestTask,
+            status: 'queued',
+            progressBytes: 0,
+            totalBytes: 0,
+            retryCount: 0,
+            errorMessage: null,
+            updatedAt: now,
+          }
         } else {
           for (const colId of latestTask.targetCollections) {
             await this.deps.db.dlUpdateCollectionTrackStatus(colId, task.trackKey, 'completed')
           }
+          affectedCollectionIds = [...latestTask.targetCollections]
           await this.deps.db.dlDeleteTask(latestTask.taskId)
+          completedTaskId = latestTask.taskId
         }
       })
 
       committed = true
       this.assetTracker.clearMissing(scope, task.trackKey)
+      this.scheduler.clearPendingProgressForTask(scope, task.taskId)
       for (const item of releaseAfterCommit) {
         await this.deps.filePool.release(item.kind, item.fileKey, scope).catch(() => {})
       }
       await this.scheduler.syncAccountActiveFlag(scope, worker.key)
-      await this.scheduler.emitImmediate(scope)
+      if (committedRecord) {
+        const overview = await this.scheduler.runInScope(scope, () => this.deps.db.dlGetOverview())
+        const affectedCollections =
+          affectedCollectionIds.length > 0
+            ? overview.collections.filter((c) => affectedCollectionIds.includes(c.collectionId))
+            : undefined
+        this.scheduler.emitEvent(scope, {
+          type: 'track_completed',
+          record: committedRecord,
+          completedTaskId,
+          totalBytes: overview.totalBytes,
+          downloadedQualities: overview.downloadedQualities,
+          ...(affectedCollections ? { affectedCollections } : {}),
+        })
+        if (requeuedTask) {
+          this.scheduler.emitEvent(scope, { type: 'task_updated', task: requeuedTask })
+        }
+      } else {
+        await this.scheduler.emitOverviewReset(scope)
+      }
     } catch (err) {
       if (partPath) {
         await fs.unlink(partPath).catch(() => {})
@@ -382,7 +446,7 @@ export class DownloadWorker {
       await this.deps.db.dlDeleteTask(latestTask.taskId)
     })
     await this.scheduler.syncAccountActiveFlag(scope, currentWorkerKey)
-    await this.scheduler.emitImmediate(scope)
+    await this.scheduler.emitOverviewReset(scope)
   }
 
   private async handleWorkerFailure(
@@ -394,6 +458,8 @@ export class DownloadWorker {
     const message = toFriendlyErrorMessage(err)
     let scheduledRetryTaskId: string | null = null
     let scheduledRetryAttempt = 0
+    let updatedTask: Koda.DownloadV2.DownloadTaskRecord | null = null
+    let touchedCollections = false
 
     await this.scheduler.withScopeMutationLock(scope, async () => {
       const latestTask = (await this.deps.db.dlListTasks()).find((t) => t.taskId === task.taskId)
@@ -414,6 +480,14 @@ export class DownloadWorker {
         })
         scheduledRetryTaskId = latestTask.taskId
         scheduledRetryAttempt = nextRetry
+        updatedTask = {
+          ...latestTask,
+          status: 'queued',
+          errorMessage: message,
+          retryCount: nextRetry,
+          progressBytes: 0,
+          updatedAt: Date.now(),
+        }
       } else {
         await this.deps.db.dlUpdateTaskStatus(latestTask.taskId, {
           status: 'failed',
@@ -424,6 +498,13 @@ export class DownloadWorker {
           : 'failed'
         for (const colId of latestTask.targetCollections) {
           await this.deps.db.dlUpdateCollectionTrackStatus(colId, latestTask.trackKey, colStatus)
+          touchedCollections = true
+        }
+        updatedTask = {
+          ...latestTask,
+          status: 'failed',
+          errorMessage: message,
+          updatedAt: Date.now(),
         }
       }
     })
@@ -432,7 +513,12 @@ export class DownloadWorker {
       this.scheduler.scheduleRetry(scope, scheduledRetryTaskId, scheduledRetryAttempt)
     }
 
+    this.scheduler.clearPendingProgressForTask(scope, task.taskId)
     await this.scheduler.syncAccountActiveFlag(scope, currentWorkerKey)
-    await this.scheduler.emitImmediate(scope)
+    if (updatedTask && !touchedCollections) {
+      this.scheduler.emitEvent(scope, { type: 'task_updated', task: updatedTask })
+    } else {
+      await this.scheduler.emitOverviewReset(scope)
+    }
   }
 }

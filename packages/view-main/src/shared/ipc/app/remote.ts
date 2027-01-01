@@ -7,7 +7,15 @@ import { extensionState } from '@/modules/extension/store/state'
 
 import { showOpenDialog, showSaveDialog } from '.'
 import { showFileSaveModal, showFileSelectModal } from '../fs/fileSelectModal'
-import { appLogEvent, closeMessageBoxEvent, deeplinkEvent, settingChangedEvent, winShowEvent } from './event'
+import {
+  appLogEvent,
+  audioResolveStageEvent,
+  cacheUpdatedEvent,
+  closeMessageBoxEvent,
+  deeplinkEvent,
+  settingChangedEvent,
+  winShowEvent,
+} from './event'
 
 export default {
   async settingChanged(keys, setting) {
@@ -128,5 +136,11 @@ export default {
   },
   async appLog(type, log) {
     appLogEvent.emit(type, log)
+  },
+  async cacheUpdated(kind) {
+    cacheUpdatedEvent.emit(kind)
+  },
+  async audioResolveStage(traceId, stage) {
+    audioResolveStageEvent.emit(traceId, stage)
   },
 } satisfies Partial<Koda.IPC.ClientIPC>

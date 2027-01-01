@@ -6,6 +6,9 @@ export const createExposeApp = (client: ClientCall) => {
     async mouseLeave() {
       return client.mouseLeave()
     },
+    async onLyricWindowSnapshot(_event, snapshot) {
+      return client.onLyricWindowSnapshot?.(snapshot)
+    },
   } satisfies Partial<ExposeFunctions>
 }
 

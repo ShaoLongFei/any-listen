@@ -1,48 +1,36 @@
+import type { IpcMessagePayload } from '@koda/app/utils/boundarySchemas'
 import { createSharedMainHandlers } from '@koda/host-core/handlers'
 import { createMessage2Call } from 'message2call'
 
+import { setSystemMode } from '@/app/app'
 import { webHostAdapter } from '@/app/hostAdapter'
 import { runWithAccountContext } from '@/app/shared/accountContext'
 import { ensureAccountStoresHydrated, isAccountStoresHydrated } from '@/app/shared/store'
 import { sharedHostModules } from '@/app/sharedHostModules'
 import { socketEvent } from '@/modules/ipc/event'
 import type { ServerSocketWinMain } from '@/modules/ipc/websocket'
+import { getClientInfos } from '@/shared/data'
 import { appLog } from '@/shared/log4js'
 
 import { createExposeApp } from './app'
-import { createWebDisabledHandlers } from './disabledHandlers'
 
-export type ExposeClientFunctions = Omit<
-  Koda.IPC.ServerIPCActions<ServerSocketWinMain>,
-  | 'closeWindow'
-  | 'exitApp'
-  | 'minWindow'
-  | 'fullscreenWindow'
-  | 'getHotkeyStatus'
-  | 'createDesktopLyricProcess'
-  | 'showOpenDialog'
-  | 'showSaveDialog'
-  | 'openDirInExplorer'
-  | 'clipboardReadText'
-  | 'clipboardWriteText'
-  | 'openDevTools'
-  | 'openUrl'
-  | 'messageBoxConfirm'
-  | 'getSystemFonts'
-  | 'showDesktopLyric'
-  | 'hideDesktopLyric'
->
+export type ExposeClientFunctions = Koda.IPC.WebServerRpcActions<ServerSocketWinMain>
+
+export const createWebMainExposeObj = (): ExposeClientFunctions => ({
+  ...createSharedMainHandlers(webHostAdapter, sharedHostModules),
+  ...createExposeApp({
+    setSystemMode,
+    getClientInfos,
+    removeSession: (clientId) => socketEvent.remove_session(clientId),
+  }),
+})
 
 let isInitialized = false
 export const init = () => {
   if (isInitialized) return
   isInitialized = true
 
-  const exposeObj: ExposeClientFunctions = {
-    ...createSharedMainHandlers(webHostAdapter, sharedHostModules),
-    ...createExposeApp(),
-    ...createWebDisabledHandlers(),
-  }
+  const exposeObj: ExposeClientFunctions = createWebMainExposeObj()
 
   socketEvent.on('new_socket', (socket) => {
     if (socket.winType != 'main') return
@@ -59,12 +47,7 @@ export const init = () => {
       onError(error, path, groupName) {
         if (error?.message === 'destroy' || error?.message === 'disconnected') return
         const name = groupName ?? ''
-        // const userName = socket.userInfo?.name ?? ''
-        // const deviceName = socket.keyInfo?.deviceName ?? ''
         appLog.error(`call ${name} ${path.join('.')} error:`, error)
-        // if (groupName == null) return
-        // // TODO
-        // socket.close(IPC_CLOSE_CODE.failed)
       },
     })
     socket.remote = msg2call.remote
@@ -75,10 +58,10 @@ export const init = () => {
     socket.remoteQueueExtension = msg2call.createRemoteGroup('extension_q', { queue: true, timeout: 0 })
     socket.remoteExtension = msg2call.createRemoteGroup('extension', { timeout: 60_000 })
     let closed = false
-    let messageQueue: string[] = []
+    let messageQueue: IpcMessagePayload[] = []
     let draining = false
 
-    const dispatchMessage = (message: string) => {
+    const dispatchMessage = (message: IpcMessagePayload) => {
       if (closed) return
       runWithAccountContext(socket.keyInfo.accountId, () => {
         msg2call.message(message)

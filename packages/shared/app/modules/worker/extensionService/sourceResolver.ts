@@ -1,6 +1,7 @@
 import { allowedUrl, buildExtSourceId } from '../../resources/utils'
 import { getBuiltInSourceEngine, SOURCE_ENGINE_EXTENSION_ID } from '../../sources'
 import { isBundledLoader } from './bundledLoader'
+import type { InternalSourceScriptDescriptor } from './internalExtension/extensions/type'
 import { internalExtensionContextState } from './internalExtension/state'
 import { extensionState } from './state'
 import { executeCommand, resourceAction } from './vm/hostContext/preloadFuncs'
@@ -15,18 +16,22 @@ export interface MusicUrlSourceCandidate {
   qualities?: string[]
 }
 
-type Script = { id: string; name: string; sources: Record<string, string[]> }
+const getInternalSourceProvider = (extId: string) =>
+  internalExtensionContextState.contexts.get(extId)?.context.sourceProvider ?? null
 
 export async function getEnabledMusicUrlCandidates(): Promise<MusicUrlSourceCandidate[]> {
   const candidates: MusicUrlSourceCandidate[] = []
   for (const ext of extensionState.extensions) {
     if (!ext.loaded || !ext.enabled) continue
     const resources = (extensionState.resourceList.resources.musicUrl ?? []).filter((r) => r.extensionId === ext.id)
-    let scripts: Script[] | null = null
-    if (ext.internal && ext.id === SOURCE_ENGINE_EXTENSION_ID) {
+    let scripts: InternalSourceScriptDescriptor[] | null = null
+    const internalProvider = getInternalSourceProvider(ext.id)
+    if (internalProvider) {
+      scripts = await internalProvider.enumerate()
+    } else if (ext.internal && ext.id === SOURCE_ENGINE_EXTENSION_ID) {
       scripts = await getBuiltInSourceEngine().enumerate()
     } else if (isBundledLoader(ext)) {
-      scripts = (await executeCommand(ext.id, 'enumerate', [])) as Script[]
+      scripts = (await executeCommand(ext.id, 'enumerate', [])) as InternalSourceScriptDescriptor[]
     }
     for (const resource of resources) {
       const base = {
@@ -58,7 +63,7 @@ export async function getEnabledMusicUrlCandidates(): Promise<MusicUrlSourceCand
 export async function resolveMusicUrlByScriptId(params: {
   scriptId: string
   musicInfo: Koda.Music.MusicInfoOnline
-  quality?: string
+  quality?: Koda.Music.Quality
   type?: Koda.Music.FileType
   signal?: AbortSignal
 }): Promise<Koda.IPCExtension.MusicUrlInfo & { rawUrl: string; scriptId: string }> {
@@ -69,19 +74,26 @@ export async function resolveMusicUrlByScriptId(params: {
   if (!candidate) throw new Error(`Music URL source not found or disabled: ${params.scriptId}`)
   let result: Koda.IPCExtension.MusicUrlInfo
   if (candidate.sourceScriptId) {
+    const internalProvider = getInternalSourceProvider(candidate.extensionId)
     const ext = extensionState.extensions.find((e) => e.id === candidate.extensionId)
-    if (ext?.internal && ext.id === SOURCE_ENGINE_EXTENSION_ID) {
+    if (internalProvider) {
+      result = await internalProvider.resolve(
+        candidate.sourceScriptId,
+        params.musicInfo,
+        params.quality ?? '128k'
+      )
+    } else if (ext?.internal && ext.id === SOURCE_ENGINE_EXTENSION_ID) {
       const resolved = await getBuiltInSourceEngine().resolve(
         candidate.sourceScriptId,
         params.musicInfo,
-        params.quality || '128k'
+        params.quality ?? '128k'
       )
       result = { url: resolved.url, quality: resolved.quality as Koda.Music.Quality }
     } else {
       result = (await executeCommand(candidate.extensionId, 'resolve', [
         candidate.sourceScriptId,
         params.musicInfo,
-        params.quality || '128k',
+        params.quality ?? '128k',
       ])) as Koda.IPCExtension.MusicUrlInfo
     }
   } else {

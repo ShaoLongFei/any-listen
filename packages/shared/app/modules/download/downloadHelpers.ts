@@ -60,20 +60,17 @@ export const toFriendlyErrorMessage = (err: unknown): string => {
   return msg || GENERIC_ERROR_MESSAGE
 }
 
-export const parseMusicInfo = (
-  trackJson: string,
+export const resolveTrackMusicInfo = (
+  track: Koda.Music.MusicInfo | null | undefined,
   fallback?: Koda.DownloadV2.DownloadedTrackRecord | null
 ): Koda.Music.MusicInfo | null => {
-  try {
-    return JSON.parse(trackJson) as Koda.Music.MusicInfo
-  } catch {
-    if (!fallback) return null
-    try {
-      return JSON.parse(fallback.trackJson) as Koda.Music.MusicInfo
-    } catch {
-      return null
-    }
+  if (track && typeof track === 'object' && track.id && track.meta?.source) {
+    return track
   }
+  if (fallback?.track && typeof fallback.track === 'object' && fallback.track.id && fallback.track.meta?.source) {
+    return fallback.track
+  }
+  return null
 }
 
 export const resolveTrackLyricKey = (

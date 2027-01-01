@@ -50,8 +50,11 @@ export interface HostTransport<TSession = unknown> {
   /** 前端完成初始化握手时触发（Web 置 socket.isInited=true 并触发 new_socket_inited；Desktop 触发 winMainEvent.inited） */
   onSessionInited(session: TSession): void
 
-  /** 向发起请求的当前会话发送指令（例如 audioResolveStage） */
-  sendCommandToSession(session: TSession, command: string, args: unknown[]): Promise<void>
+  /** 向发起请求的当前会话发送强类型客户端事件（例如 audioResolveStage） */
+  sendToSession(session: TSession, invoke: (client: Koda.IPC.ClientIPC) => Promise<unknown> | void): void
+
+  /** 将 view-main 发来的原子歌词窗口快照转发给对应的 view-lyric 窗口 */
+  relayLyricWindowSnapshot(session: TSession, snapshot: Koda.DesktopLyric.LyricWindowSnapshot): Promise<void> | void
 
   /**
    * 广播给当前账号作用域下的所有已就绪主窗口/客户端：
@@ -151,8 +154,8 @@ export interface HostAdapter<TSession = unknown> {
 
   /**
    * 配置读写：
-   * - Web 端的 IGINORE_KEYS 安全过滤（禁止前端修改 network.proxy.* / extension.ghMirrorHosts）
-   *   下沉到 Web HostAdapter.updateSetting() 内执行，确保所有写路径纵深防御。
+   * - Web 端按 WEB_WRITABLE_SETTINGS_SECTIONS 白名单执行安全过滤（拒绝写 desktop/network 域段），
+   *   下沉到 Web HostAdapter.updateSetting() 与 saveSetting() 内执行纵深防御。
    */
   getSetting(): Koda.AppSetting
   updateSetting(setting: Partial<Koda.AppSetting>): Promise<Partial<Koda.AppSetting>>

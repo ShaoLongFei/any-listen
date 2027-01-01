@@ -20,7 +20,7 @@ import { attachPlaylistDownloadSync, type PlaylistListEventsLike } from './syncH
 import type {
   DownloadDbAdapter,
   DownloadDependencies,
-  DownloadStateListener,
+  DownloadEventListener,
   FetchedCover,
   ResolvedAudioStream,
   SharedCacheAudioMatch,
@@ -286,12 +286,12 @@ let moduleReady = false
 let readyPromise: Promise<DownloadManager> | null = null
 let resolveReady: ((manager: DownloadManager) => void) | null = null
 let rejectReady: ((err: unknown) => void) | null = null
-const stateListeners = new Set<DownloadStateListener>()
+const eventListeners = new Set<DownloadEventListener>()
 
-export const onDownloadStateChanged = (listener: DownloadStateListener): (() => void) => {
-  stateListeners.add(listener)
+export const onDownloadEvent = (listener: DownloadEventListener): (() => void) => {
+  eventListeners.add(listener)
   return () => {
-    stateListeners.delete(listener)
+    eventListeners.delete(listener)
   }
 }
 
@@ -364,12 +364,12 @@ export const initDownloadModule = async (options: InitDownloadModuleOptions): Pr
 
   filePoolInstance = filePool
   managerInstance = manager
-  unsubscribeManagerState = manager.onStateChanged((scope, overview) => {
-    for (const listener of stateListeners) {
+  unsubscribeManagerState = manager.onDownloadEvent((scope, event) => {
+    for (const listener of eventListeners) {
       try {
-        listener(scope, overview)
+        listener(scope, event)
       } catch {
-        // Isolate faulty state listeners.
+        // Isolate faulty event listeners.
       }
     }
   })
@@ -401,16 +401,16 @@ export const initDownloadModule = async (options: InitDownloadModuleOptions): Pr
   resolveReady = null
   rejectReady = null
   resolve?.(manager)
-  if (stateListeners.size > 0) {
+  if (eventListeners.size > 0) {
     const scope = getCurrentAccountScope()
     if (isDefaultAccountScope(scope)) {
       try {
         const overview = await manager.getOverview(scope)
-        for (const listener of stateListeners) {
+        for (const listener of eventListeners) {
           try {
-            listener(scope, overview)
+            listener(scope, { type: 'overview_reset', overview })
           } catch {
-            // Isolate faulty state listeners.
+            // Isolate faulty event listeners.
           }
         }
       } catch {
@@ -481,7 +481,7 @@ export type {
 export type {
   DownloadDbAdapter,
   DownloadDependencies,
-  DownloadStateListener,
+  DownloadEventListener,
   FetchedCover,
   MaybePromise,
   ResolvedAudioStream,

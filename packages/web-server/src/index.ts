@@ -79,9 +79,17 @@ const margeConfig = (p: string) => {
   }
   const newConfig = { ...global.anylisten.config }
   for (const key of Object.keys(defaultConfig) as Array<keyof Koda.Config>) {
-    // @ts-expect-error
-
-    if (config[key] !== undefined) newConfig[key] = config[key]
+    if (config[key] !== undefined) {
+      if (key === 'port') {
+        const parsedPort = Number(config[key])
+        if (Number.isInteger(parsedPort) && parsedPort >= 1 && parsedPort <= 65535) {
+          newConfig.port = parsedPort
+        }
+      } else {
+        // @ts-expect-error dynamic config merge
+        newConfig[key] = config[key]
+      }
+    }
   }
 
   console.log(`Load config: ${p}`)
@@ -152,14 +160,13 @@ initLogger(logPath)
 initServerData()
 
 /**
- * Normalize a port into a number, string, or false.
+ * Strictly validate and normalize a TCP port into an integer in [1, 65535].
  */
-function normalizePort(val: string) {
-  const port = parseInt(val, 10)
+function normalizePort(val: number | string): number {
+  const port = typeof val === 'number' ? val : /^\d{1,5}$/.test(val.trim()) ? Number.parseInt(val.trim(), 10) : Number.NaN
 
-  if (isNaN(port) || port < 1) {
-    // named pipe
-    exit(`port illegal: ${val}`)
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    exit(`port illegal: ${String(val)}`)
   }
   return port
 }

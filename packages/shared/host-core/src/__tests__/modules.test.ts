@@ -17,7 +17,6 @@ import {
   createPlayerModule,
   createResourcesModule,
   createSharedHostModules,
-  migrateCommonSetting,
 } from '../modules'
 
 const createMusicInfo = (id: string, picUrl = ''): Koda.Music.MusicInfoOnline => {
@@ -538,77 +537,7 @@ test('hotKey data module clones default config and isolates throttled saves by a
   assert.deepEqual((storeB.global as Koda.HotKey.HotKeyConfig).enable, false)
 })
 
-test('migrateCommonSetting preserves Web 1.0.1 defaults and Desktop 1.0.2 desktopLyric.multiLine migration via host hook', () => {
-  // Web 1.0.1
-  const webInput: Record<string, unknown> = {
-    version: '1.0.1',
-    'playDetail.style.fontSize': 100,
-    'playDetail.style.fontWeight': true,
-    'playDetail.isDelayScroll': true,
-  }
-  const webMigrated = migrateCommonSetting(webInput, {
-    migrateHostVersion(setting) {
-      setting['extension.ghMirrorHosts'] = 'https://mirror.example'
-      setting['network.proxy.enable'] = true
-      setting['network.proxy.host'] = '127.0.0.1'
-      setting['network.proxy.port'] = '7890'
-    },
-  })
-  assert.equal(webInput.version, '1.0.1') // does not mutate input
-  assert.equal(webMigrated.version, '1.0.4')
-  assert.equal(webMigrated['player.isPlayAwlrc'], true)
-  assert.equal(webMigrated['player.isSavePlayTime'], true)
-  assert.equal(webMigrated['playDetail.style.fontSize'], 80)
-  assert.equal(webMigrated['playDetail.style.fontWeight'], false)
-  assert.equal(webMigrated['playDetail.isDelayScroll'], false)
-  assert.equal(webMigrated['extension.ghMirrorHosts'], 'https://mirror.example')
-  assert.equal(webMigrated['network.proxy.enable'], true)
-  assert.equal(webMigrated['onlineResource.enable'], true)
-  assert.equal(webMigrated['common.tryAutoUpdate'], false)
-
-  // Desktop 1.0.2 -> 1.0.3 -> 1.0.4
-  const desktopInput: Record<string, unknown> = {
-    version: '1.0.2',
-    'desktopLyric.width': 640,
-    'desktopLyric.style.fontSize': 28,
-    'playDetail.style.fontSize': 100,
-    'playDetail.style.fontWeight': true,
-    'playDetail.isDelayScroll': true,
-  }
-  const desktopMigrated = migrateCommonSetting(desktopInput, {
-    migrateHostVersion(setting) {
-      if (setting.version === '1.0.2') {
-        setting.version = '1.0.3'
-        if (setting['desktopLyric.width'] !== undefined) {
-          setting['desktopLyric.multiLine.width'] = setting['desktopLyric.width']
-        }
-        if (setting['desktopLyric.style.fontSize'] !== undefined) {
-          setting['desktopLyric.multiLine.style.fontSize'] = setting['desktopLyric.style.fontSize']
-        }
-      }
-    },
-  })
-  assert.equal(desktopMigrated.version, '1.0.4')
-  assert.equal(desktopMigrated['desktopLyric.multiLine.width'], 640)
-  assert.equal(desktopMigrated['desktopLyric.multiLine.style.fontSize'], 28)
-  assert.equal(desktopMigrated['playDetail.style.fontSize'], 80)
-  assert.equal(desktopMigrated['onlineResource.enable'], true)
-  assert.equal(desktopMigrated['common.tryAutoUpdate'], false)
-
-  // 1.0.0 full fallthrough
-  const v100 = migrateCommonSetting({
-    version: '1.0.0',
-    'common.playBarProgressStyle': 'mini',
-    'playDetail.style.fontSize': 120,
-    'playDetail.style.align': 'center',
-  })
-  assert.equal(v100.version, '1.0.4')
-  assert.equal(v100['common.playBarProgressStyle'], 'centerControl')
-  assert.equal(v100['playDetail.style.fontSize'], 100)
-  assert.equal(v100['playDetail.style.align'], 'left')
-  assert.equal(v100['player.isPlayAwlrc'], true)
-  assert.equal(v100['player.isSavePlayTime'], true)
-})
+// Legacy migrateCommonSetting was removed in Phase 2 in favor of layered AppSettings (@koda/domain/settings).
 
 test('createExtensionModule forwards config/locale/proxy/player/list events to extensionService and honors ghMirrorHosts update only when allowed', async (t) => {
   const calls: Array<{ method: string; args: unknown[] }> = []

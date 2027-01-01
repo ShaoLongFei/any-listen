@@ -1,29 +1,30 @@
-import { setSystemMode } from '@/app/app'
-import { socketEvent } from '@/modules/ipc/event'
-import { getClientInfos } from '@/shared/data'
+import type { ServerSocketWinMain } from '../../../../modules/ipc/websocket'
 
-import type { ExposeClientFunctions } from '.'
+export interface WebExposeAppDeps {
+  setSystemMode: (isDark: boolean) => void
+  getClientInfos: () => Koda.LoginDevice[]
+  removeSession: (clientId: string) => void
+}
 
-// 仅 Web 端暴露给前端的方法
-export const createExposeApp = () => {
+// 仅 Web 端暴露给前端的方法 (WebHostRpc)
+export const createExposeApp = (
+  deps: WebExposeAppDeps
+): Koda.IPC.WebHostRpcActions<ServerSocketWinMain> => {
   return {
-    async setSystemThemeMode(event, isDark) {
-      setSystemMode(isDark)
-    },
-    async fileSystemAction() {
-      throw new Error('Forbidden: fileSystemAction is disabled on web-server')
+    async setSystemThemeMode(_event, isDark) {
+      deps.setSystemMode(isDark)
     },
     async getLoginDevices(event) {
       const accountId = event.keyInfo.accountId
       return {
-        list: getClientInfos().filter((item) => !item.accountId || item.accountId === accountId),
+        list: deps.getClientInfos().filter((item) => !item.accountId || item.accountId === accountId),
         currentId: event.keyInfo.clientId,
       }
     },
     async removeLoginDevice(event, id) {
-      const target = getClientInfos().find((item) => item.clientId === id)
+      const target = deps.getClientInfos().find((item) => item.clientId === id)
       if (!target || (target.accountId && target.accountId !== event.keyInfo.accountId)) return
-      socketEvent.remove_session(id)
+      deps.removeSession(id)
     },
-  } satisfies Partial<ExposeClientFunctions>
+  }
 }

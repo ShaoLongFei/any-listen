@@ -7,8 +7,13 @@ import {
   getMusicUrl as defaultGetMusicUrlResource,
   getMusicUrlByExtensionSource as defaultGetMusicUrlByExtensionSource,
 } from '@koda/app/modules/resources'
+import { QUALITYS } from '@koda/common/constants'
 import { normalizeCoverUrl } from '@koda/common/coverUrl'
 import { buildMusicCacheId, getFileType } from '@koda/common/tools'
+
+const KNOWN_QUALITIES: ReadonlySet<string> = new Set<string>(QUALITYS)
+const normalizeMusicQuality = (raw: string | undefined, fallback: Koda.Music.Quality): Koda.Music.Quality =>
+  raw && KNOWN_QUALITIES.has(raw) ? (raw as Koda.Music.Quality) : fallback
 
 import type { HostAdapter } from '../../adapter'
 import type { createMusicShared } from './shared'
@@ -54,9 +59,9 @@ export const createMusicOnline = (
     extensionId: string
     source: string
     isRefresh?: boolean
-    quality?: string
+    quality?: Koda.Music.Quality
   }): Promise<Koda.IPCMusic.MusicUrlInfo> => {
-    const targetQuality = quality ?? host.getSetting()['player.playQuality']
+    const targetQuality: Koda.Music.Quality = quality ?? host.getSetting()['player.playQuality']
     const cachedUrl = await host.workers.dbService.getMusicUrl(buildMusicCacheId(musicInfo, targetQuality))
     if (cachedUrl && !isRefresh) return { isFromCache: true, quality: targetQuality, url: cachedUrl }
     const info = await getMusicUrlByExtensionSource({
@@ -67,7 +72,7 @@ export const createMusicOnline = (
       source,
     })
     return {
-      quality: info.quality,
+      quality: normalizeMusicQuality(info.quality, targetQuality),
       url: info.url,
       isFromCache: false,
     }
@@ -81,10 +86,10 @@ export const createMusicOnline = (
   }: {
     musicInfo: Koda.Music.MusicInfo
     isRefresh?: boolean
-    quality?: string
+    quality?: Koda.Music.Quality
     traceId?: string
   }): Promise<Koda.IPCMusic.MusicUrlInfo> => {
-    const targetQuality = quality ?? host.getSetting()['player.playQuality']
+    const targetQuality: Koda.Music.Quality = quality ?? host.getSetting()['player.playQuality']
     const id = buildMusicCacheId(musicInfo, targetQuality)
     const cachedUrl = await host.workers.dbService.getMusicUrl(id)
     if (cachedUrl && !isRefresh) {
@@ -103,7 +108,7 @@ export const createMusicOnline = (
     void host.workers.dbService.musicUrlSave([{ id, url: info.url }])
     cacheStore.recordPlayUrl(musicInfo, id, targetQuality)
     return {
-      quality: info.quality,
+      quality: normalizeMusicQuality(info.quality, targetQuality),
       url: info.url,
       isFromCache: false,
       ...(traceId !== undefined ? { traceId } : {}),

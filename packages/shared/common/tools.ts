@@ -1,8 +1,8 @@
 import { QUALITYS, SINGERS_RXP } from './constants'
 import { dateFormat, generateIdByPerf } from './utils'
 
-export const getMusicInfo = (musicInfo: Koda.Download.ListItem | Koda.Music.MusicInfo) => {
-  return 'progress' in musicInfo ? musicInfo.metadata.musicInfo : musicInfo
+export const getMusicInfo = (musicInfo: Koda.Music.MusicInfo) => {
+  return musicInfo
 }
 
 export const createPlayMusicInfo = ({

@@ -13,6 +13,8 @@ import { refreshTheme } from '@/modules/theme'
 import { initMainWindowHandler as initMainWindowHandlerTray } from '@/modules/tray'
 import { exitApp } from '@/shared/electron'
 
+import { isExistWindow as isExistLyricWindow } from '../winLyric/main'
+import { rendererIPC as winLyricRendererIPC } from '../winLyric/rendererEvent'
 import { winMainEvent } from './event'
 import {
   clearCache as clearAppCache,
@@ -43,6 +45,10 @@ export const initWinMain = () => {
     clearAppCache,
     updateSetting,
     getRendererIPC: () => rendererIPC,
+    async relayLyricWindowSnapshot(snapshot) {
+      if (!isExistLyricWindow()) return
+      await winLyricRendererIPC.onLyricWindowSnapshot?.(snapshot)
+    },
     boxTools,
   })
   initRendererEvent((name, data) => {

@@ -6,6 +6,7 @@
   },
   "exports": {
     "./adapter": "./src/adapter/index.ts",
+    "./adapter/*": "./src/adapter/*.ts",
     "./preload": "./src/preload/index.ts",
     "./handlers": "./src/handlers/index.ts",
     "./modules": "./src/modules/index.ts",

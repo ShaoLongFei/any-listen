@@ -43,19 +43,28 @@ for (const path of ['', 'lyric/index.html']) {
   }
 }
 console.log('Main and lyric pages and referenced scripts returned HTTP 200')
-const pairRes = await fetch(new URL('api/ipc/ah', base), {
+const pairRes = await fetch(new URL('api/auth/session', base), {
   method: 'POST',
-  headers: { d: 'dev_canary_device_1', s: 'salt1', m: 'ignored' },
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ mode: 'pair', deviceId: 'dev_canary_device_1' }),
 })
 assert.equal(pairRes.status, 200)
-const token = pairRes.headers.get('token')
-assert.ok(token && token.length > 20)
-const tokenRes = await fetch(new URL('api/ipc/ah', base), {
+const pairBody = await pairRes.json()
+assert.equal(pairBody.ok, true)
+const token = pairBody.token
+assert.ok(typeof token === 'string' && token.length > 20)
+const tokenRes = await fetch(new URL('api/auth/session', base), {
   method: 'POST',
-  headers: { m: token },
+  headers: {
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${token}`,
+  },
+  body: JSON.stringify({ mode: 'verify' }),
 })
 assert.equal(tokenRes.status, 200)
-console.log('Passwordless device pairing and token verification returned HTTP 200')
+const tokenBody = await tokenRes.json()
+assert.equal(tokenBody.ok, true)
+console.log('Passwordless JSON /api/auth/session pairing and Bearer verification returned HTTP 200')
 JS
 if grep -Fq -- "$password" "$run_dir/server.log"; then
   echo 'Startup log contains the login credential' >&2

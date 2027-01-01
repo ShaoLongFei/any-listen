@@ -11,7 +11,7 @@ import {
   type AbortReason,
   type ActiveWorker,
 } from './downloadHelpers'
-import type { DownloadDependencies, DownloadStateListener } from './types'
+import type { DownloadDependencies, DownloadEventListener } from './types'
 
 export interface DownloadSchedulerOptions {
   deps: DownloadDependencies
@@ -33,8 +33,12 @@ export class DownloadScheduler {
 
   private readonly activeWorkers = new Map<string, ActiveWorker>()
   private readonly retryTimers = new Map<string, ReturnType<typeof setTimeout>>()
-  private readonly emitTimers = new Map<string, ReturnType<typeof setTimeout>>()
-  private readonly listeners = new Set<DownloadStateListener>()
+  private readonly progressTimers = new Map<string, ReturnType<typeof setTimeout>>()
+  private readonly pendingProgress = new Map<
+    string,
+    { scope: string; event: Extract<Koda.DownloadV2.DownloadEvent, { type: 'task_progress' }> }
+  >()
+  private readonly listeners = new Set<DownloadEventListener>()
   private readonly scopeMutationLocks = new Map<string, Promise<void>>()
 
   private rrCursor = 0
@@ -95,7 +99,7 @@ export class DownloadScheduler {
     return next
   }
 
-  onStateChanged(listener: DownloadStateListener): () => void {
+  onDownloadEvent(listener: DownloadEventListener): () => void {
     this.listeners.add(listener)
     return () => {
       this.listeners.delete(listener)
@@ -173,27 +177,31 @@ export class DownloadScheduler {
     })
 
     await this.syncAccountActiveFlag(scope)
-    await this.emitImmediate(scope)
+    await this.emitOverviewReset(scope)
   }
 
   async resumeTask(scope: string, taskId: string | 'all'): Promise<void> {
-    let resumedAny = false
+    const resumedTasks: Koda.DownloadV2.DownloadTaskRecord[] = []
     await this.withScopeMutationLock(scope, async () => {
       const tasks = await this.deps.db.dlListTasks()
       const targets = taskId === 'all' ? tasks : tasks.filter((t) => t.taskId === taskId)
       for (const task of targets) {
         if (task.status === 'paused' || task.status === 'waiting_wifi') {
           await this.deps.db.dlUpdateTaskStatus(task.taskId, { status: 'queued', errorMessage: null })
-          resumedAny = true
+          resumedTasks.push({ ...task, status: 'queued', errorMessage: null, updatedAt: Date.now() })
         }
       }
     })
 
-    if (resumedAny) {
+    if (resumedTasks.length > 0) {
       await this.deps.filePool.setAccountHasPendingTasks(scope, true)
     }
-    await this.emitImmediate(scope)
-    if (resumedAny) {
+    if (resumedTasks.length === 1 && taskId !== 'all') {
+      this.emitEvent(scope, { type: 'task_updated', task: resumedTasks[0] })
+    } else if (resumedTasks.length > 0) {
+      await this.emitOverviewReset(scope)
+    }
+    if (resumedTasks.length > 0) {
       await this.pump()
     }
   }
@@ -218,7 +226,7 @@ export class DownloadScheduler {
     if (retriedIds.length > 0) {
       await this.deps.filePool.setAccountHasPendingTasks(scope, true)
     }
-    await this.emitImmediate(scope)
+    await this.emitOverviewReset(scope)
     if (retriedIds.length > 0) {
       await this.pump()
     }
@@ -250,7 +258,7 @@ export class DownloadScheduler {
     })
 
     await this.syncAccountActiveFlag(scope)
-    await this.emitImmediate(scope)
+    await this.emitOverviewReset(scope)
     void this.pump()
   }
 
@@ -318,33 +326,68 @@ export class DownloadScheduler {
     await this.deps.filePool.setAccountHasPendingTasks(scope, hasPending || hasActiveWorker)
   }
 
-  emitThrottled(scope: string): void {
+  emitEvent(scope: string, event: Koda.DownloadV2.DownloadEvent): void {
     if (this.listeners.size === 0 || this.disposed) return
-    if (this.emitTimers.has(scope)) return
-    const timer = setTimeout(() => {
-      this.emitTimers.delete(scope)
-      void this.emitImmediate(scope)
-    }, this.emitThrottleMs)
-    timer.unref?.()
-    this.emitTimers.set(scope, timer)
+    for (const listener of this.listeners) {
+      try {
+        listener(scope, event)
+      } catch {
+        // Isolate faulty event listeners.
+      }
+    }
   }
 
-  async emitImmediate(scope: string): Promise<void> {
-    const existingTimer = this.emitTimers.get(scope)
-    if (existingTimer) {
-      clearTimeout(existingTimer)
-      this.emitTimers.delete(scope)
+  clearPendingProgressForScope(scope: string): void {
+    const prefix = `${scope}\0`
+    for (const [key, timer] of this.progressTimers.entries()) {
+      if (!key.startsWith(prefix)) continue
+      clearTimeout(timer)
+      this.progressTimers.delete(key)
+      this.pendingProgress.delete(key)
     }
+  }
+
+  clearPendingProgressForTask(scope: string, taskId: string): void {
+    const key = workerKey(scope, taskId)
+    const timer = this.progressTimers.get(key)
+    if (timer) {
+      clearTimeout(timer)
+      this.progressTimers.delete(key)
+    }
+    this.pendingProgress.delete(key)
+  }
+
+  emitProgressThrottled(
+    scope: string,
+    event: Extract<Koda.DownloadV2.DownloadEvent, { type: 'task_progress' }>
+  ): void {
+    if (this.listeners.size === 0 || this.disposed) return
+    const key = workerKey(scope, event.taskId)
+    this.pendingProgress.set(key, { scope, event })
+    if (this.emitThrottleMs === 0) {
+      this.pendingProgress.delete(key)
+      this.emitEvent(scope, event)
+      return
+    }
+    if (this.progressTimers.has(key)) return
+    const timer = setTimeout(() => {
+      this.progressTimers.delete(key)
+      const pending = this.pendingProgress.get(key)
+      this.pendingProgress.delete(key)
+      if (pending) {
+        this.emitEvent(pending.scope, pending.event)
+      }
+    }, this.emitThrottleMs)
+    timer.unref?.()
+    this.progressTimers.set(key, timer)
+  }
+
+  async emitOverviewReset(scope: string): Promise<void> {
+    this.clearPendingProgressForScope(scope)
     if (this.listeners.size === 0 || this.disposed) return
     try {
       const overview = await this.getOverview(scope)
-      for (const listener of this.listeners) {
-        try {
-          listener(scope, overview)
-        } catch {
-          // Isolate faulty state listeners.
-        }
-      }
+      this.emitEvent(scope, { type: 'overview_reset', overview })
     } catch {
       // Avoid breaking scheduler state transitions if listener emission fails.
     }
@@ -359,8 +402,9 @@ export class DownloadScheduler {
     }
     for (const timer of this.retryTimers.values()) clearTimeout(timer)
     this.retryTimers.clear()
-    for (const timer of this.emitTimers.values()) clearTimeout(timer)
-    this.emitTimers.clear()
+    for (const timer of this.progressTimers.values()) clearTimeout(timer)
+    this.progressTimers.clear()
+    this.pendingProgress.clear()
     for (const worker of this.activeWorkers.values()) {
       worker.abortReason = 'dispose'
       worker.controller.abort()
@@ -469,7 +513,10 @@ export class DownloadScheduler {
           if (this.disposed) return
           continue
         }
-        await this.emitImmediate(scope)
+        this.emitEvent(scope, {
+          type: 'task_updated',
+          task: { ...claimedTask, status: 'resolving', errorMessage: null, updatedAt: Date.now() },
+        })
         void this.onDispatchWorker(worker, claimedTask)
         dispatched = true
         break
@@ -516,7 +563,7 @@ export class DownloadScheduler {
         }
       })
       await this.syncAccountActiveFlag(scope)
-      await this.emitImmediate(scope)
+      await this.emitOverviewReset(scope)
     }
   }
 }

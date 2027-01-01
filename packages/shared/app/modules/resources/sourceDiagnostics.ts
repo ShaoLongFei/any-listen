@@ -90,7 +90,11 @@ export class SourceDiagnostics {
   }
   summary() {
     const { cache, firstByte } = this.snapshot()
-    const sources = Array.from(this.attempts, ([id, attempts]) => ({ attempts, winners: this.winners.get(id) ?? 0 }))
+    const sources = Array.from(this.attempts, ([id, attempts], index) => ({
+      sourceId: `source-${index + 1}`,
+      attempts,
+      winners: this.winners.get(id) ?? 0,
+    }))
     return { sources, cache: { ...cache, cold: this.cold, partial: this.partial, warm: this.warm, predicted: this.predicted }, firstByte, interruptions: this.interruptions }
   }
   reset(): void { this.events.length = 0; this.attempts.clear(); this.winners.clear(); this.interruptions = this.cold = this.partial = this.warm = this.predicted = this.cacheHits = 0; this.cacheMisses = 0; this.firstBytes.length = 0 }

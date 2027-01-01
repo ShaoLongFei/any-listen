@@ -1,6 +1,11 @@
 import { randomUUID } from 'node:crypto'
 
+import { QUALITYS } from '@koda/common/constants'
 import { getFileType } from '@koda/common/tools'
+
+const KNOWN_QUALITIES: ReadonlySet<string> = new Set<string>(QUALITYS)
+const normalizeMusicQuality = (raw: string | undefined, fallback: Koda.Music.Quality): Koda.Music.Quality =>
+  raw && KNOWN_QUALITIES.has(raw) ? (raw as Koda.Music.Quality) : fallback
 
 import { getSettings } from '../../common'
 import { resolveDownloadedPlaybackUrl, tryGetDownloadManager } from '../download/playbackAsset'
@@ -70,9 +75,11 @@ export const sessionMusicUrl = async (
   info: Koda.IPCMusic.GetMusicUrlInfo,
   fallback: (info: Koda.IPCMusic.GetMusicUrlInfo) => Promise<Koda.IPCMusic.MusicUrlInfo>,
   onStage?: (stage: AudioResolveStage) => void
-) => {
+): Promise<Koda.IPCMusic.MusicUrlInfo> => {
   const startedAt = Date.now()
   const traceId = info.traceId ?? createTraceId()
+  const settings = getSettings()
+  const requestedQuality: Koda.Music.Quality = info.quality ?? settings['player.playQuality']
   const recordPlaybackOutcome = (ok: boolean) => {
     sourceDiagnostics.record({
       traceId,
@@ -88,13 +95,12 @@ export const sessionMusicUrl = async (
       recordPlaybackOutcome(true)
       return {
         url: downloaded.url,
-        quality: downloaded.quality,
+        quality: normalizeMusicQuality(downloaded.quality, requestedQuality),
         isFromCache: true,
         ...(info.traceId ? { traceId: info.traceId } : {}),
       }
     }
   }
-  const settings = getSettings()
   const endForegroundPlayback = beginForegroundPlayback()
   try {
     if (settings['player.sourceRacing']) {
@@ -103,26 +109,32 @@ export const sessionMusicUrl = async (
       const res = await scheduler.play(
         scope,
         info.musicInfo,
-        info.quality ?? settings['player.playQuality'],
+        requestedQuality,
         info.traceId,
         info.isRefresh,
         onStage
       )
       recordPlaybackOutcome(true)
-      return res
+      return {
+        ...res,
+        quality: normalizeMusicQuality(res.quality, requestedQuality),
+      }
     }
     if (!info.isRefresh && settings['player.audioPrefetch']) {
       try {
         const res = await scheduler.play(
           scope,
           info.musicInfo,
-          info.quality ?? settings['player.playQuality'],
+          requestedQuality,
           info.traceId,
           info.isRefresh,
           onStage
         )
         recordPlaybackOutcome(true)
-        return res
+        return {
+          ...res,
+          quality: normalizeMusicQuality(res.quality, requestedQuality),
+        }
       } catch {
         // Non-racing prefetch mode keeps legacy fallback for unsupported stream formats.
       }

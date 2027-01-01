@@ -17,6 +17,14 @@ import { getRequestAgent } from './util'
 //   // httpsRequestOptions: {}, // Override the https request options, ex: to add SSL Certs
 // }
 
+export interface DownloadProgressInfo {
+  progress: number
+  speed: string
+  downloaded: number
+  total: number
+  writeQueue: number
+}
+
 export interface Options {
   url: string
   path: string
@@ -29,7 +37,7 @@ export interface Options {
   onFail?: (response: http.IncomingMessage) => void
   onStart?: () => void
   onStop?: () => void
-  onProgress?: (progress: Koda.Download.ProgressInfo) => void
+  onProgress?: (progress: DownloadProgressInfo) => void
 }
 const noop = () => {}
 export const createDownload = ({

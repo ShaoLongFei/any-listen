@@ -1,34 +1,23 @@
 import { ipcMain } from 'electron'
-import { createMessage2Call } from 'message2call'
 
-import { createName } from './names'
+import {
+  createIpcMainBridge,
+  type CreateIpcMainBridgeOptions,
+  type IpcExposeHandlers,
+  type IpcMainLike,
+} from './bridge'
+
+export { createIpcMainBridge, type CreateIpcMainBridgeOptions, type IpcExposeHandlers, type IpcMainLike }
 
 export const createRendererCall = <T>(
   namespace: string,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  exposeObj: Record<string, (...args: any[]) => Promise<unknown>>,
+  exposeObj: IpcExposeHandlers,
   sendEvent: (channelName: string, data: unknown) => void
 ) => {
-  let evt: null | Electron.IpcMainEvent = null
-  const channelName = createName(namespace)
-  const message2call = createMessage2Call<T>({
-    exposeObj,
-    sendMessage(data) {
-      sendEvent(channelName, data)
+  return createIpcMainBridge<T, Electron.IpcMainEvent>(namespace, exposeObj, sendEvent, {
+    ipc: ipcMain as unknown as IpcMainLike<Electron.IpcMainEvent>,
+    onInvalidPayload(reason) {
+      console.error(`[desktop-ipc] rejected invalid IPC payload on ${namespace}:`, reason)
     },
-    onCallBeforeParams(rawArgs) {
-      return [evt, ...rawArgs]
-    },
-    isSendErrorStack: true,
-    timeout: 0,
   })
-  ipcMain.on(channelName, (event, data) => {
-    evt = event
-    message2call.message(data)
-  })
-
-  return {
-    remote: message2call.remote,
-    destroy: message2call.destroy,
-  }
 }

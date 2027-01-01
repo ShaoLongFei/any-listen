@@ -29,33 +29,6 @@ export const createClientExtension = (channels: PreloadRemoteChannels) => {
     async getOnlineTags() {
       return extension.getOnlineTags()
     },
-    async downloadAndParseExtension(url, manifest) {
-      return extension.downloadAndParseExtension(url, manifest)
-    },
-    async installExtension(tempExtension) {
-      return extension.installExtension(tempExtension)
-    },
-    async updateExtension(tempExtension) {
-      return extension.updateExtension(tempExtension)
-    },
-    async startExtension(id) {
-      return extension.startExtension(id)
-    },
-    async enableExtension(id) {
-      return extension.enableExtension(id)
-    },
-    async disableExtension(id) {
-      return extension.disableExtension(id)
-    },
-    async restartExtension(id) {
-      return extension.restartExtension(id)
-    },
-    async uninstallExtension(id) {
-      return extension.uninstallExtension(id)
-    },
-    async restartExtensionHost() {
-      return extension.restartExtensionHost()
-    },
     async getResourceList() {
       return extension.getResourceList()
     },
@@ -74,11 +47,45 @@ export const createClientExtension = (channels: PreloadRemoteChannels) => {
     async getExtensionConfigValues(extId, fields) {
       return extension.getExtensionConfigValues(extId, fields)
     },
-    async updateExtensionSettings(extId, config) {
-      return extension.updateExtensionSettings(extId, config)
-    },
     async executeCommand(commandName, args) {
       return extension.executeCommand(commandName, args)
     },
-  } satisfies Partial<Koda.IPC.ServerIPC>
+  } satisfies Partial<Koda.IPC.CoreRpc>
+}
+
+export const createClientDesktopExtension = (
+  remote: Koda.IPCExtension.DesktopManagementActions
+): Koda.IPCExtension.DesktopManagementActions => {
+  return {
+    async downloadAndParseExtension(url, manifest) {
+      return remote.downloadAndParseExtension(url, manifest)
+    },
+    async installExtension(tempExtension) {
+      return remote.installExtension(tempExtension)
+    },
+    async updateExtension(tempExtension) {
+      return remote.updateExtension(tempExtension)
+    },
+    async startExtension(id) {
+      return remote.startExtension(id)
+    },
+    async enableExtension(id) {
+      return remote.enableExtension(id)
+    },
+    async disableExtension(id) {
+      return remote.disableExtension(id)
+    },
+    async restartExtension(id) {
+      return remote.restartExtension(id)
+    },
+    async uninstallExtension(id) {
+      return remote.uninstallExtension(id)
+    },
+    async restartExtensionHost() {
+      return remote.restartExtensionHost()
+    },
+    async updateExtensionSettings(extId, config) {
+      return remote.updateExtensionSettings(extId, config)
+    },
+  }
 }

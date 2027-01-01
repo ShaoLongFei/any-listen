@@ -1,40 +1,17 @@
 declare namespace Koda {
   namespace IPCMusic {
-    // interface LyricInfoSave {
-    //   id: string
-    //   lyrics: Koda.Music.LyricInfo
-    // }
-
-    // interface MusicFileMeta {
-    //   title: string
-    //   artist: string | null
-    //   album: string | null
-    //   APIC: string | null
-    //   lyrics: string | null
-    // }
-
-    // interface MusicUrlInfo {
-    //   id: string
-    //   url: string
-    // }
-
-    // interface MusicInfoOtherSourceSave {
-    //   id: string
-    //   list: MusicInfoOnline[]
-    // }
+    type AudioResolveStage = 'primary' | 'alternatives' | 'buffering'
 
     interface GetMusicUrlInfo {
       musicInfo: Music.MusicInfo
       isRefresh?: boolean
-      quality?: string
+      quality?: Music.Quality
       /** 预取/竞速链路追踪标识 */
       traceId?: string
-      // toggleSource?: boolean
     }
     interface MusicUrlInfo {
       url: string
-      // toggleSource: boolean
-      quality: string
+      quality: Music.Quality
       isFromCache: boolean
       /** 请求链路追踪标识 */
       traceId?: string
@@ -43,18 +20,20 @@ declare namespace Koda {
     interface GetMusicPicInfo {
       musicInfo: Music.MusicInfo
       isRefresh?: boolean
-      // toggleSource?: boolean
     }
 
     interface MusicPicInfo {
       url: string
-      // toggleSource: boolean
       isFromCache: boolean
+    }
+
+    interface GetMusicLyricInfo {
+      musicInfo: Music.MusicInfo
+      isRefresh?: boolean
     }
 
     interface MusicLyricInfo {
       info: Music.LyricInfo
-      // toggleSource: boolean
       isFromCache: boolean
     }
 
@@ -72,11 +51,11 @@ declare namespace Koda {
       /** 获取已准备好的代理音频地址（不干扰当前播放统计） */
       getAudioPreparedUrl: (musicInfo: Music.MusicInfo) => Promise<string | null>
 
-      /** 获取歌曲链接 */
+      /** 获取歌曲封面 */
       getMusicPic: (info: GetMusicPicInfo) => MusicPicInfo
 
       /** 获取歌词 */
-      getMusicLyric: (info: GetMusicPicInfo) => MusicLyricInfo
+      getMusicLyric: (info: GetMusicLyricInfo) => MusicLyricInfo
       /** 保存歌词 */
       setMusicLyric: (id: string, info: Music.LyricInfo) => void
       /** 删除歌词 */

@@ -18,7 +18,7 @@ declare namespace Koda {
     type ServerIPCActions<Socket = undefined> = IPC.WarpIPCHandlerActions<Socket, ServerActions>
 
     type ClientActions = WarpPromiseRecord<{
-      downloadStateChanged: (overview: DownloadV2.DownloadOverview) => void
+      downloadEvent: (event: DownloadV2.DownloadEvent) => void
     }>
     type ClientIPCActions<Socket = undefined> = IPC.WarpIPCHandlerActions<Socket, ClientActions>
   }

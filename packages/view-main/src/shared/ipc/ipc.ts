@@ -7,8 +7,8 @@ import hotkey from './hotkey/remote'
 import list from './list/remote'
 import player from './player/remote'
 
-let connectIPCService: Koda.IPC.ConnectIPCSrivice | null
-let ipc: Koda.IPC.ServerIPC
+let connectIPCService: Koda.IPC.ConnectIPCService | null
+let hostRpc: Koda.IPC.HostServerRpc | null = null
 
 export const connectIPC = (
   onConnected: () => void,
@@ -35,8 +35,8 @@ export const connectIPC = (
   connectIPCService({
     clientCall: exposeFuncs,
     onConnected: (_ipc) => {
-      ipc = _ipc
-      window.testData = ipc
+      hostRpc = _ipc
+      window.testData = hostRpc
       onConnected()
     },
     onDisconnected,
@@ -46,13 +46,22 @@ export const connectIPC = (
   })
 }
 
-const _ipc = new Proxy(
-  {},
-  {
-    get(target, property, receiver) {
-      return ipc[property as keyof Koda.IPC.ServerIPC]
+const createSliceProxy = <T extends object>(sliceName: string): T =>
+  new Proxy({} as T, {
+    get(_target, property) {
+      if (property === 'then') return undefined
+      if (!hostRpc) {
+        throw new Error(`IPC (${sliceName}) is not connected`)
+      }
+      const record = hostRpc as unknown as Record<PropertyKey, unknown>
+      const member = record[property]
+      if (typeof member !== 'function') {
+        throw new Error(`RPC method "${String(property)}" is not available on current host (${sliceName})`)
+      }
+      return member
     },
-  }
-) as Koda.IPC.ServerIPC
+  })
 
-export { _ipc as ipc }
+export const ipc = createSliceProxy<Koda.IPC.CoreRpc>('core')
+export const desktopIpc = createSliceProxy<Koda.IPC.DesktopHostRpc>('desktop')
+export const webIpc = createSliceProxy<Koda.IPC.WebHostRpc & Koda.IPC.WebPreloadExtraRpc>('web')

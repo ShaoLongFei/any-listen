@@ -4,14 +4,20 @@ import test from 'node:test'
 import { CONTRACT_CONSTANTS } from '@koda/common/generatedConstants'
 
 import {
+  applyFlatSettingsPatch,
   computeInsertPosition,
   createDefaultSettings,
+  flatToLayeredSettings,
   formatMsToInterval,
   generateRebalancedPositions,
   isWebWritableSettingsSection,
+  layeredToFlatSettings,
+  loadLayeredSettingsFromKv,
   musicInfoToTrack,
   needsPositionRebalance,
   parseIntervalToMs,
+  parseProxyPort,
+  settingsToKvSections,
   SPARSE_POSITION_STEP,
   trackToMusicInfo,
   WEB_WRITABLE_SETTINGS_SECTIONS,
@@ -340,4 +346,96 @@ test('createDefaultSettings returns isolated fresh instances per hostKind withou
   assert.equal(isWebWritableSettingsSection('desktop'), false)
   assert.equal(isWebWritableSettingsSection('network'), false)
   assert.equal(WEB_WRITABLE_SETTINGS_SECTIONS.length, 5)
+})
+
+test('layered AppSettings flat<->layered conversion, proxy port validation, section KV persistence, and Web ACL whitelist', () => {
+  assert.equal(parseProxyPort(7890), 7890)
+  assert.equal(parseProxyPort('8080'), 8080)
+  assert.equal(parseProxyPort(0), null)
+  assert.equal(parseProxyPort(65536), null)
+  assert.equal(parseProxyPort(-1), null)
+  assert.equal(parseProxyPort('not-a-port'), null)
+  assert.equal(parseProxyPort(''), null)
+
+  // Desktop lossless flat <-> layered round-trip across all 7 sections
+  const desktopBase = createDefaultSettings('desktop', { osPlatform: 'mac' })
+  const patchedDesktop = applyFlatSettingsPatch(
+    desktopBase,
+    {
+      'common.langId': 'zh-cn',
+      'player.volume': 0.65,
+      'player.playQuality': 'flac24bit',
+      'player.soundEffect.biquadFilter.hz62': 4,
+      'theme.id': 'journal-dark',
+      'download.fileName': '%name%',
+      'common.windowSizeId': 4,
+      'desktopLyric.enable': true,
+      'network.proxy.enable': true,
+      'network.proxy.host': '127.0.0.1',
+      'network.proxy.port': 7890,
+    },
+    { hostKind: 'desktop', osPlatform: 'mac' }
+  )
+  assert.deepEqual(
+    patchedDesktop.changedSections.sort(),
+    ['audioEffects', 'desktop', 'download', 'general', 'network', 'playback', 'theme']
+  )
+  const flatDesktop = layeredToFlatSettings(patchedDesktop.settings, { hostKind: 'desktop', osPlatform: 'mac' })
+  assert.equal(flatDesktop['network.proxy.port'], 7890)
+  assert.equal(flatDesktop['player.volume'], 0.65)
+  assert.equal(flatDesktop['desktopLyric.enable'], true)
+
+  const roundTripped = flatToLayeredSettings(flatDesktop, 'desktop', { osPlatform: 'mac' })
+  assert.deepEqual(roundTripped, patchedDesktop.settings)
+
+  // Section-keyed KV persistence round-trip
+  const desktopKv = settingsToKvSections(patchedDesktop.settings, 'desktop')
+  assert.deepEqual(Object.keys(desktopKv).sort(), [
+    'audioEffects',
+    'desktop',
+    'download',
+    'general',
+    'network',
+    'playback',
+    'theme',
+  ])
+  const reloadedDesktop = loadLayeredSettingsFromKv(desktopKv, 'desktop', { osPlatform: 'mac' })
+  assert.deepEqual(reloadedDesktop.missingSections, [])
+  assert.deepEqual(reloadedDesktop.settings, patchedDesktop.settings)
+
+  // Web whitelist ACL blocks desktop & network writes cleanly (no IGINORE_KEYS hack)
+  const webBase = createDefaultSettings('web')
+  const patchedWeb = applyFlatSettingsPatch(
+    webBase,
+    {
+      'player.volume': 0.42,
+      'common.windowSizeId': 6,
+      'desktopLyric.enable': true,
+      'tray.enable': false,
+      'network.proxy.enable': true,
+      'network.proxy.host': '10.0.0.1',
+      'network.proxy.port': 9000,
+      'extension.ghMirrorHosts': 'https://evil.example',
+    },
+    { hostKind: 'web', enforceWebWhitelist: true }
+  )
+  assert.deepEqual(patchedWeb.changedSections, ['playback'])
+  assert.deepEqual(patchedWeb.updatedFlat, { 'player.volume': 0.42 })
+  assert.deepEqual(patchedWeb.blockedKeys.sort(), [
+    'common.windowSizeId',
+    'desktopLyric.enable',
+    'extension.ghMirrorHosts',
+    'network.proxy.enable',
+    'network.proxy.host',
+    'network.proxy.port',
+    'tray.enable',
+  ])
+  assert.equal(patchedWeb.settings.playback.volume, 0.42)
+  assert.equal(patchedWeb.settings.desktop, undefined)
+  assert.equal(patchedWeb.settings.network, undefined)
+
+  const webKv = settingsToKvSections(patchedWeb.settings, 'web')
+  assert.deepEqual(Object.keys(webKv).sort(), ['audioEffects', 'download', 'general', 'playback', 'theme'])
+  assert.equal('desktop' in webKv, false)
+  assert.equal('network' in webKv, false)
 })

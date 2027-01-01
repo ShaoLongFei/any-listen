@@ -73,5 +73,5 @@ export const createClientDesktopLyric = (ipcSocket: IPCSocket) => {
       }
       lyricWindow = null
     },
-  } satisfies Partial<Koda.IPC.ServerIPC>
+  } satisfies Koda.IPCDesktopLyric.ServerActions
 }

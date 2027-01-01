@@ -1,8 +1,8 @@
-import { ipc } from './ipc'
+import { webIpc } from './ipc'
 
-export const showDesktopLyric: Koda.IPC.ServerIPC['showDesktopLyric'] = async () => {
-  return ipc.showDesktopLyric()
+export const showDesktopLyric: Koda.IPCDesktopLyric.ServerActions['showDesktopLyric'] = async () => {
+  return webIpc.showDesktopLyric()
 }
-export const hideDesktopLyric: Koda.IPC.ServerIPC['hideDesktopLyric'] = async () => {
-  await ipc.hideDesktopLyric()
+export const hideDesktopLyric: Koda.IPCDesktopLyric.ServerActions['hideDesktopLyric'] = async () => {
+  await webIpc.hideDesktopLyric()
 }

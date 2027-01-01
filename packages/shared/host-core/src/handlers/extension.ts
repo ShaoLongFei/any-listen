@@ -1,6 +1,9 @@
 import type { SharedHostModules } from '../modules'
 
-export function createExposeExtension<TSession>(services: Pick<SharedHostModules, 'extension'>) {
+/**
+ * Core read-only & log query extension RPC handlers exposed on both Desktop and Web hosts.
+ */
+export function createExposeCoreExtension<TSession>(services: Pick<SharedHostModules, 'extension'>) {
   return {
     async getExtensionErrorMessage(_session: TSession) {
       return services.extension.getExtensionErrorMessage()
@@ -20,6 +23,32 @@ export function createExposeExtension<TSession>(services: Pick<SharedHostModules
     async getOnlineTags(_session: TSession) {
       return services.extension.getOnlineTags()
     },
+    async getResourceList(_session: TSession) {
+      return services.extension.getResourceList()
+    },
+    async getNewVersionInfo(_session: TSession) {
+      return services.extension.getNewVersionInfo()
+    },
+    async getExtensionLastLogs(_session: TSession, extId?: string) {
+      return services.extension.getExtensionLastLogs(extId)
+    },
+    async clearExtensionLogs(_session: TSession, extId?: string) {
+      return services.extension.clearExtensionLogs(extId)
+    },
+    async getAllExtensionSettings(_session: TSession) {
+      return services.extension.getAllExtensionSettings()
+    },
+    async getExtensionConfigValues(_session: TSession, extId: string, fields: string[]) {
+      return services.extension.getExtensionConfigValues(extId, fields)
+    },
+  }
+}
+
+/**
+ * Desktop-only extension lifecycle & settings mutation RPC handlers. Never registered on Web.
+ */
+export function createExposeDesktopExtension<TSession>(services: Pick<SharedHostModules, 'extension'>) {
+  return {
     async downloadAndParseExtension(
       _session: TSession,
       url: string,
@@ -50,24 +79,6 @@ export function createExposeExtension<TSession>(services: Pick<SharedHostModules
     },
     async restartExtensionHost(_session: TSession) {
       return services.extension.restartExtensionHost()
-    },
-    async getResourceList(_session: TSession) {
-      return services.extension.getResourceList()
-    },
-    async getNewVersionInfo(_session: TSession) {
-      return services.extension.getNewVersionInfo()
-    },
-    async getExtensionLastLogs(_session: TSession, extId?: string) {
-      return services.extension.getExtensionLastLogs(extId)
-    },
-    async clearExtensionLogs(_session: TSession, extId?: string) {
-      return services.extension.clearExtensionLogs(extId)
-    },
-    async getAllExtensionSettings(_session: TSession) {
-      return services.extension.getAllExtensionSettings()
-    },
-    async getExtensionConfigValues(_session: TSession, extId: string, fields: string[]) {
-      return services.extension.getExtensionConfigValues(extId, fields)
     },
     async updateExtensionSettings(_session: TSession, extId: string, config: Record<string, unknown>) {
       return services.extension.updateExtensionSettings(extId, config)

@@ -22,7 +22,7 @@ export const SPLIT_CHAR = {
 export const DEFAULT_LANG = 'en-us'
 export const DEVICE_ID_NAME = 'deviceid'
 export const STORE_NAMES = {
-  APP_SETTINGS: 'config',
+  APP_SETTINGS: 'settings',
   DATA: 'data',
   LIST_SCROLL_POSITION: 'list_scroll_position',
   SYNC: 'sync',
@@ -93,13 +93,8 @@ export const DATA_KEYS = {
 //   },
 // }
 
-export const DOWNLOAD_STATUS = {
-  RUN: 'run',
-  WAITING: 'waiting',
-  PAUSE: 'pause',
-  ERROR: 'error',
-  COMPLETED: 'completed',
-} as const
+export const WS_IPC_PROTOCOL = 'koda-ipc.v1'
+export const WS_AUTH_PROTOCOL_PREFIX = 'koda-auth.'
 
 export const QUALITYS = ['128k', '192k', '320k', 'wav', 'flac', 'flac24bit', 'dolby', 'master'] as const
 

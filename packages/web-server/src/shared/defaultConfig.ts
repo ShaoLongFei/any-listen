@@ -1,7 +1,9 @@
-import defaultSetting from './defaultClientSetting'
+import { createDefaultSettings } from '@koda/domain/settings'
+
+const defaultGhMirrorHosts = [...(createDefaultSettings('desktop').network?.ghMirrorHosts ?? [])]
 
 const config: Koda.Config = {
-  port: '9500', // 绑定的端口
+  port: 9500, // 绑定的端口
   bindIp: '127.0.0.1', // 要绑定的IP， 0.0.0.0 接受所有IP的请求
 
   httpLog: true, // 是否启用 HTTP 请求日志记录
@@ -17,7 +19,7 @@ const config: Koda.Config = {
   'upstreamProxy.enabled': false,
   'upstreamProxy.header': '',
 
-  'extension.ghMirrorHosts': defaultSetting['extension.ghMirrorHosts'].split('\n'), // 扩展的镜像站点
+  'extension.ghMirrorHosts': defaultGhMirrorHosts, // 扩展的镜像站点
 
   httpProxy: '', // 代理服务器地址，例子 `127.0.0.1:2080`
 

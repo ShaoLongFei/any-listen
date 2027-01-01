@@ -1,35 +1,21 @@
 declare namespace Koda {
   namespace IPCResource {
-    interface MusicListResult {
-      list: Music.MusicInfoOnline[]
+    interface PaginatedResult<T> {
+      list: T[]
       total: number
       limit: number
       page: number
     }
-    interface SonglistListResult {
-      list: Resource.SongListItem[]
-      total: number
-      limit: number
-      page: number
-    }
-    interface MusicCommentResult {
-      list: Resource.MusicCommentItem[]
-      total: number
-      limit: number
-      page: number
-    }
-    interface SonglistDetailResult {
-      list: Music.MusicInfoOnline[]
-      total: number
-      limit: number
-      page: number
+
+    type MusicListResult = PaginatedResult<Music.MusicInfoOnline>
+    type SonglistListResult = PaginatedResult<Resource.SongListItem>
+    type MusicCommentResult = PaginatedResult<Resource.MusicCommentItem>
+
+    interface SonglistDetailResult extends PaginatedResult<Music.MusicInfoOnline> {
       info: Resource.SongListDetailInfo
     }
-    interface TopSongsDetailResult {
-      list: Music.MusicInfoOnline[]
-      total: number
-      limit: number
-      page: number
+
+    interface TopSongsDetailResult extends PaginatedResult<Music.MusicInfoOnline> {
       info: Resource.TopSongsDetailInfo
     }
 

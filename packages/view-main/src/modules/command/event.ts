@@ -78,14 +78,6 @@ class MainEvent extends ExecEvent {
   async focusSearchInput() {
     return this.executeEvent('focusSearchInput')
   }
-
-  async cacheUpdated(kind?: string) {
-    return this.executeEvent('cacheUpdated', kind)
-  }
-
-  async audioResolveStage(traceId?: string, stage?: string) {
-    return this.executeEvent('audioResolveStage', traceId, stage)
-  }
 }
 
 type EventMethods = Omit<MainEvent, keyof ExecEvent | 'executeEvent'>

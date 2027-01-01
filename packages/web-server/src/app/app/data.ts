@@ -1,123 +1,131 @@
 import { STORE_NAMES } from '@koda/common/constants'
+import {
+  applyFlatSettingsPatch,
+  createDefaultSettings,
+  layeredToFlatSettings,
+  loadLayeredSettingsFromKv,
+  parseProxyPort,
+  WEB_WRITABLE_SETTINGS_SECTIONS,
+  type AppSettings,
+  type SettingsSectionKey,
+} from '@koda/domain/settings'
 
-import defaultSetting from '@/app/shared/defaultSetting'
 import { getCurrentAccountId } from '@/app/shared/accountContext'
 import { getStore } from '@/app/shared/store'
 
-import { migrateSetting } from './config/migrateSetting'
 import { appState } from './state'
 
 const MAX_ACCOUNT_SETTINGS = 64
-const accountSettings = new Map<string, Koda.AppSetting>()
+const accountLayeredSettings = new Map<string, AppSettings>()
+let defaultLayeredSetting: AppSettings = createDefaultSettings('web')
 
-const cacheAccountSetting = (accountId: string, setting: Koda.AppSetting) => {
-  accountSettings.delete(accountId)
-  accountSettings.set(accountId, setting)
-  while (accountSettings.size > MAX_ACCOUNT_SETTINGS) {
-    const oldest = accountSettings.keys().next().value
+const applyServerReadonlyOverlay = (flat: Koda.AppSetting): Koda.AppSetting => {
+  const cfg = global.anylisten?.config
+  if (!cfg) return flat
+  const next: Koda.AppSetting = {
+    ...flat,
+    'extension.ghMirrorHosts': cfg['extension.ghMirrorHosts'].join('\n'),
+  }
+  if (cfg.httpProxy) {
+    const [host, rawPort] = cfg.httpProxy.split(':')
+    next['network.proxy.enable'] = true
+    next['network.proxy.host'] = host
+    next['network.proxy.port'] = parseProxyPort(rawPort) ?? 80
+  } else {
+    next['network.proxy.enable'] = false
+    next['network.proxy.host'] = ''
+    next['network.proxy.port'] = null
+  }
+  return next
+}
+
+const cacheAccountSetting = (accountId: string, setting: AppSettings) => {
+  accountLayeredSettings.delete(accountId)
+  accountLayeredSettings.set(accountId, setting)
+  while (accountLayeredSettings.size > MAX_ACCOUNT_SETTINGS) {
+    const oldest = accountLayeredSettings.keys().next().value
     if (!oldest) break
-    accountSettings.delete(oldest)
+    accountLayeredSettings.delete(oldest)
   }
 }
 
-const primitiveType = ['string', 'boolean', 'number']
-const checkPrimitiveType = (val: unknown): boolean => val === null || primitiveType.includes(typeof val)
-export const mergeSetting = (
-  originSetting: Koda.AppSetting,
-  targetSetting?: Partial<Koda.AppSetting> | null
-): {
-  setting: Koda.AppSetting
-  updatedSettingKeys: Array<keyof Koda.AppSetting>
-  updatedSetting: Partial<Koda.AppSetting>
-} => {
-  let originSettingCopy: Koda.AppSetting = { ...originSetting }
-  const updatedSettingKeys: Array<keyof Koda.AppSetting> = []
-  const updatedSetting: Partial<Koda.AppSetting> = {}
-
-  if (targetSetting) {
-    const originSettingKeys = Object.keys(originSettingCopy)
-    const targetSettingKeys = Object.keys(targetSetting)
-
-    if (originSettingKeys.length > targetSettingKeys.length) {
-      for (const key of targetSettingKeys as Array<keyof Koda.AppSetting>) {
-        const targetValue: unknown = targetSetting[key]
-        const isPrimitive = checkPrimitiveType(targetValue)
-        if (!isPrimitive || targetValue == originSettingCopy[key] || (originSettingCopy[key] as unknown) === undefined) continue
-        updatedSettingKeys.push(key)
-        // @ts-expect-error
-        updatedSetting[key] = targetValue
-        // @ts-expect-error
-        originSettingCopy[key] = targetValue
-      }
-    } else {
-      for (const key of originSettingKeys as Array<keyof Koda.AppSetting>) {
-        const targetValue: unknown = targetSetting[key]
-        const isPrimitive = checkPrimitiveType(targetValue)
-        if (!isPrimitive || targetValue == originSettingCopy[key]) continue
-        updatedSettingKeys.push(key)
-        // @ts-expect-error
-        updatedSetting[key] = targetValue
-        // @ts-expect-error
-        originSettingCopy[key] = targetValue
-      }
+const persistWebSections = (sections: readonly SettingsSectionKey[], settings: AppSettings): void => {
+  if (sections.length === 0) return
+  const storeConfig = getStore(STORE_NAMES.APP_SETTINGS)
+  for (const section of sections) {
+    if (!WEB_WRITABLE_SETTINGS_SECTIONS.includes(section)) continue
+    const value = settings[section]
+    if (value !== undefined) {
+      storeConfig.set(section, value)
     }
   }
-
-  return {
-    setting: originSettingCopy,
-    updatedSettingKeys,
-    updatedSetting,
-  }
 }
 
-export const getCurrentStoredSetting = (): Koda.AppSetting => {
+const getCurrentLayeredSetting = (): AppSettings => {
   const accountId = getCurrentAccountId()
-  if (!accountId) return appState.appSetting
-  const cached = accountSettings.get(accountId)
+  if (!accountId) return defaultLayeredSetting
+  const cached = accountLayeredSettings.get(accountId)
   if (cached) {
     cacheAccountSetting(accountId, cached)
     return cached
   }
   const storeConfig = getStore(STORE_NAMES.APP_SETTINGS)
-  const stored = storeConfig.get('setting') as Koda.AppSetting | undefined
-  const migrated = stored ? migrateSetting(stored) : undefined
-  const result = mergeSetting({ ...defaultSetting }, migrated)
-  result.setting.version = defaultSetting.version
-  if (!stored || result.updatedSettingKeys.length) {
-    storeConfig.override({ version: result.setting.version, setting: result.setting })
+  const rawKv = storeConfig.getAll<Record<string, unknown>>()
+  const loaded = loadLayeredSettingsFromKv(rawKv, 'web')
+  if (loaded.missingSections.length > 0) {
+    persistWebSections(loaded.missingSections, loaded.settings)
   }
-  cacheAccountSetting(accountId, result.setting)
-  return result.setting
+  cacheAccountSetting(accountId, loaded.settings)
+  return loaded.settings
+}
+
+export const getCurrentStoredSetting = (): Koda.AppSetting => {
+  const layered = getCurrentLayeredSetting()
+  return applyServerReadonlyOverlay(layeredToFlatSettings(layered))
 }
 
 export const saveSetting = (setting?: Partial<Koda.AppSetting>, isInit = false) => {
   const accountId = getCurrentAccountId()
-  const storeConfig = getStore(STORE_NAMES.APP_SETTINGS)
-
-  let originSetting: Koda.AppSetting
-  if (isInit) {
-    setting &&= migrateSetting(setting)
-    originSetting = { ...defaultSetting }
+  const base = isInit ? createDefaultSettings('web') : getCurrentLayeredSetting()
+  const result = applyFlatSettingsPatch(base, setting, {
+    hostKind: 'web',
+    enforceWebWhitelist: true,
+  })
+  if (accountId) {
+    cacheAccountSetting(accountId, result.settings)
   } else {
-    originSetting = accountId ? getCurrentStoredSetting() : appState.appSetting
+    defaultLayeredSetting = result.settings
   }
+  persistWebSections(result.changedSections, result.settings)
+  return {
+    setting: applyServerReadonlyOverlay(result.flat),
+    updatedSettingKeys: result.updatedKeys,
+    updatedSetting: result.updatedFlat,
+    blockedKeys: result.blockedKeys,
+  }
+}
 
-  const result = mergeSetting(originSetting, setting)
-
-  result.setting.version = defaultSetting.version
-
-  storeConfig.override({ version: result.setting.version, setting: result.setting })
-  if (accountId) cacheAccountSetting(accountId, result.setting)
-  return result
+export const clearCachedAccountSettings = (): void => {
+  accountLayeredSettings.clear()
+  defaultLayeredSetting = createDefaultSettings('web')
 }
 
 /**
- * 初始化设置
+ * 初始化设置：从 account_kv(namespace='settings') 按 Web 可写域段加载。
  */
 export const initAppSetting = async () => {
   const storeConfig = getStore(STORE_NAMES.APP_SETTINGS)
-
-  let setting = storeConfig.get('setting') as Koda.AppSetting | undefined
-
-  return saveSetting(setting, true)
+  const rawKv = storeConfig.getAll<Record<string, unknown>>()
+  const loaded = loadLayeredSettingsFromKv(rawKv, 'web')
+  defaultLayeredSetting = loaded.settings
+  if (loaded.missingSections.length > 0) {
+    persistWebSections(loaded.missingSections, defaultLayeredSetting)
+  }
+  const flat = applyServerReadonlyOverlay(layeredToFlatSettings(defaultLayeredSetting))
+  appState.appSetting = flat
+  return {
+    setting: flat,
+    updatedSettingKeys: [] as Array<keyof Koda.AppSetting>,
+    updatedSetting: {} as Partial<Koda.AppSetting>,
+  }
 }

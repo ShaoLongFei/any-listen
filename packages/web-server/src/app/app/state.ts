@@ -1,4 +1,4 @@
-import defaultSetting from '@/app/shared/defaultSetting'
+import { createDefaultSettings, layeredToFlatSettings } from '@koda/domain/settings'
 
 export const appState: {
   machineId: string
@@ -39,6 +39,6 @@ export const appState: {
   },
   cacheDataPath: '',
   tempDataPath: '',
-  appSetting: defaultSetting,
+  appSetting: layeredToFlatSettings(createDefaultSettings('web')),
   shouldUseDarkColors: false,
 }

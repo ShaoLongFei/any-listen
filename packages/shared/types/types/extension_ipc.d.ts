@@ -228,13 +228,21 @@ declare namespace Koda {
       name: string
       logs: string
     }
-    type ServerActions = WarpPromiseRecord<{
+    type CoreServerActions = WarpPromiseRecord<{
       getExtensionErrorMessage: () => string | null
       getExtensionList: () => Extension.Extension[]
       getOnlineExtensionList: (options: OnlineListFilterOptions) => OnlineListResult
       getOnlineExtensionDetail: (id: string) => RemoteOnlineDetail | null
       getOnlineTags: () => OnlineTagResult
       getOnlineCategories: () => OnlineCategorieResult
+      getResourceList: () => Extension.ResourceList
+      getNewVersionInfo: () => EventVersionInfoUpdated
+      getExtensionLastLogs: (id?: string) => LastLog[]
+      clearExtensionLogs: (id?: string) => void
+      getAllExtensionSettings: () => Promise<Extension.ExtensionSetting[]>
+      getExtensionConfigValues: (extId: string, fields: string[]) => Promise<Record<string, unknown>>
+    }>
+    type DesktopManagementActions = WarpPromiseRecord<{
       downloadAndParseExtension: (url: string, manifest?: RemoteOnlineListItem | RemoteOnlineDetail) => Extension.Extension
       installExtension: (tempExtension: Extension.Extension) => Extension.Extension
       updateExtension: (tempExtension: Extension.Extension) => Extension.Extension
@@ -244,14 +252,11 @@ declare namespace Koda {
       restartExtension: (id: string) => void
       uninstallExtension: (id: string) => void
       restartExtensionHost: () => void
-      getResourceList: () => Extension.ResourceList
-      getNewVersionInfo: () => EventVersionInfoUpdated
-      getExtensionLastLogs: (id?: string) => LastLog[]
-      clearExtensionLogs: (id?: string) => void
-      getAllExtensionSettings: () => Promise<Extension.ExtensionSetting[]>
-      getExtensionConfigValues: (extId: string, fields: string[]) => Promise<Record<string, unknown>>
-      updateExtensionSettings: (extId: string, config: Record<string, any>) => Promise<void>
+      updateExtensionSettings: (extId: string, config: Record<string, unknown>) => Promise<void>
     }>
+    type ServerActions = CoreServerActions & DesktopManagementActions
+    type CoreServerIPCActions<Socket = undefined> = IPC.WarpIPCHandlerActions<Socket, CoreServerActions>
+    type DesktopManagementIPCActions<Socket = undefined> = IPC.WarpIPCHandlerActions<Socket, DesktopManagementActions>
     type ServerIPCActions<Socket = undefined> = IPC.WarpIPCHandlerActions<Socket, ServerActions>
 
     type ClientActions = WarpPromiseRecord<{

@@ -139,7 +139,7 @@ const extension = {
   async resolveMusicUrlByScriptId(params: {
     scriptId: string
     musicInfo: Koda.Music.MusicInfoOnline
-    quality?: string
+    quality?: Koda.Music.Quality
     type?: Koda.Music.FileType
   }) {
     await extensionReady()

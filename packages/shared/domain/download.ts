@@ -114,3 +114,7 @@ export type DownloadEvent =
       readonly type: 'collection_removed'
       readonly collectionId: string
     }
+  | {
+      readonly type: 'overview_reset'
+      readonly overview: DownloadOverviewSnapshot
+    }

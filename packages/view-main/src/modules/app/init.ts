@@ -1,7 +1,7 @@
 // import { createUnsubscriptionSet } from '@/shared'
 import { setTitle } from '@/shared'
+import { cacheUpdatedEvent } from '@/shared/ipc/app/event'
 
-import { commandEvent } from '../command/event'
 import { initDownloadStore } from '../download/store.svelte'
 import { keyboardEvent } from '../hotkey/keyboard'
 import { lyricEvent } from '../lyric/store/event'
@@ -97,7 +97,7 @@ export const initApp = () => {
     if (evt.inputing) return
     evt.event?.preventDefault()
   })
-  commandEvent.register('cacheUpdated', async (kind) => {
+  cacheUpdatedEvent.on((kind) => {
     if (kind === 'resource') clearPicCache()
     window.dispatchEvent(new CustomEvent('anylisten:cache-updated', { detail: kind }))
   })

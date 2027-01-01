@@ -1,12 +1,12 @@
-import { ipc } from '../ipc'
+import { desktopIpc, ipc, webIpc } from '../ipc'
 
-export const getHotKey: Koda.IPC.ServerIPC['getHotKey'] = async () => {
+export const getHotKey: Koda.IPC.CoreRpc['getHotKey'] = async () => {
   return ipc.getHotKey()
 }
 
-export const getHotkeyStatus: Koda.IPC.ServerIPC['getHotkeyStatus'] = async () => {
-  return ipc.getHotkeyStatus()
+export const getHotkeyStatus: Koda.IPC.DesktopHostRpc['getHotkeyStatus'] = async () => {
+  return import.meta.env.VITE_IS_WEB ? webIpc.getHotkeyStatus() : desktopIpc.getHotkeyStatus()
 }
-export const hotkeyConfigAction: Koda.IPC.ServerIPC['hotkeyConfigAction'] = async (action) => {
+export const hotkeyConfigAction: Koda.IPC.CoreRpc['hotkeyConfigAction'] = async (action) => {
   return ipc.hotkeyConfigAction(action)
 }

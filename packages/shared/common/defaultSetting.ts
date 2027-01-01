@@ -1,5 +1,7 @@
-const defaultSetting: Koda.AppSetting = {
-  version: '1.0.3',
+export const APP_SETTING_VERSION = '2.0.0'
+
+export const createDefaultFlatSetting = (): Koda.AppSetting => ({
+  version: APP_SETTING_VERSION,
 
   'common.windowSizeId': 3,
   'common.fontSize': 16,
@@ -42,7 +44,7 @@ const defaultSetting: Koda.AppSetting = {
   'player.isShowStatusBarLyric': false,
   'player.isShowTitleLyric': false,
   'player.isShowMediaSessionLyric': true,
-  'player.soundEffect.convolution.fileName': '',
+  'player.soundEffect.convolution.fileName': null,
   'player.soundEffect.convolution.mainGain': 10,
   'player.soundEffect.convolution.sendGain': 0,
   'player.soundEffect.biquadFilter.hz31': 0,
@@ -120,7 +122,6 @@ const defaultSetting: Koda.AppSetting = {
   'desktopLyric.multiLine.style.lyricPlayedColor': 'rgba(113, 135, 255, 1)',
   'desktopLyric.multiLine.style.lyricShadowColor': 'rgba(0, 0, 0, 0.6)',
   'desktopLyric.multiLine.style.opacity': 100,
-  // 'desktopLyric.style.ellipsis': false,
   'desktopLyric.multiLine.style.isZoomActiveLrc': true,
   'desktopLyric.multiLine.style.isFontWeightFont': true,
   'desktopLyric.multiLine.style.isFontWeightLine': true,
@@ -136,21 +137,21 @@ const defaultSetting: Koda.AppSetting = {
 
   'network.proxy.enable': false,
   'network.proxy.host': '',
-  'network.proxy.port': '',
+  'network.proxy.port': null,
 
   'network.proxyAllResources': true,
 
   'tray.enable': false,
-  // 'tray.isToTray': false,
   'tray.themeId': 1,
 
-  // Default Koda Aurora Night skin; light companion is Aurora Day.
   'theme.id': 'koda_aurora_night',
   'theme.lightId': 'koda_aurora',
   'theme.darkId': 'koda_aurora_night',
 
   'extension.onlineExtensionHost': '',
   'extension.ghMirrorHosts': 'https://ghproxy.net\nhttps://gh-proxy.com\nhttps://ghproxy.cn\nhttps://github.moeyy.xyz',
-}
+})
+
+const defaultSetting: Readonly<Koda.AppSetting> = Object.freeze(createDefaultFlatSetting())
 
 export default defaultSetting

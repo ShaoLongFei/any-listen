@@ -49,7 +49,9 @@ declare global {
     ? T
     : T extends (...args: infer P) => infer R
       ? (...args: P) => Promise<R>
-      : Promise<T>
+      : T extends undefined
+        ? undefined
+        : Promise<T>
 
   type WarpPromiseRecord<T extends Record<string, any>> = {
     [K in keyof T]: WarpPromiseValue<T[K]>

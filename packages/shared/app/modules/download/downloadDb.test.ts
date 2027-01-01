@@ -187,6 +187,14 @@ test('normalized download_v2 schema, strict single/playlist separation, ref-coun
   assert.equal(DB_SCHEMA_VERSION, 1)
   assert.equal(getDB().pragma('user_version', { simple: true }), 1)
 
+  const makeTestMusic = (id: string, name: string, singer: string): Koda.Music.MusicInfo => ({
+    id,
+    name,
+    singer,
+    interval: '03:00',
+    meta: { source: 'wy', musicId: id.replace(/^wy:/, ''), albumName: '', createTime: 0, updateTime: 0, posTime: 0 },
+  })
+
   // 1. Track A is both single + in playlist P1; Track B is ONLY in playlist P1
   dlUpsertTrack({
     trackKey: 'wy:101',
@@ -194,7 +202,7 @@ test('normalized download_v2 schema, strict single/playlist separation, ref-coun
     source: 'wy',
     name: 'A',
     singer: 'S1',
-    trackJson: JSON.stringify({ id: 'wy:101', name: 'A', singer: 'S1', interval: '03:00', meta: { source: 'wy', musicId: '101', albumName: '' } }),
+    track: makeTestMusic('wy:101', 'A', 'S1'),
     isSingle: true,
     requestedQuality: 'flac',
     actualQuality: 'flac',
@@ -215,7 +223,7 @@ test('normalized download_v2 schema, strict single/playlist separation, ref-coun
     source: 'wy',
     name: 'B',
     singer: 'S2',
-    trackJson: JSON.stringify({ id: 'wy:102', name: 'B', singer: 'S2', interval: '03:00', meta: { source: 'wy', musicId: '102', albumName: '' } }),
+    track: makeTestMusic('wy:102', 'B', 'S2'),
     isSingle: false,
     requestedQuality: '320k',
     actualQuality: '320k',
@@ -237,7 +245,7 @@ test('normalized download_v2 schema, strict single/playlist separation, ref-coun
     source: 'wy',
     name: 'A',
     singer: 'S1',
-    trackJson: JSON.stringify({ id: 'wy:101', name: 'A', singer: 'S1', interval: '03:00', meta: { source: 'wy', musicId: '101', albumName: '' } }),
+    track: makeTestMusic('wy:101', 'A', 'S1'),
     isSingle: false,
     requestedQuality: 'flac24bit',
     actualQuality: 'flac24bit',
@@ -281,8 +289,8 @@ test('normalized download_v2 schema, strict single/playlist separation, ref-coun
       updatedAt: 100,
     },
     [
-      { collectionId: 'online:wy:p1', trackKey: 'wy:101', position: 0, trackJson: '{}', status: 'completed', addedAt: 100 },
-      { collectionId: 'online:wy:p1', trackKey: 'wy:102', position: 1, trackJson: '{}', status: 'completed', addedAt: 101 },
+      { collectionId: 'online:wy:p1', trackKey: 'wy:101', position: 0, musicInfo: makeTestMusic('wy:101', 'A', 'S1'), status: 'completed', addedAt: 100 },
+      { collectionId: 'online:wy:p1', trackKey: 'wy:102', position: 1, musicInfo: makeTestMusic('wy:102', 'B', 'S2'), status: 'completed', addedAt: 101 },
     ]
   )
   dlUpsertCollection(
@@ -351,7 +359,7 @@ test('normalized download_v2 schema, strict single/playlist separation, ref-coun
     source: 'wy',
     name: 'C',
     singer: 'S3',
-    trackJson: '{}',
+    track: makeTestMusic('wy:103', 'C', 'S3'),
     isSingle: false,
     requestedQuality: '128k',
     actualQuality: '128k',
@@ -375,7 +383,7 @@ test('normalized download_v2 schema, strict single/playlist separation, ref-coun
       createdAt: 103,
       updatedAt: 103,
     },
-    [{ collectionId: 'online:wy:p2', trackKey: 'wy:103', position: 0, trackJson: '{}', status: 'completed', addedAt: 103 }]
+    [{ collectionId: 'online:wy:p2', trackKey: 'wy:103', position: 0, musicInfo: makeTestMusic('wy:103', 'C', 'S3'), status: 'completed', addedAt: 103 }]
   )
   assert.deepEqual(dlDetachTrackFromCollectionAndCollectOrphans('online:wy:p2', 'wy:103'), [
     { trackKey: 'wy:103', musicId: 'wy:103', audioFileKey: 'cccc.mp3', coverFileKey: null },
@@ -388,7 +396,7 @@ test('normalized download_v2 schema, strict single/playlist separation, ref-coun
     source: 'wy',
     name: 'D',
     singer: 'S4',
-    trackJson: '{}',
+    track: makeTestMusic('wy:104', 'D', 'S4'),
     isSingle: false,
     requestedQuality: '320k',
     actualQuality: '320k',
@@ -410,7 +418,7 @@ test('normalized download_v2 schema, strict single/playlist separation, ref-coun
     source: 'wy',
     name: 'T1',
     singer: 'S',
-    trackJson: '{}',
+    track: makeTestMusic('wy:201', 'T1', 'S'),
     requestedQuality: '320k',
     targetSingle: true,
     targetCollections: ['online:wy:p2'],
@@ -457,7 +465,7 @@ test('normalized download_v2 schema, strict single/playlist separation, ref-coun
     source: 'wy',
     name: 'T3',
     singer: 'S',
-    trackJson: '{}',
+    track: makeTestMusic('wy:202', 'T3', 'S'),
     requestedQuality: '128k',
     targetSingle: true,
     targetCollections: [],
@@ -509,7 +517,13 @@ test('single app.db isolates downloads, user_lyrics, and asset_pool_refs across 
       source: 'wy',
       name: 'Alpha',
       singer: 'S',
-      trackJson: '{}',
+      track: {
+        id: 'wy:901',
+        name: 'Alpha',
+        singer: 'S',
+        interval: '01:00',
+        meta: { source: 'wy', musicId: '901', albumName: '', createTime: 0, updateTime: 0, posTime: 0 },
+      },
       isSingle: true,
       requestedQuality: 'flac',
       actualQuality: 'flac',

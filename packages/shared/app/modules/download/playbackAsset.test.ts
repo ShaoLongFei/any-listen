@@ -178,7 +178,7 @@ test('resolveDownloadedPlaybackUrl and resolveDownloadedCoverUrl handle uninitia
     source: 'wy',
     name: 'Test Song',
     singer: 'Test Artist',
-    trackJson: JSON.stringify(track),
+    track,
     isSingle: true,
     requestedQuality: 'flac',
     actualQuality: 'flac',

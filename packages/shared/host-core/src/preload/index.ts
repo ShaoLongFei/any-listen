@@ -3,7 +3,7 @@ import { createClientData } from './data'
 import { createClientDiagnostics } from './diagnostics'
 import { createClientDislike, createExposeDislike } from './dislike'
 import { createClientDownload, createExposeDownload } from './download'
-import { createClientExtension, createExposeExtension } from './extension'
+import { createClientDesktopExtension, createClientExtension, createExposeExtension } from './extension'
 import { createClientHotkey, createExposeHotkey } from './hotkey'
 import { createClientList, createExposeList } from './list'
 import { createClientMusic } from './music'
@@ -12,11 +12,11 @@ import { createClientResource } from './resource'
 import { createClientSoundEffect } from './soundEffect'
 import { createClientTheme } from './theme'
 
-export type PreloadExtensionChannel = Koda.IPCExtension.ServerIPCActions &
-  Pick<Koda.IPC.ServerCommonActions, 'executeCommand'>
+export type PreloadExtensionChannel = Koda.IPCExtension.CoreServerIPCActions &
+  Pick<Koda.IPC.CoreRpc, 'executeCommand'>
 
 export interface PreloadRemoteChannels {
-  remote: Koda.IPC.ServerIPC
+  remote: Koda.IPC.CoreRpc
   queuePlayer?: Koda.IPCPlayer.ServerIPCActions
   queueList?: Koda.IPCList.ServerIPCActions
   queueDislike?: Koda.IPCDislikeList.ServerIPCActions
@@ -36,7 +36,7 @@ export const createSharedPreloadExpose = (client: Koda.IPC.ClientIPC): Koda.IPC.
   } satisfies Koda.IPC.ClientIPCActions<unknown>
 }
 
-export const createSharedPreloadClient = (channels: PreloadRemoteChannels) => {
+export const createSharedPreloadClient = (channels: PreloadRemoteChannels): Koda.IPC.CoreRpc => {
   return {
     ...createClientApp(channels),
     ...createClientPlayer(channels),
@@ -54,11 +54,12 @@ export const createSharedPreloadClient = (channels: PreloadRemoteChannels) => {
   }
 }
 
-export type SharedPreloadClient = ReturnType<typeof createSharedPreloadClient>
+export type SharedPreloadClient = Koda.IPC.CoreRpc
 
 export {
   createClientApp,
   createClientData,
+  createClientDesktopExtension,
   createClientDiagnostics,
   createClientDislike,
   createClientDownload,

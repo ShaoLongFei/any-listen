@@ -32,6 +32,12 @@ export const createExposeApp = (client: Koda.IPC.ClientIPC) => {
     async appLog(_event, type, log) {
       return client.appLog(type, log)
     },
+    async cacheUpdated(_event, kind) {
+      return client.cacheUpdated(kind)
+    },
+    async audioResolveStage(_event, traceId, stage) {
+      return client.audioResolveStage(traceId, stage)
+    },
     async executeCommand(_event, commandName, args) {
       return client.executeCommand(commandName, args)
     },
@@ -76,5 +82,8 @@ export const createClientApp = (channels: PreloadRemoteChannels) => {
     async clearAppLog(type) {
       return remote.clearAppLog(type)
     },
-  } satisfies Partial<Koda.IPC.ServerIPC>
+    async sendLyricWindowSnapshot(snapshot) {
+      return remote.sendLyricWindowSnapshot(snapshot)
+    },
+  } satisfies Partial<Koda.IPC.CoreRpc>
 }

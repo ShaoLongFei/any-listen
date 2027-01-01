@@ -10,6 +10,8 @@ declare namespace Koda {
       themeChanged: (theme: ThemeSetting) => void
 
       playerEvent: (event: IPCPlayer.PlayerEvent) => void
+      /** 原子化歌词窗口快照推送 */
+      onLyricWindowSnapshot?: (snapshot: DesktopLyric.LyricWindowSnapshot) => void
     }>
   }
 }

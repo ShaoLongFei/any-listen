@@ -25,12 +25,17 @@ export declare type ClientCommonActions = WarpPromiseRecord<{
   showSaveBox: (key: string, extensionId: string, options: Koda.IPCCommon.SaveDialogOptions) => Promise<string>
   closeMessageBox: (key: string) => void
   appLog: (type: Koda.LogType, log: string) => void
+  /** 强类型缓存变更事件（取代原 executeCommand('cacheUpdated', ...)） */
+  cacheUpdated: (kind: Koda.IPCCommon.CacheUpdateKind) => void
+  /** 强类型音频解析阶段事件（取代原 executeCommand('audioResolveStage', ...)） */
+  audioResolveStage: (traceId: string, stage: Koda.IPCMusic.AudioResolveStage) => void
   executeCommand: (commandName: string, args: unknown[]) => Promise<unknown>
 }>
 
 declare global {
   namespace Koda {
     namespace IPCCommon {
+      type CacheUpdateKind = 'musicUrl' | 'lyric' | 'resource'
       interface MessageButton {
         /** A short title like 'Retry', 'Open Log' etc. */
         text: string

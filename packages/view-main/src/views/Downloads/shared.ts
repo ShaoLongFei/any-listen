@@ -1,11 +1,5 @@
-export const parseTrackJson = (trackJson: string): Koda.Music.MusicInfo | null => {
-  try {
-    const parsed = JSON.parse(trackJson) as Koda.Music.MusicInfo | null
-    if (!parsed || typeof parsed !== 'object' || !parsed.id || !parsed.meta?.source) return null
-    return parsed
-  } catch {
-    return null
-  }
+export const isValidMusicInfo = (track: Koda.Music.MusicInfo | null | undefined): track is Koda.Music.MusicInfo => {
+  return Boolean(track && typeof track === 'object' && track.id && track.meta?.source)
 }
 
 export const formatTrackIndex = (index: number): string => String(index + 1).padStart(2, '0')

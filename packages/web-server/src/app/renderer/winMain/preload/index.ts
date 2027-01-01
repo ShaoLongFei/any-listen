@@ -12,23 +12,13 @@ import { createClientDesktopLyric } from './desktopLyric'
 console.log('preload win main')
 
 export type ExposeFunctions = Koda.IPC.ClientIPCActions<IPCSocket>
-export type ExposeServerFunctions = Omit<
-  Koda.IPC.ServerIPC,
-  | 'exitApp'
-  | 'showOpenDialog'
-  | 'showSaveDialog'
-  | 'openDirInExplorer'
-  | 'openDevTools'
-  | 'getSystemFonts'
-  | 'minWindow'
-  | 'fullscreenWindow'
->
+export type ExposeServerFunctions = Koda.IPC.WebPreloadRpc
 export type ClientCall = Koda.IPC.ClientIPC
 
 let host = `${location.origin}${location.pathname}`
 if (import.meta.env.DEV) host = 'http://localhost:9500'
 
-const connectIPCService: Koda.IPC.ConnectIPCSrivice = ({
+const connectIPCService: Koda.IPC.ConnectIPCService = ({
   onConnected,
   onDisconnected,
   onFailed,
@@ -46,9 +36,9 @@ const connectIPCService: Koda.IPC.ConnectIPCSrivice = ({
     onFailed,
     onLogout,
     onConnected(ipcSocket) {
-      const ipc = {
+      const ipc: ExposeServerFunctions = {
         ...createSharedPreloadClient({
-          remote: ipcSocket.remote as Koda.IPC.ServerIPC,
+          remote: ipcSocket.remote,
           queuePlayer: ipcSocket.remoteQueuePlayer,
           queueList: ipcSocket.remoteQueueList,
           queueDislike: ipcSocket.remoteQueueDislike,
@@ -69,9 +59,6 @@ const connectIPCService: Koda.IPC.ConnectIPCSrivice = ({
         async clipboardWriteText(text) {
           await navigator.clipboard.writeText(text)
         },
-        async fileSystemAction(action) {
-          return ipcSocket.remote.fileSystemAction(action)
-        },
         async getLoginDevices() {
           return ipcSocket.remote.getLoginDevices()
         },
@@ -85,8 +72,8 @@ const connectIPCService: Koda.IPC.ConnectIPCSrivice = ({
           return new Map()
         },
         ...createClientDesktopLyric(ipcSocket),
-      } satisfies ExposeServerFunctions & Pick<Koda.IPC.ServerIPC, 'openDirInExplorer'>
-      onConnected(ipc as Koda.IPC.ServerIPC)
+      }
+      onConnected(ipc)
     },
   })
 }

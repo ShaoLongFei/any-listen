@@ -1,15 +1,19 @@
-import { IPC_CLOSE_CODE, IPC_CODE } from '@koda/common/constants'
+import {
+  IPC_CLOSE_CODE,
+  IPC_CODE,
+  WS_AUTH_PROTOCOL_PREFIX,
+  WS_IPC_PROTOCOL,
+} from '@koda/common/constants'
 import { dateFormat } from '@koda/common/utils'
 import { createMessage2Call } from 'message2call'
 
 import handleAuth from './auth'
 import { removeAuthKey } from './data'
-import { buildIPCUrlPath, decryptMsg, encryptMsg, log } from './utils'
+import { buildIPCUrlPath, log } from './utils'
 import { wsEvent } from './wsEvent'
 
 export interface KeyInfo {
   serverId: string
-  // clientId: string
   token: string
   serverName: string
 }
@@ -30,21 +34,17 @@ export interface IPCSocket extends WebSocket {
     urlInfo: UrlInfo
     winType: Koda.IPC.WinType
   }
-  // moduleReadys: {
-  //   list: boolean
-  //   dislike: boolean
-  // }
 
   onClose: (handler: (err: Error) => void | Promise<void>) => () => void
   logout: () => Promise<void>
 
-  remote: Koda.IPC.ServerCommonActions
+  remote: Koda.IPC.WebServerRpc
   remoteQueuePlayer: Koda.IPCPlayer.ServerIPCActions
   remoteQueueList: Koda.IPCList.ServerIPCActions
   remoteQueueDislike: Koda.IPCDislikeList.ServerIPCActions
   remoteQueueDownload: Koda.IPCDownload.ServerIPCActions
-  remoteQueueExtension: Koda.IPCExtension.ServerIPCActions
-  remoteExtension: Koda.IPCExtension.ServerIPCActions
+  remoteQueueExtension: Koda.IPCExtension.CoreServerIPCActions
+  remoteExtension: Koda.IPCExtension.CoreServerIPCActions & Pick<Koda.IPC.CoreRpc, 'executeCommand'>
 }
 
 let client: IPCSocket | null
@@ -57,13 +57,11 @@ let status: Status = {
 export const sendSyncStatus = (newStatus: Status) => {
   status.status = newStatus.status
   status.message = newStatus.message
-  // setSyncStatus(status)
   console.log('ipc socket status:', status)
 }
 
 export const sendSyncMessage = (message: string) => {
   status.message = message
-  // setSyncStatus(status)
   console.log('ipc socket message:', message)
 }
 
@@ -79,18 +77,12 @@ const heartbeatTools = {
   isError: false,
   heartbeat() {
     if (this.pingTimeout) clearTimeout(this.pingTimeout)
-
-    // Use `WebSocket#terminate()`, which immediately destroys the connection,
-    // instead of `WebSocket#close()`, which waits for the close timer.
-    // Delay should be equal to the interval at which your server
-    // sends out pings plus a conservative assumption of the latency.
     this.pingTimeout = setTimeout(() => {
       client?.close()
     }, 46_000)
   },
   async reConnnect() {
     this.clearTimeout()
-    // client = null
     if (!client) return
 
     if (++this.failedNum > this.maxTryNum) {
@@ -103,21 +95,20 @@ const heartbeatTools = {
     }
 
     if (this.isError) {
-      await handleAuth(client.data.urlInfo).catch((err: Error) => {
+      const refreshed = await handleAuth(client.data.urlInfo).catch((err: Error) => {
         console.log(err)
         if (err.message == IPC_CODE.msgAuthFailed) {
           wsEvent.logout()
           throw err
         }
+        return null
       })
+      if (refreshed && client) {
+        client.data.keyInfo = refreshed
+      }
     }
 
     const waitTime = Math.min(2000 + Math.floor(this.failedNum / 2) * this.stepMs, 60000)
-
-    // sendSyncStatus({
-    //   status: false,
-    //   message: `Waiting ${waitTime / 1000}s reconnnect...`,
-    // })
 
     this.delayRetryTimeout = setTimeout(() => {
       this.delayRetryTimeout = null
@@ -153,8 +144,7 @@ const heartbeatTools = {
     heartbeatTools.failedNum = 0
     heartbeatTools.heartbeat()
   },
-  handleMessage({ data }: MessageEvent<unknown>) {
-    // if (data == 'ping') heartbeatTools.heartbeat()
+  handleMessage(_event: MessageEvent<unknown>) {
     heartbeatTools.heartbeat()
   },
   handleClose(event: CloseEvent) {
@@ -223,17 +213,16 @@ const heartbeatTools = {
   },
 }
 
-// let listSyncPromise: Promise<void>
 export const connect = async (
   exposeObj: Koda.IPC.ClientICPCommonActions<IPCSocket>,
   urlInfo: UrlInfo,
   keyInfo: KeyInfo,
   winType: Koda.IPC.WinType
 ) => {
-  // let pending = true
-  return new Promise<void>((resolve, reject) => {
+  return new Promise<void>((resolve) => {
     client = new WebSocket(
-      buildIPCUrlPath(urlInfo, `/socket?m=${encodeURIComponent(keyInfo.token)}&t=${winType}`, true)
+      buildIPCUrlPath(urlInfo, `/socket?t=${winType}`, true),
+      [WS_IPC_PROTOCOL, `${WS_AUTH_PROTOCOL_PREFIX}${keyInfo.token}`]
     ) as IPCSocket
     client.data = {
       keyInfo,
@@ -244,20 +233,18 @@ export const connect = async (
     let closeEvents: Array<(err: Error) => void | Promise<void>> = []
     let disconnected = true
 
-    const message2read = createMessage2Call<Koda.IPC.ServerCommonActions>({
+    const message2read = createMessage2Call<Koda.IPC.WebServerRpc>({
       exposeObj,
       timeout: 0,
       isSendErrorStack: true,
       sendMessage(data) {
         if (disconnected) throw new Error('disconnected')
-        void encryptMsg(keyInfo, JSON.stringify(data))
-          .then((data) => {
-            client?.send(data)
-          })
-          .catch((err) => {
-            log.error('encrypt msg error: ', err)
-            client?.close(IPC_CLOSE_CODE.failed)
-          })
+        try {
+          client?.send(JSON.stringify(data))
+        } catch (err) {
+          log.error('send msg error: ', err)
+          client?.close(IPC_CLOSE_CODE.failed)
+        }
       },
       onCallBeforeParams(rawArgs) {
         return [client, ...rawArgs]
@@ -265,12 +252,6 @@ export const connect = async (
       onError(error, path, groupName) {
         const name = groupName ?? ''
         log.error(`call ${name} ${path.join('.')} error:`, error)
-        // if (groupName == null) return
-        // client?.close(IPC_CLOSE_CODE.failed)
-        // sendSyncStatus({
-        //   status: false,
-        //   message: error.message,
-        // })
       },
     })
 
@@ -285,22 +266,15 @@ export const connect = async (
     client.addEventListener('message', ({ data }) => {
       if (data == 'ping') return
       if (typeof data === 'string') {
-        void decryptMsg(keyInfo, data)
-          .then((data) => {
-            let syncData: unknown
-            try {
-              syncData = JSON.parse(data)
-            } catch (err) {
-              log.error('parse msg error: ', err)
-              client?.close(IPC_CLOSE_CODE.failed)
-              return
-            }
-            message2read.message(syncData)
-          })
-          .catch((error) => {
-            log.error('decrypt msg error: ', error)
-            client?.close(IPC_CLOSE_CODE.failed)
-          })
+        let syncData: unknown
+        try {
+          syncData = JSON.parse(data)
+        } catch (err) {
+          log.error('parse msg error: ', err)
+          client?.close(IPC_CLOSE_CODE.failed)
+          return
+        }
+        message2read.message(syncData)
       }
     })
     client.onClose = function (handler: (typeof closeEvents)[number]) {
@@ -314,27 +288,15 @@ export const connect = async (
       heartbeatTools.disconnect()
       await removeAuthKey(keyInfo.serverId)
       client?.close(IPC_CLOSE_CODE.logout)
-      // wsEvent.logout()
     }
 
     const initMessage = 'Wait syncing...'
     client.addEventListener('open', () => {
-      // pending = false
       resolve()
       log.info('connect')
-      // const store = getStore()
-      // global.lxKeyInfo = keyInfo
       client!.isReady = false
-      // client!.moduleReadys = {
-      //   list: false,
-      //   dislike: false,
-      // }
       disconnected = false
       wsEvent.connected(client!)
-      // sendSyncStatus({
-      //   status: false,
-      //   message: initMessage,
-      // })
     })
     client.addEventListener('close', ({ code }) => {
       const err = new Error('closed')
@@ -348,7 +310,6 @@ export const connect = async (
       message2read.destroy()
       switch (code) {
         case IPC_CLOSE_CODE.normal:
-          // case IPC_CLOSE_CODE.failed:
           sendSyncStatus({
             status: false,
             message: '',
@@ -375,12 +336,6 @@ export const connect = async (
             status: false,
             message: 'Abnormal disconnection',
           })
-          // if (pending) {
-          //   reject(new Error(IPC_CODE.abnormalDisconnection))
-          //   pending = false
-          //   client = null
-          //   heartbeatTools.disconnect()
-          // }
           break
       }
       wsEvent.disconnected()

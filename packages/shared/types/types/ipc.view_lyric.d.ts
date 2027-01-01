@@ -1,6 +1,8 @@
 interface _ClientCommonActions {
   /** 鼠标离开窗口 */
   mouseLeave: () => void
+  /** 原子化歌词窗口快照推送（供 view-lyric 直接消费） */
+  onLyricWindowSnapshot?: (snapshot: Koda.DesktopLyric.LyricWindowSnapshot) => void
 }
 interface _ServerCommonActions {
   /** 窗口初始化完成 */
@@ -17,11 +19,16 @@ type ServerAllActions = Koda.IPC_Lyric.ServerCommonActions
 declare global {
   namespace Koda {
     namespace IPC_Lyric {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      type WarpIPCHandlerActions<Socket, Actions extends Record<string, (...args: any[]) => Promise<any>>> = {
-        [K in keyof Actions]: Socket extends undefined
-          ? Actions[K]
-          : (...args: [Socket, ...Parameters<Actions[K]>]) => ReturnType<Actions[K]>
+      type WarpIPCHandlerActions<
+        Socket,
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        Actions extends Record<string, ((...args: any[]) => Promise<any>) | undefined>,
+      > = {
+        [K in keyof Actions]: NonNullable<Actions[K]> extends (...args: infer P) => infer R
+          ? Socket extends undefined
+            ? (...args: P) => R
+            : (...args: [Socket, ...P]) => R
+          : never
       }
 
       type ConnectIPCSrivice = (options: {

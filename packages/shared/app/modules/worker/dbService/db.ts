@@ -415,10 +415,10 @@ const readPersistedBackupPath = (database: Database.Database): string => {
       database,
       `SELECT "value_json" FROM "account_kv"
        WHERE "account_id" = ? AND "namespace" = ? AND "key" = ?`
-    ).get(DEFAULT_ACCOUNT_ID, STORE_NAMES.APP_SETTINGS, 'setting')
+    ).get(DEFAULT_ACCOUNT_ID, STORE_NAMES.APP_SETTINGS, 'general')
     if (!row) return ''
     const parsed = JSON.parse(row.value_json) as Record<string, unknown> | null
-    const configured = parsed?.['backup.backupPath']
+    const configured = parsed?.backupPath
     return typeof configured === 'string' ? configured.trim() : ''
   } catch {
     return ''

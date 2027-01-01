@@ -51,21 +51,16 @@ export const setup = async (
   await engine.init()
 
   return {
-    async executeCommand(commandName, args) {
-      switch (commandName) {
-        case 'enumerate':
-          return engine.enumerate()
-        case 'ready':
-          return engine.init()
-        case 'resolve':
-          return engine.resolve(
-            args[0] as string,
-            args[1] as Koda.Music.MusicInfoOnline,
-            (args[2] as string | undefined) || '128k'
-          )
-        default:
-          throw new Error(`Unknown BuiltInSourceEngine command: ${commandName}`)
-      }
+    sourceProvider: {
+      enumerate: () => engine.enumerate(),
+      ready: () => engine.init(),
+      async resolve(scriptId, musicInfo, quality = '128k') {
+        const resolved = await engine.resolve(scriptId, musicInfo, quality)
+        return {
+          url: resolved.url,
+          quality: resolved.quality as Koda.Music.Quality,
+        }
+      },
     },
     resourceAction<T extends keyof Koda.IPCExtension.ResourceAction>(
       action: T,

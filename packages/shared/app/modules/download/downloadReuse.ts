@@ -144,7 +144,7 @@ export class DownloadReuse {
         singer: track.singer,
         albumName: track.meta.albumName ?? null,
         interval: track.interval ?? null,
-        trackJson: JSON.stringify(track),
+        track,
         isSingle: opts.target.asSingle,
         requestedQuality,
         actualQuality: opts.actualQuality,

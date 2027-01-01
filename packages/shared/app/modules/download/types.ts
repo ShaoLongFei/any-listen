@@ -106,4 +106,4 @@ export interface DownloadDependencies {
   foregroundDeferMaxMs?: number
 }
 
-export type DownloadStateListener = (scope: string, overview: Koda.DownloadV2.DownloadOverview) => void
+export type DownloadEventListener = (scope: string, event: Koda.DownloadV2.DownloadEvent) => void

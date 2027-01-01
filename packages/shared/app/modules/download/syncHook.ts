@@ -64,14 +64,10 @@ const userCollectionId = (listId: string): string => `user:${listId}`
 const extractTrackIds = (
   ct: Koda.DownloadV2.DownloadCollectionTrackRecord
 ): { id?: string; musicId?: string } => {
-  try {
-    const parsed = JSON.parse(ct.trackJson) as Partial<Koda.Music.MusicInfo>
-    return {
-      id: typeof parsed.id === 'string' ? parsed.id : undefined,
-      musicId: typeof parsed.meta?.musicId === 'string' ? parsed.meta.musicId : ct.track?.musicId,
-    }
-  } catch {
-    return { musicId: ct.track?.musicId }
+  const info = ct.musicInfo
+  return {
+    id: typeof info?.id === 'string' ? info.id : undefined,
+    musicId: typeof info?.meta?.musicId === 'string' ? info.meta.musicId : ct.track?.musicId,
   }
 }
 

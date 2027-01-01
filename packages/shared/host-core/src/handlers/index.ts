@@ -5,7 +5,7 @@ import { createExposeData } from './data'
 import { createExposeDiagnostics } from './diagnostics'
 import { createExposeDislike } from './dislike'
 import { createExposeDownload, type DownloadHandlerOptions } from './download'
-import { createExposeExtension } from './extension'
+import { createExposeCoreExtension, createExposeDesktopExtension } from './extension'
 import { createExposeHotkey, type HotkeyHandlerOptions } from './hotkey'
 import { createExposeList } from './list'
 import { createExposeMusic, type MusicHandlerOptions } from './music'
@@ -45,14 +45,14 @@ export function createSharedMainHandlers<TSession>(
     ...createExposeDislike<TSession>(),
     ...createExposeDownload(host, options.download),
     ...createExposeTheme<TSession>(options.theme),
-    ...createExposeExtension<TSession>(services),
+    ...createExposeCoreExtension<TSession>(services),
     ...createExposeSoundEffect(host),
   }
 }
 
 export type SharedMainHandlers<TSession = unknown> = ReturnType<typeof createSharedMainHandlers<TSession>>
 
-export { bindSharedServerPush, createExposeDiagnostics }
+export { bindSharedServerPush, createExposeCoreExtension, createExposeDesktopExtension, createExposeDiagnostics }
 export type {
   AppHandlerOptions,
   DownloadHandlerOptions,

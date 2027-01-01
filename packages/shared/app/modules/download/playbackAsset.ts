@@ -223,7 +223,7 @@ export const proxyDownloadAsset = async (
 
 export const resolveDownloadedPlaybackUrl = async (
   musicInfo: Koda.Music.MusicInfo
-): Promise<{ url: string; quality: string } | null> => {
+): Promise<{ url: string; quality: Koda.DownloadV2.DownloadQuality } | null> => {
   if (!runtime) return null
   const scope = getCurrentAccountScope()
   const trackKey = buildDownloadTrackKey(musicInfo)

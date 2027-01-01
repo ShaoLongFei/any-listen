@@ -10,12 +10,16 @@ import { createExposeApp } from './app'
 export type ExposeFunctions = Koda.IPC_Lyric.ServerIPCActions<Electron.IpcRendererEvent>
 
 let isInitialized = false
-let ipc: Koda.IPC_Lyric.ClientIPC
+let ipc: Koda.IPC_Lyric.ClientIPC | undefined
 
 const _ipc = new Proxy(
   {},
   {
-    get(target, property, receiver) {
+    get(_target, property) {
+      if (property === 'then') return undefined
+      if (!ipc) {
+        return () => Promise.resolve(undefined)
+      }
       return ipc[property as keyof Koda.IPC_Lyric.ClientIPC]
     },
   }

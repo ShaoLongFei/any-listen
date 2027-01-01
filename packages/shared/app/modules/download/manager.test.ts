@@ -109,10 +109,9 @@ const createInMemoryMultiScopeDb = () => {
       if (inCollection) continue
       s.tracks.delete(trackKey)
       let lyricKey = row.musicId || row.trackKey
-      try {
-        const parsed = JSON.parse(row.trackJson) as { id?: unknown } | null
-        if (parsed && typeof parsed.id === 'string' && parsed.id.trim()) lyricKey = parsed.id.trim()
-      } catch {}
+      if (row.track && typeof row.track.id === 'string' && row.track.id.trim()) {
+        lyricKey = row.track.id.trim()
+      }
       s.lyrics.delete(lyricKey)
       orphans.push({
         trackKey: row.trackKey,
@@ -337,7 +336,7 @@ const createInMemoryMultiScopeDb = () => {
         source: task.source,
         name: task.name,
         singer: task.singer,
-        trackJson: task.trackJson,
+        track: task.track,
         requestedQuality: maxQuality(existing.requestedQuality, task.requestedQuality),
         targetSingle: existing.targetSingle || task.targetSingle,
         targetCollections: Array.from(new Set([...existing.targetCollections, ...task.targetCollections])),
@@ -782,7 +781,9 @@ test('disk space below 200 MiB pauses queued and active tasks with disk space me
     },
   })
 
-  manager.onStateChanged((_scope, overview) => notifications.push(overview))
+  manager.onDownloadEvent((_scope, event) => {
+    if (event.type === 'overview_reset') notifications.push(event.overview)
+  })
 
   // Case 1: Enqueue while disk space already < 200 MiB
   freeBytes = 100 * 1024 * 1024
@@ -968,7 +969,7 @@ test('init() resets interrupted tasks, cleans orphan .part files, and resumes Ro
       source: 'tx',
       name: trackA.name,
       singer: trackA.singer,
-      trackJson: JSON.stringify(trackA),
+      track: trackA,
       requestedQuality: '320k',
       targetSingle: true,
       targetCollections: [],
@@ -989,7 +990,7 @@ test('init() resets interrupted tasks, cleans orphan .part files, and resumes Ro
       source: 'tx',
       name: trackB.name,
       singer: trackB.singer,
-      trackJson: JSON.stringify(trackB),
+      track: trackB,
       requestedQuality: '320k',
       targetSingle: true,
       targetCollections: [],
@@ -1070,7 +1071,7 @@ test('pause, resume, detachTrackFromCollection, removeCollection, and concurrent
       source: 'tx',
       name: track1.name,
       singer: track1.singer,
-      trackJson: JSON.stringify(track1),
+      track: track1,
       isSingle: true,
       requestedQuality: 'flac',
       actualQuality: 'flac',
@@ -1630,4 +1631,98 @@ test('resolves missing track.meta.picUrl via resolveCoverUrl before fetching cov
   assert.equal(ov.singles[0].coverUrl, 'https://cdn.example.com/resolved/nopic_1.jpg')
   assert.ok(ov.singles[0].coverFileKey)
   assert.equal(await filePool.hasFile('covers', ov.singles[0].coverFileKey), true)
+})
+
+test('incremental DownloadEvent stream emits typed task_updated, task_progress (no overview broadcast), track_completed (no trackJson), collection_updated, and overview_reset', async (t) => {
+  const track = makeTrack('wy', 'inc_event_1', 'Incremental Event Track')
+  const emitted: Koda.DownloadV2.DownloadEvent[] = []
+  let overviewCallsDuringStreaming = 0
+  let inStreamingPhase = false
+
+  const fx = await createFixture(t, {
+    resolveAudioStream: async (_track, quality) => {
+      const chunk1 = Buffer.alloc(4096, 1)
+      const chunk2 = Buffer.alloc(4096, 2)
+      const chunk3 = Buffer.alloc(4096, 3)
+      const stream = Readable.from(
+        (async function* () {
+          inStreamingPhase = true
+          yield chunk1
+          await new Promise((r) => setTimeout(r, 15))
+          yield chunk2
+          await new Promise((r) => setTimeout(r, 15))
+          yield chunk3
+          inStreamingPhase = false
+        })()
+      )
+      return {
+        stream,
+        ext: 'mp3',
+        actualQuality: quality,
+        totalBytes: chunk1.byteLength + chunk2.byteLength + chunk3.byteLength,
+      }
+    },
+  })
+
+  const origGetOverview = fx.store.db.dlGetOverview
+  fx.store.db.dlGetOverview = () => {
+    if (inStreamingPhase) overviewCallsDuringStreaming++
+    return origGetOverview()
+  }
+
+  const unsub = fx.manager.onDownloadEvent((_scope, event) => {
+    emitted.push(event)
+  })
+  t.after(unsub)
+
+  await fx.manager.enqueueTracks('default', { tracks: [track], quality: '128k', asSingle: true })
+  const eventsAfterEnqueueStart = emitted.length
+  await waitFor(
+    () => emitted.some((e) => e.type === 'track_completed' && e.record.trackKey === 'wy:inc_event_1'),
+    4000,
+    'track_completed incremental event'
+  )
+
+  // Progress ticks during streaming MUST NOT call dlGetOverview or broadcast overview_reset!
+  assert.equal(overviewCallsDuringStreaming, 0, 'streaming progress ticks must never invoke dlGetOverview')
+  const postEnqueueEvents = emitted.slice(eventsAfterEnqueueStart)
+  assert.equal(
+    postEnqueueEvents.some((e) => e.type === 'overview_reset'),
+    false,
+    'download lifecycle after enqueue must use incremental events, not overview_reset'
+  )
+
+  assert.ok(emitted.some((e) => e.type === 'task_updated'), 'should emit task_updated')
+  assert.ok(emitted.some((e) => e.type === 'task_progress'), 'should emit task_progress')
+  const completed = emitted.find((e) => e.type === 'track_completed')
+  assert.ok(completed && completed.type === 'track_completed')
+  // Typed track object directly on the wire — ZERO trackJson double-serialization!
+  assert.equal(completed.record.track.name, 'Incremental Event Track')
+  assert.equal('trackJson' in completed.record, false)
+  assert.equal(JSON.stringify(emitted).includes('trackJson'), false)
+
+  // Collection meta sync emits collection_updated
+  await fx.manager.enqueueCollection('default', {
+    collection: {
+      collectionId: 'user:pl_inc',
+      kind: 'user',
+      sourceListId: 'pl_inc',
+      name: 'Initial Title',
+      coverUrl: null,
+    },
+    tracks: [track],
+    quality: '128k',
+  })
+  emitted.length = 0
+  await fx.manager.syncUserPlaylistMeta('default', 'user:pl_inc', { name: 'Renamed Title', coverUrl: null })
+  const colEvent = emitted.find((e) => e.type === 'collection_updated')
+  assert.ok(colEvent && colEvent.type === 'collection_updated')
+  assert.equal(colEvent.collection.name, 'Renamed Title')
+
+  // Bulk single removal emits overview_reset
+  emitted.length = 0
+  await fx.manager.removeSingleTracks('default', ['wy:inc_event_1'])
+  const resetEvent = emitted.find((e) => e.type === 'overview_reset')
+  assert.ok(resetEvent && resetEvent.type === 'overview_reset')
+  assert.equal(resetEvent.overview.singles.length, 0)
 })

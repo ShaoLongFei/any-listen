@@ -1,12 +1,29 @@
 import { IPC_CODE } from '@koda/common/constants'
 
 import { getAuthKey, getDeviceId, removeAuthKey, resetDeviceId, setAuthKey } from './data'
-import { buildIPCUrlPath, buildUrlPath, log, request, toSha256 } from './utils'
+import { buildIPCUrlPath, buildUrlPath, log, request } from './utils'
 import type { KeyInfo, UrlInfo } from './ws'
+
+interface AuthSessionPayload {
+  ok: boolean
+  token?: string
+  serverId?: string
+  serverName?: string
+  error?: string
+}
+
+const parseAuthJson = (text: string): AuthSessionPayload | null => {
+  try {
+    const parsed: unknown = JSON.parse(text)
+    return parsed && typeof parsed === 'object' ? (parsed as AuthSessionPayload) : null
+  } catch {
+    return null
+  }
+}
 
 export const initProxyUrlToken = async (urlInfo: UrlInfo, keyInfo: KeyInfo) => {
   await request(buildUrlPath(urlInfo, '/proxyUrlToken'), {
-    headers: { m: keyInfo.token },
+    headers: { Authorization: `Bearer ${keyInfo.token}` },
   })
 }
 
@@ -24,37 +41,45 @@ const getServerId = async (urlInfo: UrlInfo) =>
 
 const deviceAuth = async (urlInfo: UrlInfo, serverId: string, forceNewDevice = false) => {
   const deviceId = forceNewDevice ? await resetDeviceId(serverId) : await getDeviceId(serverId)
-  const str = Math.random().toString().substring(2)
-  const key = await toSha256(deviceId + str)
-  return request(buildIPCUrlPath(urlInfo, '/ah'), {
-    method: 'post',
-    headers: { m: key, s: str, d: deviceId },
-  }).then(async ({ text, code, headers }) => {
-    switch (text) {
-      case IPC_CODE.msgBlockedIp:
-        throw new Error(IPC_CODE.msgBlockedIp)
-      case IPC_CODE.authFailed:
-        throw new Error(IPC_CODE.authFailed)
-      default:
-        if (code != 200) throw new Error(IPC_CODE.authFailed)
+  return request(buildUrlPath(urlInfo, '/auth/session'), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mode: 'pair', deviceId }),
+  }).then(async ({ text, code }) => {
+    const payload = parseAuthJson(text)
+    if (code === 403 || payload?.error === IPC_CODE.msgBlockedIp) {
+      throw new Error(IPC_CODE.msgBlockedIp)
     }
-    const [msg, serverName] = text.split('\n')
-    if (msg != IPC_CODE.helloMsg || !headers.has('token')) throw new Error(IPC_CODE.authFailed)
-    const keyInfo = { serverId, serverName: decodeURIComponent(serverName), token: headers.get('token')! }
+    if (code !== 200 || !payload?.ok || typeof payload.token !== 'string' || !payload.token) {
+      throw new Error(IPC_CODE.authFailed)
+    }
+    const keyInfo: KeyInfo = {
+      serverId: payload.serverId || serverId,
+      serverName: payload.serverName ?? '',
+      token: payload.token,
+    }
     await setAuthKey(serverId, keyInfo)
     return keyInfo
   })
 }
 
 const keyAuth = async (urlInfo: UrlInfo, keyInfo: KeyInfo) => {
-  return request(buildIPCUrlPath(urlInfo, '/ah'), {
-    method: 'post',
-    headers: { m: keyInfo.token },
+  return request(buildUrlPath(urlInfo, '/auth/session'), {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${keyInfo.token}`,
+    },
+    body: JSON.stringify({ mode: 'verify' }),
   }).then(async ({ text, code }) => {
-    if (code != 200) throw new Error(IPC_CODE.authFailed)
-    const [msg, serverName] = text.split('\n')
-    if (msg != IPC_CODE.helloMsg) throw new Error(IPC_CODE.authFailed)
-    keyInfo.serverName = decodeURIComponent(serverName)
+    const payload = parseAuthJson(text)
+    if (code === 403 || payload?.error === IPC_CODE.msgBlockedIp) {
+      throw new Error(IPC_CODE.msgBlockedIp)
+    }
+    if (code !== 200 || !payload?.ok) {
+      throw new Error(IPC_CODE.authFailed)
+    }
+    keyInfo.serverName = payload.serverName ?? ''
     await setAuthKey(keyInfo.serverId, keyInfo)
   })
 }

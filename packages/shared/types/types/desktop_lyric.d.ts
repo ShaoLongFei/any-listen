@@ -52,6 +52,42 @@ declare namespace Koda {
       | LyricAction<'set_stop'>
       | LyricAction<'send_analyser_data_array', Uint8Array>
 
+    interface LyricTrackSummary {
+      id: string | null
+      name: string
+      singer: string
+      albumName: string
+      durationMs: number | null
+      coverUrl: string | null
+    }
+
+    type LyricPlaybackStatus =
+      | 'playing'
+      | 'paused'
+      | 'stopped'
+      | 'loading'
+      | 'buffering'
+      | 'ended'
+      | 'error'
+
+    interface LyricSnapshotContent {
+      lyric: string
+      tlyric?: string | null
+      rlyric?: string | null
+      awlyric?: string | null
+    }
+
+    interface LyricWindowSnapshot {
+      rev: number
+      trackSummary: LyricTrackSummary | null
+      lyric: LyricSnapshotContent | null
+      playbackStatus: LyricPlaybackStatus
+      anchorTimeMs: number
+      updatedAtMs: number
+      playbackRate: number
+      offsetMs: number
+    }
+
     interface NewBounds {
       x: number
       y: number

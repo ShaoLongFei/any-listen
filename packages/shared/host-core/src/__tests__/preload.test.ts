@@ -15,7 +15,7 @@ interface CallRecord {
   args: unknown[]
 }
 
-const createChannelSpy = (channel: string, calls: CallRecord[]) => {
+const createChannelSpy = <T = Koda.IPC.CoreRpc>(channel: string, calls: CallRecord[]): T => {
   return new Proxy(
     {},
     {
@@ -27,7 +27,7 @@ const createChannelSpy = (channel: string, calls: CallRecord[]) => {
         }
       },
     }
-  ) as Koda.IPC.ServerIPC
+  ) as T
 }
 
 const createClientSpy = (calls: Array<{ method: string; args: unknown[] }>) => {
@@ -148,7 +148,13 @@ test('createSharedPreloadExpose strips leading event/socket argument before call
 
   const fakeSocket = { kind: 'socket' }
   const fakeEvent = { kind: 'ipc-event' }
-  const overview = { tasks: [], collections: [] } as unknown as Koda.DownloadV2.DownloadOverview
+  const dlEvent: Koda.DownloadV2.DownloadEvent = {
+    type: 'task_progress',
+    taskId: 't1',
+    trackKey: 'wy:1',
+    progressBytes: 512,
+    totalBytes: 1024,
+  }
   const settingPatch = { 'theme.id': 'x' } as unknown as Partial<Koda.AppSetting>
   const playerAction = { action: 'pause' } as unknown as Koda.IPCPlayer.ActionPlayer
   const listAction = { action: 'list_remove', data: ['a'] } as unknown as Koda.IPCList.ActionList
@@ -157,22 +163,26 @@ test('createSharedPreloadExpose strips leading event/socket argument before call
   const hotkeyConfig = {} as unknown as Koda.HotKey.Enable
 
   await expose.settingChanged(fakeSocket, ['theme.id' as keyof Koda.AppSetting], settingPatch)
-  await expose.downloadStateChanged(fakeEvent, overview)
+  await expose.downloadEvent(fakeEvent, dlEvent)
   await expose.playerAction(fakeEvent, playerAction)
   await expose.listAction(fakeSocket, listAction)
   await expose.dislikeAction(fakeSocket, dislikeAction)
   await expose.extensionEvent(fakeEvent, extensionAction)
   await expose.hotKeyEnabled(fakeEvent, hotkeyConfig)
+  await expose.cacheUpdated(fakeEvent, 'resource')
+  await expose.audioResolveStage(fakeEvent, 'trace-1', 'primary')
   await expose.executeCommand(fakeEvent, 'cmd.run', ['payload'])
 
   assert.deepEqual(calls, [
     { method: 'settingChanged', args: [['theme.id'], settingPatch] },
-    { method: 'downloadStateChanged', args: [overview] },
+    { method: 'downloadEvent', args: [dlEvent] },
     { method: 'playerAction', args: [playerAction] },
     { method: 'listAction', args: [listAction] },
     { method: 'dislikeAction', args: [dislikeAction] },
     { method: 'extensionEvent', args: [extensionAction] },
     { method: 'hotKeyEnabled', args: [hotkeyConfig] },
+    { method: 'cacheUpdated', args: ['resource'] },
+    { method: 'audioResolveStage', args: ['trace-1', 'primary'] },
     { method: 'executeCommand', args: ['cmd.run', ['payload']] },
   ])
 })

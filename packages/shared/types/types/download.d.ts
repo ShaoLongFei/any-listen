@@ -16,7 +16,7 @@ declare namespace Koda {
       singer: string
       albumName?: string | null
       interval?: string | null
-      trackJson: string
+      track: Music.MusicInfo
       isSingle: boolean
       requestedQuality: DownloadQuality
       actualQuality: DownloadQuality
@@ -57,7 +57,7 @@ declare namespace Koda {
       collectionId: string
       trackKey: string
       position: number
-      trackJson: string
+      musicInfo: Music.MusicInfo
       status: DownloadCollectionTrackStatus
       addedAt: number
       track?: DownloadedTrackRecord | null
@@ -70,7 +70,7 @@ declare namespace Koda {
       source: string
       name: string
       singer: string
-      trackJson: string
+      track: Music.MusicInfo
       requestedQuality: DownloadQuality
       targetSingle: boolean
       targetCollections: string[]
@@ -103,6 +103,35 @@ declare namespace Koda {
       totalBytes: number
       downloadedQualities?: Record<string, DownloadQuality>
     }
+
+    type DownloadEvent =
+      | {
+          type: 'task_progress'
+          taskId: string
+          trackKey: string
+          progressBytes: number
+          totalBytes: number
+        }
+      | {
+          type: 'task_updated'
+          task: DownloadTaskRecord
+        }
+      | {
+          type: 'track_completed'
+          record: DownloadedTrackRecord
+          completedTaskId?: string | null
+          totalBytes: number
+          downloadedQualities?: Record<string, DownloadQuality>
+          affectedCollections?: DownloadCollectionRecord[]
+        }
+      | {
+          type: 'collection_updated'
+          collection: DownloadCollectionRecord
+        }
+      | {
+          type: 'overview_reset'
+          overview: DownloadOverview
+        }
 
     interface EnqueueTracksRequest {
       tracks: Music.MusicInfo[]

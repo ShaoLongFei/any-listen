@@ -2,7 +2,13 @@ import './dislike_list_ipc'
 import './download_ipc'
 import './extension_ipc'
 import type { ClientCommonActions as _ClientCommonActions } from './ipc_client_common_actions'
-import type { ServerCommonActions as _ServerCommonActions } from './ipc_server_common_actions'
+import type {
+  CoreCommonActions as _CoreCommonActions,
+  DesktopCommonActions as _DesktopCommonActions,
+  ServerCommonActions as _ServerCommonActions,
+  WebCommonActions as _WebCommonActions,
+  WebPreloadBrowserActions as _WebPreloadBrowserActions,
+} from './ipc_server_common_actions'
 import './list_ipc'
 import './player_ipc'
 import './sound_effect_ipc'
@@ -11,29 +17,15 @@ import './resource_ipc'
 import './desktop_lyric_ipc'
 import './diagnostics_ipc'
 
-// type ExcludeSendActions<Actions extends Record<string, any>> = Pick<Actions, {
-//   [K in keyof Actions]: K extends `send${string}` ? never : K
-// }[keyof Actions]>
-// type PickSendActions<Actions extends Record<string, any>> = Pick<Actions, {
-//   [K in keyof Actions]: K extends `send${string}` ? K : never
-// }[keyof Actions]>
-
-// type WarpOnActions<Actions extends Record<string, (...args: any[]) => any>> = {
-//   [K in keyof Actions as `on${Capitalize<string & K>}`]: (handler: (...args: Parameters<Actions[K]>) => void) => () => void
-// }
-
-// type RenameSend2On<T> = {
-//   [K in keyof T as K extends `send${infer R}` ? `on${R}` : K]: T[K];
-// }
-// type WarpSendActions<Actions extends Record<string, (...args: any[]) => any>> = WarpOnActions<PickSendActions<Actions>>
-
 type ClientAllActions = Koda.IPC.ClientCommonActions &
   Koda.IPCPlayer.ClientActions &
   Koda.IPCList.ClientActions &
   Koda.IPCDislikeList.ClientActions &
   Koda.IPCDownload.ClientActions &
   Koda.IPCExtension.ClientActions
-type ServerAllActions = Koda.IPC.ServerCommonActions &
+
+type CoreAllActions = _CoreCommonActions &
+  Koda.IPCDiagnostics.ServerActions &
   Koda.IPCMusic.ServerActions &
   Koda.IPCResource.ServerActions &
   Koda.IPCTheme.ServerActions &
@@ -41,9 +33,14 @@ type ServerAllActions = Koda.IPC.ServerCommonActions &
   Koda.IPCList.ServerActions &
   Koda.IPCDislikeList.ServerActions &
   Koda.IPCDownload.ServerActions &
-  Koda.IPCExtension.ServerActions &
-  Koda.IPCDesktopLyric.ServerActions &
+  Koda.IPCExtension.CoreServerActions &
   Koda.IPCSoundEffect.ServerActions
+
+type DesktopHostOnlyActions = _DesktopCommonActions & Koda.IPCExtension.DesktopManagementActions
+type WebHostOnlyActions = _WebCommonActions
+type WebPreloadExtraActions = _WebPreloadBrowserActions & Koda.IPCDesktopLyric.ServerActions
+
+type ServerAllActions = CoreAllActions & DesktopHostOnlyActions & WebHostOnlyActions & Koda.IPCDesktopLyric.ServerActions
 
 declare global {
   namespace Koda {
@@ -55,14 +52,34 @@ declare global {
           : (...args: [Socket, ...Parameters<Actions[K]>]) => ReturnType<Actions[K]>
       }
 
-      type ConnectIPCSrivice = (options: {
-        onConnected: (ipc: ServerIPC) => void
+      /** Static capability slices per #13 */
+      type CoreRpc = CoreAllActions
+      type DesktopHostRpc = DesktopHostOnlyActions
+      type WebHostRpc = WebHostOnlyActions
+      type WebPreloadExtraRpc = WebPreloadExtraActions
+
+      type DesktopServerRpc = CoreRpc & DesktopHostRpc
+      type WebServerRpc = CoreRpc & WebHostRpc
+      type WebPreloadRpc = WebServerRpc & WebPreloadExtraRpc
+      type HostServerRpc = DesktopServerRpc | WebPreloadRpc
+
+      type CoreRpcActions<Socket = undefined> = WarpIPCHandlerActions<Socket, CoreRpc>
+      type DesktopHostRpcActions<Socket = undefined> = WarpIPCHandlerActions<Socket, DesktopHostRpc>
+      type WebHostRpcActions<Socket = undefined> = WarpIPCHandlerActions<Socket, WebHostRpc>
+      type DesktopServerRpcActions<Socket = undefined> = WarpIPCHandlerActions<Socket, DesktopServerRpc>
+      type WebServerRpcActions<Socket = undefined> = WarpIPCHandlerActions<Socket, WebServerRpc>
+
+      type ConnectIPCService = (options: {
+        onConnected: (ipc: HostServerRpc) => void
         onDisconnected: () => void
         onFailed: (message: string) => void
         onLogout: () => void
         pwd: string
         clientCall: ClientIPC
       }) => void
+      /** Alias preserved for existing preload/view-main global hook signature */
+      type ConnectIPCSrivice = ConnectIPCService
+
       type WinType = 'main' | 'desktopLyric'
       type ServerCommonActions = _ServerCommonActions &
         IPCDiagnostics.ServerActions &
@@ -88,5 +105,3 @@ declare global {
     }
   }
 }
-
-// export {}

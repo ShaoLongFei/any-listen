@@ -1,5 +1,9 @@
 import { IPC_CHANNEL_NAMES } from '@koda/common/constants'
-import { createSharedPreloadClient, createSharedPreloadExpose } from '@koda/host-core/preload'
+import {
+  createClientDesktopExtension,
+  createSharedPreloadClient,
+  createSharedPreloadExpose,
+} from '@koda/host-core/preload'
 import { ipcRenderer } from 'electron'
 
 import { IPC_NAMES } from '@/shared/ipc/names'
@@ -10,33 +14,25 @@ import './env'
 process.env.ELECTRON_DISABLE_SECURITY_WARNINGS = 'true'
 
 export type ExposeFunctions = Koda.IPC.ClientIPCActions<Electron.IpcRendererEvent>
-export type ExposeServerFunctions = Omit<
-  Koda.IPC.ServerIPC,
-  | 'fileSystemAction'
-  | 'getLoginDevices'
-  | 'removeLoginDevice'
-  | 'logout'
-  | 'setSystemThemeMode'
-  | 'showDesktopLyric'
-  | 'hideDesktopLyric'
->
-export type MainCall = Koda.IPC.ServerIPC
+export type ExposeServerFunctions = Koda.IPC.DesktopServerRpc
+export type MainCall = Koda.IPC.DesktopServerRpc
 export type ClientCall = Koda.IPC.ClientIPC
 
 console.log('preload')
 
-const connectIPCService: Koda.IPC.ConnectIPCSrivice = ({ onConnected, clientCall }) => {
+const connectIPCService: Koda.IPC.ConnectIPCService = ({ onConnected, clientCall }) => {
   ipcRenderer.on(IPC_CHANNEL_NAMES.WIN_LYRIC_CHANNEL_PORT, (event) => {
     // @ts-expect-error
     // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
     window.postMessage(IPC_CHANNEL_NAMES.WIN_LYRIC_CHANNEL_PORT, '*', event.ports)
   })
   const exposeObj: ExposeFunctions = createSharedPreloadExpose(clientCall)
-  const mainCallUtil = createMainCall<Koda.IPC.ServerIPC>(IPC_NAMES.VIEW_MAIN, exposeObj)
+  const mainCallUtil = createMainCall<Koda.IPC.DesktopServerRpc>(IPC_NAMES.VIEW_MAIN, exposeObj)
   const mainCall = mainCallUtil.remote
 
-  const ipc = {
+  const ipc: ExposeServerFunctions = {
     ...createSharedPreloadClient({ remote: mainCall }),
+    ...createClientDesktopExtension(mainCall),
     async minWindow() {
       return mainCall.minWindow()
     },
@@ -76,8 +72,8 @@ const connectIPCService: Koda.IPC.ConnectIPCSrivice = ({ onConnected, clientCall
     async getHotkeyStatus() {
       return mainCall.getHotkeyStatus()
     },
-  } satisfies ExposeServerFunctions
-  onConnected(ipc as Koda.IPC.ServerIPC)
+  }
+  onConnected(ipc)
 }
 
 // @ts-expect-error

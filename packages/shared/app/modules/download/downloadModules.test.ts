@@ -16,8 +16,8 @@ import {
   isActiveTaskStatus,
   isForbiddenCollectionId,
   MAX_RETRY_DELAY_MS,
-  parseMusicInfo,
   resolveTrackLyricKey,
+  resolveTrackMusicInfo,
   toFriendlyErrorMessage,
   UNAVAILABLE_ERROR_MESSAGE,
   workerKey,
@@ -160,7 +160,7 @@ const createMultiScopeFixture = () => {
         trackKey,
         prev
           ? { ...prev, status }
-          : { collectionId, trackKey, position: col.size, trackJson: '{}', status, addedAt: Date.now() }
+          : { collectionId, trackKey, position: col.size, musicInfo: makeTrack('wy', trackKey), status, addedAt: Date.now() }
       )
     },
     dlListTasks: () => [...getState().tasks.values()].map((t) => structuredClone(t)),
@@ -242,7 +242,7 @@ const makeTrackRecord = (
     singer: track.singer,
     albumName: track.meta.albumName ?? null,
     interval: track.interval ?? null,
-    trackJson: JSON.stringify(track),
+    track,
     isSingle: false,
     requestedQuality: actualQuality,
     actualQuality,
@@ -272,7 +272,7 @@ const makeTaskRecord = (
     source: track.meta.source,
     name: track.name,
     singer: track.singer,
-    trackJson: JSON.stringify(track),
+    track,
     requestedQuality: '320k',
     targetSingle: true,
     targetCollections: [],
@@ -324,9 +324,9 @@ test('downloadHelpers: computeRetryDelayMs, toFriendlyErrorMessage, dedupeTracks
   assert.equal(isActiveTaskStatus('downloading'), true)
   assert.equal(isActiveTaskStatus('paused'), false)
   assert.equal(isActiveTaskStatus('failed'), false)
-  assert.equal(parseMusicInfo(JSON.stringify(t1))?.name, 'First')
-  assert.equal(parseMusicInfo('{bad', makeTrackRecord(t2, 'a'.repeat(32) + '.mp3', '320k'))?.name, 'Second')
-  assert.equal(parseMusicInfo('{bad', null), null)
+  assert.equal(resolveTrackMusicInfo(t1)?.name, 'First')
+  assert.equal(resolveTrackMusicInfo(null, makeTrackRecord(t2, 'a'.repeat(32) + '.mp3', '320k'))?.name, 'Second')
+  assert.equal(resolveTrackMusicInfo(null, null), null)
   assert.equal(resolveTrackLyricKey(t1, 'tx:1'), 'tx_1')
   assert.equal(resolveTrackLyricKey(null, 'tx:1'), 'tx:1')
 })

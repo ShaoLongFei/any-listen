@@ -10,6 +10,7 @@
     "./playlist": "./playlist.ts",
     "./queue": "./queue.ts",
     "./download": "./download.ts",
+    "./lyric": "./lyric.ts",
     "./settings": "./settings.ts"
   },
   "dependencies": {

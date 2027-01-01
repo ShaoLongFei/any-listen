@@ -1,4 +1,5 @@
 export * from './download'
+export * from './lyric'
 export * from './playlist'
 export * from './queue'
 export * from './settings'

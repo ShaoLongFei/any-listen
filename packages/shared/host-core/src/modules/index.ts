@@ -9,7 +9,6 @@ import {
   type ExtensionModuleDeps,
 } from './extension'
 import { createHotKeyDataModule } from './hotKey/data'
-import { migrateCommonSetting, type MigrateSettingHooks } from './migrateSetting'
 import { createMusicModule, type MusicModuleDeps, type MusicOnlineDeps, type MusicTrackCacheStore } from './music'
 import { createMusicListModule, type MusicListModuleDeps } from './musicList'
 import { createPlayerModule, type PlayerModuleDeps } from './player'
@@ -68,7 +67,6 @@ export {
   createExtensionExposeFuncs,
   extensionEvent,
   extensionState,
-  migrateCommonSetting,
 }
 
 export type {
@@ -82,5 +80,4 @@ export type {
   CommandModuleDeps,
   ExtensionModuleDeps,
   ExtensionExposeFuncsDeps,
-  MigrateSettingHooks,
 }

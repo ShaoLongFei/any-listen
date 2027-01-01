@@ -22,7 +22,7 @@
     retryCollectionFailed,
   } from '@/modules/download/actions'
   import { buildTrackKey, downloadStore, resolveDownloadCoverUrl } from '@/modules/download/store.svelte'
-  import { formatTrackIndex, getCollectionBadgeKey, isTrackPlaying, parseTrackJson } from './shared'
+  import { formatTrackIndex, getCollectionBadgeKey, isTrackPlaying, isValidMusicInfo } from './shared'
 
   let {
     collection,
@@ -99,7 +99,7 @@
   const parsedRows = $derived(
     rows.map((row) => ({
       row,
-      parsed: parseTrackJson(row.trackJson),
+      parsed: isValidMusicInfo(row.musicInfo) ? row.musicInfo : null,
     }))
   )
 

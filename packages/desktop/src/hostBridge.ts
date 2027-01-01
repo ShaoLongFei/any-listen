@@ -9,6 +9,7 @@ export interface DesktopHostBridge {
   clearAppCache: () => Promise<void>
   updateSetting: (setting: Partial<Koda.AppSetting>) => void
   getRendererIPC: () => Koda.IPC.ClientIPC | null
+  relayLyricWindowSnapshot?: (snapshot: Koda.DesktopLyric.LyricWindowSnapshot) => Promise<void>
   boxTools: DesktopExtensionBoxTools
 }
 

@@ -4,7 +4,7 @@ import { buildRealPublicPath, buildVirtualPublicPath } from '@koda/common/tools'
 import { onConnected, onRelease } from '@/modules/app/shared'
 import { appState } from '@/modules/app/store/state'
 import { createUnsubscriptionSet } from '@/shared'
-import { getOverview, onStateChanged } from '@/shared/ipc/download'
+import { getOverview, onDownloadEvent } from '@/shared/ipc/download'
 
 export type DownloadModalRequest =
   | {
@@ -64,6 +64,89 @@ export const applyDownloadOverview = (next: Koda.DownloadV2.DownloadOverview): v
   stateSeq++
   overview = next
   loaded = true
+}
+
+export const applyDownloadEvent = (event: Koda.DownloadV2.DownloadEvent): void => {
+  stateSeq++
+  switch (event.type) {
+    case 'overview_reset': {
+      overview = event.overview
+      loaded = true
+      return
+    }
+    case 'task_progress': {
+      let matched = false
+      const nextTasks = overview.tasks.map((task) => {
+        if (task.taskId !== event.taskId) return task
+        matched = true
+        return {
+          ...task,
+          progressBytes: event.progressBytes,
+          totalBytes: event.totalBytes || task.totalBytes,
+        }
+      })
+      if (matched) {
+        overview = { ...overview, tasks: nextTasks }
+      }
+      return
+    }
+    case 'task_updated': {
+      const idx = overview.tasks.findIndex((task) => task.taskId === event.task.taskId)
+      const nextTasks =
+        idx >= 0
+          ? overview.tasks.map((task, i) => (i === idx ? event.task : task))
+          : [...overview.tasks, event.task]
+      overview = { ...overview, tasks: nextTasks }
+      return
+    }
+    case 'track_completed': {
+      const nextTasks = event.completedTaskId
+        ? overview.tasks.filter((task) => task.taskId !== event.completedTaskId)
+        : overview.tasks
+      let nextSingles = overview.singles
+      if (event.record.isSingle) {
+        const existingIdx = overview.singles.findIndex((item) => item.trackKey === event.record.trackKey)
+        nextSingles =
+          existingIdx >= 0
+            ? overview.singles.map((item, i) => (i === existingIdx ? event.record : item))
+            : [event.record, ...overview.singles]
+      }
+      let nextCollections = overview.collections
+      if (event.affectedCollections && event.affectedCollections.length > 0) {
+        const byId = new Map(event.affectedCollections.map((col) => [col.collectionId, col]))
+        nextCollections = overview.collections.map((col) => byId.get(col.collectionId) ?? col)
+        for (const col of event.affectedCollections) {
+          if (!overview.collections.some((existing) => existing.collectionId === col.collectionId)) {
+            nextCollections = [...nextCollections, col]
+          }
+        }
+      }
+      const nextQualities: Record<string, Koda.DownloadV2.DownloadQuality> = {
+        ...(overview.downloadedQualities ?? {}),
+        ...(event.downloadedQualities ?? {}),
+        [event.record.trackKey]: event.record.actualQuality,
+      }
+      overview = {
+        ...overview,
+        singles: nextSingles,
+        collections: nextCollections,
+        tasks: nextTasks,
+        totalBytes: event.totalBytes,
+        downloadedQualities: nextQualities,
+      }
+      loaded = true
+      return
+    }
+    case 'collection_updated': {
+      const idx = overview.collections.findIndex((col) => col.collectionId === event.collection.collectionId)
+      const nextCollections =
+        idx >= 0
+          ? overview.collections.map((col, i) => (i === idx ? event.collection : col))
+          : [event.collection, ...overview.collections]
+      overview = { ...overview, collections: nextCollections }
+      return
+    }
+  }
 }
 
 export const refreshDownloadOverview = async (): Promise<void> => {
@@ -156,7 +239,7 @@ export const initDownloadStore = (): void => {
   })
   onConnected(() => {
     unregistered.register((subscriptions) => {
-      subscriptions.add(onStateChanged(applyDownloadOverview))
+      subscriptions.add(onDownloadEvent(applyDownloadEvent))
     })
     void refreshDownloadOverview()
   })

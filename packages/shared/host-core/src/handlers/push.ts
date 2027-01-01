@@ -1,5 +1,5 @@
 import { onDislikeAction as defaultOnDislikeAction } from '@koda/app/modules/dislikeList'
-import { onDownloadStateChanged as defaultOnDownloadStateChanged } from '@koda/app/modules/download'
+import { onDownloadEvent as defaultOnDownloadEvent } from '@koda/app/modules/download'
 import { extensionEvent as defaultExtensionEvent } from '@koda/app/modules/extension'
 import { hotKeyEvent as defaultHotKeyEvent } from '@koda/app/modules/hotkey'
 import { appLogEvent as defaultAppLogEvent } from '@koda/app/modules/logs'
@@ -22,8 +22,8 @@ export interface SharedServerPushDeps {
   onPlayHistoryListAction?: typeof defaultOnPlayHistoryListAction
   onMusicListAction?: typeof defaultOnMusicListAction
   onDislikeAction?: typeof defaultOnDislikeAction
-  onDownloadStateChanged?: (
-    listener: (scope: string | null, overview: Koda.DownloadV2.DownloadOverview) => void
+  onDownloadEvent?: (
+    listener: (scope: string | null, event: Koda.DownloadV2.DownloadEvent) => void
   ) => () => void
   hotKeyEvent?: EventSourceLike
   playerEvent?: EventSourceLike
@@ -44,9 +44,9 @@ export function bindSharedServerPush<TSession>(
   const onPlayHistoryListActionFn = deps.onPlayHistoryListAction ?? defaultOnPlayHistoryListAction
   const onMusicListActionFn = deps.onMusicListAction ?? defaultOnMusicListAction
   const onDislikeActionFn = deps.onDislikeAction ?? defaultOnDislikeAction
-  const onDownloadStateChangedFn =
-    deps.onDownloadStateChanged ??
-    ((listener) => defaultOnDownloadStateChanged((scope, overview) => listener(scope, overview)))
+  const onDownloadEventFn =
+    deps.onDownloadEvent ??
+    ((listener) => defaultOnDownloadEvent((scope, event) => listener(scope, event)))
   const hotKeyEvent = deps.hotKeyEvent ?? (defaultHotKeyEvent as unknown as EventSourceLike)
   const playerEvent = deps.playerEvent ?? (defaultPlayerEvent as unknown as EventSourceLike)
   const extensionEvent = deps.extensionEvent ?? (defaultExtensionEvent as unknown as EventSourceLike)
@@ -103,9 +103,9 @@ export function bindSharedServerPush<TSession>(
   }
   playerEvent.on('collectStatus', handleCollectStatus)
 
-  const unsubDownloadStateChanged = onDownloadStateChangedFn((accountScope, overview) => {
+  const unsubDownloadEvent = onDownloadEventFn((accountScope, event) => {
     host.transport.broadcastToScope(accountScope, 'download', (client) => {
-      void Promise.resolve(client.downloadStateChanged(overview)).catch(() => {})
+      void Promise.resolve(client.downloadEvent(event)).catch(() => {})
     })
   })
 
@@ -136,7 +136,7 @@ export function bindSharedServerPush<TSession>(
     hotKeyEvent.off('config_updated', handleHotKeyConfigUpdated)
     hotKeyEvent.off('enable_chenged', handleHotKeyEnabled)
     playerEvent.off('collectStatus', handleCollectStatus)
-    unsubDownloadStateChanged()
+    unsubDownloadEvent()
     extensionEvent.off('extensionEvent', handleExtensionEvent)
     appLogEvent.off('logOutput', handleAppLog)
     boundHosts.delete(host)

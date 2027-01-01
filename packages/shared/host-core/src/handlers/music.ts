@@ -41,7 +41,9 @@ export function createExposeMusic<TSession>(
     async getMusicUrl(session: TSession, info: Koda.IPCMusic.GetMusicUrlInfo) {
       return sessionMusicUrlFn(getPrepSession(session), info, services.music.getMusicUrl, (stage) => {
         if (info.traceId) {
-          void host.transport.sendCommandToSession(session, 'audioResolveStage', [info.traceId, stage]).catch(() => {})
+          host.transport.sendToSession(session, (client) => {
+            void Promise.resolve(client.audioResolveStage(info.traceId!, stage)).catch(() => {})
+          })
         }
       })
     },
@@ -52,7 +54,7 @@ export function createExposeMusic<TSession>(
       await host.workers.dbService.musicUrlClear()
       clearPreparedAudioFn()
       host.transport.broadcastToAll('default', (client) => {
-        void Promise.resolve(client.executeCommand('cacheUpdated', ['musicUrl'])).catch(() => {})
+        void Promise.resolve(client.cacheUpdated('musicUrl')).catch(() => {})
       })
     },
     async setAudioPrefetch(session: TSession, owner: string, tracks: Koda.Music.MusicInfo[]) {
@@ -76,7 +78,7 @@ export function createExposeMusic<TSession>(
     async getMusicPic(_session: TSession, info: Koda.IPCMusic.GetMusicPicInfo) {
       return services.music.getMusicPic(info)
     },
-    async getMusicLyric(_session: TSession, info: Koda.IPCMusic.GetMusicPicInfo) {
+    async getMusicLyric(_session: TSession, info: Koda.IPCMusic.GetMusicLyricInfo) {
       return services.music.getLyricInfo(info)
     },
     async setMusicLyric(_session: TSession, id: string, info: Koda.Music.LyricInfo) {
@@ -91,7 +93,7 @@ export function createExposeMusic<TSession>(
     async clearMusicLyric(_session: TSession) {
       await host.workers.dbService.rawLyricClear()
       host.transport.broadcastToAll('default', (client) => {
-        void Promise.resolve(client.executeCommand('cacheUpdated', ['lyric'])).catch(() => {})
+        void Promise.resolve(client.cacheUpdated('lyric')).catch(() => {})
       })
     },
   }

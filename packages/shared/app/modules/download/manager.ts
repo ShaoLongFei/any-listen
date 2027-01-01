@@ -4,8 +4,8 @@ import { DownloadEnricher } from './downloadEnricher'
 import {
   dedupeTracks,
   isForbiddenCollectionId,
-  parseMusicInfo,
   resolveTrackLyricKey,
+  resolveTrackMusicInfo,
   type DownloadAssetMissingTracker,
 } from './downloadHelpers'
 import { DownloadReuse } from './downloadReuse'
@@ -13,7 +13,7 @@ import { DownloadScheduler } from './downloadScheduler'
 import { DownloadWorker } from './downloadWorker'
 import { clearDownloadTrackMissing, isDownloadTrackMissing } from './playbackAsset'
 import { qualityRank } from './quality'
-import type { DownloadDependencies, DownloadStateListener } from './types'
+import type { DownloadDependencies, DownloadEventListener } from './types'
 
 export {
   computeRetryDelayMs,
@@ -87,8 +87,8 @@ export class DownloadManager {
     this.scheduler.dispose()
   }
 
-  onStateChanged(listener: DownloadStateListener): () => void {
-    return this.scheduler.onStateChanged(listener)
+  onDownloadEvent(listener: DownloadEventListener): () => void {
+    return this.scheduler.onDownloadEvent(listener)
   }
 
   notifyForegroundPlaybackActive(active: boolean): void {
@@ -135,7 +135,7 @@ export class DownloadManager {
       this.deps.db.dlUpdateCollectionMeta(collectionId, patch)
     )
     if (updated) {
-      await this.scheduler.emitImmediate(scope)
+      this.scheduler.emitEvent(scope, { type: 'collection_updated', collection: updated })
     }
     return updated
   }
@@ -168,7 +168,7 @@ export class DownloadManager {
     if (enqueuedAny) {
       await this.deps.filePool.setAccountHasPendingTasks(scope, true)
     }
-    await this.scheduler.emitImmediate(scope)
+    await this.scheduler.emitOverviewReset(scope)
     if (enqueuedAny) {
       await this.scheduler.pump()
     }
@@ -206,7 +206,7 @@ export class DownloadManager {
             collectionId: collection.collectionId,
             trackKey,
             position: nextPos + index,
-            trackJson: JSON.stringify(track),
+            musicInfo: track,
             status: 'queued',
             addedAt: now,
           })
@@ -235,7 +235,7 @@ export class DownloadManager {
         collectionId: collection.collectionId,
         trackKey,
         position: index,
-        trackJson: JSON.stringify(track),
+        musicInfo: track,
         status: 'queued',
         addedAt: now,
       }))
@@ -263,7 +263,7 @@ export class DownloadManager {
     if (enqueuedAny) {
       await this.deps.filePool.setAccountHasPendingTasks(scope, true)
     }
-    await this.scheduler.emitImmediate(scope)
+    await this.scheduler.emitOverviewReset(scope)
     if (enqueuedAny) {
       await this.scheduler.pump()
     }
@@ -284,7 +284,7 @@ export class DownloadManager {
 
     let enqueuedAny = false
     for (const ct of colTracks) {
-      const track = parseMusicInfo(ct.trackJson, ct.track)
+      const track = resolveTrackMusicInfo(ct.musicInfo, ct.track)
       if (!track) continue
       const existing = ct.track ?? (await this.scheduler.runInScope(scope, () => this.deps.db.dlGetTrack(ct.trackKey)))
       const hasValidFile = existing ? await this.deps.filePool.hasFile('audio', existing.audioFileKey) : false
@@ -313,7 +313,7 @@ export class DownloadManager {
     if (enqueuedAny) {
       await this.deps.filePool.setAccountHasPendingTasks(scope, true)
     }
-    await this.scheduler.emitImmediate(scope)
+    await this.scheduler.emitOverviewReset(scope)
     if (enqueuedAny) {
       await this.scheduler.pump()
     }
@@ -330,7 +330,7 @@ export class DownloadManager {
 
     let enqueuedAny = false
     for (const ct of payload.failedTracks) {
-      const track = parseMusicInfo(ct.trackJson, ct.track)
+      const track = resolveTrackMusicInfo(ct.musicInfo, ct.track)
       if (!track) continue
       const reused = await this.reuse.trySatisfyWithoutNetwork(scope, ct.trackKey, track, payload.col.preferredQuality, {
         asSingle: false,
@@ -354,7 +354,7 @@ export class DownloadManager {
     if (enqueuedAny) {
       await this.deps.filePool.setAccountHasPendingTasks(scope, true)
     }
-    await this.scheduler.emitImmediate(scope)
+    await this.scheduler.emitOverviewReset(scope)
     if (enqueuedAny) {
       await this.scheduler.pump()
     }
@@ -392,7 +392,7 @@ export class DownloadManager {
 
     await this.releaseOrphanAssets(scope, orphans)
     await this.scheduler.syncAccountActiveFlag(scope)
-    await this.scheduler.emitImmediate(scope)
+    await this.scheduler.emitOverviewReset(scope)
   }
 
   async removeCollection(scope: string, collectionId: string): Promise<void> {
@@ -405,7 +405,7 @@ export class DownloadManager {
     this.scheduler.abortUnlistedWorkers(scope, survivingTaskTrackKeys, 'cancel')
     await this.releaseOrphanAssets(scope, orphans)
     await this.scheduler.syncAccountActiveFlag(scope)
-    await this.scheduler.emitImmediate(scope)
+    await this.scheduler.emitOverviewReset(scope)
   }
 
   async detachTrackFromCollection(scope: string, collectionId: string, trackKey: string): Promise<void> {
@@ -421,7 +421,7 @@ export class DownloadManager {
 
     await this.releaseOrphanAssets(scope, orphans)
     await this.scheduler.syncAccountActiveFlag(scope)
-    await this.scheduler.emitImmediate(scope)
+    await this.scheduler.emitOverviewReset(scope)
   }
 
   private async upsertQueuedTask(
@@ -441,7 +441,7 @@ export class DownloadManager {
         source: track.meta.source,
         name: track.name,
         singer: track.singer,
-        trackJson: JSON.stringify(track),
+        track,
         requestedQuality: quality,
         targetSingle,
         targetCollections,

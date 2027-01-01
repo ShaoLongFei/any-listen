@@ -14,8 +14,11 @@ import { IPC_CODE, PROXY_URL_PATH } from '@koda/common/constants'
 import Router from '@koa/router'
 import Koa from 'koa'
 
+import { createSharedMainHandlers } from '@koda/host-core/handlers'
+import { createMockHostAdapter } from '@koda/host-core/adapter/mockAdapter'
+
 import { checkAllowPathReal } from '../app/modules/fileSystem/pathGuard'
-import { createWebDisabledHandlers, WEB_DISABLED_IPC_METHODS } from '../app/renderer/winMain/rendererEvent/disabledHandlers'
+import { createExposeApp } from '../app/renderer/winMain/rendererEvent/app'
 import { registerObservabilityRoutes } from '../modules/observability/routes'
 import { writeJsonAtomic, writeJsonAtomicSync } from '../shared/atomicJson'
 import { createCorsOriginHandler } from './cors'
@@ -719,15 +722,51 @@ test('createCorsOriginHandler never reflects arbitrary Origin when whitelist is 
   assert.equal(allowHandler({ header: { origin: 'https://trusted.local' } } as unknown as Koa.Context), 'https://trusted.local')
 })
 
-test('web-server disables remote extension management and fileSystemAction IPC handlers', async () => {
-  const disabled = createWebDisabledHandlers()
-  for (const method of WEB_DISABLED_IPC_METHODS) {
-    assert.equal(typeof disabled[method], 'function')
-    await assert.rejects(
-      () => (disabled[method] as () => Promise<unknown>)(),
-      /Forbidden/
-    )
+test('web-server capability-sliced RPC never exposes desktop extension management, window, or fileSystemAction handlers', () => {
+  const harness = createMockHostAdapter()
+  const stubServices = {
+    music: {},
+    player: {},
+    musicList: {},
+    resources: {},
+    command: {},
+    hotKeyData: {},
+    extension: {},
+  } as never
+  const webExpose = {
+    ...createSharedMainHandlers(harness.adapter, stubServices),
+    ...createExposeApp({
+      setSystemMode: () => {},
+      getClientInfos: () => [],
+      removeSession: () => {},
+    }),
+  } as Record<string, unknown>
+
+  const forbiddenOnWeb = [
+    'downloadAndParseExtension',
+    'installExtension',
+    'updateExtension',
+    'uninstallExtension',
+    'enableExtension',
+    'disableExtension',
+    'startExtension',
+    'restartExtension',
+    'restartExtensionHost',
+    'updateExtensionSettings',
+    'fileSystemAction',
+    'minWindow',
+    'exitApp',
+    'showOpenDialog',
+    'showSaveDialog',
+    'openDevTools',
+    'getSystemFonts',
+  ]
+  for (const method of forbiddenOnWeb) {
+    assert.equal(method in webExpose, false, `Web RPC surface must not expose ${method}`)
   }
+  assert.equal(typeof webExpose.getLoginDevices, 'function')
+  assert.equal(typeof webExpose.setSystemThemeMode, 'function')
+  assert.equal(typeof webExpose.getExtensionList, 'function')
 })
 
 test('observability /metrics and /api/diagnostics/slo allow LAN/Tailscale/loopback IPs and block public IPs', async (t) => {

@@ -32,7 +32,7 @@ export function createExposeApp<TSession>(
 
   const notifyResourceCacheUpdated = () => {
     host.transport.broadcastToAll('default', (client) => {
-      void Promise.resolve(client.executeCommand('cacheUpdated', ['resource'])).catch(() => {})
+      void Promise.resolve(client.cacheUpdated('resource')).catch(() => {})
     })
   }
 
@@ -88,6 +88,12 @@ export function createExposeApp<TSession>(
     },
     async clearAppLog(_session: TSession, type: Koda.LogType) {
       await logs[type].clearLog()
+    },
+    async sendLyricWindowSnapshot(session: TSession, snapshot: Koda.DesktopLyric.LyricWindowSnapshot) {
+      if (!snapshot || typeof snapshot.rev !== 'number' || !Number.isFinite(snapshot.rev)) {
+        throw new Error('Invalid LyricWindowSnapshot: rev must be a finite number')
+      }
+      await host.transport.relayLyricWindowSnapshot(session, snapshot)
     },
     async executeCommand(_session: TSession, commandName: string, args: unknown[]) {
       return services.command.executeCommand(commandName, ...args)

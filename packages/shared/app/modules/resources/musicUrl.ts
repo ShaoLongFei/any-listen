@@ -137,12 +137,18 @@ const raceTrackPlatform = async ({
 }) => {
   const sourceList = allCandidates.filter(source => source.sourceId === musicInfo.meta.source)
   const requested = quality ?? '128k'
-  const supports = (source: typeof sourceList[number], tier: string) => source.qualities == null || source.qualities.includes(tier)
-  const lower = QUALITYS.slice(0, Math.max(0, QUALITYS.indexOf(requested as Koda.Music.Quality))).reverse()
-  const allEligibleTiers = [requested, ...lower].filter(q => sourceList.some(s => supports(s, q)))
+  const requestedQuality: Koda.Music.Quality = (QUALITYS as readonly string[]).includes(requested)
+    ? (requested as Koda.Music.Quality)
+    : '128k'
+  const supports = (source: typeof sourceList[number], tier: Koda.Music.Quality) =>
+    source.qualities == null || source.qualities.includes(tier)
+  const lower = QUALITYS.slice(0, Math.max(0, QUALITYS.indexOf(requestedQuality))).reverse()
+  const allEligibleTiers: Koda.Music.Quality[] = [requestedQuality, ...lower].filter((q) =>
+    sourceList.some((s) => supports(s, q))
+  )
   if (!allEligibleTiers.length) throw new Error('No eligible audio quality')
 
-  const tiersToTry: string[] = [allEligibleTiers[0]]
+  const tiersToTry: Koda.Music.Quality[] = [allEligibleTiers[0]]
   const seenScriptIds = new Set(sourceList.filter(s => supports(s, allEligibleTiers[0])).map(s => s.scriptId))
   for (const tier of allEligibleTiers.slice(1)) {
     if (!STANDARD_FALLBACK_TIERS.has(tier)) continue
@@ -162,7 +168,7 @@ const raceTrackPlatform = async ({
   const selectionMode = urgent ? 'urgent' : 'background'
   const primaryLimit = urgent ? URGENT_PRIMARY_LIMIT : BACKGROUND_PRIMARY_LIMIT
 
-  const pickForTier = (tier: string, limit: number, excludeScriptIds?: Set<string>) => {
+  const pickForTier = (tier: Koda.Music.Quality, limit: number, excludeScriptIds?: Set<string>) => {
     const eligible = sourceList.filter(s => supports(s, tier) && !excludeScriptIds?.has(s.scriptId))
     const sources = eligible.map((source): SourceCandidate => ({
       id: source.scriptId,
@@ -185,7 +191,7 @@ const raceTrackPlatform = async ({
   }
 
   const runTierWave = async (
-    entries: Array<{ candidate: SourceCandidate; tier: string; delayMs?: number }>
+    entries: Array<{ candidate: SourceCandidate; tier: Koda.Music.Quality; delayMs?: number }>
   ): Promise<PreparedAudio> => {
     const entryByKey = new Map(entries.map(e => [`${e.candidate.id}@${e.tier}`, e]))
     const prepare = async (result: Koda.IPCExtension.MusicUrlInfo, stream: ReadableStream<Uint8Array>, metadata: Record<string, unknown>) => {

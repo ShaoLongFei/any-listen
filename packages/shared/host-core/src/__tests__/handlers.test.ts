@@ -7,7 +7,12 @@ import type { DBSeriveTypes } from '@koda/app/modules/worker/utils'
 import { DATA_KEYS, STORE_NAMES } from '@koda/common/constants'
 
 import { createMockHostAdapter } from '../adapter/mockAdapter'
-import { bindSharedServerPush, createExposeDiagnostics, createSharedMainHandlers } from '../handlers'
+import {
+  bindSharedServerPush,
+  createExposeDesktopExtension,
+  createExposeDiagnostics,
+  createSharedMainHandlers,
+} from '../handlers'
 import type { SharedHostModules } from '../modules'
 
 interface TestSession {
@@ -42,7 +47,7 @@ const createStubServices = (overrides: Partial<SharedHostModules> = {}): SharedH
         info: { name: '', singer: '', interval: '', lyric: '', tlyric: '', rlyric: '', awlrc: '' },
         isFromCache: false,
       }),
-      getMusicUrlByExtSource: async () => ({ url: '', quality: '', isFromCache: false }),
+      getMusicUrlByExtSource: async () => ({ url: '', quality: '128k' as const, isFromCache: false }),
       getMusicPicByExtSource: async () => ({ url: '', isFromCache: false }),
       getLyricInfoByExtSource: async () => ({
         info: { name: '', singer: '', interval: '', lyric: '', tlyric: '', rlyric: '', awlrc: '' },
@@ -137,11 +142,11 @@ test('getSourceDiagnostics enforces host.transport.assertMainSession and rejects
   assert.equal(typeof directSnap.cache.requests, 'number')
 })
 
-test('Drift #2: clearMusicUrl invokes clearPreparedAudio and broadcasts cacheUpdated on default channel to all clients', async () => {
+test('Drift #2: clearMusicUrl invokes clearPreparedAudio and broadcasts typed cacheUpdated on default channel to all clients', async () => {
   let dbUrlCleared = 0
   let dbLyricCleared = 0
   let preparedCleared = 0
-  const commands: Array<{ commandName: string; args: unknown[] }> = []
+  const cacheUpdates: Koda.IPCCommon.CacheUpdateKind[] = []
 
   const harness = createMockHostAdapter<TestSession>({
     workers: {
@@ -155,8 +160,8 @@ test('Drift #2: clearMusicUrl invokes clearPreparedAudio and broadcasts cacheUpd
       } as unknown as DBSeriveTypes,
     },
     client: {
-      executeCommand: async (commandName, args) => {
-        commands.push({ commandName, args })
+      cacheUpdated: async (kind) => {
+        cacheUpdates.push(kind)
       },
     },
   })
@@ -173,19 +178,26 @@ test('Drift #2: clearMusicUrl invokes clearPreparedAudio and broadcasts cacheUpd
   assert.equal(dbUrlCleared, 1)
   assert.equal(preparedCleared, 1)
   assert.deepEqual(harness.records.allBroadcasts, [{ channel: 'default' }])
-  assert.deepEqual(commands, [{ commandName: 'cacheUpdated', args: ['musicUrl'] }])
+  assert.deepEqual(cacheUpdates, ['musicUrl'])
 
   await handlers.clearMusicLyric({ id: 'main' })
   assert.equal(dbLyricCleared, 1)
   assert.equal(harness.records.allBroadcasts.length, 2)
-  assert.deepEqual(commands[1], { commandName: 'cacheUpdated', args: ['lyric'] })
+  assert.deepEqual(cacheUpdates, ['musicUrl', 'lyric'])
 })
 
-test('music.getMusicUrl binds preparationSession to transport session lifecycle and forwards audioResolveStage', async () => {
+test('music.getMusicUrl binds preparationSession to transport session lifecycle and forwards typed audioResolveStage', async () => {
   let capturedSessionKey: object | undefined
   let capturedOnClose: ((release: () => void) => void) | undefined
   let released = false
-  const harness = createMockHostAdapter<TestSession>()
+  const stages: Array<{ traceId: string; stage: Koda.IPCMusic.AudioResolveStage }> = []
+  const harness = createMockHostAdapter<TestSession>({
+    client: {
+      audioResolveStage: async (traceId, stage) => {
+        stages.push({ traceId, stage })
+      },
+    },
+  })
   const session: TestSession = { id: 'tab-1' }
 
   const handlers = createSharedMainHandlers(harness.adapter, createStubServices(), {
@@ -211,12 +223,12 @@ test('music.getMusicUrl binds preparationSession to transport session lifecycle 
   assert.equal(withTrace.traceId, 'trace-7')
   assert.equal(capturedSessionKey, harness.adapter.transport.getSessionKey(session))
   assert.ok(capturedOnClose)
-  assert.deepEqual(harness.records.sessionCommands, [
-    { session, command: 'audioResolveStage', args: ['trace-7', 'buffering'] },
-  ])
+  assert.deepEqual(stages, [{ traceId: 'trace-7', stage: 'buffering' }])
+  assert.equal(harness.records.sessionSends.length, 1)
+  assert.equal(harness.records.sessionSends[0].session, session)
 
   await handlers.getMusicUrl(session, { musicInfo })
-  assert.equal(harness.records.sessionCommands.length, 1)
+  assert.equal(stages.length, 1)
 
   harness.triggerSessionClose(session)
   assert.equal(released, true)
@@ -332,6 +344,7 @@ test('cache handlers merge optional host.cacheExtras, setSetting delegates to up
   let baseCleared = 0
   let deleteResult = false
   const commands: Array<{ commandName: string; args: unknown[] }> = []
+  const cacheUpdates: Koda.IPCCommon.CacheUpdateKind[] = []
   let settingArg: Partial<Koda.AppSetting> | undefined
 
   const harness = createMockHostAdapter<TestSession>({
@@ -341,8 +354,8 @@ test('cache handlers merge optional host.cacheExtras, setSetting delegates to up
       return { ...partial }
     },
     client: {
-      executeCommand: async (commandName, args) => {
-        commands.push({ commandName, args })
+      cacheUpdated: async (kind) => {
+        cacheUpdates.push(kind)
       },
     },
     cacheExtras: {
@@ -376,18 +389,17 @@ test('cache handlers merge optional host.cacheExtras, setSetting delegates to up
 
   // When delete returns false, no cacheUpdated broadcast
   assert.equal(await handlers.deleteResourceCacheItem(session, 'missing'), false)
-  assert.equal(commands.length, 0)
+  assert.equal(cacheUpdates.length, 0)
 
-  // When delete returns true, broadcasts cacheUpdated(['resource'])
+  // When delete returns true, broadcasts typed cacheUpdated('resource')
   deleteResult = true
   assert.equal(await handlers.deleteResourceCacheItem(session, 'item-1'), true)
-  assert.deepEqual(commands, [{ commandName: 'cacheUpdated', args: ['resource'] }])
+  assert.deepEqual(cacheUpdates, ['resource'])
 
   await handlers.clearCache(session)
   assert.equal(extraCleared, 1)
   assert.equal(baseCleared, 1)
-  assert.equal(commands.length, 2)
-  assert.deepEqual(commands[1], { commandName: 'cacheUpdated', args: ['resource'] })
+  assert.deepEqual(cacheUpdates, ['resource', 'resource'])
 
   await handlers.setSetting(session, { 'common.langId': 'en-us' } as Partial<Koda.AppSetting>)
   assert.deepEqual(settingArg, { 'common.langId': 'en-us' })
@@ -530,12 +542,12 @@ test('default hotkeyConfigAction persists config/enable changes and emits hotKey
   ])
 })
 
-test('createSharedMainHandlers exposes all 110 shared IPC methods across 13 domains', () => {
+test('createSharedMainHandlers exposes all 101 CoreRpc shared IPC methods across 13 domains (excluding desktop-only extension management)', () => {
   const harness = createMockHostAdapter<TestSession>()
   const handlers = createSharedMainHandlers(harness.adapter, createStubServices())
   const keys = Object.keys(handlers).sort()
   const expected = [
-    // app (12)
+    // app (13)
     'clearAppLog',
     'clearCache',
     'deleteResourceCacheItem',
@@ -547,6 +559,7 @@ test('createSharedMainHandlers exposes all 110 shared IPC methods across 13 doma
     'getResourceCacheDetail',
     'getSetting',
     'inited',
+    'sendLyricWindowSnapshot',
     'setSetting',
     // data (6)
     'getLastStartInfo',
@@ -574,11 +587,8 @@ test('createSharedMainHandlers exposes all 110 shared IPC methods across 13 doma
     'downloadRetryCollectionFailed',
     'downloadRetryTask',
     'downloadUpgradeCollectionQuality',
-    // extension (22)
+    // extension core read-only (12)
     'clearExtensionLogs',
-    'disableExtension',
-    'downloadAndParseExtension',
-    'enableExtension',
     'getAllExtensionSettings',
     'getExtensionConfigValues',
     'getExtensionErrorMessage',
@@ -590,13 +600,6 @@ test('createSharedMainHandlers exposes all 110 shared IPC methods across 13 doma
     'getOnlineExtensionList',
     'getOnlineTags',
     'getResourceList',
-    'installExtension',
-    'restartExtension',
-    'restartExtensionHost',
-    'startExtension',
-    'uninstallExtension',
-    'updateExtension',
-    'updateExtensionSettings',
     // hotkey (2)
     'getHotKey',
     'hotkeyConfigAction',
@@ -660,7 +663,7 @@ test('createSharedMainHandlers exposes all 110 shared IPC methods across 13 doma
     'getThemeSetting',
   ].sort()
 
-  assert.equal(expected.length, 110)
+  assert.equal(expected.length, 101)
   assert.deepEqual(keys, expected)
 })
 
@@ -692,8 +695,8 @@ test('bindSharedServerPush routes all 11 events to exact scope/channel, drops un
     playerAction: async (action: unknown) => {
       delivered.push({ scope, method: 'playerAction', args: [action] })
     },
-    downloadStateChanged: async (overview: unknown) => {
-      delivered.push({ scope, method: 'downloadStateChanged', args: [overview] })
+    downloadEvent: async (event: unknown) => {
+      delivered.push({ scope, method: 'downloadEvent', args: [event] })
     },
     extensionEvent: async (event: unknown) => {
       delivered.push({ scope, method: 'extensionEvent', args: [event] })
@@ -743,7 +746,7 @@ test('bindSharedServerPush routes all 11 events to exact scope/channel, drops un
         dislikeEmitter.off('event', cb)
       }
     },
-    onDownloadStateChanged: (cb: (scope: string | null, overview: Koda.DownloadV2.DownloadOverview) => void) => {
+    onDownloadEvent: (cb: (scope: string | null, event: Koda.DownloadV2.DownloadEvent) => void) => {
       downloadEmitter.on('event', cb)
       return () => {
         downloadEmitter.off('event', cb)
@@ -823,7 +826,7 @@ test('bindSharedServerPush routes all 11 events to exact scope/channel, drops un
       'hotKeyConfigUpdated',
       'hotKeyEnabled',
       'playerAction',
-      'downloadStateChanged',
+      'downloadEvent',
     ]
   )
   assert.deepEqual(delivered[7].args, [{ action: 'collectStatus', data: true }])
@@ -854,4 +857,69 @@ test('bindSharedServerPush routes all 11 events to exact scope/channel, drops un
   extensionEmitter.emit('extensionEvent', { action: 'started' })
   assert.equal(delivered.length, 1)
   dispose3()
+})
+
+test('sendLyricWindowSnapshot validates rev and relays typed LyricWindowSnapshot through host.transport', async () => {
+  const harness = createMockHostAdapter<TestSession>()
+  const handlers = createSharedMainHandlers(harness.adapter, createStubServices())
+
+  // Invalid snapshot (missing/non-finite rev) is rejected
+  await assert.rejects(
+    handlers.sendLyricWindowSnapshot({ id: 'main' }, { rev: Number.NaN } as never),
+    /Invalid LyricWindowSnapshot/
+  )
+  assert.equal(harness.records.lyricSnapshots.length, 0)
+
+  const snapshot: Koda.DesktopLyric.LyricWindowSnapshot = {
+    rev: 7,
+    trackSummary: {
+      id: 'wy:186016',
+      name: '晴天',
+      singer: '周杰伦',
+      albumName: '叶惠美',
+      durationMs: 269_000,
+      coverUrl: 'https://p1.music.126.net/cover.jpg',
+    },
+    lyric: {
+      lyric: '[00:00.00]晴天',
+      tlyric: null,
+      rlyric: null,
+      awlyric: null,
+    },
+    playbackStatus: 'playing',
+    anchorTimeMs: 12_340,
+    updatedAtMs: 1_700_000_000_000,
+    playbackRate: 1,
+    offsetMs: 0,
+  }
+
+  await handlers.sendLyricWindowSnapshot({ id: 'main' }, snapshot)
+  assert.equal(harness.records.lyricSnapshots.length, 1)
+  assert.deepEqual(harness.records.lyricSnapshots[0], {
+    session: { id: 'main' },
+    snapshot,
+  })
+})
+
+test('createExposeDesktopExtension isolates desktop-only extension management from CoreRpc', () => {
+  const harness = createMockHostAdapter<TestSession>()
+  const core = createSharedMainHandlers(harness.adapter, createStubServices())
+  const desktopOnly = createExposeDesktopExtension(createStubServices())
+
+  const desktopKeys = Object.keys(desktopOnly).sort()
+  assert.deepEqual(desktopKeys, [
+    'disableExtension',
+    'downloadAndParseExtension',
+    'enableExtension',
+    'installExtension',
+    'restartExtension',
+    'restartExtensionHost',
+    'startExtension',
+    'uninstallExtension',
+    'updateExtension',
+    'updateExtensionSettings',
+  ])
+  for (const key of desktopKeys) {
+    assert.equal(key in core, false, `CoreRpc must not expose desktop-only method ${key}`)
+  }
 })

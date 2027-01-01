@@ -106,7 +106,7 @@ const maxQuality = (
 const ensureTrackFromRecord = (
   trackKey: string,
   meta: {
-    trackJson?: string | null
+    track?: Partial<Koda.Music.MusicInfo> | null
     source?: string | null
     name?: string | null
     singer?: string | null
@@ -116,26 +116,20 @@ const ensureTrackFromRecord = (
   },
   now: number
 ): string => {
-  if (meta.trackJson) {
-    try {
-      const parsed = JSON.parse(meta.trackJson) as Partial<Koda.Music.MusicInfo> | null
-      if (parsed && typeof parsed === 'object' && parsed.meta && typeof parsed.meta.source === 'string') {
-        const hydrated: Koda.Music.MusicInfo = {
-          id: typeof parsed.id === 'string' && parsed.id ? parsed.id : trackKey,
-          name: typeof parsed.name === 'string' && parsed.name ? parsed.name : (meta.name ?? ''),
-          singer: typeof parsed.singer === 'string' && parsed.singer ? parsed.singer : (meta.singer ?? ''),
-          interval: parsed.interval ?? meta.interval ?? null,
-          meta: {
-            ...parsed.meta,
-            albumName: parsed.meta.albumName ?? meta.albumName ?? '',
-            picUrl: parsed.meta.picUrl ?? meta.coverUrl ?? null,
-          },
-        }
-        return upsertTrackFromMusicInfo(hydrated, now)
-      }
-    } catch {
-      // Fall through to stub upsert
+  const parsed = meta.track
+  if (parsed && typeof parsed === 'object' && parsed.meta && typeof parsed.meta.source === 'string') {
+    const hydrated: Koda.Music.MusicInfo = {
+      id: typeof parsed.id === 'string' && parsed.id ? parsed.id : trackKey,
+      name: typeof parsed.name === 'string' && parsed.name ? parsed.name : (meta.name ?? ''),
+      singer: typeof parsed.singer === 'string' && parsed.singer ? parsed.singer : (meta.singer ?? ''),
+      interval: parsed.interval ?? meta.interval ?? null,
+      meta: {
+        ...parsed.meta,
+        albumName: parsed.meta.albumName ?? meta.albumName ?? '',
+        picUrl: parsed.meta.picUrl ?? meta.coverUrl ?? null,
+      },
     }
+    return upsertTrackFromMusicInfo(hydrated, now)
   }
   return ensureTrackStub(
     trackKey,
@@ -161,7 +155,7 @@ const toDownloadedTrackRecord = (row: DownloadedTrackJoinedRow): Koda.DownloadV2
     singer: row.singer,
     albumName: row.album_name || null,
     interval: formatMsToInterval(row.duration_ms),
-    trackJson: JSON.stringify(musicInfo),
+    track: musicInfo,
     isSingle: row.dt_is_single === 1,
     requestedQuality: row.dt_requested_quality,
     actualQuality: row.dt_actual_quality,
@@ -206,7 +200,7 @@ const toCollectionTrackRecord = (
     collectionId: row.ct_collection_id,
     trackKey: row.ct_track_key,
     position: row.ct_position,
-    trackJson: JSON.stringify(musicInfo),
+    musicInfo,
     status: row.ct_status,
     addedAt: row.ct_added_at,
     track:
@@ -251,7 +245,7 @@ const toTaskRecord = (scoped: AccountScopedDb, row: DownloadTaskJoinedRow): Koda
     source: row.platform,
     name: row.name,
     singer: row.singer,
-    trackJson: JSON.stringify(musicInfo),
+    track: musicInfo,
     requestedQuality: row.tk_requested_quality,
     targetSingle: row.tk_target_single === 1,
     targetCollections: queryTaskTargetCollectionIds(scoped, row.tk_task_id),
@@ -485,7 +479,7 @@ export const dlUpsertTrack = (
     const trackKey = ensureTrackFromRecord(
       record.trackKey,
       {
-        trackJson: record.trackJson,
+        track: record.track,
         source: record.source,
         name: record.name,
         singer: record.singer,
@@ -675,7 +669,7 @@ export const dlUpsertCollection = (
 
     for (let i = 0; i < tracks.length; i++) {
       const item = tracks[i]
-      const trackKey = ensureTrackFromRecord(item.trackKey, { trackJson: item.trackJson }, now)
+      const trackKey = ensureTrackFromRecord(item.trackKey, { track: item.musicInfo }, now)
       const position = Number.isFinite(item.position) ? item.position : (i + 1) * SPARSE_POSITION_STEP
       scoped.run(
         `INSERT INTO "download_collection_tracks" (
@@ -892,7 +886,7 @@ export const dlUpsertTask = (task: Koda.DownloadV2.DownloadTaskRecord): Koda.Dow
     const trackKey = ensureTrackFromRecord(
       task.trackKey,
       {
-        trackJson: task.trackJson,
+        track: task.track,
         source: task.source,
         name: task.name,
         singer: task.singer,

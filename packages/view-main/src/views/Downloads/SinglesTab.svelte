@@ -15,7 +15,7 @@
     removeSingleTracks,
   } from '@/modules/download/actions'
   import { downloadStore, resolveDownloadCoverUrl } from '@/modules/download/store.svelte'
-  import { formatTrackIndex, isTrackPlaying, parseTrackJson } from './shared'
+  import { formatTrackIndex, isTrackPlaying, isValidMusicInfo } from './shared'
 
   let searchQuery = $state('')
   let batchMode = $state(false)
@@ -56,9 +56,8 @@
     const entries: Array<{ record: Koda.DownloadV2.DownloadedTrackRecord; track: Koda.Music.MusicInfo }> = []
     for (const record of filteredSingles) {
       if (record.fileMissing) continue
-      const track = parseTrackJson(record.trackJson)
-      if (!track) continue
-      entries.push({ record, track })
+      if (!isValidMusicInfo(record.track)) continue
+      entries.push({ record, track: record.track })
     }
     return entries
   })
@@ -74,8 +73,8 @@
   }
 
   const handlePlayTrack = async (record: Koda.DownloadV2.DownloadedTrackRecord) => {
-    const parsed = parseTrackJson(record.trackJson)
-    if (!parsed) return
+    if (!isValidMusicInfo(record.track)) return
+    const parsed = record.track
     if (record.fileMissing) {
       openSingleDownloadModal([parsed])
       return
@@ -94,9 +93,8 @@
   }
 
   const handleRedownload = (record: Koda.DownloadV2.DownloadedTrackRecord) => {
-    const parsed = parseTrackJson(record.trackJson)
-    if (!parsed) return
-    openSingleDownloadModal([parsed])
+    if (!isValidMusicInfo(record.track)) return
+    openSingleDownloadModal([record.track])
   }
 
   const toggleSelect = (trackKey: string) => {
@@ -220,7 +218,7 @@
     {:else}
       <div class="track-list" role="list">
         {#each filteredSingles as item, idx (item.trackKey)}
-          {@const parsed = parseTrackJson(item.trackJson)}
+          {@const parsed = isValidMusicInfo(item.track) ? item.track : null}
           {@const playing = isTrackPlaying($playMusicInfo, item.musicId, item.source)}
           {@const checked = selectedKeySet.has(item.trackKey)}
           {@const coverSrc = resolveDownloadCoverUrl(item.coverFileKey, item.coverUrl || parsed?.meta.picUrl)}

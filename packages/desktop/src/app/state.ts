@@ -1,4 +1,10 @@
-import defaultSetting from '@/shared/defaultSetting'
+import { createDefaultSettings, layeredToFlatSettings, type OsPlatform } from '@koda/domain/settings'
+
+const detectOsPlatform = (): OsPlatform => {
+  if (import.meta.env?.VITE_IS_WINDOWS || process.platform === 'win32') return 'windows'
+  if (import.meta.env?.VITE_IS_MAC || process.platform === 'darwin') return 'mac'
+  return 'linux'
+}
 
 export const appState: {
   machineId: string
@@ -45,7 +51,9 @@ export const appState: {
     ignoreVersion: null,
     progress: null,
   },
-  appSetting: defaultSetting,
+  appSetting: layeredToFlatSettings(createDefaultSettings('desktop', { osPlatform: detectOsPlatform() }), {
+    osPlatform: detectOsPlatform(),
+  }),
   isSkipTrayQuit: false,
   shouldUseDarkColors: false,
   'electronParams.ozonePlatform': '',

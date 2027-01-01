@@ -26,7 +26,8 @@ export interface MockHostOptions<TSession = { id: string }> {
 }
 
 export interface MockTransportRecords<TSession = { id: string }> {
-  sessionCommands: Array<{ session: TSession; command: string; args: unknown[] }>
+  sessionSends: Array<{ session: TSession }>
+  lyricSnapshots: Array<{ session: TSession; snapshot: Koda.DesktopLyric.LyricWindowSnapshot }>
   sessionInited: TSession[]
   accountBroadcasts: Array<{ accountId: string; channel: HostBroadcastChannel }>
   scopeBroadcasts: Array<{ accountScope: string; channel: HostBroadcastChannel }>
@@ -149,7 +150,8 @@ export function createMockHostAdapter<TSession = { id: string }>(
   }
 
   const records: MockTransportRecords<TSession> = {
-    sessionCommands: [],
+    sessionSends: [],
+    lyricSnapshots: [],
     sessionInited: [],
     accountBroadcasts: [],
     scopeBroadcasts: [],
@@ -252,8 +254,12 @@ export function createMockHostAdapter<TSession = { id: string }>(
       onSessionInited(session) {
         records.sessionInited.push(session)
       },
-      async sendCommandToSession(session, command, args) {
-        records.sessionCommands.push({ session, command, args })
+      sendToSession(session, invoke) {
+        records.sessionSends.push({ session })
+        void invoke(clientProxy)
+      },
+      async relayLyricWindowSnapshot(session, snapshot) {
+        records.lyricSnapshots.push({ session, snapshot })
       },
       broadcastToAccount(channel, invoke) {
         if (currentAccountId === null) return

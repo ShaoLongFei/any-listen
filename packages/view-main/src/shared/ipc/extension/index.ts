@@ -1,4 +1,4 @@
-import { ipc } from '../ipc'
+import { desktopIpc, ipc } from '../ipc'
 
 export const getExtensionErrorMessage = async () => {
   return ipc.getExtensionErrorMessage()
@@ -8,78 +8,81 @@ export const getExtensionList = async () => {
   return ipc.getExtensionList()
 }
 
-export const getOnlineExtensionList: Koda.IPC.ServerIPC['getOnlineExtensionList'] = async (opts) => {
+export const getOnlineExtensionList: Koda.IPC.CoreRpc['getOnlineExtensionList'] = async (opts) => {
   return ipc.getOnlineExtensionList(opts)
 }
-export const getOnlineExtensionDetail: Koda.IPC.ServerIPC['getOnlineExtensionDetail'] = async (id) => {
+export const getOnlineExtensionDetail: Koda.IPC.CoreRpc['getOnlineExtensionDetail'] = async (id) => {
   return ipc.getOnlineExtensionDetail(id)
 }
-export const getOnlineCategories: Koda.IPC.ServerIPC['getOnlineCategories'] = async () => {
+export const getOnlineCategories: Koda.IPC.CoreRpc['getOnlineCategories'] = async () => {
   return ipc.getOnlineCategories()
 }
-export const getOnlineTags: Koda.IPC.ServerIPC['getOnlineTags'] = async () => {
+export const getOnlineTags: Koda.IPC.CoreRpc['getOnlineTags'] = async () => {
   return ipc.getOnlineTags()
 }
 
-export const downloadAndParseExtension: Koda.IPC.ServerIPC['downloadAndParseExtension'] = async (url, manifest) => {
-  return ipc.downloadAndParseExtension(url, manifest)
+export const downloadAndParseExtension: Koda.IPC.DesktopHostRpc['downloadAndParseExtension'] = async (
+  url,
+  manifest
+) => {
+  return desktopIpc.downloadAndParseExtension(url, manifest)
 }
 
-export const installExtension: Koda.IPC.ServerIPC['installExtension'] = async (tempExtension) => {
-  return ipc.installExtension(tempExtension)
+export const installExtension: Koda.IPC.DesktopHostRpc['installExtension'] = async (tempExtension) => {
+  return desktopIpc.installExtension(tempExtension)
 }
 
-export const updateExtension: Koda.IPC.ServerIPC['updateExtension'] = async (tempExtension) => {
-  return ipc.updateExtension(tempExtension)
+export const updateExtension: Koda.IPC.DesktopHostRpc['updateExtension'] = async (tempExtension) => {
+  return desktopIpc.updateExtension(tempExtension)
 }
 
-export const startExtension: Koda.IPC.ServerIPC['startExtension'] = async (id) => {
-  return ipc.startExtension(id)
+export const startExtension: Koda.IPC.DesktopHostRpc['startExtension'] = async (id) => {
+  return desktopIpc.startExtension(id)
 }
 
-export const enableExtension: Koda.IPC.ServerIPC['enableExtension'] = async (id) => {
-  return ipc.enableExtension(id)
+export const enableExtension: Koda.IPC.DesktopHostRpc['enableExtension'] = async (id) => {
+  return desktopIpc.enableExtension(id)
 }
 
-export const disableExtension: Koda.IPC.ServerIPC['disableExtension'] = async (id) => {
-  return ipc.disableExtension(id)
+export const disableExtension: Koda.IPC.DesktopHostRpc['disableExtension'] = async (id) => {
+  return desktopIpc.disableExtension(id)
 }
 
-export const restartExtension: Koda.IPC.ServerIPC['restartExtension'] = async (id) => {
-  return ipc.restartExtension(id)
+export const restartExtension: Koda.IPC.DesktopHostRpc['restartExtension'] = async (id) => {
+  return desktopIpc.restartExtension(id)
 }
 
-export const uninstallExtension: Koda.IPC.ServerIPC['uninstallExtension'] = async (id) => {
-  return ipc.uninstallExtension(id)
+export const uninstallExtension: Koda.IPC.DesktopHostRpc['uninstallExtension'] = async (id) => {
+  return desktopIpc.uninstallExtension(id)
 }
 
-export const restartExtensionHost: Koda.IPC.ServerIPC['restartExtensionHost'] = async () => {
-  return ipc.restartExtensionHost()
+export const restartExtensionHost: Koda.IPC.DesktopHostRpc['restartExtensionHost'] = async () => {
+  return desktopIpc.restartExtensionHost()
 }
 
-export const getResourceList: Koda.IPC.ServerIPC['getResourceList'] = async () => {
+export const getResourceList: Koda.IPC.CoreRpc['getResourceList'] = async () => {
   return ipc.getResourceList()
 }
 
-export const getNewVersionInfo: Koda.IPC.ServerIPC['getNewVersionInfo'] = async () => {
+export const getNewVersionInfo: Koda.IPC.CoreRpc['getNewVersionInfo'] = async () => {
   return ipc.getNewVersionInfo()
 }
 
-export const getAllExtensionSettings: Koda.IPC.ServerIPC['getAllExtensionSettings'] = async () => {
+export const getAllExtensionSettings: Koda.IPC.CoreRpc['getAllExtensionSettings'] = async () => {
   return ipc.getAllExtensionSettings()
 }
 
-export const getExtensionConfigValues: Koda.IPC.ServerIPC['getExtensionConfigValues'] = async (extId, fields) => {
+export const getExtensionConfigValues: Koda.IPC.CoreRpc['getExtensionConfigValues'] = async (extId, fields) => {
   return ipc.getExtensionConfigValues(extId, fields)
 }
 
-export const updateExtensionSettings: Koda.IPC.ServerIPC['updateExtensionSettings'] = async (extId, config) => {
-  return ipc.updateExtensionSettings(extId, config)
+export const updateExtensionSettings: Koda.IPC.DesktopHostRpc['updateExtensionSettings'] = async (extId, config) => {
+  return desktopIpc.updateExtensionSettings(extId, config)
 }
 
-export const getExtensionLastLogs: Koda.IPC.ServerIPC['getExtensionLastLogs'] = async (extId) => {
+export const getExtensionLastLogs: Koda.IPC.CoreRpc['getExtensionLastLogs'] = async (extId) => {
   return ipc.getExtensionLastLogs(extId)
 }
-export const clearExtensionLogs: Koda.IPC.ServerIPC['clearExtensionLogs'] = async (extId) => {
+export const clearExtensionLogs: Koda.IPC.CoreRpc['clearExtensionLogs'] = async (extId) => {
   return ipc.clearExtensionLogs(extId)
 }

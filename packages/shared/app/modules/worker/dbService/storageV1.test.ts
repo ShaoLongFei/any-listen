@@ -617,7 +617,7 @@ test('storage v1: Desktop & Web multi-account AccountKvStore restart persistence
     const run = <T>(fn: () => Promise<T>): Promise<T> =>
       accountId ? db.runWithAccount(accountId, fn) : fn()
     return {
-      setting: new AccountKvStore({ namespace: 'config', runInAccount: run, getDb }),
+      setting: new AccountKvStore({ namespace: 'settings', runInAccount: run, getDb }),
       soundEffect: new AccountKvStore({ namespace: 'sound_effect', runInAccount: run, getDb }),
       hotKey: new AccountKvStore({ namespace: 'hot_key', runInAccount: run, getDb }),
     }
@@ -640,24 +640,18 @@ test('storage v1: Desktop & Web multi-account AccountKvStore restart persistence
     webBStores.hotKey.hydrate(),
   ])
 
-  desktopStores.setting.override({
-    version: '2.0.0',
-    setting: { 'common.langId': 'en-us', 'player.volume': 0.35, 'backup.backupPath': customBackupDir },
-  })
+  desktopStores.setting.set('general', { locale: 'en-us', backupPath: customBackupDir })
+  desktopStores.setting.set('playback', { volume: 0.35 })
   desktopStores.soundEffect.set('eqPreset', [{ id: 'desktop-eq', name: 'Desktop EQ' }])
   desktopStores.hotKey.set('local', { enable: true, keys: { play: 'Space' } })
 
-  webAStores.setting.override({
-    version: '2.0.0',
-    setting: { 'common.langId': 'zh-tw', 'player.volume': 0.55 },
-  })
+  webAStores.setting.set('general', { locale: 'zh-tw' })
+  webAStores.setting.set('playback', { volume: 0.55 })
   webAStores.soundEffect.set('eqPreset', [{ id: 'a-eq', name: 'Web A EQ' }])
   webAStores.hotKey.set('local', { enable: true, keys: { play: 'KeyA' } })
 
-  webBStores.setting.override({
-    version: '2.0.0',
-    setting: { 'common.langId': 'ja', 'player.volume': 0.85 },
-  })
+  webBStores.setting.set('general', { locale: 'ja' })
+  webBStores.setting.set('playback', { volume: 0.85 })
   webBStores.soundEffect.set('eqPreset', [{ id: 'b-eq', name: 'Web B EQ' }])
   webBStores.hotKey.set('local', { enable: false, keys: { play: 'KeyB' } })
 
@@ -688,8 +682,8 @@ test('storage v1: Desktop & Web multi-account AccountKvStore restart persistence
   let boundBridge: ReturnType<typeof makeBridge> | null = null
   const desktopRestarted = createAccountStores(null, () => boundBridge)
   desktopRestarted.setting.override({
-    version: '2.0.0',
-    setting: { 'common.langId': 'zh-cn', 'player.volume': 1.0 },
+    general: { locale: 'zh-cn' },
+    playback: { volume: 1.0 },
   })
   boundBridge = makeBridge()
   await Promise.all([
@@ -697,10 +691,12 @@ test('storage v1: Desktop & Web multi-account AccountKvStore restart persistence
     desktopRestarted.soundEffect.hydrate(),
     desktopRestarted.hotKey.hydrate(),
   ])
-  assert.deepEqual(desktopRestarted.setting.get<{ 'common.langId': string; 'player.volume': number; 'backup.backupPath': string }>('setting'), {
-    'common.langId': 'en-us',
-    'player.volume': 0.35,
-    'backup.backupPath': customBackupDir,
+  assert.deepEqual(desktopRestarted.setting.get<{ locale: string; backupPath: string }>('general'), {
+    locale: 'en-us',
+    backupPath: customBackupDir,
+  })
+  assert.deepEqual(desktopRestarted.setting.get<{ volume: number }>('playback'), {
+    volume: 0.35,
   })
   assert.deepEqual(desktopRestarted.soundEffect.get('eqPreset'), [{ id: 'desktop-eq', name: 'Desktop EQ' }])
   assert.deepEqual(desktopRestarted.hotKey.get('local'), { enable: true, keys: { play: 'Space' } })
@@ -734,11 +730,13 @@ test('storage v1: Desktop & Web multi-account AccountKvStore restart persistence
     webBRestarted.hotKey.hydrate(),
   ])
 
-  assert.deepEqual(webARestarted.setting.get('setting'), { 'common.langId': 'zh-tw', 'player.volume': 0.55 })
+  assert.deepEqual(webARestarted.setting.get('general'), { locale: 'zh-tw' })
+  assert.deepEqual(webARestarted.setting.get('playback'), { volume: 0.55 })
   assert.deepEqual(webARestarted.soundEffect.get('eqPreset'), [{ id: 'a-eq', name: 'Web A EQ' }])
   assert.deepEqual(webARestarted.hotKey.get('local'), { enable: true, keys: { play: 'KeyA' } })
 
-  assert.deepEqual(webBRestarted.setting.get('setting'), { 'common.langId': 'ja', 'player.volume': 0.85 })
+  assert.deepEqual(webBRestarted.setting.get('general'), { locale: 'ja' })
+  assert.deepEqual(webBRestarted.setting.get('playback'), { volume: 0.85 })
   assert.deepEqual(webBRestarted.soundEffect.get('eqPreset'), [{ id: 'b-eq', name: 'Web B EQ' }])
   assert.deepEqual(webBRestarted.hotKey.get('local'), { enable: false, keys: { play: 'KeyB' } })
 

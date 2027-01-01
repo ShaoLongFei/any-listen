@@ -1,6 +1,7 @@
 import { logs } from '@koda/app/modules/logs'
 import { proxyServerState } from '@koda/app/modules/proxyServer/state'
 import { workers } from '@koda/app/modules/worker'
+import { getSettingsSectionForFlatKey, isWebWritableSettingsSection } from '@koda/domain/settings'
 import type { HostAdapter, HostBroadcastChannel } from '@koda/host-core/adapter'
 import { joinPath } from '@koda/nodejs'
 
@@ -17,13 +18,6 @@ import { appLog, extensionLog } from '@/shared/log4js'
 import { assertWebMainSession } from './assertWebMainSession'
 
 export { assertWebMainSession }
-
-const IGINORE_KEYS: Array<keyof Koda.AppSetting> = [
-  'network.proxy.enable',
-  'network.proxy.host',
-  'network.proxy.port',
-  'extension.ghMirrorHosts',
-]
 
 const getChannelClient = (
   socket: ServerSocketWinMain,
@@ -79,10 +73,11 @@ export function createWebHostAdapter(): HostAdapter<ServerSocketWinMain> {
     }),
     getSetting: () => getAppSetting(),
     async updateSetting(setting) {
-      const filtered: Partial<Koda.AppSetting> = { ...setting }
-      for (const key of Object.keys(filtered) as Array<keyof Koda.AppSetting>) {
-        // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
-        if (IGINORE_KEYS.includes(key)) delete filtered[key]
+      const filtered: Partial<Koda.AppSetting> = {}
+      for (const key of Object.keys(setting) as Array<keyof Koda.AppSetting>) {
+        const section = getSettingsSectionForFlatKey(key)
+        if (!section || !isWebWritableSettingsSection(section)) continue
+        ;(filtered as Record<string, unknown>)[key] = setting[key]
       }
       updateSettingRaw(filtered)
       return filtered
@@ -111,8 +106,18 @@ export function createWebHostAdapter(): HostAdapter<ServerSocketWinMain> {
         socket.isInited = true
         socketEvent.new_socket_inited(socket)
       },
-      async sendCommandToSession(socket, command, args) {
-        void socket.remote.executeCommand(command, args).catch(() => {})
+      sendToSession(socket, invoke) {
+        void Promise.resolve(invoke(socket.remote as unknown as Koda.IPC.ClientIPC)).catch(() => {})
+      },
+      relayLyricWindowSnapshot(socket, snapshot) {
+        const accountId = socket.keyInfo?.accountId
+        if (!accountId) return
+        broadcastAll((client) => {
+          if (client.winType !== 'desktopLyric' || !client.isReady) return
+          if (client.keyInfo?.accountId !== accountId) return
+          const lyricRemote = client.remote as unknown as Koda.IPC_Lyric.ClientIPC
+          void Promise.resolve(lyricRemote.onLyricWindowSnapshot?.(snapshot)).catch(() => {})
+        })
       },
       broadcastToAccount(channel, invoke) {
         const accountId = getCurrentAccountId()

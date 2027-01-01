@@ -1,97 +1,75 @@
 import { STORE_NAMES } from '@koda/common/constants'
+import {
+  applyFlatSettingsPatch,
+  createDefaultSettings,
+  layeredToFlatSettings,
+  loadLayeredSettingsFromKv,
+  type AppSettings,
+  type OsPlatform,
+  type SettingsSectionKey,
+} from '@koda/domain/settings'
 
-import defaultSetting from '@/shared/defaultSetting'
 import { getStore } from '@/shared/store'
 
-import migrateSetting from './config/migrateSetting'
 import { appState } from './state'
 
-const primitiveType = ['string', 'boolean', 'number']
-const checkPrimitiveType = (val: unknown): boolean => val === null || primitiveType.includes(typeof val)
-const mergeSetting = (
-  originSetting: Koda.AppSetting,
-  targetSetting?: Partial<Koda.AppSetting> | null
-): {
-  setting: Koda.AppSetting
-  updatedSettingKeys: Array<keyof Koda.AppSetting>
-  updatedSetting: Partial<Koda.AppSetting>
-} => {
-  let originSettingCopy: Koda.AppSetting = { ...originSetting }
-  // const defaultVersion = targetSettingCopy.version
-  const updatedSettingKeys: Array<keyof Koda.AppSetting> = []
-  const updatedSetting: Partial<Koda.AppSetting> = {}
+const detectDesktopOsPlatform = (): OsPlatform => {
+  if (import.meta.env?.VITE_IS_WINDOWS || process.platform === 'win32') return 'windows'
+  if (import.meta.env?.VITE_IS_MAC || process.platform === 'darwin') return 'mac'
+  return 'linux'
+}
 
-  if (targetSetting) {
-    const originSettingKeys = Object.keys(originSettingCopy)
-    const targetSettingKeys = Object.keys(targetSetting)
+const osPlatform = detectDesktopOsPlatform()
+let layeredSetting: AppSettings = createDefaultSettings('desktop', { osPlatform })
 
-    if (originSettingKeys.length > targetSettingKeys.length) {
-      for (const key of targetSettingKeys as Array<keyof Koda.AppSetting>) {
-        const targetValue: unknown = targetSetting[key]
-        const isPrimitive = checkPrimitiveType(targetValue)
-        // if (checkPrimitiveType(value)) {
-        if (!isPrimitive || targetValue == originSettingCopy[key] || (originSettingCopy[key] as unknown) === undefined) continue
-        updatedSettingKeys.push(key)
-        // @ts-expect-error
-        updatedSetting[key] = targetValue
-        // @ts-expect-error
-        originSettingCopy[key] = targetValue
-        // } else {
-        //   if (!isPrimitive && currentValue != undefined) handleMergeSetting(value, currentValue)
-        // }
-      }
-    } else {
-      for (const key of originSettingKeys as Array<keyof Koda.AppSetting>) {
-        const targetValue: unknown = targetSetting[key]
-        const isPrimitive = checkPrimitiveType(targetValue)
-        // if (checkPrimitiveType(value)) {
-        if (!isPrimitive || targetValue == originSettingCopy[key]) continue
-        updatedSettingKeys.push(key)
-        // @ts-expect-error
-        updatedSetting[key] = targetValue
-        // @ts-expect-error
-        originSettingCopy[key] = targetValue
-        // } else {
-        //   if (!isPrimitive && currentValue != undefined) handleMergeSetting(value, currentValue)
-        // }
-      }
+const persistSections = (
+  sections: readonly SettingsSectionKey[],
+  settings: AppSettings
+): void => {
+  if (sections.length === 0) return
+  const storeConfig = getStore(STORE_NAMES.APP_SETTINGS)
+  for (const section of sections) {
+    const value = settings[section]
+    if (value !== undefined) {
+      storeConfig.set(section, value)
     }
-  }
-
-  return {
-    setting: originSettingCopy,
-    updatedSettingKeys,
-    updatedSetting,
   }
 }
 
+export const getLayeredSetting = (): AppSettings => layeredSetting
+
 export const saveSetting = (setting?: Partial<Koda.AppSetting>, isInit = false) => {
-  const storeConfig = getStore(STORE_NAMES.APP_SETTINGS)
-
-  let originSetting: Koda.AppSetting
-  if (isInit) {
-    setting &&= migrateSetting(setting)
-    originSetting = { ...defaultSetting }
-  } else originSetting = appState.appSetting
-
-  const result = mergeSetting(originSetting, setting)
-
-  result.setting.version = defaultSetting.version
-
-  storeConfig.override({ version: result.setting.version, setting: result.setting })
-  return result
+  const base = isInit ? createDefaultSettings('desktop', { osPlatform }) : layeredSetting
+  const result = applyFlatSettingsPatch(base, setting, {
+    hostKind: 'desktop',
+    osPlatform,
+    enforceWebWhitelist: false,
+  })
+  layeredSetting = result.settings
+  persistSections(result.changedSections, layeredSetting)
+  return {
+    setting: result.flat,
+    updatedSettingKeys: result.updatedKeys,
+    updatedSetting: result.updatedFlat,
+  }
 }
 
 /**
- * 初始化设置
+ * 初始化设置：按领域段从 account_kv(namespace='settings') 加载并补全缺失段。
  */
 export const initAppSetting = async () => {
   const storeConfig = getStore(STORE_NAMES.APP_SETTINGS)
-
-  let setting = storeConfig.get('setting') as Koda.AppSetting | undefined
-
-  // migrate setting
-
-  // console.log(setting)
-  return saveSetting(setting, true)
+  const rawKv = storeConfig.getAll<Record<string, unknown>>()
+  const loaded = loadLayeredSettingsFromKv(rawKv, 'desktop', { osPlatform })
+  layeredSetting = loaded.settings
+  if (loaded.missingSections.length > 0) {
+    persistSections(loaded.missingSections, layeredSetting)
+  }
+  const flat = layeredToFlatSettings(layeredSetting, { osPlatform })
+  appState.appSetting = flat
+  return {
+    setting: flat,
+    updatedSettingKeys: [] as Array<keyof Koda.AppSetting>,
+    updatedSetting: {} as Partial<Koda.AppSetting>,
+  }
 }

@@ -1,6 +1,7 @@
 import { onRelease } from '@/modules/app/shared'
 import { commandEvent } from '@/modules/command/event'
 import { createUnsubscriptionSet } from '@/shared'
+import { audioResolveStageEvent } from '@/shared/ipc/app/event'
 
 import { onPlayerCreated } from '../shared'
 import { collectMusic, dislikeMusic, pause, play, skipNext, skipPrev, togglePlay, uncollectMusic } from '../store/actions'
@@ -52,7 +53,7 @@ export const initPlayCmdAction = () => {
         })
       )
       unregistered.add(
-        commandEvent.register('audioResolveStage', async (traceId?: string, stage?: string) => {
+        audioResolveStageEvent.on((traceId, stage) => {
           if (!traceId || (stage !== 'primary' && stage !== 'alternatives')) return
           playbackDriver.dispatch({ type: 'RESOLVE_STAGE', traceId, stage })
         })

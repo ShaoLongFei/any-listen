@@ -226,7 +226,7 @@ const listenerAppEvent = () => {
     let port: string
     if (appState.appSetting['network.proxy.enable'] && appState.appSetting['network.proxy.host']) {
       host = appState.appSetting['network.proxy.host']
-      port = appState.appSetting['network.proxy.port'] || '80'
+      port = String(appState.appSetting['network.proxy.port'] ?? 80)
     } else if (typeof appState.envParams.cmdParams['proxy-server'] == 'string') {
       const [_host, _port] = appState.envParams.cmdParams['proxy-server'].split(':')
       host = _host

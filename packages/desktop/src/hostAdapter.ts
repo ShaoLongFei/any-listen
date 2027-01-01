@@ -67,11 +67,14 @@ export function createDesktopHostAdapter(): HostAdapter<Electron.IpcMainEvent> {
       onSessionInited() {
         winMainEvent.inited()
       },
-      async sendCommandToSession(_event, command, args) {
-        const ipc = getDesktopHostBridge().getRendererIPC()
-        if (!ipc) return
+      sendToSession(_event, invoke) {
+        safeInvoke(invoke)
+      },
+      async relayLyricWindowSnapshot(_event, snapshot) {
+        const relay = getDesktopHostBridge().relayLyricWindowSnapshot
+        if (!relay) return
         try {
-          await Promise.resolve(ipc.executeCommand(command, args)).catch(() => {})
+          await relay(snapshot)
         } catch {}
       },
       broadcastToAccount(_channel, invoke) {

@@ -1,43 +1,21 @@
-import { ipc } from '../ipc'
+const DISABLED_FS_ERROR = 'Forbidden: remote fileSystemAction is disabled on web-server'
 
-let rootDir: Koda.FileSystem.File[] = []
-
-export const readRootDir = async (refresh?: boolean) => {
-  if (!refresh && rootDir.length) return rootDir
-  // eslint-disable-next-line require-atomic-updates
-  rootDir = await ipc.fileSystemAction<'read_root_dir'>({
-    action: 'read_root_dir',
-  })
-  return rootDir
+export const readRootDir = async (_refresh?: boolean): Promise<Koda.FileSystem.File[]> => {
+  throw new Error(DISABLED_FS_ERROR)
 }
 
-export const readDir = async (path: string, fileFilter?: string[], isDirOnly?: boolean) => {
-  return ipc.fileSystemAction<'read_dir'>({
-    action: 'read_dir',
-    data: {
-      path,
-      fileFilter,
-      isDirOnly,
-    },
-  })
+export const readDir = async (
+  _path: string,
+  _fileFilter?: string[],
+  _isDirOnly?: boolean
+): Promise<Koda.FileSystem.File[]> => {
+  throw new Error(DISABLED_FS_ERROR)
 }
 
-export const rename = async (path: string, newPath: string) => {
-  return ipc.fileSystemAction<'rename'>({
-    action: 'rename',
-    data: {
-      path,
-      newPath,
-    },
-  })
+export const rename = async (_path: string, _newPath: string): Promise<void> => {
+  throw new Error(DISABLED_FS_ERROR)
 }
 
-export const createDir = async (path: string, name: string) => {
-  return ipc.fileSystemAction<'create_dir'>({
-    action: 'create_dir',
-    data: {
-      path,
-      name,
-    },
-  })
+export const createDir = async (_path: string, _name: string): Promise<string> => {
+  throw new Error(DISABLED_FS_ERROR)
 }

@@ -634,7 +634,7 @@ declare global {
       /**
        * 代理服务器端口号
        */
-      'network.proxy.port': string
+      'network.proxy.port': number | null
 
       /**
        * 是否代理所有非本地资源

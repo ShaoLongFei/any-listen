@@ -95,7 +95,7 @@ const makeCollectionTrack = (
   collectionId,
   trackKey: buildDownloadTrackKey(track),
   position,
-  trackJson: JSON.stringify(track),
+  musicInfo: track,
   status,
   addedAt: 1,
   track: {
@@ -104,7 +104,7 @@ const makeCollectionTrack = (
     source: track.meta.source,
     name: track.name,
     singer: track.singer,
-    trackJson: JSON.stringify(track),
+    track,
     isSingle: false,
     requestedQuality: '320k',
     actualQuality: '320k',

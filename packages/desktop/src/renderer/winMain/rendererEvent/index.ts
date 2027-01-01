@@ -1,4 +1,4 @@
-import { createSharedMainHandlers } from '@koda/host-core/handlers'
+import { createExposeDesktopExtension, createSharedMainHandlers } from '@koda/host-core/handlers'
 
 import { desktopHostAdapter } from '@/hostAdapter'
 import { handleHotkeyConfigAction } from '@/modules/hotKey'
@@ -9,17 +9,7 @@ import { sharedHostModules } from '@/sharedHostModules'
 import { createExposeApp } from './app'
 import { createExposeHotkey } from './hotKey'
 
-export type ExposeFunctions = Omit<
-  Koda.IPC.ServerIPCActions<Electron.IpcMainEvent>,
-  | 'fileSystemAction'
-  | 'getLoginDevices'
-  | 'removeLoginDevice'
-  | 'logout'
-  | 'messageBoxConfirm'
-  | 'setSystemThemeMode'
-  | 'showDesktopLyric'
-  | 'hideDesktopLyric'
->
+export type ExposeFunctions = Koda.IPC.DesktopServerRpcActions<Electron.IpcMainEvent>
 
 let isInitialized = false
 let ipc: Koda.IPC.ClientIPC | undefined
@@ -33,6 +23,7 @@ export const init = (sendEvent: (channelName: string, data: unknown) => void) =>
         handleHotkeyConfigAction,
       },
     }),
+    ...createExposeDesktopExtension(sharedHostModules),
     ...createExposeApp(),
     ...createExposeHotkey(),
   }

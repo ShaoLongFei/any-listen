@@ -3,7 +3,7 @@ declare namespace Koda {
     /**
      * 绑定的端口
      */
-    port: string
+    port: number
     /**
      * 要绑定的IP， 0.0.0.0 接受所有IP的请求
      */
