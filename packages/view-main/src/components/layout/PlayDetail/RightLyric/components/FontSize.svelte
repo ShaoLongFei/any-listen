@@ -27,6 +27,7 @@
   <div class="sub-group">
     <div class="title">{$t('lyric_menu.lrc_size', { size: fontSize.val })}</div>
     <button
+      type="button"
       class="btn title-btn"
       disabled={fontSize.val == defaultFontSize}
       data-ignore-tip
@@ -38,22 +39,24 @@
   </div>
   <div class="sub-group">
     <button
+      type="button"
       class="btn"
       aria-label={$t('lyric_menu.size_add')}
       onclick={async () => fontSizeUp(10)}
       oncontextmenu={async () => fontSizeUp(1)}
     >
-      <svg version="1.1" xmlns="http://www.w3.org/2000/svg" height="18px" viewBox="0 0 24 24">
+      <svg aria-hidden="true" version="1.1" xmlns="http://www.w3.org/2000/svg" height="18px" viewBox="0 0 24 24">
         <use href="#icon-font-increase" />
       </svg>
     </button>
     <button
+      type="button"
       class="btn"
       aria-label={$t('lyric_menu.size_dec')}
       onclick={async () => fontSizeDown(10)}
       oncontextmenu={async () => fontSizeDown(1)}
     >
-      <svg version="1.1" xmlns="http://www.w3.org/2000/svg" height="18px" viewBox="0 0 24 24">
+      <svg aria-hidden="true" version="1.1" xmlns="http://www.w3.org/2000/svg" height="18px" viewBox="0 0 24 24">
         <use href="#icon-font-decrease" />
       </svg>
     </button>

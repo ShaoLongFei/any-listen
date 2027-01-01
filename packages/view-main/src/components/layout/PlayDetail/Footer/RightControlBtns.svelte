@@ -3,9 +3,11 @@
   import VolumeBtn from '@/components/common/VolumeBtn.svelte'
   import PlaylistBtn from '@/components/common/PlaylistBtn/index.svelte'
   import PlayerMusicHeartBtn from '@/components/common/PlayerMusicHeartBtn.svelte'
+  import LyricOptionsBtn from './LyricOptionsBtn.svelte'
 </script>
 
 <div class="container">
+  <LyricOptionsBtn />
   <PlayerMusicHeartBtn />
   <PlaylistBtn />
   <VolumeBtn />

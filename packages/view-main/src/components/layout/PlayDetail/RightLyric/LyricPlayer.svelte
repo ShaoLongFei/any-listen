@@ -70,20 +70,6 @@
 </script>
 
 <div class="lyric-wrap">
-  <button
-    type="button"
-    class="lyric-options-btn"
-    aria-label={$t('play_detail.lyric_options')}
-    title={$t('play_detail.lyric_options')}
-    onclick={(event) => {
-      event.stopPropagation()
-      const rect = event.currentTarget.getBoundingClientRect()
-      lyricMenu?.show(rect.left, rect.bottom + 6)
-    }}
-  >
-    Aa
-  </button>
-
   <div
     bind:this={domLyric}
     class:draging={isMsDown}
@@ -138,41 +124,6 @@
     width: 100%;
     height: 100%;
     min-height: 0;
-  }
-
-  .lyric-options-btn {
-    position: absolute;
-    top: 4px;
-    right: 4px;
-    z-index: 3;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    height: 28px;
-    padding: 0 9px;
-    font-family: var(--journal-serif);
-    font-size: 12.5px;
-    font-weight: 600;
-    color: var(--journal-muted);
-    cursor: pointer;
-    background-color: var(--journal-surface);
-    border: 1px solid var(--journal-line);
-    border-radius: var(--journal-radius-sm);
-    transition:
-      color 0.16s ease,
-      border-color 0.16s ease,
-      background-color 0.16s ease;
-
-    &:hover {
-      color: var(--journal-accent);
-      border-color: var(--journal-line-strong);
-      background-color: var(--journal-wash-soft);
-    }
-
-    &:focus-visible {
-      outline: 2px solid var(--journal-focus);
-      outline-offset: 2px;
-    }
   }
 
   .lyric-empty {

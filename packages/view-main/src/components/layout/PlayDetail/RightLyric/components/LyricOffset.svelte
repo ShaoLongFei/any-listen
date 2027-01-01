@@ -132,12 +132,13 @@
 <div class="group">
   <div class="sub-group">
     <div class="title">{$t('lyric_menu.offset', { offset })}</div>
-    <button class="btn title-btn" disabled={offsetDisabled || offset == originOffset} onclick={offsetReset}>
+    <button type="button" class="btn title-btn" disabled={offsetDisabled || offset == originOffset} onclick={offsetReset}>
       {$t('lyric_menu.offset_reset')}
     </button>
   </div>
   <div class="sub-group">
     <button
+      type="button"
       class="btn"
       disabled={offsetDisabled}
       data-ignore-tip
@@ -145,6 +146,7 @@
       onclick={() => setOffset(10)}>+ 10ms</button
     >
     <button
+      type="button"
       class="btn"
       disabled={offsetDisabled}
       data-ignore-tip
@@ -154,6 +156,7 @@
   </div>
   <div class="sub-group">
     <button
+      type="button"
       class="btn"
       disabled={offsetDisabled}
       data-ignore-tip
@@ -161,6 +164,7 @@
       onclick={() => setOffset(100)}>+ 100ms</button
     >
     <button
+      type="button"
       class="btn"
       disabled={offsetDisabled}
       data-ignore-tip

@@ -100,7 +100,7 @@
   })
 
   const FOREGROUND_BLOCKER_SELECTOR =
-    '.header, .footer, .sleeve-block, .lyric-options-btn, .skip, .lyric-menu, [role="menu"]'
+    '.header, .footer, .sleeve-block, .popup, .skip, .lyric-menu, [role="menu"]'
 
   /**
    * Returns true only when pointer is over an actual opaque/interactive foreground
