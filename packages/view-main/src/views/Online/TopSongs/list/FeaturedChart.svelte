@@ -21,7 +21,8 @@
   } = $props()
 
   let cardEl = $state<HTMLElement | null>(null)
-  let tracks = $state.raw<Koda.Music.MusicInfoOnline[]>([])
+  let fullTracks = $state.raw<Koda.Music.MusicInfoOnline[]>([])
+  const tracks = $derived(fullTracks.slice(0, 3))
   let status = $state<'idle' | 'loading' | 'ready' | 'error'>('idle')
   let triggered = false
 
@@ -40,25 +41,25 @@
     const extId = source.extensionId
     const sourceId = source.id
     const chartId = item.id
-    void previewChart(extId, sourceId, chartId)
+    void previewChart(extId, sourceId, chartId, 1000)
       .then((list) => {
         if (source.extensionId !== extId || source.id !== sourceId || item.id !== chartId) return
-        tracks = list.slice(0, 3)
+        fullTracks = list
         status = 'ready'
       })
       .catch(() => {
         if (source.extensionId !== extId || source.id !== sourceId || item.id !== chartId) return
-        tracks = []
+        fullTracks = []
         status = 'error'
       })
   }
 
   const handlePlayTrack = async (index: number) => {
-    if (!tracks.length) return
+    if (!fullTracks.length) return
     try {
       await playOnlineList(
         item.id,
-        tracks,
+        fullTracks,
         index,
         'topSongs',
         { extensionId: source.extensionId, source: source.id, date: '' },

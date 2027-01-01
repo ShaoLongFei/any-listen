@@ -47,6 +47,7 @@ export const tsxTests = [
   'packages/view-main/src/modules/player/audio/loudnessNormalizer.test.ts',
   'packages/view-main/src/modules/player/audio/predictivePrefetch.test.ts',
   'packages/view-main/src/modules/theme/skinStorage.test.ts',
+  'packages/view-main/src/modules/player/store/playlistLoader.test.ts',
   'packages/view-main/src/modules/player/store/queueNavigation.test.mjs',
 ]
 
