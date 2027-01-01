@@ -239,3 +239,141 @@ class AppUpdateSnapshot {
     );
   }
 }
+
+/// Normalizes version strings like `v1.3.0+130` -> `1.3.0`.
+String normalizeVersionLabel(String raw) {
+  var s = raw.trim();
+  if (s.startsWith('v') || s.startsWith('V')) {
+    s = s.substring(1).trim();
+  }
+  final plusIdx = s.indexOf('+');
+  if (plusIdx >= 0) {
+    s = s.substring(0, plusIdx).trim();
+  }
+  return s;
+}
+
+/// Compares semantic versions in descending order (newer version comes first).
+int compareSemanticVersionsDesc(String a, String b) {
+  List<int> parseCore(String v) {
+    final clean = normalizeVersionLabel(v);
+    final dashIdx = clean.indexOf('-');
+    final core = dashIdx >= 0 ? clean.substring(0, dashIdx) : clean;
+    final parts = core.split('.');
+    return List<int>.generate(
+      3,
+      (i) => i < parts.length ? (int.tryParse(parts[i]) ?? 0) : 0,
+    );
+  }
+
+  String parsePre(String v) {
+    final clean = normalizeVersionLabel(v);
+    final dashIdx = clean.indexOf('-');
+    return dashIdx >= 0 ? clean.substring(dashIdx + 1) : '';
+  }
+
+  final ca = parseCore(a);
+  final cb = parseCore(b);
+  for (var i = 0; i < 3; i++) {
+    if (ca[i] != cb[i]) return cb[i].compareTo(ca[i]);
+  }
+  final pa = parsePre(a);
+  final pb = parsePre(b);
+  if (pa.isEmpty && pb.isNotEmpty) return -1;
+  if (pa.isNotEmpty && pb.isEmpty) return 1;
+  return pb.compareTo(pa);
+}
+
+class AppChangelogEntry {
+  const AppChangelogEntry({
+    required this.version,
+    required this.date,
+    required this.summary,
+    required this.highlights,
+  });
+
+  final String version;
+  final String date;
+  final String summary;
+  final List<String> highlights;
+
+  Map<String, dynamic> toJson() => {
+        'version': version,
+        'date': date,
+        'summary': summary,
+        'highlights': highlights,
+      };
+
+  static AppChangelogEntry? tryParse(Map<String, dynamic>? raw) {
+    if (raw == null) return null;
+    final version = normalizeVersionLabel(raw['version']?.toString() ?? '');
+    if (version.isEmpty) return null;
+    final date = raw['date']?.toString().trim() ?? '';
+    final summary = raw['summary']?.toString().trim() ?? '';
+    final rawHighlights = raw['highlights'];
+    final highlights = <String>[];
+    if (rawHighlights is List) {
+      for (final item in rawHighlights) {
+        final text = item?.toString().trim() ?? '';
+        if (text.isNotEmpty) {
+          highlights.add(text);
+        }
+      }
+    }
+    if (summary.isEmpty && highlights.isEmpty) return null;
+    return AppChangelogEntry(
+      version: version,
+      date: date,
+      summary: summary,
+      highlights: List<String>.unmodifiable(highlights),
+    );
+  }
+}
+
+class AppChangelogFeed {
+  const AppChangelogFeed({
+    required this.schemaVersion,
+    required this.entries,
+  });
+
+  static const AppChangelogFeed empty = AppChangelogFeed(
+    schemaVersion: 1,
+    entries: [],
+  );
+
+  final int schemaVersion;
+  final List<AppChangelogEntry> entries;
+
+  Map<String, dynamic> toJson() => {
+        'schemaVersion': schemaVersion,
+        'entries': entries.map((e) => e.toJson()).toList(growable: false),
+      };
+
+  static AppChangelogFeed? tryParse(Map<String, dynamic>? raw) {
+    if (raw == null) return null;
+    final schemaVersion = raw['schemaVersion'] is int
+        ? raw['schemaVersion'] as int
+        : int.tryParse(raw['schemaVersion']?.toString().trim() ?? '');
+    if (schemaVersion != 1) return null;
+
+    final rawEntries = raw['entries'];
+    if (rawEntries is! List) return null;
+
+    final byVersion = <String, AppChangelogEntry>{};
+    for (final item in rawEntries) {
+      if (item is! Map) continue;
+      final parsed = AppChangelogEntry.tryParse(Map<String, dynamic>.from(item));
+      if (parsed != null) {
+        byVersion[parsed.version] = parsed;
+      }
+    }
+    if (byVersion.isEmpty) return null;
+
+    final sorted = byVersion.values.toList()
+      ..sort((a, b) => compareSemanticVersionsDesc(a.version, b.version));
+    return AppChangelogFeed(
+      schemaVersion: schemaVersion!,
+      entries: List<AppChangelogEntry>.unmodifiable(sorted),
+    );
+  }
+}

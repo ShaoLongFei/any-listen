@@ -809,4 +809,107 @@ void main() {
     expect(partFile.existsSync(), isFalse);
     svc.dispose();
   });
+
+  test('19. changelog loads bundled snapshot offline, refreshes from OSS, and protects cache on malformed response', () async {
+    final bundledJson = jsonEncode({
+      'schemaVersion': 1,
+      'entries': [
+        {
+          'version': '1.3.0',
+          'date': '2026-12-31',
+          'summary': '离线下载',
+          'highlights': ['支持离线保存'],
+        },
+        {
+          'version': '1.2.0',
+          'date': '2026-12-29',
+          'summary': '换肤系统',
+          'highlights': ['17 套皮肤'],
+        },
+      ],
+    });
+    final remoteJson = jsonEncode({
+      'schemaVersion': 1,
+      'entries': [
+        {
+          'version': '1.4.0',
+          'date': '2027-01-02',
+          'summary': 'Koda 自动更新上线',
+          'highlights': ['后台静默更新'],
+        },
+        {
+          'version': '1.3.0',
+          'date': '2026-12-31',
+          'summary': '离线下载',
+          'highlights': ['支持离线保存'],
+        },
+      ],
+    });
+
+    var serveMalformed = false;
+    handler = (req) async {
+      if (req.uri.path.endsWith('/changelog.json')) {
+        req.response.statusCode = 200;
+        req.response.headers.contentType = ContentType.json;
+        req.response.write(serveMalformed ? '{bad json' : remoteJson);
+        await req.response.close();
+        return;
+      }
+      req.response.statusCode = 404;
+      await req.response.close();
+    };
+
+    var currentTransport = NetworkTransport.offline;
+    final svc = AppUpdateService(
+      db: db,
+      updatesDir: updatesDir,
+      installer: installer,
+      getBuildInfo: () async => _buildInfo(130),
+      getTransport: () => currentTransport,
+      manifestUrl:
+          'http://127.0.0.1:${server.port}/koda-releases/android/latest.json',
+      allowedHost: '127.0.0.1',
+      allowedPathPrefix: '/koda-releases/',
+      allowHttpForTesting: true,
+      loadBundledChangelogRaw: () async => bundledJson,
+    );
+
+    // Offline: immediately returns bundled snapshot, remote returns null
+    final initial = await svc.loadInitialChangelog();
+    expect(initial.entries.map((e) => e.version).toList(), ['1.3.0', '1.2.0']);
+    expect(await svc.refreshRemoteChangelog(), isNull);
+
+    // Online: refreshes from OSS and persists to SQLite cache
+    currentTransport = NetworkTransport.wifi;
+    final refreshed = await svc.refreshRemoteChangelog();
+    expect(refreshed, isNotNull);
+    expect(refreshed!.entries.first.version, '1.4.0');
+
+    // Subsequent initial load prefers newer cached version
+    final afterCache = await svc.loadInitialChangelog();
+    expect(afterCache.entries.first.version, '1.4.0');
+
+    // Malformed remote payload fails silently without wiping valid cache
+    serveMalformed = true;
+    expect(await svc.refreshRemoteChangelog(), isNull);
+    final stillCached = await svc.loadInitialChangelog();
+    expect(stillCached.entries.first.version, '1.4.0');
+
+    svc.dispose();
+  });
+
+  test('20. refreshRemoteChangelog refuses disallowed host/scheme', () async {
+    final svc = AppUpdateService(
+      db: db,
+      updatesDir: updatesDir,
+      installer: installer,
+      getBuildInfo: () async => _buildInfo(130),
+      getTransport: () => NetworkTransport.wifi,
+      manifestUrl: 'https://evil.example.com/koda-releases/android/latest.json',
+      loadBundledChangelogRaw: () async => null,
+    );
+    expect(svc.changelogUrl, isNull);
+    expect(await svc.refreshRemoteChangelog(), isNull);
+    svc.dispose();
+  });
 }

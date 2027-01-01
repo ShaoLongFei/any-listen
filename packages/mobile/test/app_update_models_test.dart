@@ -174,4 +174,59 @@ void main() {
       );
     });
   });
+
+  group('AppChangelogFeed.tryParse & version comparison', () {
+    test('parses valid feed, sorts by numeric semver descending, and ignores malformed entries', () {
+      final feed = AppChangelogFeed.tryParse({
+        'schemaVersion': 1,
+        'entries': [
+          {
+            'version': '1.2.0',
+            'date': '2026-12-29',
+            'summary': '换肤系统',
+            'highlights': ['17 套皮肤', '  ', 'JamesDSP 音效'],
+          },
+          {
+            'version': '',
+            'date': '2026-01-01',
+            'summary': 'invalid empty version',
+            'highlights': ['x'],
+          },
+          {
+            'version': '1.10.0',
+            'date': '2027-03-01',
+            'summary': '第十版',
+            'highlights': ['大版本更新'],
+          },
+          {
+            'version': '1.3.0',
+            'date': '2026-12-31',
+            'summary': '离线下载',
+            'highlights': ['支持离线保存'],
+          },
+        ],
+      });
+
+      expect(feed, isNotNull);
+      expect(feed!.entries.map((e) => e.version).toList(), [
+        '1.10.0',
+        '1.3.0',
+        '1.2.0',
+      ]);
+      expect(feed.entries.last.highlights, ['17 套皮肤', 'JamesDSP 音效']);
+      expect(normalizeVersionLabel('v1.3.0+130'), '1.3.0');
+      expect(compareSemanticVersionsDesc('1.10.0', '1.3.0'), lessThan(0));
+    });
+
+    test('rejects wrong schemaVersion or empty valid entries', () {
+      expect(
+        AppChangelogFeed.tryParse({'schemaVersion': 2, 'entries': []}),
+        isNull,
+      );
+      expect(
+        AppChangelogFeed.tryParse({'schemaVersion': 1, 'entries': []}),
+        isNull,
+      );
+    });
+  });
 }

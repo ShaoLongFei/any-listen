@@ -6,6 +6,7 @@ import 'dart:math' as math;
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
 import '../diagnostics/crash_diagnostics.dart';
@@ -31,9 +32,11 @@ class AppUpdateService {
     this.maxShaMismatchRetries = 2,
     this.retryBackoffs = const [Duration(seconds: 5), Duration(seconds: 15)],
     this.shaMismatchBackoff = const Duration(seconds: 1),
+    Future<String?> Function()? loadBundledChangelogRaw,
     this.onLog,
   })  : _getBuildInfo = getBuildInfo,
         _getTransport = getTransport,
+        _loadBundledChangelogRaw = loadBundledChangelogRaw,
         _dio = dio ??
             Dio(
               BaseOptions(
@@ -54,6 +57,8 @@ class AppUpdateService {
   static const String _kSettingLastCheckMs = 'app_update_last_check_ms';
   static const String _kSettingSkippedVersion = 'app_update_skipped_version_code';
   static const String _kSettingManifestCache = 'app_update_manifest_cache';
+  static const String _kSettingChangelogCache = 'app_update_changelog_cache';
+  static const String _kBundledChangelogAsset = 'assets/releases/changelog.json';
   static const int _kMinFreeSpaceMarginBytes = 80 * 1024 * 1024; // 80 MiB
   static final RegExp _versionCodeInFileRe =
       RegExp(r'-b(\d+)-arm64\.apk(?:\.part)?$');
@@ -73,6 +78,7 @@ class AppUpdateService {
   final int maxShaMismatchRetries;
   final List<Duration> retryBackoffs;
   final Duration shaMismatchBackoff;
+  final Future<String?> Function()? _loadBundledChangelogRaw;
   final void Function(String level, String message)? onLog;
 
   late final ValueNotifier<AppUpdateSnapshot> state;
@@ -508,6 +514,112 @@ class AppUpdateService {
     final url = state.value.manifest?.apk.url;
     if (url == null || url.isEmpty) return false;
     return installer.openExternalUrl(url);
+  }
+
+  /// Sibling `changelog.json` URL next to [manifestUrl], verified against the
+  /// same HTTPS + allowed-host + path-prefix guard.
+  String? get changelogUrl {
+    final manifestUri = Uri.tryParse(manifestUrl);
+    if (manifestUri == null) return null;
+    final resolved = manifestUri.resolve('changelog.json');
+    if (!AppUpdateManifest.isAllowedDownloadUrl(
+      resolved,
+      allowedHost: allowedHost,
+      allowedPathPrefix: allowedPathPrefix,
+      allowHttpForTesting: allowHttpForTesting,
+    )) {
+      return null;
+    }
+    return resolved.toString();
+  }
+
+  /// Loads initial changelog history offline-first: merges bundled APK asset
+  /// with cached remote feed so newly bundled versions are never hidden by an
+  /// older cache while newer remote versions stay visible.
+  Future<AppChangelogFeed> loadInitialChangelog() async {
+    final bundled = await _loadBundledChangelog();
+    final cached = _readCachedChangelog();
+    if (bundled == null && cached == null) return AppChangelogFeed.empty;
+    if (bundled == null) return cached!;
+    if (cached == null) return bundled;
+
+    final merged = <String, AppChangelogEntry>{
+      for (final e in bundled.entries) e.version: e,
+    };
+    final bundledTop = bundled.entries.first.version;
+    for (final entry in cached.entries) {
+      // Keep cached entries for versions newer than or equal to bundled top,
+      // plus any version missing from bundled.
+      if (!merged.containsKey(entry.version) ||
+          compareSemanticVersionsDesc(entry.version, bundledTop) <= 0) {
+        merged[entry.version] = entry;
+      }
+    }
+    final sorted = merged.values.toList()
+      ..sort((a, b) => compareSemanticVersionsDesc(a.version, b.version));
+    return AppChangelogFeed(
+      schemaVersion: 1,
+      entries: List<AppChangelogEntry>.unmodifiable(sorted),
+    );
+  }
+
+  /// Silently refreshes concise version history from OSS `changelog.json`.
+  /// Returns the updated feed on success, or `null` on offline/error without
+  /// overwriting any valid cached data.
+  Future<AppChangelogFeed?> refreshRemoteChangelog() async {
+    if (_disposed) return null;
+    if (_getTransport() == NetworkTransport.offline) return null;
+    final url = changelogUrl;
+    if (url == null) return null;
+
+    try {
+      final res = await _dio.get<dynamic>(
+        url,
+        options: Options(
+          responseType: ResponseType.plain,
+          receiveTimeout: const Duration(seconds: 8),
+          sendTimeout: const Duration(seconds: 8),
+          headers: const {'Cache-Control': 'no-cache'},
+        ),
+      );
+      if (_disposed) return null;
+      final bodyStr = res.data?.toString() ?? '';
+      final decoded = jsonDecode(bodyStr);
+      if (decoded is! Map) return null;
+      final feed = AppChangelogFeed.tryParse(Map<String, dynamic>.from(decoded));
+      if (feed == null) return null;
+      db.setSetting(_kSettingChangelogCache, jsonEncode(feed.toJson()));
+      return feed;
+    } catch (e) {
+      onLog?.call('warn', '[update] fetch changelog.json failed: $e');
+      return null;
+    }
+  }
+
+  Future<AppChangelogFeed?> _loadBundledChangelog() async {
+    try {
+      final raw = _loadBundledChangelogRaw != null
+          ? await _loadBundledChangelogRaw()
+          : await rootBundle.loadString(_kBundledChangelogAsset);
+      if (raw == null || raw.trim().isEmpty) return null;
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return null;
+      return AppChangelogFeed.tryParse(Map<String, dynamic>.from(decoded));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  AppChangelogFeed? _readCachedChangelog() {
+    final raw = db.getSetting(_kSettingChangelogCache);
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return null;
+      return AppChangelogFeed.tryParse(Map<String, dynamic>.from(decoded));
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<void> onAppResumed() async {
