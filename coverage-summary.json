@@ -1,12 +1,12 @@
 {
-  "updatedAt": "2027-01-01T08:01:58.108Z",
-  "commit": "4603a399fd604361410abf32a58e5ddc054306bd",
+  "updatedAt": "2027-01-01T08:16:43.368Z",
+  "commit": "7ff49ac8e362ca76a86ab4b70edc2b8861487ace",
   "total": {
     "files": 284,
     "lines": {
-      "hit": 34832,
+      "hit": 34968,
       "found": 47249,
-      "pct": 73.72
+      "pct": 74.01
     },
     "functions": {
       "hit": 1523,
@@ -14,9 +14,9 @@
       "pct": 56.22
     },
     "branches": {
-      "hit": 4511,
+      "hit": 4512,
       "found": 5836,
-      "pct": 77.3
+      "pct": 77.31
     },
     "packages": {
       "packages/desktop": {
@@ -38,17 +38,17 @@
       "packages/shared/app": {
         "files": 93,
         "lines": {
-          "hit": 10867,
+          "hit": 10990,
           "found": 16180,
-          "pct": 67.16
+          "pct": 67.92
         }
       },
       "packages/shared/common": {
         "files": 10,
         "lines": {
-          "hit": 1575,
+          "hit": 1573,
           "found": 1852,
-          "pct": 85.04
+          "pct": 84.94
         }
       },
       "packages/shared/contracts": {
@@ -62,17 +62,17 @@
       "packages/shared/host-core": {
         "files": 42,
         "lines": {
-          "hit": 2651,
+          "hit": 2665,
           "found": 3307,
-          "pct": 80.16
+          "pct": 80.59
         }
       },
       "packages/shared/nodejs": {
         "files": 6,
         "lines": {
-          "hit": 896,
+          "hit": 897,
           "found": 1375,
-          "pct": 65.16
+          "pct": 65.24
         }
       },
       "packages/shared/scripts": {
@@ -120,9 +120,9 @@
   "node": {
     "files": 194,
     "lines": {
-      "hit": 22396,
+      "hit": 22532,
       "found": 30095,
-      "pct": 74.42
+      "pct": 74.87
     },
     "functions": {
       "hit": 1523,
@@ -130,9 +130,9 @@
       "pct": 56.22
     },
     "branches": {
-      "hit": 4511,
+      "hit": 4512,
       "found": 5836,
-      "pct": 77.3
+      "pct": 77.31
     },
     "packages": {
       "packages/desktop": {
@@ -146,17 +146,17 @@
       "packages/shared/app": {
         "files": 93,
         "lines": {
-          "hit": 10867,
+          "hit": 10990,
           "found": 16180,
-          "pct": 67.16
+          "pct": 67.92
         }
       },
       "packages/shared/common": {
         "files": 10,
         "lines": {
-          "hit": 1575,
+          "hit": 1573,
           "found": 1852,
-          "pct": 85.04
+          "pct": 84.94
         }
       },
       "packages/shared/contracts": {
@@ -170,17 +170,17 @@
       "packages/shared/host-core": {
         "files": 42,
         "lines": {
-          "hit": 2651,
+          "hit": 2665,
           "found": 3307,
-          "pct": 80.16
+          "pct": 80.59
         }
       },
       "packages/shared/nodejs": {
         "files": 6,
         "lines": {
-          "hit": 896,
+          "hit": 897,
           "found": 1375,
-          "pct": 65.16
+          "pct": 65.24
         }
       },
       "packages/shared/scripts": {
