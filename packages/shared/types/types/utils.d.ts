@@ -57,9 +57,6 @@ declare global {
     [K in keyof T]: WrapPromiseValue<T[K]>
   }
 
-  /** @deprecated Temporary Wave-2 bridge for @shared/extension-preload; remove once extension-preload migrates to WrapPromiseRecord */
-  type WarpPromiseRecord<T extends Record<string, any>> = WrapPromiseRecord<T>
-
   type EntriesObject<T> = Array<
     {
       [K in keyof T]-?: [K, T[K]]

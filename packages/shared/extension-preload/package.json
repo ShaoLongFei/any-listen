@@ -3,6 +3,8 @@
   "main": "vite.config.ts",
   "types": "./src/types/global.d.ts",
   "scripts": {
+    "check": "node ./node_modules/@koda/eslint/node_modules/typescript/bin/tsc -p ./tsconfig.json --noEmit",
+    "check:types": "pnpm run check",
     "build:web": "vite build --mode web",
     "build:desktop": "vite build --mode desktop",
     "build:mobile": "vite --mode mobile"

@@ -1,4 +1,4 @@
-import './api'
+import './sandbox'
 
 declare global {
   var setTimeout: <TArgs extends unknown[]>(callback: (...args: TArgs) => void, ms?: number, ...args: TArgs) => string

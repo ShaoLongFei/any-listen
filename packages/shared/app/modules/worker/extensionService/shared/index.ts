@@ -22,7 +22,7 @@ import {
 import { writeJsonAtomic } from '@koda/nodejs/atomicJson'
 import { simpleDownload } from '@koda/nodejs/download'
 import { readLastLines } from '@koda/nodejs/logs'
-import { eachMirror } from '@koda/nodejs/mirrorReuqest'
+import { eachMirror } from '@koda/nodejs/mirrorRequest'
 import { verifySignature } from '@koda/nodejs/sign'
 
 import { extensionEvent } from '../event'

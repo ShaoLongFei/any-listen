@@ -1,8 +1,5 @@
 /* eslint-disable @typescript-eslint/no-unnecessary-condition */
-import { QUALITYS } from '@koda/common/constants'
-import { VIRTUAL_PROTOCOL } from '@koda/common/tools'
-
-import type { ListCommonResult } from '@/types/api'
+import { QUALITYS, VIRTUAL_PROTOCOL } from '@koda/common/constants'
 
 import { console } from './global'
 
@@ -197,7 +194,10 @@ export const verifyOnlineMusicArray = (
   }
   return list
 }
-const verifyListCommonResult = <T>(result: ListCommonResult<T>, name: string): ListCommonResult<T> => {
+const verifyListCommonResult = <T>(
+  result: Koda.IPCExtension.ListCommonResult<T>,
+  name: string
+): Koda.IPCExtension.ListCommonResult<T> => {
   if (!result) throw new Error(withErrorReason(`${name} result is null`, result))
   if (!Array.isArray(result.list)) throw new Error(withErrorReason(`${name} result.list is not an array`, result.list))
   if (typeof result.total != 'number') throw new Error(withErrorReason(`${name} result.total is not a number`, result.total))
@@ -226,9 +226,9 @@ const verifyHotSearchAction = (result: string[]): string[] => {
   return result.filter((s) => s != null).map((s) => String(s))
 }
 const verifyMusicSearchAction = (
-  result: ListCommonResult<Koda.Music.MusicInfoOnline>,
+  result: Koda.IPCExtension.ListCommonResult<Koda.Music.MusicInfoOnline>,
   source: string
-): ListCommonResult<Koda.Music.MusicInfoOnline> => {
+): Koda.IPCExtension.ListCommonResult<Koda.Music.MusicInfoOnline> => {
   verifyListCommonResult(result, 'music search')
   verifyOnlineMusicArray(result.list, 'music search', source)
   return result
@@ -367,8 +367,8 @@ const verifyTopSongsItemArray = (list: Koda.Resource.TopSongsItem[], name: strin
   })
 }
 const verifySonglistSearchAction = (
-  result: ListCommonResult<Koda.Resource.SongListItem>
-): ListCommonResult<Koda.Resource.SongListItem> => {
+  result: Koda.IPCExtension.ListCommonResult<Koda.Resource.SongListItem>
+): Koda.IPCExtension.ListCommonResult<Koda.Resource.SongListItem> => {
   verifyListCommonResult(result, 'songlist search')
   verifySonglistItemArray(result.list, 'songlist search')
   return result
@@ -385,8 +385,8 @@ const verifySonglistTagsAction = (result: Koda.IPCExtension.SonglistTagResult): 
   }
 }
 const verifySonglistAction = (
-  result: ListCommonResult<Koda.Resource.SongListItem>
-): ListCommonResult<Koda.Resource.SongListItem> => {
+  result: Koda.IPCExtension.ListCommonResult<Koda.Resource.SongListItem>
+): Koda.IPCExtension.ListCommonResult<Koda.Resource.SongListItem> => {
   verifyListCommonResult(result, 'songlist')
   verifySonglistItemArray(result.list, 'songlist')
   return result
@@ -531,8 +531,8 @@ const verifyMusicCommentArray = (
   })
 }
 const verifyMusicCommentAction = (
-  result: ListCommonResult<Koda.Resource.MusicCommentItem>
-): ListCommonResult<Koda.Resource.MusicCommentItem> => {
+  result: Koda.IPCExtension.ListCommonResult<Koda.Resource.MusicCommentItem>
+): Koda.IPCExtension.ListCommonResult<Koda.Resource.MusicCommentItem> => {
   verifyListCommonResult(result, 'music comment')
   verifyMusicCommentArray(result.list, 'music comment')
   return result

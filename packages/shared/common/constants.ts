@@ -174,10 +174,9 @@ export const PROXY_SERVER_PATH = '/p_static'
 export const PROXY_URL_PATH = '/p_url'
 export const DOWNLOAD_ASSET_PATH = '/download-asset'
 export const PROXY_URL_KEY_COOKIE_NAME = 'p_urlkey'
+export const VIRTUAL_PROTOCOL = 'al-ps-host:'
 
 export const CANCELED_ERROR_MSG = 'canceled'
-
-export const CONFIG_FILE_EXT = '.alcfg'
 
 export const LOG_NAMES = {
   LOG_DIR: 'logs',

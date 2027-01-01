@@ -31,8 +31,8 @@ const createTimeout = <TArgs extends unknown[]>(
   return id
 }
 const clearTimeout = (id: string) => {
-  const tagret = timeouts.get(id)
-  if (!tagret) return
+  const target = timeouts.get(id)
+  if (!target) return
   timeouts.delete(id)
   hostContext.utils.timer.clear_timeout(id)
 }
@@ -50,14 +50,14 @@ export const clear_interval = clearTimeout
 
 export const initTimeout = () => {
   hostContext.utils.timer.ontrigger_timeout((id: string) => {
-    const tagret = timeouts.get(id)
-    if (!tagret) return
+    const target = timeouts.get(id)
+    if (!target) return
     try {
-      tagret[1](...tagret[2])
+      target[1](...target[2])
     } catch (error) {
       console.error(error)
     }
-    if (tagret[0] == 0) timeouts.delete(id)
+    if (target[0] == 0) timeouts.delete(id)
   })
 }
 

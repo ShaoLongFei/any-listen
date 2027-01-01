@@ -1,4 +1,4 @@
-import { QUALITYS, SINGERS_RXP } from './constants'
+import { QUALITYS, SINGERS_RXP, VIRTUAL_PROTOCOL } from './constants'
 import { dateFormat, generateIdByPerf } from './utils'
 
 export const getMusicInfo = (musicInfo: Koda.Music.MusicInfo) => {
@@ -186,7 +186,7 @@ export const singerFormat = (name: string) => {
     : name || ''
 }
 
-export const VIRTUAL_PROTOCOL = 'al-ps-host:'
+export { VIRTUAL_PROTOCOL }
 export const buildVirtualPublicPath = (basePath: string, name: string) => {
   // if (basePath.startsWith('/') ? '.')
   return `${basePath.startsWith('/') ? VIRTUAL_PROTOCOL : ''}${basePath}/${name}`

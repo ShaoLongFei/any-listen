@@ -1,4 +1,4 @@
-import { setGHMirrorHosts } from '@koda/nodejs/mirrorReuqest'
+import { setGHMirrorHosts } from '@koda/nodejs/mirrorRequest'
 import { setProxyByHost } from '@koda/nodejs/request'
 
 import { exposeWorker } from '../utils/worker'
