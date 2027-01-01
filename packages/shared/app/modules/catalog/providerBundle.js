@@ -8826,6 +8826,29 @@ export function initOnlineMetadataProvider(api) {
 		for (let i = 0; i < 32; i++) guid += Math.floor(Math.random() * 16).toString(16);
 		return guid.toUpperCase() + String(Math.floor(Math.random() * 1e5)).padStart(5, "0");
 	};
+	var txDesktopBlockedUntil = 0;
+	var musicSearchFallback$1 = async (str, page, limit) => {
+		const url = `https://c.y.qq.com/soso/fcgi-bin/client_search_cp?ct=24&qqmusic_ver=1298&new_json=1&remoteplace=txt.yqq.song&t=0&aggr=1&cr=1&catZhida=1&lossless=1&flag_qc=0&p=${page}&n=${limit}&w=${encodeURIComponent(str)}&format=json&inCharset=utf8&outCharset=utf-8&notice=0&platform=yqq.json&needNewCode=0`;
+		const { body: rawBody, statusCode } = await request(url, {
+			headers: {
+				Referer: "https://y.qq.com/",
+				"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+			}
+		});
+		let body = rawBody;
+		if (typeof body === "string") {
+			const trimmed = body.trim();
+			const jsonText = trimmed.startsWith("callback(") && trimmed.endsWith(")") ? trimmed.slice(9, -1) : trimmed;
+			body = JSON.parse(jsonText);
+		}
+		if ((statusCode && statusCode !== 200) || !body || body.code != pageInfo$3.successCode || !body.data?.song) {
+			throw new Error(`Fallback search failed: ${statusCode ?? 0} ${body?.code}`);
+		}
+		return {
+			body: { song: { list: body.data.song.list || [] } },
+			meta: { sum: Number(body.data.song.totalnum ?? body.data.song.curnum ?? 0) }
+		};
+	};
 	var musicSearch$1 = async (str, page, limit) => {
 		const { body } = await signRequest({
 			comm: {
@@ -8858,6 +8881,9 @@ export function initOnlineMetadataProvider(api) {
 				}
 			}
 		});
+		if (body?.req?.code == 2001) {
+			txDesktopBlockedUntil = Date.now() + 10 * 60 * 1e3;
+		}
 		if (body.code != pageInfo$3.successCode || body.req?.code != pageInfo$3.successCode) throw new Error(`Search failed: ${body.code} ${body.req?.code}`);
 		return body.req.data;
 	};
@@ -8865,14 +8891,15 @@ export function initOnlineMetadataProvider(api) {
 		if (!rawList || !Array.isArray(rawList)) return [];
 		const list = [];
 		rawList.forEach((item) => {
-			if (!item.file?.media_mid) return;
+			const mediaMid = item.file?.media_mid || item.file?.strMediaMid;
+			if (!mediaMid) return;
 			const types = {};
 			const file = item.file;
-			if (file.size_128mp3 != 0) types["128k"] = { sizeStr: sizeFormate(file.size_128mp3) };
-			if (file.size_320mp3 !== 0) types["320k"] = { sizeStr: sizeFormate(file.size_320mp3) };
-			if (file.size_flac !== 0) types.flac = { sizeStr: sizeFormate(file.size_flac) };
-			if (file.size_hires !== 0) types.flac24bit = { sizeStr: sizeFormate(file.size_hires) };
-			if (file.size_new[0] !== 0) types.master = { sizeStr: sizeFormate(file.size_new[0]) };
+			if (file.size_128mp3 > 0) types["128k"] = { sizeStr: sizeFormate(file.size_128mp3) };
+			if (file.size_320mp3 > 0) types["320k"] = { sizeStr: sizeFormate(file.size_320mp3) };
+			if (file.size_flac > 0) types.flac = { sizeStr: sizeFormate(file.size_flac) };
+			if (file.size_hires > 0) types.flac24bit = { sizeStr: sizeFormate(file.size_hires) };
+			if (Array.isArray(file.size_new) && file.size_new[0] > 0) types.master = { sizeStr: sizeFormate(file.size_new[0]) };
 			let albumId = "";
 			let albumName = "";
 			if (item.album) {
@@ -8896,7 +8923,7 @@ export function initOnlineMetadataProvider(api) {
 					albumId,
 					songId: String(item.id),
 					albumMid: item.album?.mid ?? "",
-					strMediaMid: item.file.media_mid,
+					strMediaMid: mediaMid,
 					picUrl: albumId === "" || albumId === "空" ? item.singer?.length ? `https://y.gtimg.cn/music/photo_new/T001R500x500M000${item.singer[0].mid}.jpg` : "" : `https://y.gtimg.cn/music/photo_new/T002R500x500M000${albumId}.jpg`
 				}
 			});
@@ -8905,9 +8932,27 @@ export function initOnlineMetadataProvider(api) {
 	};
 	var search$6 = async (str, page = 1, limit) => {
 		limit ??= pageInfo$3.limit;
-		const { body, meta } = await musicSearch$1(str, page, limit);
-		const list = handleResult(body.song.list);
-		pageInfo$3.total = meta.sum;
+		let data;
+		if (Date.now() < txDesktopBlockedUntil) {
+			try {
+				data = await musicSearchFallback$1(str, page, limit);
+			} catch {
+				data = await musicSearch$1(str, page, limit);
+			}
+		} else {
+			try {
+				data = await musicSearch$1(str, page, limit);
+			} catch (err) {
+				try {
+					data = await musicSearchFallback$1(str, page, limit);
+				} catch {
+					throw err;
+				}
+			}
+		}
+		const { body, meta } = data;
+		const list = handleResult(body?.song?.list);
+		pageInfo$3.total = meta?.sum ?? list.length;
 		pageInfo$3.page = page;
 		pageInfo$3.allPage = Math.ceil(pageInfo$3.total / limit);
 		return {

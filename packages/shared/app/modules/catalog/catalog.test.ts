@@ -179,3 +179,88 @@ test('BuiltInCatalog extracts kg search & rank cover URLs with https and 400 siz
   assert.equal(res.list.length, 1)
   assert.equal(res.list[0].meta.picUrl, 'https://imge.kugou.com/stdmusic/400/20261229/20261229234842542718.jpg')
 })
+
+test('BuiltInCatalog falls back to c.y.qq.com client_search_cp when tx desktop search returns code 2001', async () => {
+  const seenUrls: string[] = []
+  const catalog = createBuiltInCatalog({
+    getLocale: () => 'zh-cn',
+    logcat: { info: () => {}, warn: () => {}, error: () => {} },
+    requestFn: (async (url: string) => {
+      seenUrls.push(url)
+      if (url.includes('u.y.qq.com/cgi-bin/musics.fcg')) {
+        return {
+          statusCode: 200,
+          headers: {},
+          body: {
+            code: 0,
+            req: {
+              code: 2001,
+              data: { body: { song: { list: [] } }, meta: { sum: 0 } },
+            },
+          },
+        }
+      }
+      if (url.includes('c.y.qq.com/soso/fcgi-bin/client_search_cp')) {
+        return {
+          statusCode: 200,
+          headers: {},
+          body: {
+            code: 0,
+            data: {
+              song: {
+                totalnum: 156,
+                list: [
+                  {
+                    id: 755429827,
+                    mid: '004ceag51jj8Eb',
+                    title: '白日梦醒',
+                    interval: 193,
+                    singer: [{ id: 4284, mid: '004DFS271osAwp', name: '陈小春' }],
+                    album: { id: 110046347, mid: '001pXvy74Z5Ka2', name: '白日梦醒' },
+                    file: {
+                      media_mid: '003xkpNz1Voy77',
+                      size_128mp3: 3096439,
+                      size_320mp3: 7740802,
+                      size_flac: 43907377,
+                      size_hires: 0,
+                    },
+                  },
+                ],
+              },
+            },
+          },
+        }
+      }
+      throw new Error(`Unexpected URL: ${url}`)
+    }) as any,
+  })
+
+  const res = await catalog.resourceAction('musicSearch', {
+    extensionId: CATALOG_EXTENSION_ID,
+    source: 'tx',
+    name: '白日梦醒',
+    page: 1,
+    limit: 25,
+  })
+  assert.equal(res.total, 156)
+  assert.equal(res.list.length, 1)
+  assert.equal(res.list[0].id, 'tx_004ceag51jj8Eb')
+  assert.equal(res.list[0].name, '白日梦醒')
+  assert.equal(res.list[0].singer, '陈小春')
+  assert.equal(res.list[0].meta.picUrl, 'https://y.gtimg.cn/music/photo_new/T002R500x500M000001pXvy74Z5Ka2.jpg')
+  assert.ok(res.list[0].meta.qualitys?.flac)
+  assert.ok(seenUrls.some((u) => u.includes('c.y.qq.com/soso/fcgi-bin/client_search_cp')))
+
+  // Subsequent search within the 10m cooldown should go directly to c.y.qq.com without wasting an RTT on u.y.qq.com
+  seenUrls.length = 0
+  const res2 = await catalog.resourceAction('musicSearch', {
+    extensionId: CATALOG_EXTENSION_ID,
+    source: 'tx',
+    name: '白日梦醒',
+    page: 2,
+    limit: 25,
+  })
+  assert.equal(res2.list.length, 1)
+  assert.equal(seenUrls.length, 1)
+  assert.ok(seenUrls[0].includes('c.y.qq.com/soso/fcgi-bin/client_search_cp'))
+})

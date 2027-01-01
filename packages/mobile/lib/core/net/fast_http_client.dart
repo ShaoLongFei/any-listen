@@ -128,6 +128,7 @@ class FastHttpPool {
     'music.163.com',
     'interface.music.163.com',
     'u.y.qq.com',
+    'c.y.qq.com',
     'm-api.ceseet.me',
     'musicserver.haitangw.cc',
     'yy.zddyr.top',
