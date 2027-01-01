@@ -24,6 +24,7 @@ declare namespace Koda {
       audioExt: string
       audioSizeBytes: number
       coverFileKey?: string | null
+      coverSizeBytes?: number
       coverUrl?: string | null
       hasLyric: boolean
       singleAddedAt?: number | null

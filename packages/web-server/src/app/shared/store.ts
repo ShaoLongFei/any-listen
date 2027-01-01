@@ -1,25 +1,25 @@
-import fs from 'node:fs'
-import path from 'node:path'
-
+import { AccountKvStore, type AccountKvDbBridge, type KvStoreLike } from '@koda/app/modules/storage/accountKvStore'
 import { STORE_NAMES } from '@koda/common/constants'
-import Store from '@koda/nodejs/Store'
 
-import { appState } from '@/app/app'
-import { log } from '@/app/shared/log'
+import { getCurrentAccountId, runWithAccountContext } from './accountContext'
 
-import { getCurrentAccountId } from './accountContext'
-
-const ACCOUNT_STORES = new Set<string>([
+/**
+ * All user-owned KV namespaces isolated strictly per `accountId` in `app.db` (`account_kv`).
+ * Includes `SOUND_EFFECT` to prevent cross-account EQ/convolution preset leakage on Web.
+ */
+export const ACCOUNT_STORES = new Set<string>([
   STORE_NAMES.APP_SETTINGS,
   STORE_NAMES.DATA,
   STORE_NAMES.LIST_SCROLL_POSITION,
   STORE_NAMES.HOTKEY,
+  STORE_NAMES.SOUND_EFFECT,
 ])
 
 const MAX_ACCOUNT_STORE_ENTRIES = 256
-const stores = new Map<string, Store>()
+const stores = new Map<string, AccountKvStore>()
+let activeDbBridge: AccountKvDbBridge | null = null
 
-const setStoreEntry = (key: string, store: Store, isAccountStore: boolean) => {
+const setStoreEntry = (key: string, store: AccountKvStore, isAccountStore: boolean) => {
   stores.delete(key)
   stores.set(key, store)
   if (!isAccountStore) return
@@ -33,14 +33,24 @@ const setStoreEntry = (key: string, store: Store, isAccountStore: boolean) => {
   }
 }
 
-/**
- * 获取 Store 对象
- * @param name store 名
- * @param isIgnoredError 是否忽略错误
- * @param isShowErrorAlert=true 是否显示错误弹窗
- * @returns Store
- */
-export const getStore = (name: string, isIgnoredError = true, isShowErrorAlert = true): Store => {
+export const bindAccountKvDb = async (dbBridge: AccountKvDbBridge): Promise<void> => {
+  activeDbBridge = dbBridge
+  await Promise.all([...stores.values()].map((store) => store.hydrate().catch(() => {})))
+}
+
+export const hydrateAccountStores = async (accountId: string): Promise<void> => {
+  if (!activeDbBridge) return
+  await runWithAccountContext(accountId, async () => {
+    await Promise.all(
+      [...ACCOUNT_STORES].map((name) => {
+        const store = getStore(name) as AccountKvStore
+        return store.hydrate().catch(() => {})
+      })
+    )
+  })
+}
+
+export const getStore = (name: string, _isIgnoredError = true, _isShowErrorAlert = true): KvStoreLike => {
   const accountId = getCurrentAccountId()
   const isAccountStore = accountId != null && ACCOUNT_STORES.has(name)
   const storeKey = isAccountStore ? `${accountId}:${name}` : name
@@ -53,31 +63,22 @@ export const getStore = (name: string, isIgnoredError = true, isShowErrorAlert =
     return cached
   }
 
-  const storeDir = isAccountStore ? path.join(appState.dataPath, 'accounts', accountId) : appState.dataPath
-  fs.mkdirSync(storeDir, { recursive: true })
-
-  let store: Store
-  const storePath = path.join(storeDir, `${name}.json`)
-  try {
-    setStoreEntry(storeKey, (store = new Store(storePath, false)), isAccountStore)
-  } catch (err) {
-    const error = err as Error
-    log.error(error)
-
-    if (!isIgnoredError) throw error
-
-    const backupPath = `${storePath}.bak`
-    fs.renameSync(storePath, backupPath)
-    if (isShowErrorAlert) {
-      log.warn(`${name} data load error`)
-      log.warn(
-        `We have helped you back up the old ${name} file to: ${backupPath}\nYou can try to repair and restore it manually\n\nError detail: ${error.message}`
-      )
-    }
-
-    setStoreEntry(storeKey, (store = new Store(storePath, true)), isAccountStore)
+  const boundAccountId = isAccountStore ? accountId : null
+  const store = new AccountKvStore({
+    namespace: name,
+    runInAccount: async <T>(fn: () => Promise<T>): Promise<T> => {
+      if (boundAccountId) {
+        return runWithAccountContext(boundAccountId, fn)
+      }
+      return fn()
+    },
+    getDb: () => activeDbBridge,
+  })
+  setStoreEntry(storeKey, store, isAccountStore)
+  if (activeDbBridge) {
+    void store.hydrate().catch(() => {})
   }
   return store
 }
 
-export type { Store }
+export type { KvStoreLike as Store }

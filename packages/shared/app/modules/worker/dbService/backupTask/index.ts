@@ -2,6 +2,7 @@ import path from 'node:path'
 
 import type Database from 'better-sqlite3'
 
+import { getAppDbChangeToken } from '../db'
 import { requestBackupEvent } from '../event'
 import { queryMetadataLastBackupTime, saveMetadataLastBackupTime } from '../modules/metadata/backupTime'
 import { EVENT_BACKUP_THROTTLE_MS } from './constants'
@@ -21,23 +22,38 @@ import type { BackupTrigger } from './types'
 
 let currentBackupTask: Promise<boolean> | null = null
 let isInited = false
+let lastBackedUpToken: string | null = null
 
-const backup = async (db: Database.Database, trigger: BackupTrigger): Promise<boolean> => {
+export const resetBackupTaskState = (): void => {
+  currentBackupTask = null
+  isInited = false
+  lastBackedUpToken = null
+}
+
+export const runBackupOnce = async (db: Database.Database, trigger: BackupTrigger): Promise<boolean> => {
   if (currentBackupTask) return false
 
   const backupType = resolveBackupType(trigger)
   const isDailyBackup = backupType == 'daily'
 
   const task = (async () => {
-    const info = await resolveBackupPathInfo(db, backupType)
-    if (!info) return false
-    const tempPath = createTempBackupPath(info.filePath)
-
+    let tempPath: string | null = null
     try {
-      await ensureDir(info.dir)
+      const info = await resolveBackupPathInfo(db, backupType)
+      if (!info) return false
+
       const files = await listBackupFiles(info.dir, info.prefix)
       const latestFile = files[0] ? path.join(info.dir, files[0]) : null
+      const currentToken = getAppDbChangeToken()
 
+      // Skip copying & hashing entirely if app.db has not mutated since the previous snapshot and a backup exists.
+      if (latestFile && lastBackedUpToken !== null && lastBackedUpToken === currentToken) {
+        if (isDailyBackup) saveMetadataLastBackupTime(Date.now())
+        return false
+      }
+
+      tempPath = createTempBackupPath(info.filePath)
+      await ensureDir(info.dir)
       await db.backup(tempPath)
 
       if (latestFile) {
@@ -45,6 +61,7 @@ const backup = async (db: Database.Database, trigger: BackupTrigger): Promise<bo
         if (latestHash == tempHash) {
           await removeFileIfExists(tempPath)
           if (isDailyBackup) saveMetadataLastBackupTime(Date.now())
+          lastBackedUpToken = getAppDbChangeToken()
           return false
         }
       }
@@ -57,12 +74,13 @@ const backup = async (db: Database.Database, trigger: BackupTrigger): Promise<bo
       } else {
         await pruneEventBackups(info.dir, info.prefix)
       }
+      lastBackedUpToken = getAppDbChangeToken()
       return true
     } catch (error) {
       console.error('[dbService] backup failed', trigger, error)
       return false
     } finally {
-      await removeFileIfExists(tempPath)
+      if (tempPath) await removeFileIfExists(tempPath)
       currentBackupTask = null
     }
   })()
@@ -72,20 +90,18 @@ const backup = async (db: Database.Database, trigger: BackupTrigger): Promise<bo
 }
 
 export const breakChangeBackup = async (db: Database.Database) => {
-  // 在途备份的快照不含其后到本次破坏性操作之间的数据，等它结束后必须再拍一次自己的快照；
-  // 内容相同会走 hash 去重，不会产生多余文件
   if (currentBackupTask) await currentBackupTask
-  await backup(db, 'event')
+  await runBackupOnce(db, 'event')
 }
 
 const runBackupTask = async (db: Database.Database) => {
   const lastBackupTime = queryMetadataLastBackupTime()
   if (!isSameDay(lastBackupTime, Date.now())) {
-    await backup(db, 'init')
+    await runBackupOnce(db, 'init')
   }
 
   scheduleDailyBackup(async () => {
-    await backup(db, 'interval')
+    await runBackupOnce(db, 'interval')
   })
 }
 
@@ -103,13 +119,13 @@ const setupEventBackupTrigger = (db: Database.Database) => {
       timer = setTimeout(() => {
         timer = null
         lastRunTime = performance.now()
-        void backup(db, 'event')
+        void runBackupOnce(db, 'event')
       }, restTime)
       return
     }
 
     lastRunTime = now
-    void backup(db, 'event')
+    void runBackupOnce(db, 'event')
   }
 
   requestBackupEvent.on(runBackup)
@@ -123,5 +139,4 @@ export const initBackupTask = async (db: Database.Database) => {
   await runBackupTask(db)
 }
 
-// export const setBackupPath = (backupPath: string) => {}
 export { initBackupPath, setBackupPath } from './naming'

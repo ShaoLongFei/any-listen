@@ -4,11 +4,15 @@ import { buildVirtualPublicPath } from '@koda/common/tools'
 import { checkAndCreateDir, checkFile, extname, joinPath, randomBytes, toMD5, toSha256 } from '@koda/nodejs'
 import { verifyResource, type Options } from '@koda/nodejs/request'
 
-// import { logs } from '../logs'
-import { trackCacheStore } from '../cache/trackCacheStore'
+import { trackCacheStore, type TrackCacheDbBackend } from '../cache/trackCacheStore'
+import { SharedDownloadCache, type AudioCacheDbAdapter } from './cache'
 import { checkAllowedExt, clearTempFiles } from './shared'
-import { SharedDownloadCache } from './cache'
 import { proxyServerState } from './state'
+
+export interface InitProxyServerOptions {
+  audioCacheDb?: AudioCacheDbAdapter
+  trackCacheDb?: TrackCacheDbBackend
+}
 
 const checkUrl = (url: string) => {
   if (url.length > 2048) throw new Error('URL too long')
@@ -16,6 +20,7 @@ const checkUrl = (url: string) => {
   if (ext && !checkAllowedExt(ext)) throw new Error('Not allowed file type')
   return ext
 }
+
 export const generateName = (url: string) => {
   const ext = checkUrl(url)
   return (toSha256(`${url}.${Date.now()}`) + ext).toLowerCase()
@@ -27,7 +32,6 @@ export const generateStaticName = (url: string) => {
 }
 
 export const createProxy = async (url: string, reqOptions: Options = {}, enabledCache?: boolean) => {
-  // logs.ProxyService.logcat.info('createProxy', url, reqOptions, enabledCache)
   await verifyResource(url, { ...reqOptions, ssrfGuard: true })
 
   const name = generateName(url)
@@ -51,24 +55,29 @@ export const writeProxyCache = async (fileName: string, data: Uint8Array) => {
   return buildVirtualPublicPath(proxyServerState.proxyBaseUrl, name)
 }
 
-export const initProxyServer = async (proxyHost: string, proxyBaseUrl: string, cacheDir: string) => {
-  // server ||= http.createServer()
+export const initProxyServer = async (
+  proxyHost: string,
+  proxyBaseUrl: string,
+  cacheDir: string,
+  options: InitProxyServerOptions = {}
+) => {
   proxyServerState.proxyHost = proxyHost
   proxyServerState.proxyBaseUrl = proxyBaseUrl
   proxyServerState.cacheDir = `${cacheDir}/proxy`
   await checkAndCreateDir(proxyServerState.cacheDir)
   await checkAndCreateDir(`${proxyServerState.cacheDir}/shared`)
-  // Keep shared-download files isolated; legacy proxy cache paths remain unchanged.
+
   proxyServerState.sharedCache = new SharedDownloadCache({
     dir: `${proxyServerState.cacheDir}/shared`,
-    indexPath: `${cacheDir}/shared-audio-index.json`,
+    db: options.audioCacheDb,
     onEvicted: (entries) => {
       void trackCacheStore.onAudioEvicted(entries)
     },
   })
   await proxyServerState.sharedCache.recover()
+
   trackCacheStore.configure({
-    indexPath: `${cacheDir}/track-bundles.json`,
+    dbBackend: options.trackCacheDb,
     hooks: {
       deleteAudioEntry: (audioKey) => proxyServerState.sharedCache.deleteEntry(audioKey),
       pruneExpiredAudio: (ttlMs, now) => proxyServerState.sharedCache.pruneExpired(ttlMs, now),
@@ -88,5 +97,5 @@ export const getProxyUrlKey = async () => {
 
 export { proxyDownloadAsset, proxyRequest } from './proxy'
 export { SharedDownloadCache } from './cache'
-export type { CacheStatus, SharedCacheEntry, CacheOptions } from './cache'
+export type { AudioCacheDbAdapter, CacheOptions, CacheStatus, SharedCacheEntry } from './cache'
 export { proxyServerState } from './state'

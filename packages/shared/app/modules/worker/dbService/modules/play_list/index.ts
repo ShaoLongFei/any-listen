@@ -1,248 +1,335 @@
-/* eslint-disable @typescript-eslint/naming-convention */
-import { arrPush, arrPushByPosition } from '@koda/common/utils'
+import type { QueueBucket, QueueOriginKind } from '@koda/domain/queue'
 
-import { getDbScopedState } from '../../db'
+import { getAccountDb, type AccountScopedDb } from '../../db'
 import {
-  clearList,
-  deleteInfo,
-  inertInfo,
-  overrideList,
-  queryList,
-  updateInfo,
-  updatePlayedInfo,
-  updatePositionInfo,
-} from './dbHelper'
-import type { ListMusicInfo, PlayedInfo } from './statements'
+  computeBatchInsertPositions,
+  generateRebalancedPositions,
+  SPARSE_POSITION_STEP,
+} from '../../sparseOrder'
+import { rowToMusicInfo, upsertTrackFromMusicInfo, type TrackRow } from '../tracks'
 
-const STATE_KEY = Symbol('playListState')
-interface PlayListState {
-  playList: Koda.Player.PlayMusicInfo[] | null
-  rawPoss: Map<string, number>
-}
-const getState = () =>
-  getDbScopedState<PlayListState>(STATE_KEY, () => ({
-    playList: null,
-    rawPoss: new Map<string, number>(),
-  }))
-
-const sourceMap: Record<number, Koda.Player.SourceType> = {
-  0: 'local',
-  1: 'songlist',
-  2: 'topSongs',
-  3: 'search',
-  4: 'album',
-}
-const sourceMapReverse = Object.fromEntries(Object.entries(sourceMap).map(([k, v]) => [v, Number(k)])) as Record<
-  Koda.Player.SourceType,
-  number
->
-
-const toDBList = (list: Koda.Player.PlayMusicInfo[], offset = 0): ListMusicInfo[] => {
-  return list.map((info, index) => {
-    return {
-      ...info.musicInfo,
-      is_local: 0,
-      meta: JSON.stringify(info.musicInfo.meta),
-
-      item_id: info.itemId,
-      list_id: info.listId,
-      played: Number(info.played),
-      play_later: Number(info.playLater),
-      position: offset + index,
-
-      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-      source: sourceMapReverse[info.source] ?? 0,
-    }
-  })
+interface QueueItemJoinedRow extends TrackRow {
+  qi_item_id: string
+  qi_bucket: QueueBucket
+  qi_position: number
+  qi_origin_kind: QueueOriginKind | null
+  qi_origin_id: string | null
+  qi_added_at: number
 }
 
-const rebuildPosInfo = (
-  state: PlayListState,
-  list: Array<{
-    item_id: string
-    position: number
-  }>
-) => {
-  state.rawPoss.clear()
-  for (const info of list) state.rawPoss.set(info.item_id, info.position)
+interface QueuePosRow {
+  item_id: string
+  bucket: QueueBucket
+  position: number
 }
 
-const initListInfo = (force = false): PlayListState => {
-  const state = getState()
-  if (state.playList && !force) return state
-  const list = queryList().sort((a, b) => a.position - b.position)
-  state.playList = []
-  state.rawPoss.clear()
-  for (const info of list) {
-    const { item_id, position, list_id, source, play_later, played, is_local, meta, ...mInfo } = info
-    if (is_local == 1) continue
-    state.rawPoss.set(item_id, position)
-    state.playList.push({
-      musicInfo: {
-        ...mInfo,
-        meta: JSON.parse(meta),
-      },
-      itemId: item_id,
-      listId: list_id,
-      source: sourceMap[source] ?? 'local',
-      played: played == 1,
-      playLater: play_later == 1,
-    })
+const sourceTypeToOriginKind = (source: Koda.Player.SourceType): QueueOriginKind => {
+  switch (source) {
+    case 'local':
+      return 'library'
+    case 'songlist':
+    case 'album':
+      return 'online_playlist'
+    case 'topSongs':
+      return 'chart'
+    case 'search':
+      return 'search'
+    default:
+      return 'manual'
   }
-  return state
 }
 
-/**
- * 获取播放列表
- * @param id 歌曲id
- * @returns 播放列表
- */
+const originKindToSourceType = (originKind: QueueOriginKind | null): Koda.Player.SourceType => {
+  switch (originKind) {
+    case 'library':
+    case 'roam':
+    case 'download':
+    case 'manual':
+      return 'local'
+    case 'online_playlist':
+      return 'songlist'
+    case 'chart':
+      return 'topSongs'
+    case 'search':
+      return 'search'
+    default:
+      return 'local'
+  }
+}
+
+const rowToPlayMusicInfo = (row: QueueItemJoinedRow): Koda.Player.PlayMusicInfo => ({
+  itemId: row.qi_item_id,
+  listId: row.qi_origin_id ?? '',
+  source: originKindToSourceType(row.qi_origin_kind),
+  playLater: row.qi_bucket === 'up_next',
+  // `queue_items` intentionally has NO `played` column per schema-v1.md; shuffle tracking lives in player_state.shuffle_order_json.
+  played: false,
+  musicInfo: rowToMusicInfo(row, { createTime: row.qi_added_at }),
+})
+
+const rebalanceBucket = (scoped: AccountScopedDb, bucket: QueueBucket, orderedItemIds: string[]): void => {
+  const positions = generateRebalancedPositions(orderedItemIds.length, SPARSE_POSITION_STEP)
+  for (let i = 0; i < orderedItemIds.length; i++) {
+    scoped.run(
+      `UPDATE "queue_items"
+       SET "bucket" = @bucket, "position" = @position
+       WHERE "account_id" = @account_id AND "item_id" = @item_id`,
+      { bucket, position: positions[i], item_id: orderedItemIds[i] }
+    )
+  }
+}
+
+const queryAllQueuePositions = (scoped: AccountScopedDb): QueuePosRow[] => {
+  return scoped.all<QueuePosRow>(
+    `SELECT "item_id", "bucket", "position" FROM "queue_items"
+     WHERE "account_id" = @account_id
+     ORDER BY CASE WHEN "bucket" = 'up_next' THEN 0 ELSE 1 END ASC, "position" ASC, "added_at" ASC`
+  )
+}
+
 export const getPlayList = (): Koda.Player.PlayMusicInfo[] => {
-  return initListInfo().playList!
+  const scoped = getAccountDb()
+  const rows = scoped.all<QueueItemJoinedRow>(
+    `SELECT
+       t.*,
+       qi."item_id" AS "qi_item_id",
+       qi."bucket" AS "qi_bucket",
+       qi."position" AS "qi_position",
+       qi."origin_kind" AS "qi_origin_kind",
+       qi."origin_id" AS "qi_origin_id",
+       qi."added_at" AS "qi_added_at"
+     FROM "queue_items" qi
+     INNER JOIN "tracks" t ON t."track_key" = qi."track_key"
+     WHERE qi."account_id" = @account_id
+     ORDER BY CASE WHEN qi."bucket" = 'up_next' THEN 0 ELSE 1 END ASC, qi."position" ASC, qi."added_at" ASC`
+  )
+  return rows.map(rowToPlayMusicInfo)
 }
 
-/**
- * 覆盖播放列表
- */
-export const playListOverride = (newList: Koda.Player.PlayMusicInfo[]) => {
-  const state = getState()
-  const list = toDBList(newList)
-  overrideList(list)
-  state.playList = newList
-  rebuildPosInfo(state, list)
-}
-
-/**
- * 批量添加歌曲
- * @param position 位置
- * @param list 信息
- */
-export const playListAdd = (position: number, list: Koda.Player.PlayMusicInfo[]) => {
-  const state = initListInfo()
-  if (position < 0 || position >= state.playList!.length) {
-    const pos = state.playList!.length ? (state.rawPoss.get(state.playList!.at(-1)!.itemId) ?? state.playList!.length) + 1 : 0
-    const newLists: ListMusicInfo[] = toDBList(list, pos)
-    inertInfo(newLists)
-    state.playList = arrPush(state.playList!, list)
-    for (const info of newLists) state.rawPoss.set(info.item_id, info.position)
-  } else {
-    const newUserLists = toDBList([...state.playList!])
-    arrPushByPosition(newUserLists, toDBList(list, 0), position)
-    newUserLists.forEach((l, index) => {
-      l.position = index
-    })
-    overrideList(newUserLists)
-    arrPushByPosition(state.playList!, list, position)
-    rebuildPosInfo(state, newUserLists)
-  }
-}
-
-/**
- * 批量删除
- * @param ids ids
- */
-export const playListRemove = (ids: string[]) => {
-  const state = initListInfo()
-  deleteInfo(ids)
-  state.playList = state.playList!.filter((l) => !ids.includes(l.itemId))
-  for (const id of ids) state.rawPoss.delete(id)
-}
-
-/**
- * 批量更新歌曲信息
- * @param list 信息
- */
-export const playListUpdate = (info: Koda.Player.PlayMusicInfo[]) => {
-  const state = initListInfo()
-  const musicMap = new Map<string, Koda.Player.PlayMusicInfo>()
-  for (const music of info) musicMap.set(music.itemId, music)
-  const updateInfos: Koda.Player.PlayMusicInfo[] = []
-  const infos = state.playList!.filter((i) => {
-    const update = musicMap.has(i.itemId)
-    if (update) updateInfos.push(i)
-    return update
-  })
-  if (!infos.length) return
-  const dbList: ListMusicInfo[] = toDBList(updateInfos, 0)
-  updateInfo(dbList)
-  for (const oInfo of infos) {
-    const nextInfo = musicMap.get(oInfo.itemId)!
-    oInfo.musicInfo.name = nextInfo.musicInfo.name
-    oInfo.musicInfo.singer = nextInfo.musicInfo.singer
-    oInfo.musicInfo.interval = nextInfo.musicInfo.interval
-    oInfo.musicInfo.meta = nextInfo.musicInfo.meta
-  }
-}
-
-/**
- * 批量更新播放状态
- * @param position 位置
- * @param ids ids
- */
-export const playListUpdatePlayed = (played: boolean, ids: string[]) => {
-  const state = initListInfo()
-  const dbPlayed = Number(played)
-  updatePlayedInfo(ids.map((id) => ({ item_id: id, played: dbPlayed })))
-  for (const info of state.playList!) {
-    if (ids.includes(info.itemId)) info.played = played
-  }
-}
-
-/**
- * 批量更新播放状态
- * @param position 位置
- * @param ids ids
- */
-export const playListUpdatePlayedAll = (played: boolean) => {
-  const state = initListInfo()
-  const dbPlayed = Number(played)
-  let update = false
-  const dbList: PlayedInfo[] = []
-  for (const info of state.playList!) {
-    if (info.played == played) continue
-    update ||= true
-    dbList.push({ item_id: info.itemId, played: dbPlayed })
-  }
-  if (!update) return
-  updatePlayedInfo(dbList)
-  for (const info of state.playList!) {
-    info.played = played
-  }
-}
-
-/**
- * 批量更新位置
- * @param position 位置
- * @param ids ids
- */
-export const playListUpdatePosition = (position: number, ids: string[]) => {
-  const state = initListInfo()
-  const newList = [...state.playList!]
-
-  const updateInfos: Koda.Player.PlayMusicInfo[] = []
-
-  for (let i = newList.length - 1; i >= 0; i--) {
-    if (ids.includes(newList[i].itemId)) {
-      const list = newList.splice(i, 1)[0]
-      updateInfos.push(list)
+export const playListOverride = (newList: Koda.Player.PlayMusicInfo[]): void => {
+  const scoped = getAccountDb()
+  const now = Date.now()
+  scoped.transaction(() => {
+    scoped.run('DELETE FROM "queue_items" WHERE "account_id" = @account_id')
+    const upNextItems: Koda.Player.PlayMusicInfo[] = []
+    const mainItems: Koda.Player.PlayMusicInfo[] = []
+    for (const item of newList) {
+      if (item.playLater) upNextItems.push(item)
+      else mainItems.push(item)
     }
-  }
-  position = Math.min(newList.length, position)
 
-  arrPushByPosition(newList, updateInfos, position)
-  const posList = newList.map((l, i) => ({ item_id: l.itemId, position: i }))
-  updatePositionInfo(posList)
-  state.playList = newList
-  rebuildPosInfo(state, posList)
+    const insertBucket = (bucket: QueueBucket, items: Koda.Player.PlayMusicInfo[]) => {
+      const positions = generateRebalancedPositions(items.length, SPARSE_POSITION_STEP)
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i]
+        const trackKey = upsertTrackFromMusicInfo(item.musicInfo, now)
+        scoped.run(
+          `INSERT INTO "queue_items" (
+             "account_id", "item_id", "bucket", "position", "track_key", "origin_kind", "origin_id", "added_at"
+           ) VALUES (
+             @account_id, @item_id, @bucket, @position, @track_key, @origin_kind, @origin_id, @added_at
+           )`,
+          {
+            item_id: item.itemId,
+            bucket,
+            position: positions[i],
+            track_key: trackKey,
+            origin_kind: sourceTypeToOriginKind(item.source),
+            origin_id: item.listId || null,
+            added_at: now + i,
+          }
+        )
+      }
+    }
+
+    insertBucket('up_next', upNextItems)
+    insertBucket('main', mainItems)
+  })
+}
+
+export const playListAdd = (position: number, list: Koda.Player.PlayMusicInfo[]): void => {
+  if (!list.length) return
+  const scoped = getAccountDb()
+  const now = Date.now()
+
+  scoped.transaction(() => {
+    const existingAll = queryAllQueuePositions(scoped)
+    const upNextExisting = existingAll.filter((r) => r.bucket === 'up_next')
+    const mainExisting = existingAll.filter((r) => r.bucket === 'main')
+
+    const upNextAdd = list.filter((item) => item.playLater)
+    const mainAdd = list.filter((item) => !item.playLater)
+
+    const insertIntoBucket = (
+      bucket: QueueBucket,
+      existing: QueuePosRow[],
+      incoming: Koda.Player.PlayMusicInfo[],
+      bucketPos: number
+    ) => {
+      if (!incoming.length) return
+      const insertIdx = bucketPos < 0 || bucketPos >= existing.length ? existing.length : bucketPos
+      const prev = insertIdx > 0 ? existing[insertIdx - 1].position : null
+      const next = insertIdx < existing.length ? existing[insertIdx].position : null
+      const computed = computeBatchInsertPositions(prev, next, incoming.length)
+
+      const runInsert = (item: Koda.Player.PlayMusicInfo, pos: number, offset: number) => {
+        const trackKey = upsertTrackFromMusicInfo(item.musicInfo, now)
+        scoped.run(
+          `INSERT INTO "queue_items" (
+             "account_id", "item_id", "bucket", "position", "track_key", "origin_kind", "origin_id", "added_at"
+           ) VALUES (
+             @account_id, @item_id, @bucket, @position, @track_key, @origin_kind, @origin_id, @added_at
+           )
+           ON CONFLICT("account_id", "item_id") DO UPDATE SET
+             "bucket" = excluded."bucket",
+             "position" = excluded."position",
+             "track_key" = excluded."track_key",
+             "origin_kind" = excluded."origin_kind",
+             "origin_id" = excluded."origin_id"`,
+          {
+            item_id: item.itemId,
+            bucket,
+            position: pos,
+            track_key: trackKey,
+            origin_kind: sourceTypeToOriginKind(item.source),
+            origin_id: item.listId || null,
+            added_at: now + offset,
+          }
+        )
+      }
+
+      if (!computed.needsRebalance) {
+        for (let i = 0; i < incoming.length; i++) {
+          runInsert(incoming[i], computed.positions[i], i)
+        }
+        return
+      }
+
+      for (let i = 0; i < incoming.length; i++) {
+        runInsert(incoming[i], 0, i)
+      }
+      const orderedIds = [
+        ...existing.slice(0, insertIdx).map((r) => r.item_id),
+        ...incoming.map((item) => item.itemId),
+        ...existing.slice(insertIdx).map((r) => r.item_id),
+      ]
+      rebalanceBucket(scoped, bucket, orderedIds)
+    }
+
+    if (upNextAdd.length > 0) {
+      const upNextIdx = position < 0 ? upNextExisting.length : Math.min(upNextExisting.length, position)
+      insertIntoBucket('up_next', upNextExisting, upNextAdd, upNextIdx)
+    }
+    if (mainAdd.length > 0) {
+      const mainIdx =
+        position < 0 ? mainExisting.length : Math.max(0, Math.min(mainExisting.length, position - upNextExisting.length))
+      insertIntoBucket('main', mainExisting, mainAdd, mainIdx)
+    }
+  })
+}
+
+export const playListRemove = (ids: string[]): void => {
+  if (!ids.length) return
+  const scoped = getAccountDb()
+  scoped.transaction(() => {
+    for (const itemId of ids) {
+      scoped.run(
+        `DELETE FROM "queue_items"
+         WHERE "account_id" = @account_id AND "item_id" = @item_id`,
+        { item_id: itemId }
+      )
+    }
+  })
 }
 
 /**
- * 清空播放列表
+ * Fixed P0 bug: persists the NEW `musicInfo` fields to the canonical `tracks` table and updates `queue_items`
+ * instead of writing stale pre-update objects back to SQLite.
  */
-export const playListClear = () => {
-  const state = getState()
-  if (!state.playList?.length) return
-  clearList()
-  state.playList = []
-  state.rawPoss.clear()
+export const playListUpdate = (info: Koda.Player.PlayMusicInfo[]): void => {
+  if (!info.length) return
+  const scoped = getAccountDb()
+  const now = Date.now()
+  scoped.transaction(() => {
+    for (const nextItem of info) {
+      const existing = scoped.get<{ item_id: string }>(
+        `SELECT "item_id" FROM "queue_items"
+         WHERE "account_id" = @account_id AND "item_id" = @item_id`,
+        { item_id: nextItem.itemId }
+      )
+      if (!existing) continue
+      const trackKey = upsertTrackFromMusicInfo(nextItem.musicInfo, now)
+      scoped.run(
+        `UPDATE "queue_items"
+         SET "track_key" = @track_key,
+             "bucket" = @bucket,
+             "origin_kind" = @origin_kind,
+             "origin_id" = @origin_id
+         WHERE "account_id" = @account_id AND "item_id" = @item_id`,
+        {
+          item_id: nextItem.itemId,
+          track_key: trackKey,
+          bucket: nextItem.playLater ? 'up_next' : 'main',
+          origin_kind: sourceTypeToOriginKind(nextItem.source),
+          origin_id: nextItem.listId || null,
+        }
+      )
+    }
+  })
+}
+
+export const playListUpdatePlayed = (_played: boolean, _ids: string[]): void => {
+  // Intentionally a no-op in v1 schema: `queue_items` has NO `played` column per schema-v1.md.
+}
+
+export const playListUpdatePlayedAll = (_played: boolean): void => {
+  // Intentionally a no-op in v1 schema: `queue_items` has NO `played` column per schema-v1.md.
+}
+
+export const playListUpdatePosition = (position: number, ids: string[]): void => {
+  if (!ids.length) return
+  const scoped = getAccountDb()
+  scoped.transaction(() => {
+    const allRows = queryAllQueuePositions(scoped)
+    if (!allRows.length) return
+
+    const rowMap = new Map(allRows.map((r) => [r.item_id, r]))
+    const movingRows = ids.map((id) => rowMap.get(id)).filter((r): r is QueuePosRow => r !== undefined)
+    if (!movingRows.length) return
+
+    const targetBucket: QueueBucket = movingRows[0].bucket
+    const movingIds = movingRows.filter((r) => r.bucket === targetBucket).map((r) => r.item_id)
+    const movingSet = new Set(movingIds)
+
+    const upNextCount = allRows.filter((r) => r.bucket === 'up_next').length
+    const bucketRows = allRows.filter((r) => r.bucket === targetBucket && !movingSet.has(r.item_id))
+    const rawBucketIdx = targetBucket === 'up_next' ? position : position - upNextCount
+    const insertIdx = Math.max(0, Math.min(bucketRows.length, rawBucketIdx))
+    const prev = insertIdx > 0 ? bucketRows[insertIdx - 1].position : null
+    const next = insertIdx < bucketRows.length ? bucketRows[insertIdx].position : null
+    const computed = computeBatchInsertPositions(prev, next, movingIds.length)
+
+    if (!computed.needsRebalance) {
+      for (let i = 0; i < movingIds.length; i++) {
+        scoped.run(
+          `UPDATE "queue_items"
+           SET "position" = @position
+           WHERE "account_id" = @account_id AND "item_id" = @item_id`,
+          { position: computed.positions[i], item_id: movingIds[i] }
+        )
+      }
+      return
+    }
+
+    const orderedIds = [
+      ...bucketRows.slice(0, insertIdx).map((r) => r.item_id),
+      ...movingIds,
+      ...bucketRows.slice(insertIdx).map((r) => r.item_id),
+    ]
+    rebalanceBucket(scoped, targetBucket, orderedIds)
+  })
+}
+
+export const playListClear = (): void => {
+  getAccountDb().run('DELETE FROM "queue_items" WHERE "account_id" = @account_id')
 }

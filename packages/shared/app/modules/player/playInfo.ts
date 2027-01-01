@@ -2,7 +2,6 @@ import { throttle } from '@koda/common/utils'
 
 import { getCurrentAccountScope, runInAccountScope } from '../../common/accountScope'
 import { workers } from '../worker'
-import { getPlayTime, savePlayTime } from './playTimeStore'
 
 const MAX_SCOPES = 64
 const playInfos = new Map<string, Koda.Player.SavedPlayInfo>()
@@ -31,8 +30,7 @@ const initPlayInfo = async (scope: string): Promise<Koda.Player.SavedPlayInfo> =
   let promise = initPromises.get(scope)
   if (!promise) {
     promise = runInAccountScope(scope, async () => {
-      const [info, time] = await Promise.all([workers.dbService.queryMetadataPlayInfo(), getPlayTime()])
-      if (info.index > -1) info.time = time
+      const info = await workers.dbService.queryMetadataPlayInfo()
       setPlayInfoCache(scope, info)
     }).finally(() => {
       initPromises.delete(scope)
@@ -62,7 +60,8 @@ const triggerSavePlayTime = (scope: string) => {
     throttled = throttle(() => {
       const info = playInfos.get(scope)
       if (!info) return
-      void runInAccountScope(scope, () => savePlayTime(info.time))
+      const positionMs = Math.max(0, Math.round((info.time || 0) * 1000))
+      void runInAccountScope(scope, () => workers.dbService.saveMetadataPlayTimeMs(positionMs))
     }, 500)
     savePlayTimeThrottles.set(scope, throttled)
   }
@@ -91,10 +90,14 @@ export const setPlayMusic = async (index: number, historyIndex: number, lastTrac
     isLinkedList: playInfo.isLinkedList,
   })
   triggerSavePlayInfo(scope)
-  triggerSavePlayTime(scope)
 }
 
-export const setPlayInfo = async (duration?: number, index?: number, lastTrackId?: string | null, isLinkedList?: boolean) => {
+export const setPlayInfo = async (
+  duration?: number,
+  index?: number,
+  lastTrackId?: string | null,
+  isLinkedList?: boolean
+) => {
   const scope = getCurrentAccountScope()
   const playInfo = await initPlayInfo(scope)
   let updated = false

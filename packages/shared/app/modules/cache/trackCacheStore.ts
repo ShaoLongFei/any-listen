@@ -1,8 +1,11 @@
 import fs from 'node:fs/promises'
-import { dirname } from 'node:path'
+
+import { buildTrackIdFromMusicInfo } from '@koda/common/trackId'
+import { writeJsonAtomic } from '@koda/nodejs/atomicJson'
 
 import { parsePersistedTrackCacheBundles } from '../../utils/boundarySchemas'
 import type { SharedCacheEntry, SharedCacheEntrySummary } from '../proxyServer/cache'
+import type { TrackCacheMetaRow, TrackHotCommentsRow } from '../worker/dbService/modules/cache_stores'
 
 export const TRACK_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000
 
@@ -23,6 +26,17 @@ export interface TrackCacheBundle {
   lastAccess: number
 }
 
+export interface TrackCacheDbBackend {
+  loadAllMeta: () => Promise<TrackCacheMetaRow[]> | TrackCacheMetaRow[]
+  loadAllComments: () => Promise<TrackHotCommentsRow[]> | TrackHotCommentsRow[]
+  upsertMeta: (row: TrackCacheMetaRow) => Promise<void> | void
+  touchMeta: (trackKey: string, lastAccessAt: number) => Promise<void> | void
+  upsertComments: (row: TrackHotCommentsRow) => Promise<void> | void
+  deleteTracks: (trackKeys: string[]) => Promise<void> | void
+  pruneExpired: (cutoff: number) => Promise<string[]> | string[]
+  clear: () => Promise<void> | void
+}
+
 export interface TrackCacheDbHooks {
   removeRawLyrics?: (musicIds: string[]) => Promise<void> | void
   removeMusicUrls?: (ids: string[]) => Promise<void> | void
@@ -35,16 +49,23 @@ export interface TrackCacheDbHooks {
 }
 
 export const buildTrackBundleKey = (musicInfo: Koda.Music.MusicInfo): string => {
-  return `${musicInfo.meta.source}:${musicInfo.meta.musicId || musicInfo.id}`
+  try {
+    return buildTrackIdFromMusicInfo(musicInfo)
+  } catch {
+    return `${musicInfo.meta.source}:${musicInfo.meta.musicId || musicInfo.id}`
+  }
 }
 
 export class UnifiedTrackCacheStore {
   private readonly bundles = new Map<string, TrackCacheBundle>()
   private readonly audioKeyToTrackKey = new Map<string, string>()
   private readonly musicIdToTrackKey = new Map<string, string>()
+  private readonly pendingTouchMeta = new Map<string, number>()
   private indexPath: string | null = null
+  private dbBackend: TrackCacheDbBackend | null = null
   private hooks: TrackCacheDbHooks = {}
   private persistTimer: ReturnType<typeof setTimeout> | null = null
+  private touchTimer: ReturnType<typeof setTimeout> | null = null
   private pruneTimer: ReturnType<typeof setInterval> | null = null
   private ttlMs: number
 
@@ -52,14 +73,68 @@ export class UnifiedTrackCacheStore {
     this.ttlMs = ttlMs
   }
 
-  configure(options: { indexPath?: string; hooks?: TrackCacheDbHooks; ttlMs?: number }) {
+  configure(options: {
+    indexPath?: string
+    dbBackend?: TrackCacheDbBackend
+    hooks?: TrackCacheDbHooks
+    ttlMs?: number
+  }) {
     if (options.indexPath !== undefined) this.indexPath = options.indexPath
+    if (options.dbBackend !== undefined) this.dbBackend = options.dbBackend
     if (options.hooks) this.hooks = { ...this.hooks, ...options.hooks }
     if (options.ttlMs !== undefined) this.ttlMs = options.ttlMs
   }
 
   async init(): Promise<void> {
-    if (this.indexPath) {
+    if (this.dbBackend) {
+      try {
+        const [metaRows, commentRows] = await Promise.all([
+          Promise.resolve(this.dbBackend.loadAllMeta()),
+          Promise.resolve(this.dbBackend.loadAllComments()),
+        ])
+        this.bundles.clear()
+        this.audioKeyToTrackKey.clear()
+        this.musicIdToTrackKey.clear()
+
+        const commentsByKey = new Map<string, TrackHotCommentsRow>()
+        for (const row of commentRows) commentsByKey.set(row.track_key, row)
+
+        for (const meta of metaRows) {
+          const commentRow = commentsByKey.get(meta.track_key)
+          let hotComments: Koda.IPCResource.MusicCommentResult | undefined
+          if (commentRow) {
+            try {
+              const parsed = JSON.parse(commentRow.comments_json) as Koda.IPCResource.MusicCommentResult
+              if (parsed && Array.isArray(parsed.list)) {
+                hotComments = parsed
+              }
+            } catch {
+              // Ignore malformed cached comments
+            }
+          }
+          const bundle: TrackCacheBundle = {
+            trackKey: meta.track_key,
+            musicId: meta.track_key,
+            name: meta.name,
+            singer: meta.singer,
+            source: meta.platform,
+            quality: '',
+            audioKeys: [],
+            playUrlKeys: [],
+            coverUrl: meta.cover_url ?? undefined,
+            hasLyric: meta.has_lyric === 1,
+            hotComments,
+            hotCommentsAggregated: commentRow ? commentRow.is_aggregated === 1 : undefined,
+            createdAt: meta.created_at,
+            lastAccess: Math.max(meta.last_access_at, commentRow?.last_access_at ?? 0),
+          }
+          this.bundles.set(bundle.trackKey, bundle)
+          this.musicIdToTrackKey.set(bundle.musicId, bundle.trackKey)
+        }
+      } catch {
+        // Fresh store; cache.db tables empty or unavailable.
+      }
+    } else if (this.indexPath) {
       try {
         const raw: unknown = JSON.parse(await fs.readFile(this.indexPath, 'utf8'))
         const parsed = parsePersistedTrackCacheBundles(raw)
@@ -77,6 +152,7 @@ export class UnifiedTrackCacheStore {
         // Fresh store; index file does not exist yet.
       }
     }
+
     await this.pruneExpired()
     if (!this.pruneTimer) {
       this.pruneTimer = setInterval(() => {
@@ -91,14 +167,74 @@ export class UnifiedTrackCacheStore {
       clearTimeout(this.persistTimer)
       this.persistTimer = null
     }
+    if (this.touchTimer) {
+      clearTimeout(this.touchTimer)
+      this.touchTimer = null
+    }
     if (this.pruneTimer) {
       clearInterval(this.pruneTimer)
       this.pruneTimer = null
     }
   }
 
+  private persistMetaRow(bundle: TrackCacheBundle): void {
+    if (!this.dbBackend) {
+      this.schedulePersist()
+      return
+    }
+    void Promise.resolve(
+      this.dbBackend.upsertMeta({
+        track_key: bundle.trackKey,
+        platform: bundle.source,
+        name: bundle.name,
+        singer: bundle.singer,
+        cover_url: bundle.coverUrl ?? null,
+        has_lyric: bundle.hasLyric ? 1 : 0,
+        created_at: bundle.createdAt,
+        last_access_at: bundle.lastAccess,
+      })
+    ).catch(() => {})
+  }
+
+  private persistCommentsRow(bundle: TrackCacheBundle, now: number): void {
+    if (!bundle.hotComments) return
+    if (!this.dbBackend) {
+      this.schedulePersist()
+      return
+    }
+    void Promise.resolve(
+      this.dbBackend.upsertComments({
+        track_key: bundle.trackKey,
+        comments_json: JSON.stringify(bundle.hotComments),
+        total_count: bundle.hotComments.total ?? bundle.hotComments.list.length,
+        is_aggregated: bundle.hotCommentsAggregated ? 1 : 0,
+        updated_at: now,
+        last_access_at: now,
+      })
+    ).catch(() => {})
+  }
+
+  /**
+   * Lightweight debounced touch on `track_cache_meta` ONLY — never touches `track_hot_comments`
+   * and NEVER triggers a full JSON rewrite on reads.
+   */
+  private scheduleTouchMeta(trackKey: string, now: number): void {
+    if (!this.dbBackend) return
+    this.pendingTouchMeta.set(trackKey, now)
+    if (this.touchTimer) return
+    this.touchTimer = setTimeout(() => {
+      this.touchTimer = null
+      const batch = [...this.pendingTouchMeta.entries()]
+      this.pendingTouchMeta.clear()
+      for (const [k, ts] of batch) {
+        void Promise.resolve(this.dbBackend?.touchMeta(k, ts)).catch(() => {})
+      }
+    }, 500)
+    this.touchTimer.unref?.()
+  }
+
   private schedulePersist(): void {
-    if (!this.indexPath || this.persistTimer) return
+    if (this.dbBackend || !this.indexPath || this.persistTimer) return
     this.persistTimer = setTimeout(() => {
       this.persistTimer = null
       void this.persistNow()
@@ -107,13 +243,10 @@ export class UnifiedTrackCacheStore {
   }
 
   async persistNow(): Promise<void> {
-    if (!this.indexPath) return
+    if (this.dbBackend || !this.indexPath) return
     try {
-      await fs.mkdir(dirname(this.indexPath), { recursive: true })
       const payload = Object.fromEntries(this.bundles.entries())
-      const tmp = `${this.indexPath}.tmp`
-      await fs.writeFile(tmp, JSON.stringify(payload), 'utf8')
-      await fs.rename(tmp, this.indexPath)
+      await writeJsonAtomic(this.indexPath, payload)
     } catch {
       // Best-effort persistence.
     }
@@ -156,7 +289,7 @@ export class UnifiedTrackCacheStore {
     if (audioKey && !bundle.audioKeys.includes(audioKey)) bundle.audioKeys.push(audioKey)
     if (quality) bundle.quality = quality
     if (audioKey) this.audioKeyToTrackKey.set(audioKey, bundle.trackKey)
-    this.schedulePersist()
+    this.persistMetaRow(bundle)
     return bundle
   }
 
@@ -164,21 +297,21 @@ export class UnifiedTrackCacheStore {
     const bundle = this.ensureBundle(musicInfo, now)
     if (playUrlKey && !bundle.playUrlKeys.includes(playUrlKey)) bundle.playUrlKeys.push(playUrlKey)
     if (quality && !bundle.quality) bundle.quality = quality
-    this.schedulePersist()
+    this.persistMetaRow(bundle)
     return bundle
   }
 
   recordCover(musicInfo: Koda.Music.MusicInfo, coverUrl: string, now = Date.now()): TrackCacheBundle {
     const bundle = this.ensureBundle(musicInfo, now)
     if (coverUrl) bundle.coverUrl = coverUrl
-    this.schedulePersist()
+    this.persistMetaRow(bundle)
     return bundle
   }
 
   recordLyric(musicInfo: Koda.Music.MusicInfo, now = Date.now()): TrackCacheBundle {
     const bundle = this.ensureBundle(musicInfo, now)
     bundle.hasLyric = true
-    this.schedulePersist()
+    this.persistMetaRow(bundle)
     return bundle
   }
 
@@ -196,7 +329,8 @@ export class UnifiedTrackCacheStore {
       page: comments.page ?? 1,
     }
     if (aggregated) bundle.hotCommentsAggregated = true
-    this.schedulePersist()
+    this.persistMetaRow(bundle)
+    this.persistCommentsRow(bundle, now)
     return bundle
   }
 
@@ -208,7 +342,8 @@ export class UnifiedTrackCacheStore {
       return null
     }
     bundle.lastAccess = now
-    this.schedulePersist()
+    // Read path NEVER triggers full JSON persistence or rewrites hotComments!
+    this.scheduleTouchMeta(trackKey, now)
     return bundle
   }
 
@@ -253,13 +388,14 @@ export class UnifiedTrackCacheStore {
     if (!targets.length) return
     const lyricIds: string[] = []
     const playUrlKeys: string[] = []
+    const evictedTrackKeys: string[] = []
+
     for (const bundle of targets) {
       if (deleteAudio && this.hooks.deleteAudioEntry) {
         let hasActiveAudio = false
         for (const audioKey of [...bundle.audioKeys]) {
           const deleted = await this.hooks.deleteAudioEntry(audioKey).catch(() => false)
           if (!deleted) {
-            // Check whether the audio file is still actively playing (refs > 0)
             const entry = this.hooks.listAudioEntries?.().find((item) => item.key === audioKey)
             if (entry?.active) {
               hasActiveAudio = true
@@ -275,11 +411,16 @@ export class UnifiedTrackCacheStore {
         }
       }
       this.bundles.delete(bundle.trackKey)
+      evictedTrackKeys.push(bundle.trackKey)
       if (bundle.musicId) {
         this.musicIdToTrackKey.delete(bundle.musicId)
         lyricIds.push(bundle.musicId)
       }
       for (const urlKey of bundle.playUrlKeys) playUrlKeys.push(urlKey)
+    }
+
+    if (evictedTrackKeys.length && this.dbBackend) {
+      await Promise.resolve(this.dbBackend.deleteTracks(evictedTrackKeys)).catch(() => {})
     }
     if (lyricIds.length && this.hooks.removeRawLyrics) {
       await Promise.resolve(this.hooks.removeRawLyrics(lyricIds)).catch(() => {})
@@ -331,6 +472,9 @@ export class UnifiedTrackCacheStore {
     if (this.hooks.pruneExpiredAudio) {
       await this.hooks.pruneExpiredAudio(this.ttlMs, now).catch(() => [])
     }
+    if (this.dbBackend) {
+      await Promise.resolve(this.dbBackend.pruneExpired(cutoff)).catch(() => [])
+    }
     const expired = [...this.bundles.values()].filter((bundle) => bundle.lastAccess < cutoff)
     if (expired.length) {
       await this.evictBundles(expired, true)
@@ -362,6 +506,10 @@ export class UnifiedTrackCacheStore {
     this.bundles.clear()
     this.audioKeyToTrackKey.clear()
     this.musicIdToTrackKey.clear()
+    this.pendingTouchMeta.clear()
+    if (this.dbBackend) {
+      await Promise.resolve(this.dbBackend.clear()).catch(() => {})
+    }
     await this.persistNow()
     if (this.hooks.clearRawLyrics) {
       await Promise.resolve(this.hooks.clearRawLyrics()).catch(() => {})
@@ -383,7 +531,6 @@ export class UnifiedTrackCacheStore {
     const dbCounts = (await this.hooks.getDbCounts?.().catch(() => null)) ?? { lyricCount: 0, urlCount: 0 }
     const mergedByKey = new Map<string, Koda.ResourceCacheItem>()
 
-    // 1. Start with all live audio files in SharedDownloadCache
     for (const audio of base.items) {
       const trackKey = audio.trackKey ?? this.audioKeyToTrackKey.get(audio.key)
       const bundle = trackKey ? this.bundles.get(trackKey) : undefined
@@ -416,7 +563,6 @@ export class UnifiedTrackCacheStore {
       })
     }
 
-    // 2. Include metadata-only bundles (e.g., cover/lyric/comments cached without audio file yet)
     for (const bundle of this.bundles.values()) {
       if (mergedByKey.has(bundle.trackKey)) continue
       mergedByKey.set(bundle.trackKey, {

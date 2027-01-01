@@ -1,125 +1,143 @@
-import { SPLIT_CHAR } from '@koda/common/constants'
-
+import { dbPrepareCache, getAccountDb, getCacheDB } from '../../db'
 import { DB_CACHE_TTL_MS } from '../../tables'
-import {
-  clearEditedLyric,
-  clearRawLyric,
-  countEditedLyric,
-  countRawLyric,
-  deleteDownloadedLyricRows,
-  deleteEditedLyric,
-  deleteExpiredRawLyric,
-  deleteRawLyric,
-  inertEditedLyric,
-  inertRawLyric,
-  insertDownloadedLyric,
-  queryEditedLyric,
-  queryLyric,
-  queryRawLyric,
-  updateEditedLyric,
-} from './dbHelper'
-import type { Lyricnfo } from './statements'
+import { ensureTrackStub, getTrackRowByKey, tryResolveCanonicalTrackId } from '../tracks'
 
-export { clearRawLyric }
+interface UserLyricRow {
+  track_key: string
+  kind: 'edited' | 'downloaded'
+  lyric: string
+  tlyric: string | null
+  rlyric: string | null
+  awlyric: string | null
+  updated_at: number
+}
 
-const toDBLyric = (id: string, type: Lyricnfo['type'], lyricInfo: Koda.Music.LyricInfo): Lyricnfo => {
-  const lyrics: string[] = [JSON.stringify(lyricInfo.lyric)]
-  if (lyricInfo.tlyric) lyrics.push(`tlyric${SPLIT_CHAR.LYRIC_TYPE}${JSON.stringify(lyricInfo.tlyric)}`)
-  if (lyricInfo.rlyric) lyrics.push(`rlyric${SPLIT_CHAR.LYRIC_TYPE}${JSON.stringify(lyricInfo.rlyric)}`)
-  if (lyricInfo.awlyric) lyrics.push(`awlyric${SPLIT_CHAR.LYRIC_TYPE}${JSON.stringify(lyricInfo.awlyric)}`)
+interface CachedLyricRow {
+  track_key: string
+  lyric: string
+  tlyric: string | null
+  rlyric: string | null
+  awlyric: string | null
+  updated_at: number
+  last_access_at: number
+}
+
+const emptyLyricInfo = (): Koda.Music.LyricInfo => ({
+  name: '',
+  singer: '',
+  interval: '',
+  lyric: '',
+})
+
+const normalizeTrackKey = (id: string): string => tryResolveCanonicalTrackId(id) ?? id
+
+const rowToLyricInfo = (
+  trackKey: string,
+  row: Pick<UserLyricRow, 'lyric' | 'tlyric' | 'rlyric' | 'awlyric'> | undefined
+): Koda.Music.LyricInfo => {
+  if (!row) return emptyLyricInfo()
+  const trackRow = getTrackRowByKey(trackKey)
   return {
-    id,
-    type,
-    name: lyricInfo.name,
-    singer: lyricInfo.singer,
-    interval: lyricInfo.interval,
-    lyric: lyrics.join('\n'),
-    time: Date.now(),
+    name: trackRow?.name ?? '',
+    singer: trackRow?.singer ?? '',
+    interval: '',
+    lyric: row.lyric,
+    ...(row.tlyric != null ? { tlyric: row.tlyric } : {}),
+    ...(row.rlyric != null ? { rlyric: row.rlyric } : {}),
+    ...(row.awlyric != null ? { awlyric: row.awlyric } : {}),
   }
 }
 
-const toLyricInfo = (id: string, type: Lyricnfo['type'], info: Lyricnfo | undefined): Koda.Music.LyricInfo => {
-  if (!info) {
-    return {
-      name: '',
-      singer: '',
-      interval: '',
-      lyric: '',
-    }
-  }
-  let lyricInfo: Koda.Music.LyricInfo = {
-    name: info.name,
-    singer: info.singer,
-    interval: info.interval,
-    lyric: '',
-  }
-
-  const lyrics = info.lyric.split('\n')
-  lyricInfo.lyric = JSON.parse(lyrics.shift()!)
-  for (const lrc of lyrics) {
-    const idx = lrc.indexOf(SPLIT_CHAR.LYRIC_TYPE)
-    const type = lrc.substring(0, idx) as 'tlyric' | 'rlyric' | 'awlyric'
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-    if (!type) continue
-    lyricInfo[type] = JSON.parse(lrc.substring(idx + 1))
-  }
-  return lyricInfo
+const isCachedLyricExpired = (lastAccessAt: number, now = Date.now()): boolean => {
+  return lastAccessAt < now - DB_CACHE_TTL_MS
 }
 
-export const pruneExpiredRawLyrics = () => {
-  deleteExpiredRawLyric(Date.now() - DB_CACHE_TTL_MS)
+const queryUserLyric = (trackKey: string, kind: 'edited' | 'downloaded'): UserLyricRow | undefined => {
+  return getAccountDb().get<UserLyricRow>(
+    `SELECT "track_key", "kind", "lyric", "tlyric", "rlyric", "awlyric", "updated_at"
+     FROM "user_lyrics"
+     WHERE "account_id" = @account_id AND "track_key" = @track_key AND "kind" = @kind`,
+    { track_key: trackKey, kind }
+  )
 }
 
-const isRawLyricExpired = (time?: number) => time != null && time < Date.now() - DB_CACHE_TTL_MS
+const upsertUserLyric = (id: string, kind: 'edited' | 'downloaded', lyricInfo: Koda.Music.LyricInfo): void => {
+  const now = Date.now()
+  const scoped = getAccountDb()
+  scoped.transaction(() => {
+    const trackKey = ensureTrackStub(
+      id,
+      {
+        name: lyricInfo.name,
+        singer: lyricInfo.singer,
+        interval: lyricInfo.interval,
+      },
+      now
+    )
+    scoped.run(
+      `INSERT INTO "user_lyrics" (
+         "account_id", "track_key", "kind", "lyric", "tlyric", "rlyric", "awlyric", "updated_at"
+       ) VALUES (
+         @account_id, @track_key, @kind, @lyric, @tlyric, @rlyric, @awlyric, @updated_at
+       )
+       ON CONFLICT("account_id", "track_key", "kind") DO UPDATE SET
+         "lyric" = excluded."lyric",
+         "tlyric" = excluded."tlyric",
+         "rlyric" = excluded."rlyric",
+         "awlyric" = excluded."awlyric",
+         "updated_at" = excluded."updated_at"`,
+      {
+        track_key: trackKey,
+        kind,
+        lyric: lyricInfo.lyric,
+        tlyric: lyricInfo.tlyric ?? null,
+        rlyric: lyricInfo.rlyric ?? null,
+        awlyric: lyricInfo.awlyric ?? null,
+        updated_at: now,
+      }
+    )
+  })
+}
+
+const queryCachedLyric = (trackKey: string): CachedLyricRow | undefined => {
+  return dbPrepareCache<[string], CachedLyricRow>(
+    `SELECT "track_key", "lyric", "tlyric", "rlyric", "awlyric", "updated_at", "last_access_at"
+     FROM "cached_lyrics"
+     WHERE "track_key" = ?`
+  ).get(trackKey)
+}
+
+export const pruneExpiredRawLyrics = (now = Date.now()): void => {
+  const cutoff = now - DB_CACHE_TTL_MS
+  dbPrepareCache<[number], unknown>('DELETE FROM "cached_lyrics" WHERE "last_access_at" < ?').run(cutoff)
+}
+
+export const clearRawLyric = (): void => {
+  dbPrepareCache<[], unknown>('DELETE FROM "cached_lyrics"').run()
+}
 
 /**
- * 获取歌词
- * @param id 歌曲id
- * @returns 歌词信息
+ * Resolves player lyric in priority order: edited (app.db) > downloaded (app.db) > raw (cache.db).
  */
 export const getPlayerLyric = (id: string): Koda.Music.LyricInfo => {
-  const lyrics = queryLyric(id)
+  const trackKey = normalizeTrackKey(id)
+  const editedRow = queryUserLyric(trackKey, 'edited')
+  const downloadedRow = queryUserLyric(trackKey, 'downloaded')
+  let rawRow = queryCachedLyric(trackKey)
 
-  let editedLyricInfo: Koda.Music.LyricInfo = {
-    name: '',
-    singer: '',
-    interval: '',
-    lyric: '',
-  }
-  let downloadedLyricInfo: Koda.Music.LyricInfo = {
-    name: '',
-    singer: '',
-    interval: '',
-    lyric: '',
-  }
-  let rawLyricInfo: Koda.Music.LyricInfo = {
-    name: '',
-    singer: '',
-    interval: '',
-    lyric: '',
-  }
-  for (const lyric of lyrics) {
-    switch (lyric.type) {
-      case 'edited':
-        editedLyricInfo = toLyricInfo(id, 'edited', lyric)
-        break
-      case 'downloaded':
-        downloadedLyricInfo = toLyricInfo(id, 'downloaded', lyric)
-        break
-      default:
-        if (isRawLyricExpired(lyric.time)) {
-          deleteRawLyric([id])
-        } else {
-          rawLyricInfo = toLyricInfo(id, 'raw', lyric)
-        }
-        break
-    }
+  if (rawRow && isCachedLyricExpired(rawRow.last_access_at)) {
+    dbPrepareCache<[string], unknown>('DELETE FROM "cached_lyrics" WHERE "track_key" = ?').run(trackKey)
+    rawRow = undefined
   }
 
-  const baseRaw = rawLyricInfo.lyric ? rawLyricInfo : downloadedLyricInfo
-  if (editedLyricInfo.lyric) {
+  const editedInfo = rowToLyricInfo(trackKey, editedRow)
+  const downloadedInfo = rowToLyricInfo(trackKey, downloadedRow)
+  const rawInfo = rowToLyricInfo(trackKey, rawRow)
+
+  const baseRaw = rawInfo.lyric ? rawInfo : downloadedInfo
+  if (editedInfo.lyric) {
     return {
-      ...editedLyricInfo,
+      ...editedInfo,
       rawlrcInfo: {
         lyric: baseRaw.lyric,
         tlyric: baseRaw.tlyric,
@@ -128,141 +146,155 @@ export const getPlayerLyric = (id: string): Koda.Music.LyricInfo => {
       },
     }
   }
-  if (downloadedLyricInfo.lyric) {
-    return downloadedLyricInfo
+  if (downloadedInfo.lyric) {
+    return downloadedInfo
   }
-  return rawLyricInfo
+  return rawInfo
 }
 
-/**
- * 获取原始歌词
- * @param id 歌曲id
- * @returns 歌词信息
- */
 export const getRawLyric = (id: string): Koda.Music.LyricInfo => {
-  const info = queryRawLyric(id)
-  if (info && isRawLyricExpired(info.time)) {
-    deleteRawLyric([id])
-    return toLyricInfo(id, 'raw', undefined)
+  const trackKey = normalizeTrackKey(id)
+  const row = queryCachedLyric(trackKey)
+  if (!row) return emptyLyricInfo()
+  if (isCachedLyricExpired(row.last_access_at)) {
+    dbPrepareCache<[string], unknown>('DELETE FROM "cached_lyrics" WHERE "track_key" = ?').run(trackKey)
+    return emptyLyricInfo()
   }
-  return toLyricInfo(id, 'raw', info)
+  return rowToLyricInfo(trackKey, row)
 }
 
-/**
- * 保存原始歌词信息
- * @param id 歌曲id
- * @param lyricInfo 歌词信息
- */
-export const rawLyricSave = (id: string, lyricInfo: Koda.Music.LyricInfo) => {
-  inertRawLyric(toDBLyric(id, 'raw', lyricInfo))
+export const rawLyricSave = (id: string, lyricInfo: Koda.Music.LyricInfo): void => {
+  const trackKey = normalizeTrackKey(id)
+  const now = Date.now()
+  dbPrepareCache<
+    {
+      track_key: string
+      lyric: string
+      tlyric: string | null
+      rlyric: string | null
+      awlyric: string | null
+      updated_at: number
+      last_access_at: number
+    },
+    unknown
+  >(
+    `INSERT INTO "cached_lyrics" (
+       "track_key", "lyric", "tlyric", "rlyric", "awlyric", "updated_at", "last_access_at"
+     ) VALUES (
+       @track_key, @lyric, @tlyric, @rlyric, @awlyric, @updated_at, @last_access_at
+     )
+     ON CONFLICT("track_key") DO UPDATE SET
+       "lyric" = excluded."lyric",
+       "tlyric" = excluded."tlyric",
+       "rlyric" = excluded."rlyric",
+       "awlyric" = excluded."awlyric",
+       "updated_at" = excluded."updated_at",
+       "last_access_at" = excluded."last_access_at"`
+  ).run({
+    track_key: trackKey,
+    lyric: lyricInfo.lyric,
+    tlyric: lyricInfo.tlyric ?? null,
+    rlyric: lyricInfo.rlyric ?? null,
+    awlyric: lyricInfo.awlyric ?? null,
+    updated_at: now,
+    last_access_at: now,
+  })
 }
 
-/**
- * 删除原始歌词信息
- * @param ids 歌曲id
- */
-export const rawLyricRemove = (ids: string[]) => {
-  deleteRawLyric(ids)
+export const rawLyricRemove = (ids: string[]): void => {
+  if (!ids.length) return
+  const del = dbPrepareCache<[string], unknown>('DELETE FROM "cached_lyrics" WHERE "track_key" = ?')
+  getCacheDB().transaction(() => {
+    for (const id of ids) {
+      del.run(normalizeTrackKey(id))
+    }
+  })()
 }
 
-/**
- * 更新原始歌词信息
- * @param id 歌曲id
- * @param lyricInfo 歌词信息
- */
-// export const rawLyricUpdate = (id: string, lyricInfo: Koda.Music.LyricInfo) => {
-//   updateRawLyric(toDBLyric(id, 'raw', lyricInfo))
-// }
-
-/**
- * 清空原始歌词信息
- */
-export const rawLyricClear = () => {
+export const rawLyricClear = (): void => {
   clearRawLyric()
 }
 
-/**
- * 统计原始歌词数量
- */
-export const rawLyricCount = () => {
+export const rawLyricCount = (): number => {
   pruneExpiredRawLyrics()
-  return countRawLyric()
+  const row = dbPrepareCache<[], { count: number }>('SELECT COUNT(*) AS count FROM "cached_lyrics"').get()
+  return row?.count ?? 0
 }
 
-/**
- * 获取已编辑歌词
- * @param id 歌曲id
- * @returns 歌词信息
- */
 export const getEditedLyric = (id: string): Koda.Music.LyricInfo => {
-  const info = queryEditedLyric(id)
-  return toLyricInfo(id, 'edited', info)
+  const trackKey = normalizeTrackKey(id)
+  return rowToLyricInfo(trackKey, queryUserLyric(trackKey, 'edited'))
 }
 
-/**
- * 保存已编辑歌词信息
- * @param id 歌曲id
- * @param lyricInfo 歌词信息
- */
-export const editedLyricSave = (id: string, lyricInfo: Koda.Music.LyricInfo) => {
-  inertEditedLyric(toDBLyric(id, 'edited', lyricInfo))
+export const editedLyricSave = (id: string, lyricInfo: Koda.Music.LyricInfo): void => {
+  upsertUserLyric(id, 'edited', lyricInfo)
 }
 
-/**
- * 删除已编辑歌词信息
- * @param ids 歌曲id
- */
-export const editedLyricRemove = (ids: string[]) => {
-  deleteEditedLyric(ids)
+export const editedLyricRemove = (ids: string[]): void => {
+  if (!ids.length) return
+  const scoped = getAccountDb()
+  scoped.transaction(() => {
+    for (const id of ids) {
+      scoped.run(
+        `DELETE FROM "user_lyrics"
+         WHERE "account_id" = @account_id AND "track_key" = @track_key AND "kind" = 'edited'`,
+        { track_key: normalizeTrackKey(id) }
+      )
+    }
+  })
 }
 
-/**
- * 更新已编辑歌词信息
- * @param id 歌曲id
- * @param lyricInfo 歌词信息
- */
-export const editedLyricUpdate = (id: string, lyricInfo: Koda.Music.LyricInfo) => {
-  updateEditedLyric(toDBLyric(id, 'edited', lyricInfo))
+export const editedLyricUpdate = (id: string, lyricInfo: Koda.Music.LyricInfo): void => {
+  const trackKey = normalizeTrackKey(id)
+  const now = Date.now()
+  const res = getAccountDb().run(
+    `UPDATE "user_lyrics"
+     SET "lyric" = @lyric,
+         "tlyric" = @tlyric,
+         "rlyric" = @rlyric,
+         "awlyric" = @awlyric,
+         "updated_at" = @updated_at
+     WHERE "account_id" = @account_id AND "track_key" = @track_key AND "kind" = 'edited'`,
+    {
+      track_key: trackKey,
+      lyric: lyricInfo.lyric,
+      tlyric: lyricInfo.tlyric ?? null,
+      rlyric: lyricInfo.rlyric ?? null,
+      awlyric: lyricInfo.awlyric ?? null,
+      updated_at: now,
+    }
+  )
+  if (res.changes === 0) {
+    upsertUserLyric(id, 'edited', lyricInfo)
+  }
 }
 
-/**
- * 清空已编辑歌词信息
- */
-export const editedLyricClear = () => {
-  clearEditedLyric()
+export const editedLyricClear = (): void => {
+  getAccountDb().run(
+    `DELETE FROM "user_lyrics" WHERE "account_id" = @account_id AND "kind" = 'edited'`
+  )
 }
 
-/**
- * 新增或更新已编辑歌词信息
- * @param id 歌曲id
- * @param lyricInfo 歌词信息
- */
-export const editedLyricUpdateAddAndUpdate = (id: string, lyricInfo: Koda.Music.LyricInfo) => {
-  const info = queryEditedLyric(id)
-  if (info) updateEditedLyric(toDBLyric(id, 'edited', lyricInfo))
-  else inertEditedLyric(toDBLyric(id, 'edited', lyricInfo))
+export const editedLyricUpdateAddAndUpdate = (id: string, lyricInfo: Koda.Music.LyricInfo): void => {
+  upsertUserLyric(id, 'edited', lyricInfo)
 }
 
-/**
- * 统计已编辑歌词数量
- */
-export const editedLyricCount = () => {
-  return countEditedLyric()
+export const editedLyricCount = (): number => {
+  const row = getAccountDb().get<{ count: number }>(
+    `SELECT COUNT(*) AS count FROM "user_lyrics"
+     WHERE "account_id" = @account_id AND "kind" = 'edited'`
+  )
+  return row?.count ?? 0
 }
 
-/**
- * 保存离线下载歌词（不受 30 天 TTL 与清空原始歌词影响）
- * @param id 歌曲id
- * @param lyricInfo 歌词信息
- */
-export const saveDownloadedLyric = (id: string, lyricInfo: Koda.Music.LyricInfo) => {
-  insertDownloadedLyric(toDBLyric(id, 'downloaded', lyricInfo))
+export const saveDownloadedLyric = (id: string, lyricInfo: Koda.Music.LyricInfo): void => {
+  upsertUserLyric(id, 'downloaded', lyricInfo)
 }
 
-/**
- * 删除离线下载歌词
- * @param id 歌曲id
- */
-export const deleteDownloadedLyric = (id: string) => {
-  deleteDownloadedLyricRows([id])
+export const deleteDownloadedLyric = (id: string): void => {
+  getAccountDb().run(
+    `DELETE FROM "user_lyrics"
+     WHERE "account_id" = @account_id AND "track_key" = @track_key AND "kind" = 'downloaded'`,
+    { track_key: normalizeTrackKey(id) }
+  )
 }

@@ -1,59 +1,52 @@
-import { dbPrepare } from '../../db'
+import { getAccountDb } from '../../db'
 
-/**
- * 获取播放统计
- * @returns 播放统计
- */
-export const queryMetadataPlayCount = () => {
-  const result = dbPrepare<
-    [],
-    { field_name: 'play_count'; field_value: string } | { field_name: 'play_time'; field_value: string }
-  >(`
-    SELECT "field_name", "field_value"
-    FROM "main"."metadata"
-    WHERE "field_name"='play_count' OR "field_name"='play_time'
-  `).all() as [{ field_name: 'play_count'; field_value: string }, { field_name: 'play_time'; field_value: string }]
-  const info = { count: 0, time: 0 }
-  // eslint-disable-next-line @typescript-eslint/naming-convention
-  for (const { field_name, field_value } of result) {
-    if (field_name == 'play_count') info.count = parseInt(field_value)
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-    else if (field_name == 'play_time') info.time = parseInt(field_value)
+export const queryMetadataPlayCount = (): { count: number; time: number } => {
+  const row = getAccountDb().get<{ total_play_count: number; total_listen_sec: number }>(
+    `SELECT "total_play_count", "total_listen_sec"
+     FROM "player_state"
+     WHERE "account_id" = @account_id`
+  )
+  return {
+    count: row?.total_play_count ?? 0,
+    time: row?.total_listen_sec ?? 0,
   }
-  // console.log(info)
-  return info
 }
-/**
- * 更新播放次数
- */
-export const updateMetadataPlayCount = (count?: number) => {
-  const result = dbPrepare<[], { field_value: string }>(`
-      SELECT "field_value"
-      FROM "main"."metadata"
-      WHERE "field_name"='play_count'
-    `).get() ?? { field_value: '0' }
-  count ??= parseInt(result.field_value) + 1
-  dbPrepare<[string]>(`
-    UPDATE "main"."metadata"
-    SET "field_value"=?
-    WHERE "field_name"='play_count'
-  `).run(String(count))
+
+export const updateMetadataPlayCount = (count?: number): void => {
+  const now = Date.now()
+  if (count === undefined) {
+    getAccountDb().run(
+      `UPDATE "player_state"
+       SET "total_play_count" = "total_play_count" + 1, "updated_at" = @updated_at
+       WHERE "account_id" = @account_id`,
+      { updated_at: now }
+    )
+    return
+  }
+  getAccountDb().run(
+    `UPDATE "player_state"
+     SET "total_play_count" = @count, "updated_at" = @updated_at
+     WHERE "account_id" = @account_id`,
+    { count: Math.max(0, Math.trunc(count)), updated_at: now }
+  )
 }
-/**
- * 更新播放时长
- */
-export const updateMetadataPlayTime = (time: number, isAdd = true) => {
+
+export const updateMetadataPlayTime = (time: number, isAdd = true): void => {
+  const delta = Math.max(0, Math.trunc(time))
+  const now = Date.now()
   if (isAdd) {
-    const result = dbPrepare<[], { field_value: string }>(`
-      SELECT "field_value"
-      FROM "main"."metadata"
-      WHERE "field_name"='play_time'
-    `).get() ?? { field_value: '0' }
-    time = parseInt(result.field_value) + time
+    getAccountDb().run(
+      `UPDATE "player_state"
+       SET "total_listen_sec" = "total_listen_sec" + @delta, "updated_at" = @updated_at
+       WHERE "account_id" = @account_id`,
+      { delta, updated_at: now }
+    )
+    return
   }
-  dbPrepare<string>(`
-    UPDATE "main"."metadata"
-    SET "field_value"=?
-    WHERE "field_name"='play_time'
-  `).run(String(time))
+  getAccountDb().run(
+    `UPDATE "player_state"
+     SET "total_listen_sec" = @total, "updated_at" = @updated_at
+     WHERE "account_id" = @account_id`,
+    { total: delta, updated_at: now }
+  )
 }

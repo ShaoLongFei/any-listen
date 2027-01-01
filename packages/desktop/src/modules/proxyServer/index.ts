@@ -7,6 +7,7 @@ import { initProxyServer as initProxyServerState, proxyDownloadAsset, proxyReque
 import { DOWNLOAD_ASSET_PATH, PROXY_SERVER_PATH } from '@koda/common/constants'
 
 import { appState } from '@/app'
+import { workers } from '@/worker'
 
 let DEFAULT_PORT = 19500
 const PROXY_PATH_PREFIX = `${PROXY_SERVER_PATH}/`
@@ -118,5 +119,24 @@ export const initProxyServer = async () => {
     dns.setDefaultResultOrder(defaultResultOrder)
   })
   console.log('Proxy server running at', proxyHost)
-  await initProxyServerState(proxyHost, PROXY_SERVER_PATH, appState.cacheDataPath)
+  await initProxyServerState(proxyHost, PROXY_SERVER_PATH, appState.cacheDataPath, {
+    audioCacheDb: {
+      list: () => workers.dbService.cacheAudioList(),
+      upsert: (entry) => workers.dbService.cacheAudioUpsert(entry),
+      touch: (key, ts) => workers.dbService.cacheAudioTouch(key, ts),
+      delete: (key) => workers.dbService.cacheAudioDelete(key),
+      deleteMany: (keys) => workers.dbService.cacheAudioDeleteMany(keys),
+      clear: () => workers.dbService.cacheAudioClear(),
+    },
+    trackCacheDb: {
+      loadAllMeta: () => workers.dbService.cacheTrackLoadAllMeta(),
+      loadAllComments: () => workers.dbService.cacheTrackLoadAllComments(),
+      upsertMeta: (row) => workers.dbService.cacheTrackUpsertMeta(row),
+      touchMeta: (key, ts) => workers.dbService.cacheTrackTouchMeta(key, ts),
+      upsertComments: (row) => workers.dbService.cacheTrackUpsertComments(row),
+      deleteTracks: (keys) => workers.dbService.cacheTrackDelete(keys),
+      pruneExpired: (cutoff) => workers.dbService.cacheTrackPruneExpired(cutoff),
+      clear: () => workers.dbService.cacheTrackClear(),
+    },
+  })
 }

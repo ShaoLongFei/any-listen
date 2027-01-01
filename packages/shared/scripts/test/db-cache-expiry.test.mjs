@@ -7,8 +7,6 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 
-const __filename = fileURLToPath(import.meta.url)
-const __dirname = path.dirname(__filename)
 const repoRoot = fileURLToPath(new URL('../../../../', import.meta.url))
 const dbServiceDir = path.join(repoRoot, 'packages/shared/app/modules/worker/dbService')
 const nativeBindingAbs = path.join(
@@ -18,24 +16,22 @@ const nativeBindingAbs = path.join(
 const nativeBindingRel = path.relative(dbServiceDir, nativeBindingAbs)
 
 const require = createRequire(path.join(dbServiceDir, 'db.ts'))
-const Database = require('better-sqlite3')
 
 const { outputFiles: [bundle] } = await build({
   stdin: {
     resolveDir: dbServiceDir,
     contents: `
-      export { DB_NAME } from '@koda/common/constants'
-      export { getDB, init } from './db'
-      export { getPlayerLyric, getRawLyric, rawLyricCount, rawLyricSave } from './modules/lyric'
+      export { APP_DB_NAME, CACHE_DB_NAME, DB_CACHE_TTL_MS, DB_SCHEMA_VERSION } from './tables'
+      export { closeAllDBs, getCacheDB, getDB, init } from './db'
+      export { editedLyricSave, getPlayerLyric, getRawLyric, rawLyricCount, rawLyricSave } from './modules/lyric'
       export { getMusicUrl, musicUrlCount, musicUrlSave } from './modules/music_url'
-      export { default as tables, DB_CACHE_TTL_MS, DB_VERSION } from './tables'
     `,
   },
   plugins: [{
     name: 'stub-backup-task',
-    setup(build) {
-      build.onResolve({ filter: /^\.\/backupTask$/ }, () => ({ path: 'stub-backup-task', namespace: 'stub' }))
-      build.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({
+    setup(b) {
+      b.onResolve({ filter: /^\.\/backupTask$/ }, () => ({ path: 'stub-backup-task', namespace: 'stub' }))
+      b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({
         contents: 'export const initBackupTask = async () => {}; export const initBackupPath = () => {}; export const breakChangeBackup = async () => {}; export const setBackupPath = async () => {};',
       }))
     },
@@ -56,62 +52,74 @@ new Function('__dirname', '__filename', 'module', 'exports', 'require', bundle.t
   mod.exports,
   require
 )
-const { DB_NAME, DB_CACHE_TTL_MS, DB_VERSION, getDB, getMusicUrl, getPlayerLyric, getRawLyric, init, musicUrlCount, musicUrlSave, rawLyricCount, rawLyricSave, tables } = mod.exports
+const {
+  APP_DB_NAME,
+  CACHE_DB_NAME,
+  DB_CACHE_TTL_MS,
+  DB_SCHEMA_VERSION,
+  closeAllDBs,
+  editedLyricSave,
+  getCacheDB,
+  getDB,
+  getMusicUrl,
+  getPlayerLyric,
+  getRawLyric,
+  init,
+  musicUrlCount,
+  musicUrlSave,
+  rawLyricCount,
+  rawLyricSave,
+} = mod.exports
 
-test('dbService migrates v3 to v4 and expires music_url & raw_lyric after 30 days while keeping edited lyrics', async (t) => {
-  const dir = await fs.mkdtemp(path.join(tmpdir(), 'db-cache-ttl-'))
+test('dual SQLite v1 expires music_url_cache & cached_lyrics after 30 days while keeping user_lyrics and auto-recreates corrupt cache.db', async (t) => {
+  const dir = await fs.mkdtemp(path.join(tmpdir(), 'db-cache-ttl-v1-'))
+  const cacheDir = path.join(dir, 'cache')
   t.after(async () => {
-    try { getDB()?.close() } catch {}
+    try { closeAllDBs() } catch {}
     await fs.rm(dir, { recursive: true, force: true })
   })
 
-  // Seed a v3 database without "time" columns on music_url and lyric
-  const dbPath = path.join(dir, DB_NAME)
-  const v3Tables = [...tables.entries()].map(([name, sql]) => {
-    if (name === 'music_url') {
-      return `CREATE TABLE "music_url" ("id" TEXT NOT NULL, "url" TEXT NOT NULL, UNIQUE("id") ON CONFLICT REPLACE);`
-    }
-    if (name === 'lyric') {
-      return `CREATE TABLE "lyric" ("id" TEXT NOT NULL, "name" TEXT NOT NULL, "singer" TEXT, "interval" TEXT, "lyric" TEXT NOT NULL, "type" TEXT NOT NULL, UNIQUE("id","type") ON CONFLICT REPLACE);`
-    }
-    return sql
-  })
-  const seedDb = new Database(dbPath, { nativeBinding: nativeBindingAbs })
-  seedDb.exec(`
-    ${v3Tables.join('\n')}
-    INSERT INTO "main"."metadata" ("field_name", "field_value") VALUES ('db_version', '3');
-    INSERT INTO "main"."music_url" ("id", "url") VALUES ('legacy-song', 'https://example.com/legacy.mp3');
-    INSERT INTO "main"."lyric" ("id", "name", "singer", "interval", "lyric", "type") VALUES
-      ('legacy-raw', 'Song', 'Artist', '03:00', '"[00:00.00]old raw"', 'raw'),
-      ('legacy-edited', 'Song', 'Artist', '03:00', '"[00:00.00]user edited"', 'edited');
-  `)
-  seedDb.close()
+  const existed = await init(dir, nativeBindingRel, 'machine-test', undefined, cacheDir)
+  assert.equal(existed, false)
+  assert.equal(getDB().pragma('user_version', { simple: true }), DB_SCHEMA_VERSION)
+  assert.equal(getCacheDB().pragma('user_version', { simple: true }), DB_SCHEMA_VERSION)
+  await fs.access(path.join(dir, APP_DB_NAME))
+  await fs.access(path.join(cacheDir, CACHE_DB_NAME))
 
-  const existed = await init(dir, nativeBindingRel, 'machine-test')
-  assert.equal(existed, true)
-  const db = getDB()
-  const versionRow = db.prepare('SELECT "field_value" FROM "main"."metadata" WHERE "field_name" = ?').get('db_version')
-  assert.equal(versionRow?.field_value, DB_VERSION)
-  assert.equal(getMusicUrl('legacy-song'), 'https://example.com/legacy.mp3')
-
-  // Save fresh items and backdate expired items > 30 days
-  musicUrlSave([{ id: 'fresh-url', url: 'https://example.com/fresh.mp3' }])
-  musicUrlSave([{ id: 'stale-url', url: 'https://example.com/stale.mp3' }])
+  // Save fresh & stale URLs in cache.db
+  musicUrlSave([{ id: 'wy:100_320k', url: 'https://example.com/fresh.mp3' }])
+  musicUrlSave([{ id: 'wy:101_320k', url: 'https://example.com/stale.mp3' }])
   const expiredAt = Date.now() - DB_CACHE_TTL_MS - 10_000
-  db.prepare('UPDATE "main"."music_url" SET "time" = ? WHERE "id" = ?').run(expiredAt, 'stale-url')
+  getCacheDB().prepare('UPDATE "music_url_cache" SET "updated_at" = ? WHERE "track_key" = ?').run(expiredAt, 'wy:101')
 
-  assert.equal(getMusicUrl('fresh-url'), 'https://example.com/fresh.mp3')
-  assert.equal(getMusicUrl('stale-url'), null)
-  assert.equal(musicUrlCount(), 2) // legacy-song + fresh-url
+  assert.equal(getMusicUrl('wy:100_320k'), 'https://example.com/fresh.mp3')
+  assert.equal(getMusicUrl('wy:101_320k'), null)
+  assert.equal(musicUrlCount(), 1)
 
-  rawLyricSave('fresh-lrc', { name: 'F', singer: 'S', interval: '01:00', lyric: '[00:00.00]fresh' })
-  rawLyricSave('stale-lrc', { name: 'O', singer: 'S', interval: '01:00', lyric: '[00:00.00]stale' })
-  db.prepare('UPDATE "main"."lyric" SET "time" = ? WHERE "id" = ? AND "type" = ?').run(expiredAt, 'stale-lrc', 'raw')
-  db.prepare('UPDATE "main"."lyric" SET "time" = ? WHERE "id" = ? AND "type" = ?').run(expiredAt, 'legacy-edited', 'edited')
+  // Save raw lyrics in cache.db and edited lyric in app.db
+  rawLyricSave('wy:200', { name: 'F', singer: 'S', interval: '01:00', lyric: '[00:00.00]fresh', tlyric: '[00:00.00]trans' })
+  rawLyricSave('wy:201', { name: 'O', singer: 'S', interval: '01:00', lyric: '[00:00.00]stale' })
+  editedLyricSave('wy:202', { name: 'E', singer: 'S', interval: '01:00', lyric: '[00:00.00]user edited', awlyric: '[0,100]word' })
 
-  assert.equal(getRawLyric('fresh-lrc').lyric, '[00:00.00]fresh')
-  assert.equal(getRawLyric('stale-lrc').lyric, '')
-  // Edited lyric must never expire even when older than 30 days
-  assert.equal(getPlayerLyric('legacy-edited').lyric, '[00:00.00]user edited')
-  assert.equal(rawLyricCount(), 2) // legacy-raw + fresh-lrc
+  getCacheDB().prepare('UPDATE "cached_lyrics" SET "last_access_at" = ? WHERE "track_key" = ?').run(expiredAt, 'wy:201')
+  getDB().prepare('UPDATE "user_lyrics" SET "updated_at" = ? WHERE "track_key" = ?').run(expiredAt, 'wy:202')
+
+  assert.equal(getRawLyric('wy:200').lyric, '[00:00.00]fresh')
+  assert.equal(getRawLyric('wy:200').tlyric, '[00:00.00]trans')
+  assert.equal(getRawLyric('wy:201').lyric, '')
+  assert.equal(rawLyricCount(), 1)
+
+  // Edited lyric in app.db never expires and preserves 4-column awlyric
+  const edited = getPlayerLyric('wy:202')
+  assert.equal(edited.lyric, '[00:00.00]user edited')
+  assert.equal(edited.awlyric, '[0,100]word')
+
+  // Corrupt cache.db must auto-recreate cleanly while preserving app.db user_lyrics
+  closeAllDBs()
+  await fs.writeFile(path.join(cacheDir, CACHE_DB_NAME), 'NOT A VALID SQLITE FILE')
+  const reopened = await init(dir, nativeBindingRel, 'machine-test', undefined, cacheDir)
+  assert.equal(reopened, true)
+  assert.equal(getCacheDB().pragma('user_version', { simple: true }), DB_SCHEMA_VERSION)
+  assert.equal(rawLyricCount(), 0)
+  assert.equal(getPlayerLyric('wy:202').lyric, '[00:00.00]user edited')
 })

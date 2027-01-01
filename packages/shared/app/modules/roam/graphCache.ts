@@ -1,6 +1,8 @@
-import { randomUUID } from 'node:crypto'
-import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
-import { basename, dirname, join } from 'node:path'
+import { readFile } from 'node:fs/promises'
+
+import { writeJsonAtomic } from '@koda/nodejs/atomicJson'
+
+import type { RoamGraphCacheKind, RoamGraphCacheRow } from '../worker/dbService/modules/cache_stores'
 
 export interface CachedWyMapping {
   wySongId: string
@@ -38,6 +40,12 @@ export interface RoamGraphCacheData {
   artistTops: Record<string, CachedArtistTop>
 }
 
+export interface RoamGraphDbAdapter {
+  loadAll: (now?: number) => Promise<RoamGraphCacheRow[]> | RoamGraphCacheRow[]
+  upsert: (row: RoamGraphCacheRow) => Promise<void> | void
+  pruneExpired?: (now?: number) => Promise<number> | number
+}
+
 const GRAPH_TTL_MS = 14 * 24 * 60 * 60 * 1000
 const MAPPING_TTL_MS = 30 * 24 * 60 * 60 * 1000
 const MAX_ENTRIES_PER_BUCKET = 300
@@ -64,14 +72,27 @@ const pruneBucket = <T extends { updatedAt: number }>(
   return Object.fromEntries(entries)
 }
 
+const buildDbKey = (kind: RoamGraphCacheKind, key: string): string => `${kind}:${key}`
+
+const extractRawKey = (kind: RoamGraphCacheKind, dbKey: string): string => {
+  const prefix = `${kind}:`
+  return dbKey.startsWith(prefix) ? dbKey.slice(prefix.length) : dbKey
+}
+
 export class RoamGraphCache {
   private data: RoamGraphCacheData
   private readonly save?: (data: RoamGraphCacheData) => void | Promise<void>
+  private readonly db?: RoamGraphDbAdapter
   private writeQueue: Promise<void> = Promise.resolve()
   private flushTimer: NodeJS.Timeout | null = null
 
-  constructor(data?: Partial<RoamGraphCacheData>, save?: (data: RoamGraphCacheData) => void | Promise<void>) {
+  constructor(
+    data?: Partial<RoamGraphCacheData>,
+    save?: (data: RoamGraphCacheData) => void | Promise<void>,
+    db?: RoamGraphDbAdapter
+  ) {
     this.save = save
+    this.db = db
     const now = Date.now()
     this.data = {
       wyMappings: pruneBucket(data?.wyMappings ?? {}, MAPPING_TTL_MS, now, 600),
@@ -82,6 +103,26 @@ export class RoamGraphCache {
     }
   }
 
+  private persistDbRow(kind: RoamGraphCacheKind, key: string, payload: unknown, ttlMs: number, now: number): void {
+    if (!this.db) {
+      this.scheduleFlush()
+      return
+    }
+    const row: RoamGraphCacheRow = {
+      cache_key: buildDbKey(kind, key),
+      kind,
+      payload_json: JSON.stringify(payload),
+      expires_at: now + ttlMs,
+      updated_at: now,
+    }
+    this.writeQueue = this.writeQueue
+      .catch(() => {})
+      .then(async () => {
+        await this.db?.upsert(row)
+      })
+    void this.writeQueue.catch(() => {})
+  }
+
   getWyMapping(fingerprint: string, now = Date.now()): CachedWyMapping | null {
     const entry = this.data.wyMappings[fingerprint]
     if (!entry || now - entry.updatedAt >= MAPPING_TTL_MS) return null
@@ -89,8 +130,10 @@ export class RoamGraphCache {
   }
 
   setWyMapping(fingerprint: string, value: Omit<CachedWyMapping, 'updatedAt'>): void {
-    this.data.wyMappings[fingerprint] = { ...value, updatedAt: Date.now() }
-    this.scheduleFlush()
+    const now = Date.now()
+    const entry: CachedWyMapping = { ...value, updatedAt: now }
+    this.data.wyMappings[fingerprint] = entry
+    this.persistDbRow('wy_map', fingerprint, entry, MAPPING_TTL_MS, now)
   }
 
   getSimiPlaylists(wySongId: string, now = Date.now()): CachedSimiPlaylists | null {
@@ -100,8 +143,10 @@ export class RoamGraphCache {
   }
 
   setSimiPlaylists(wySongId: string, playlists: CachedSimiPlaylists['playlists']): void {
-    this.data.simiPlaylists[wySongId] = { playlists, updatedAt: Date.now() }
-    this.scheduleFlush()
+    const now = Date.now()
+    const entry: CachedSimiPlaylists = { playlists, updatedAt: now }
+    this.data.simiPlaylists[wySongId] = entry
+    this.persistDbRow('simi_playlists', wySongId, entry, GRAPH_TTL_MS, now)
   }
 
   getPlaylistIds(playlistId: string, now = Date.now()): CachedPlaylistIds | null {
@@ -111,8 +156,10 @@ export class RoamGraphCache {
   }
 
   setPlaylistIds(playlistId: string, value: Omit<CachedPlaylistIds, 'updatedAt'>): void {
-    this.data.playlistIds[playlistId] = { ...value, updatedAt: Date.now() }
-    this.scheduleFlush()
+    const now = Date.now()
+    const entry: CachedPlaylistIds = { ...value, updatedAt: now }
+    this.data.playlistIds[playlistId] = entry
+    this.persistDbRow('playlist_ids', playlistId, entry, GRAPH_TTL_MS, now)
   }
 
   getSimiSongs(wySongId: string, now = Date.now()): CachedSimiSongs | null {
@@ -122,8 +169,10 @@ export class RoamGraphCache {
   }
 
   setSimiSongs(wySongId: string, tracks: Koda.Music.MusicInfoOnline[]): void {
-    this.data.simiSongs[wySongId] = { tracks, updatedAt: Date.now() }
-    this.scheduleFlush()
+    const now = Date.now()
+    const entry: CachedSimiSongs = { tracks, updatedAt: now }
+    this.data.simiSongs[wySongId] = entry
+    this.persistDbRow('simi_songs', wySongId, entry, GRAPH_TTL_MS, now)
   }
 
   getArtistTop(wyArtistId: string, now = Date.now()): CachedArtistTop | null {
@@ -133,8 +182,10 @@ export class RoamGraphCache {
   }
 
   setArtistTop(wyArtistId: string, tracks: Koda.Music.MusicInfoOnline[]): void {
-    this.data.artistTops[wyArtistId] = { tracks, updatedAt: Date.now() }
-    this.scheduleFlush()
+    const now = Date.now()
+    const entry: CachedArtistTop = { tracks, updatedAt: now }
+    this.data.artistTops[wyArtistId] = entry
+    this.persistDbRow('artist_top', wyArtistId, entry, GRAPH_TTL_MS, now)
   }
 
   private scheduleFlush(): void {
@@ -147,6 +198,11 @@ export class RoamGraphCache {
   }
 
   flush(): Promise<void> {
+    if (this.db) {
+      return this.writeQueue.then(async () => {
+        await this.db?.pruneExpired?.(Date.now())
+      })
+    }
     if (!this.save) return Promise.resolve()
     const now = Date.now()
     const snapshot: RoamGraphCacheData = {
@@ -157,11 +213,50 @@ export class RoamGraphCache {
       artistTops: pruneBucket(this.data.artistTops, GRAPH_TTL_MS, now, 200),
     }
     this.data = snapshot
-    this.writeQueue = this.writeQueue.catch(() => {}).then(async () => {
-      await this.save?.(snapshot)
-    })
+    this.writeQueue = this.writeQueue
+      .catch(() => {})
+      .then(async () => {
+        await this.save?.(snapshot)
+      })
     return this.writeQueue
   }
+}
+
+/** SQLite `cache.db`-backed roam graph cache (incremental O(1) upserts, no JSON file). */
+export const createDbRoamGraphCache = async (db: RoamGraphDbAdapter): Promise<RoamGraphCache> => {
+  const data = emptyData()
+  try {
+    const rows = await Promise.resolve(db.loadAll(Date.now()))
+    for (const row of rows) {
+      const key = extractRawKey(row.kind, row.cache_key)
+      try {
+        const parsed = JSON.parse(row.payload_json) as unknown
+        if (!parsed || typeof parsed !== 'object') continue
+        switch (row.kind) {
+          case 'wy_map':
+            data.wyMappings[key] = parsed as CachedWyMapping
+            break
+          case 'simi_playlists':
+            data.simiPlaylists[key] = parsed as CachedSimiPlaylists
+            break
+          case 'playlist_ids':
+            data.playlistIds[key] = parsed as CachedPlaylistIds
+            break
+          case 'simi_songs':
+            data.simiSongs[key] = parsed as CachedSimiSongs
+            break
+          case 'artist_top':
+            data.artistTops[key] = parsed as CachedArtistTop
+            break
+        }
+      } catch {
+        // Skip corrupt row
+      }
+    }
+  } catch {
+    // Fresh cache.db starts empty
+  }
+  return new RoamGraphCache(data, undefined, db)
 }
 
 export const createFileRoamGraphCache = async (filePath: string): Promise<RoamGraphCache> => {
@@ -171,16 +266,5 @@ export const createFileRoamGraphCache = async (filePath: string): Promise<RoamGr
   } catch {
     // Missing or corrupt cache recovers cleanly
   }
-  const save = async (next: RoamGraphCacheData) => {
-    const temp = join(dirname(filePath), `.${basename(filePath)}.${randomUUID()}.tmp`)
-    await mkdir(dirname(filePath), { recursive: true })
-    try {
-      await writeFile(temp, JSON.stringify(next), 'utf8')
-      await rename(temp, filePath)
-    } catch (err) {
-      await unlink(temp).catch(() => {})
-      throw err
-    }
-  }
-  return new RoamGraphCache(parsed, save)
+  return new RoamGraphCache(parsed, (next) => writeJsonAtomic(filePath, next))
 }

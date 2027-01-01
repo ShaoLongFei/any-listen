@@ -333,7 +333,18 @@ export const initDownloadModule = async (options: InitDownloadModuleOptions): Pr
     rejectReady = null
   }
 
-  const filePool = new GlobalDownloadFilePool(options.downloadsRootDir)
+  const filePool = new GlobalDownloadFilePool(options.downloadsRootDir, {
+    refDb: {
+      retain: (kind, fileKey, accountScope, trackKey, sizeBytes) =>
+        options.dbService.dlPoolRetain(kind, fileKey, accountScope, trackKey, sizeBytes),
+      release: (kind, fileKey, accountScope) =>
+        options.dbService.dlPoolRelease(kind, fileKey, accountScope),
+      listFileKeysByPrefix: (kind, prefix) =>
+        options.dbService.dlPoolListFileKeysByPrefix(kind, prefix),
+      listAllRefs: () => options.dbService.dlPoolListAllRefs(),
+      getActiveAccounts: () => options.dbService.dlPoolGetActiveAccounts(),
+    },
+  })
   const manager = new DownloadManager({
     runInScope: (scope, fn) => Promise.resolve(runInAccountScope(scope, fn)),
     db: createDbServiceAdapter(options.dbService),

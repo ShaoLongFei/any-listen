@@ -1,734 +1,928 @@
 import { LIST_IDS } from '@koda/common/constants'
 import { buildListDataFull } from '@koda/common/tools'
-import { arrPush, arrPushByPosition, arrUnshift } from '@koda/common/utils'
 import { getListDataMD5 } from '@koda/nodejs/tools'
 
-import { getDbScopedState } from '../../db'
+import { getAccountDb, type AccountScopedDb } from '../../db'
 import {
-  deleteUserLists,
-  getMusicInfoOrder,
-  inertUserLists,
-  insertMusicInfoList,
-  insertMusicInfoListAndRefreshOrder,
-  moveMusicInfo,
-  moveMusicInfoAndRefreshOrder,
-  overwriteListData,
-  overwriteMusicInfo,
-  queryAllUserList,
-  queryDefaultList,
-  // queryUserListInfo,
-  queryMusicInfoByListId,
-  queryMusicInfoByListIdAndMusicInfoId,
-  queryMusicInfoByMusicInfoId,
-  removeMusicInfoByListId,
-  removeMusicInfos,
-  updateMusicInfoOrder,
-  updateMusicInfos,
-  updateUserLists as updateUserListsFromDB,
-} from './dbHelper'
-import type { MusicInfo, MusicInfoOrder, QueryUserListInfo, UserListInfo } from './statements'
+  computeBatchInsertPositions,
+  generateRebalancedPositions,
+  SPARSE_POSITION_STEP,
+} from '../../sparseOrder'
+import {
+  rowToMusicInfo,
+  tryResolveCanonicalTrackId,
+  updateTrackCoverUrl,
+  upsertTrackFromMusicInfo,
+  type TrackRow,
+} from '../tracks'
 
-const STATE_KEY = Symbol('musicLibraryState')
-interface MusicLibraryState {
-  defaultList: Koda.List.MyDefaultListInfo | undefined
-  loveList: Koda.List.MyLoveListInfo | undefined
-  lastPlayList: Koda.List.MyLastPlayListInfo | undefined
-  userLists: Koda.List.UserListInfo[]
-  musicLists: Map<string, Koda.Music.MusicInfo[]>
-  rawPoss: Map<string, number>
-}
-const getState = () =>
-  getDbScopedState<MusicLibraryState>(STATE_KEY, () => ({
-    defaultList: undefined,
-    loveList: undefined,
-    lastPlayList: undefined,
-    userLists: [],
-    musicLists: new Map<string, Koda.Music.MusicInfo[]>(),
-    rawPoss: new Map<string, number>(),
-  }))
-
-const toDBListInfo = (listInfos: Koda.List.MyListInfo[], offset = 0): UserListInfo[] => {
-  return listInfos.map((info, index) => {
-    return {
-      id: info.id,
-      name: info.name,
-      type: info.type,
-      parent_id: info.parentId,
-      meta: JSON.stringify(info.meta),
-      position: offset + index,
-    } satisfies UserListInfo
-  })
+interface PlaylistRow {
+  id: string
+  kind: 'system' | 'user' | 'online'
+  parent_id: string | null
+  name: string
+  description: string
+  cover_url: string | null
+  sort_order: number
+  play_count: number
+  sync_json: string | null
+  created_at: number
+  updated_at: number
+  song_count: number
 }
 
-const toDBMusicInfo = (musicInfos: Koda.Music.MusicInfo[], listId: string, offset = 0): MusicInfo[] => {
-  return musicInfos.map((info, index) => {
-    return {
-      id: info.id,
-      interval: info.interval,
-      is_local: 0,
-      list_id: listId,
-      name: info.name,
-      singer: info.singer,
-      meta: JSON.stringify(info.meta),
-      order: offset + index,
-    } satisfies MusicInfo
-  })
+interface PlaylistTrackJoinedRow extends TrackRow {
+  pt_position: number
+  pt_added_at: number
 }
 
-const parseList = <T extends Koda.List.UserListInfo>(state: MusicLibraryState, list: QueryUserListInfo) => {
-  // eslint-disable-next-line @typescript-eslint/naming-convention
-  const { position, parent_id, song_count, ...newList } = list
-  state.rawPoss.set(list.id, position)
-  const listInfo = {
-    ...newList,
-    parentId: parent_id,
-    meta: JSON.parse(newList.meta),
+interface PositionKeyRow {
+  track_key: string
+  position: number
+}
+
+interface PlaylistOrderRow {
+  id: string
+  sort_order: number
+}
+
+const mapKindToLegacyType = (kind: PlaylistRow['kind']): 'default' | 'general' | 'online' => {
+  switch (kind) {
+    case 'system':
+      return 'default'
+    case 'online':
+      return 'online'
+    case 'user':
+    default:
+      return 'general'
   }
-  ;(listInfo as T).meta.songCount = song_count
-  return listInfo as T
 }
 
-const initListInfo = (force = false): MusicLibraryState => {
-  const state = getState()
-  if (state.defaultList && !force) return state
-  const defaultLists = queryDefaultList()
-  for (const list of defaultLists) {
-    const listInfo = parseList(state, list) as unknown
-    switch (list.id) {
-      case LIST_IDS.DEFAULT:
-        state.defaultList = listInfo as Koda.List.MyDefaultListInfo
-        break
-      case LIST_IDS.LOVE:
-        state.loveList = listInfo as Koda.List.MyLoveListInfo
-        break
-      case LIST_IDS.LAST_PLAYED:
-        state.lastPlayList = listInfo as Koda.List.MyLastPlayListInfo
-        break
-      default:
-        console.warn(`unknown list: ${list.name} id: ${list.id}`)
+const mapLegacyTypeToKind = (type: string): PlaylistRow['kind'] => {
+  if (type === LIST_IDS.DEFAULT || type === 'system') return 'system'
+  if (type === 'online') return 'online'
+  return 'user'
+}
+
+const extractSyncJson = (list: Koda.List.MyListInfo): string | null => {
+  if (list.type !== 'online') return null
+  const meta = list.meta as Partial<Koda.List.UserListInfoByOnlineMeta> | undefined
+  if (!meta) return null
+  const payload: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(meta)) {
+    if (
+      k === 'songCount' ||
+      k === 'pic' ||
+      k === 'playCount' ||
+      k === 'createTime' ||
+      k === 'updateTime' ||
+      k === 'posTime' ||
+      k === 'desc'
+    ) {
+      continue
+    }
+    payload[k] = v
+  }
+  return Object.keys(payload).length > 0 ? JSON.stringify(payload) : null
+}
+
+const rowToMyListInfo = (row: PlaylistRow): Koda.List.MyListInfo => {
+  const baseMeta: Koda.List.UserListInfoBaseMeta = {
+    songCount: row.song_count ?? 0,
+    pic: row.cover_url ?? '',
+    playCount: row.play_count ?? 0,
+    createTime: row.created_at ?? 0,
+    updateTime: row.updated_at ?? 0,
+    posTime: 0,
+    desc: row.description ?? '',
+  }
+  const type = mapKindToLegacyType(row.kind)
+  if (type === 'online') {
+    let syncExtra: Record<string, unknown> = {}
+    if (row.sync_json) {
+      try {
+        const parsed = JSON.parse(row.sync_json) as unknown
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          syncExtra = parsed as Record<string, unknown>
+        }
+      } catch {
+        syncExtra = {}
+      }
+    }
+    return {
+      id: row.id,
+      parentId: row.parent_id,
+      name: row.name,
+      type: 'online',
+      meta: {
+        ...syncExtra,
+        ...baseMeta,
+      } as Koda.List.UserListInfoByOnlineMeta,
     }
   }
-
-  state.rawPoss.clear()
-  state.userLists = queryAllUserList()
-    .filter((l) => l.type === 'general' || l.type === 'online')
-    .map((l) => parseList<Koda.List.UserListInfo>(state, l))
-  return state
-}
-const initUserList = (force = false): MusicLibraryState => {
-  const state = getState()
-  if (!force && state.userLists.length) return state
-  state.rawPoss.clear()
-  state.userLists = queryAllUserList()
-    .filter((l) => l.type === 'general' || l.type === 'online')
-    .map((l) => parseList<Koda.List.UserListInfo>(state, l))
-  return state
-}
-
-const filterUserLists = (state: MusicLibraryState, parentId: UserListInfo['parent_id']) => {
-  return state.userLists.filter((l) => l.parentId === parentId)
-}
-const overwriteUserList = (state: MusicLibraryState, parentId: UserListInfo['parent_id'], lists: Koda.List.UserListInfo[]) => {
-  const newList = state.userLists.filter((l) => l.parentId !== parentId)
-  state.userLists = [...newList, ...lists]
-}
-
-const getAllListInfo = () => {
-  const state = initListInfo()
-  return [state.defaultList!, state.loveList!, state.lastPlayList!, ...state.userLists]
-}
-
-/**
- * 获取所有用户列表
- * @returns
- */
-export const getAllUserLists = (): Koda.List.MyAllList => {
-  const state = initListInfo()
-
   return {
-    defaultList: state.defaultList!,
-    loveList: state.loveList!,
-    lastPlayList: state.lastPlayList!,
-    userList: state.userLists,
+    id: row.id,
+    parentId: row.parent_id,
+    name: row.name,
+    type,
+    meta: baseMeta,
+  } as Koda.List.MyListInfo
+}
+
+const queryPlaylistsByKind = (scoped: AccountScopedDb, isSystem: boolean): PlaylistRow[] => {
+  const op = isSystem ? '=' : '<>'
+  return scoped.all<PlaylistRow>(
+    `SELECT
+       p."id", p."kind", p."parent_id", p."name", p."description", p."cover_url",
+       p."sort_order", p."play_count", p."sync_json", p."created_at", p."updated_at",
+       COUNT(pt."track_key") AS "song_count"
+     FROM "playlists" p
+     LEFT JOIN "playlist_tracks" pt
+       ON pt."account_id" = p."account_id" AND pt."playlist_id" = p."id"
+     WHERE p."account_id" = @account_id AND p."kind" ${op} 'system'
+     GROUP BY p."account_id", p."id"
+     ORDER BY p."sort_order" ASC, p."created_at" ASC`
+  )
+}
+
+const rebalancePlaylistTracks = (scoped: AccountScopedDb, playlistId: string, orderedTrackKeys?: string[]): void => {
+  const keys =
+    orderedTrackKeys ??
+    scoped
+      .all<{ track_key: string }>(
+        `SELECT "track_key" FROM "playlist_tracks"
+         WHERE "account_id" = @account_id AND "playlist_id" = @playlist_id
+         ORDER BY "position" ASC, "added_at" ASC`,
+        { playlist_id: playlistId }
+      )
+      .map((r) => r.track_key)
+
+  const positions = generateRebalancedPositions(keys.length, SPARSE_POSITION_STEP)
+  for (let i = 0; i < keys.length; i++) {
+    scoped.run(
+      `UPDATE "playlist_tracks"
+       SET "position" = @position
+       WHERE "account_id" = @account_id AND "playlist_id" = @playlist_id AND "track_key" = @track_key`,
+      { playlist_id: playlistId, track_key: keys[i], position: positions[i] }
+    )
   }
 }
 
-export const getUserListById = (id: string) => {
-  const state = initListInfo()
-  return state.userLists.find((l) => l.id === id)
+const rebalancePlaylistsOrder = (scoped: AccountScopedDb, parentId: string | null, orderedIds: string[]): void => {
+  const positions = generateRebalancedPositions(orderedIds.length, SPARSE_POSITION_STEP)
+  for (let i = 0; i < orderedIds.length; i++) {
+    scoped.run(
+      `UPDATE "playlists"
+       SET "parent_id" = @parent_id, "sort_order" = @sort_order
+       WHERE "account_id" = @account_id AND "id" = @id AND "kind" <> 'system'`,
+      { parent_id: parentId, sort_order: positions[i], id: orderedIds[i] }
+    )
+  }
 }
 
-/**
- * 获取用户列表
- * @returns
- */
+const querySiblingPlaylists = (scoped: AccountScopedDb, parentId: string | null): PlaylistOrderRow[] => {
+  if (parentId === null) {
+    return scoped.all<PlaylistOrderRow>(
+      `SELECT "id", "sort_order" FROM "playlists"
+       WHERE "account_id" = @account_id AND "kind" <> 'system' AND "parent_id" IS NULL
+       ORDER BY "sort_order" ASC, "created_at" ASC`
+    )
+  }
+  return scoped.all<PlaylistOrderRow>(
+    `SELECT "id", "sort_order" FROM "playlists"
+     WHERE "account_id" = @account_id AND "kind" <> 'system' AND "parent_id" = @parent_id
+     ORDER BY "sort_order" ASC, "created_at" ASC`,
+    { parent_id: parentId }
+  )
+}
+
+const resolveTrackKeyInput = (rawId: string): string => {
+  return tryResolveCanonicalTrackId(rawId) ?? rawId
+}
+
+const queryPlaylistTrackRows = (scoped: AccountScopedDb, listId: string): PlaylistTrackJoinedRow[] => {
+  return scoped.all<PlaylistTrackJoinedRow>(
+    `SELECT
+       t.*,
+       pt."position" AS "pt_position",
+       pt."added_at" AS "pt_added_at"
+     FROM "playlist_tracks" pt
+     INNER JOIN "tracks" t ON t."track_key" = pt."track_key"
+     WHERE pt."account_id" = @account_id AND pt."playlist_id" = @playlist_id
+     ORDER BY pt."position" ASC, pt."added_at" ASC`,
+    { playlist_id: listId }
+  )
+}
+
+export const getAllUserLists = (): Koda.List.MyAllList => {
+  const scoped = getAccountDb()
+  const systemRows = queryPlaylistsByKind(scoped, true)
+  let defaultList!: Koda.List.MyDefaultListInfo
+  let loveList!: Koda.List.MyLoveListInfo
+  let lastPlayList!: Koda.List.MyLastPlayListInfo
+
+  for (const row of systemRows) {
+    const mapped = rowToMyListInfo(row)
+    if (row.id === LIST_IDS.DEFAULT) defaultList = mapped as Koda.List.MyDefaultListInfo
+    else if (row.id === LIST_IDS.LOVE) loveList = mapped as Koda.List.MyLoveListInfo
+    else if (row.id === LIST_IDS.LAST_PLAYED) lastPlayList = mapped as Koda.List.MyLastPlayListInfo
+  }
+
+  const userList = queryPlaylistsByKind(scoped, false).map((row) => rowToMyListInfo(row) as Koda.List.UserListInfo)
+  return {
+    defaultList,
+    loveList,
+    lastPlayList,
+    userList,
+  }
+}
+
+export const getUserListById = (id: string): Koda.List.UserListInfo | undefined => {
+  const scoped = getAccountDb()
+  const row = scoped.get<PlaylistRow>(
+    `SELECT
+       p."id", p."kind", p."parent_id", p."name", p."description", p."cover_url",
+       p."sort_order", p."play_count", p."sync_json", p."created_at", p."updated_at",
+       COUNT(pt."track_key") AS "song_count"
+     FROM "playlists" p
+     LEFT JOIN "playlist_tracks" pt
+       ON pt."account_id" = p."account_id" AND pt."playlist_id" = p."id"
+     WHERE p."account_id" = @account_id AND p."id" = @id AND p."kind" <> 'system'
+     GROUP BY p."account_id", p."id"`,
+    { id }
+  )
+  return row ? (rowToMyListInfo(row) as Koda.List.UserListInfo) : undefined
+}
+
 export const getUserLists = (parentId: Koda.List.ParentId): Koda.List.UserListInfo[] => {
-  const state = initListInfo()
-  return filterUserLists(state, parentId)
+  return getAllUserLists().userList.filter((l) => l.parentId === parentId)
 }
 
-/**
- * 批量创建列表
- * @param position 列表位置
- * @param lists 列表信息
- */
-export const createUserLists = (position: number, lists: Koda.List.UserListInfo[]) => {
+export const createUserLists = (position: number, lists: Koda.List.UserListInfo[]): void => {
   if (!lists.length) return
-  const state = initListInfo()
-  const parentId = lists[0].parentId
-  const userLists = filterUserLists(state, parentId)
-  if (position < 0 || position >= userLists.length) {
-    // 如果是最末尾，那么取最后一个列表的原始位置 + 1 作为新列表的原始位置，否则新列表的原始位置为 position
-    // 因为原始 pos 可能比 userLists.length 大，所以不能直接用 userLists.length 作为新列表的原始位置
-    const order = userLists.length ? (state.rawPoss.get(userLists.at(-1)!.id) ?? userLists.length) + 1 : 0
-    const newLists = toDBListInfo(lists, order)
-    inertUserLists(parentId, newLists)
-  } else {
-    const newUserLists = toDBListInfo(userLists)
-    arrPushByPosition(newUserLists, toDBListInfo(lists), position)
-    newUserLists.forEach((list, index) => {
-      list.position = index
-    })
-    inertUserLists(parentId, newUserLists, true)
-  }
-  initUserList(true)
-}
-
-const getAllSubListIds = (state: MusicLibraryState, id: NonNullable<UserListInfo['parent_id']>) => {
-  const queue = filterUserLists(state, id).map((l) => l.id)
-  const ids = [...queue]
-  while (queue.length) {
-    filterUserLists(state, queue.shift()!).forEach((l) => {
-      const subId = l.id
-      ids.push(subId)
-      queue.push(subId)
-    })
-  }
-  return ids
-}
-/**
- * 批量删除列表
- * @param ids 列表ids
- */
-export const removeUserLists = (ids: string[]) => {
-  const state = initListInfo()
-  const subIds = ids.map((id) => getAllSubListIds(state, id)).flat()
-  const allIds = [...ids, ...subIds]
-  deleteUserLists(allIds)
-  for (const id of allIds) if (state.musicLists.has(id)) state.musicLists.delete(id)
-  initUserList(true)
-}
-
-/**
- * 批量更新列表信息
- * @param lists 列表信息
- */
-export const updateUserLists = (lists: Koda.List.MyListInfo[]) => {
-  const dbList: UserListInfo[] = toDBListInfo(lists, 0)
-  updateUserListsFromDB(dbList)
-  initListInfo(true)
-}
-
-/**
- * 批量移动列表
- * @param id 新列表id
- * @param position 位置
- * @param ids 列表ids
- */
-export const moveUserList = (toId: UserListInfo['parent_id'], position: number, ids: string[]) => {
-  const state = initListInfo()
-  const targetInfo = state.userLists.find((l) => l.id == toId)
-  if (!targetInfo) throw new Error('to id not found')
-
-  const targetList = filterUserLists(state, toId)
-
-  const updateLists: Koda.List.UserListInfo[] = []
+  const scoped = getAccountDb()
+  const parentId = lists[0].parentId ?? null
   const now = Date.now()
-  let count = 0
-  const step = 1 / state.userLists.length
-  for (const info of state.userLists) {
-    const idx = ids.indexOf(info.id)
-    if (idx < 0) continue
-    ids.splice(idx, 1)
-    info.parentId = toId
-    info.meta.posTime = now + count++ * step
-    updateLists.push(info)
-  }
 
-  position = Math.min(targetList.length, position)
+  scoped.transaction(() => {
+    const siblings = querySiblingPlaylists(scoped, parentId)
+    const insertIdx = position < 0 || position >= siblings.length ? siblings.length : position
+    const prev = insertIdx > 0 ? siblings[insertIdx - 1].sort_order : null
+    const next = insertIdx < siblings.length ? siblings[insertIdx].sort_order : null
+    const computed = computeBatchInsertPositions(prev, next, lists.length)
 
-  arrPushByPosition(targetList, updateLists, position)
-  inertUserLists(toId, toDBListInfo(targetList), true)
-  initListInfo(true)
-}
-
-/**
- * 批量更新列表位置
- * @param position 列表位置
- * @param ids 列表ids
- */
-export const updateUserListsPosition = (position: number, ids: string[]) => {
-  if (!ids.length) return
-  const state = initListInfo()
-  const id = ids[0]
-  const targetInfo = state.userLists.find((l) => l.id == id)
-  if (!targetInfo) throw new Error(`${id} not found`)
-  let targetLists = filterUserLists(state, targetInfo.parentId)
-  const map = new Map<string, Koda.List.UserListInfo>()
-  for (const item of targetLists) map.set(item.id, item)
-  const updateLists: Koda.List.UserListInfo[] = []
-
-  const now = Date.now()
-  let i = 0
-  const step = 1 / ids.length
-  for (const listId of ids) {
-    const target = map.get(listId)
-    if (!target) continue
-    target.meta.posTime = now + i++ * step
-    updateLists.push(target)
-    map.delete(listId)
-  }
-
-  targetLists = targetLists.filter((l) => map.has(l.id))
-  position = Math.min(targetLists.length, position)
-
-  arrPushByPosition(targetLists, updateLists, position)
-  inertUserLists(targetInfo.parentId, toDBListInfo(targetLists), true)
-  overwriteUserList(state, targetInfo.parentId, targetLists)
-}
-
-/**
- * 根据列表ID获取列表内歌曲
- * @param listId 列表ID
- * @returns 列表内歌曲
- */
-export const getListMusics = (listId: string): Koda.Music.MusicInfo[] => {
-  const state = getState()
-  let targetList: Koda.Music.MusicInfo[] | undefined = state.musicLists.get(listId)
-  if (targetList == null) {
-    targetList = queryMusicInfoByListId(listId)
-      .filter((info) => info.is_local == 0)
-      .map((info) => {
-        return {
-          id: info.id,
-          name: info.name,
-          singer: info.singer,
-          interval: info.interval,
-          meta: JSON.parse(info.meta),
+    const insertOne = (list: Koda.List.UserListInfo, sortOrder: number) => {
+      const meta = list.meta as Partial<Koda.List.UserListInfoBaseMeta> | undefined
+      scoped.run(
+        `INSERT INTO "playlists" (
+           "account_id", "id", "kind", "parent_id", "name", "description", "cover_url",
+           "sort_order", "play_count", "sync_json", "created_at", "updated_at"
+         ) VALUES (
+           @account_id, @id, @kind, @parent_id, @name, @description, @cover_url,
+           @sort_order, @play_count, @sync_json, @created_at, @updated_at
+         )
+         ON CONFLICT("account_id", "id") DO UPDATE SET
+           "parent_id" = excluded."parent_id",
+           "name" = excluded."name",
+           "description" = excluded."description",
+           "cover_url" = excluded."cover_url",
+           "sort_order" = excluded."sort_order",
+           "sync_json" = excluded."sync_json",
+           "updated_at" = excluded."updated_at"`,
+        {
+          id: list.id,
+          kind: mapLegacyTypeToKind(list.type),
+          parent_id: list.parentId ?? null,
+          name: list.name,
+          description: meta?.desc ?? '',
+          cover_url: meta?.pic || null,
+          sort_order: sortOrder,
+          play_count: meta?.playCount ?? 0,
+          sync_json: extractSyncJson(list),
+          created_at: meta?.createTime ?? now,
+          updated_at: meta?.updateTime ?? now,
         }
-      })
-    state.musicLists.set(listId, targetList)
+      )
+    }
+
+    if (!computed.needsRebalance) {
+      for (let i = 0; i < lists.length; i++) {
+        insertOne(lists[i], computed.positions[i])
+      }
+      return
+    }
+
+    for (let i = 0; i < lists.length; i++) {
+      insertOne(lists[i], 0)
+    }
+    const mergedIds = [
+      ...siblings.slice(0, insertIdx).map((s) => s.id),
+      ...lists.map((l) => l.id),
+      ...siblings.slice(insertIdx).map((s) => s.id),
+    ]
+    rebalancePlaylistsOrder(scoped, parentId, mergedIds)
+  })
+}
+
+export const removeUserLists = (ids: string[]): void => {
+  if (!ids.length) return
+  const scoped = getAccountDb()
+  scoped.transaction(() => {
+    const allUserLists = scoped.all<{ id: string; parent_id: string | null }>(
+      `SELECT "id", "parent_id" FROM "playlists"
+       WHERE "account_id" = @account_id AND "kind" <> 'system'`
+    )
+    const toDelete = new Set<string>(ids)
+    const queue = [...ids]
+    while (queue.length > 0) {
+      const current = queue.shift()!
+      for (const row of allUserLists) {
+        if (row.parent_id === current && !toDelete.has(row.id)) {
+          toDelete.add(row.id)
+          queue.push(row.id)
+        }
+      }
+    }
+    // ON DELETE CASCADE on playlist_tracks deletes all entries cleanly without touching shared tracks!
+    for (const id of toDelete) {
+      scoped.run(
+        `DELETE FROM "playlists"
+         WHERE "account_id" = @account_id AND "id" = @id AND "kind" <> 'system'`,
+        { id }
+      )
+    }
+  })
+}
+
+export const updateUserLists = (lists: Koda.List.MyListInfo[]): void => {
+  if (!lists.length) return
+  const scoped = getAccountDb()
+  const now = Date.now()
+  scoped.transaction(() => {
+    for (const list of lists) {
+      const meta = list.meta as Partial<Koda.List.UserListInfoBaseMeta> | undefined
+      scoped.run(
+        `UPDATE "playlists"
+         SET "name" = @name,
+             "description" = @description,
+             "cover_url" = @cover_url,
+             "play_count" = @play_count,
+             "sync_json" = @sync_json,
+             "updated_at" = @updated_at
+         WHERE "account_id" = @account_id AND "id" = @id`,
+        {
+          id: list.id,
+          name: list.name,
+          description: meta?.desc ?? '',
+          cover_url: meta?.pic || null,
+          play_count: meta?.playCount ?? 0,
+          sync_json: extractSyncJson(list),
+          updated_at: meta?.updateTime ?? now,
+        }
+      )
+    }
+  })
+}
+
+export const moveUserList = (toId: string | null, position: number, ids: string[]): void => {
+  if (!ids.length) return
+  const scoped = getAccountDb()
+  if (toId !== null) {
+    const exists = scoped.get<{ id: string }>(
+      `SELECT "id" FROM "playlists"
+       WHERE "account_id" = @account_id AND "id" = @id AND "kind" <> 'system'`,
+      { id: toId }
+    )
+    if (!exists) throw new Error('to id not found')
   }
 
-  return targetList
+  scoped.transaction(() => {
+    const movingSet = new Set(ids)
+    const siblings = querySiblingPlaylists(scoped, toId).filter((s) => !movingSet.has(s.id))
+    const insertIdx = Math.max(0, Math.min(siblings.length, position))
+    const prev = insertIdx > 0 ? siblings[insertIdx - 1].sort_order : null
+    const next = insertIdx < siblings.length ? siblings[insertIdx].sort_order : null
+    const computed = computeBatchInsertPositions(prev, next, ids.length)
+
+    if (!computed.needsRebalance) {
+      for (let i = 0; i < ids.length; i++) {
+        scoped.run(
+          `UPDATE "playlists"
+           SET "parent_id" = @parent_id, "sort_order" = @sort_order, "updated_at" = @updated_at
+           WHERE "account_id" = @account_id AND "id" = @id AND "kind" <> 'system'`,
+          { parent_id: toId, sort_order: computed.positions[i], updated_at: Date.now(), id: ids[i] }
+        )
+      }
+      return
+    }
+
+    const mergedIds = [
+      ...siblings.slice(0, insertIdx).map((s) => s.id),
+      ...ids,
+      ...siblings.slice(insertIdx).map((s) => s.id),
+    ]
+    rebalancePlaylistsOrder(scoped, toId, mergedIds)
+  })
 }
 
-const updateSongCount = (listId: string, count: number) => {
-  initUserList()
-  const targetListInfo = getAllListInfo().find((l) => l.id == listId)
-  if (targetListInfo) targetListInfo.meta.songCount = count
+export const updateUserListsPosition = (position: number, ids: string[]): void => {
+  if (!ids.length) return
+  const scoped = getAccountDb()
+  const first = scoped.get<{ parent_id: string | null }>(
+    `SELECT "parent_id" FROM "playlists"
+     WHERE "account_id" = @account_id AND "id" = @id AND "kind" <> 'system'`,
+    { id: ids[0] }
+  )
+  if (!first) throw new Error(`${ids[0]} not found`)
+
+  scoped.transaction(() => {
+    const movingSet = new Set(ids)
+    const siblings = querySiblingPlaylists(scoped, first.parent_id).filter((s) => !movingSet.has(s.id))
+    const insertIdx = Math.max(0, Math.min(siblings.length, position))
+    const prev = insertIdx > 0 ? siblings[insertIdx - 1].sort_order : null
+    const next = insertIdx < siblings.length ? siblings[insertIdx].sort_order : null
+    const computed = computeBatchInsertPositions(prev, next, ids.length)
+
+    if (!computed.needsRebalance) {
+      for (let i = 0; i < ids.length; i++) {
+        scoped.run(
+          `UPDATE "playlists"
+           SET "sort_order" = @sort_order, "updated_at" = @updated_at
+           WHERE "account_id" = @account_id AND "id" = @id AND "kind" <> 'system'`,
+          { sort_order: computed.positions[i], updated_at: Date.now(), id: ids[i] }
+        )
+      }
+      return
+    }
+
+    const mergedIds = [
+      ...siblings.slice(0, insertIdx).map((s) => s.id),
+      ...ids,
+      ...siblings.slice(insertIdx).map((s) => s.id),
+    ]
+    rebalancePlaylistsOrder(scoped, first.parent_id, mergedIds)
+  })
 }
 
-export const getListMusicsByIds = (listId: string, ids: string[]) => {
-  const list = getState().musicLists.get(listId)
-  if (!list) return []
-  const idSet = new Set(ids)
-  return list.filter((m) => idSet.has(m.id))
+export const getListMusics = (listId: string): Koda.Music.MusicInfo[] => {
+  const scoped = getAccountDb()
+  const rows = queryPlaylistTrackRows(scoped, listId)
+  return rows.map((row) => rowToMusicInfo(row, { createTime: row.pt_added_at }))
 }
 
 /**
- * 覆盖列表内的歌曲
- * @param listId 列表id
- * @param musicInfos 歌曲列表
+ * Fixed: directly queries SQLite for the requested track IDs instead of returning `[]` on cold cache.
  */
-export const musicOverwrite = (listId: string, musicInfos: Koda.Music.MusicInfo[]) => {
-  const targetList = getListMusics(listId)
-  overwriteMusicInfo(listId, toDBMusicInfo(musicInfos, listId))
-  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-  if (targetList) {
-    targetList.splice(0, targetList.length)
-    arrPush(targetList, musicInfos)
-    updateSongCount(listId, musicInfos.length)
-  }
+export const getListMusicsByIds = (listId: string, ids: string[]): Koda.Music.MusicInfo[] => {
+  if (!ids.length) return []
+  const scoped = getAccountDb()
+  const canonicalSet = new Set(ids.map((id) => resolveTrackKeyInput(id)))
+  const rows = queryPlaylistTrackRows(scoped, listId)
+  return rows
+    .filter((row) => canonicalSet.has(row.track_key))
+    .map((row) => rowToMusicInfo(row, { createTime: row.pt_added_at }))
 }
 
-/**
- * 批量添加歌曲
- * @param listId 列表id
- * @param musicInfos 添加的歌曲信息
- * @param addMusicLocationType 添加在到列表的位置
- */
+export const musicOverwrite = (listId: string, musicInfos: Koda.Music.MusicInfo[]): void => {
+  const scoped = getAccountDb()
+  const now = Date.now()
+  scoped.transaction(() => {
+    scoped.run(
+      `DELETE FROM "playlist_tracks"
+       WHERE "account_id" = @account_id AND "playlist_id" = @playlist_id`,
+      { playlist_id: listId }
+    )
+    const seen = new Set<string>()
+    const deduped: Array<{ trackKey: string; addedAt: number }> = []
+    for (const info of musicInfos) {
+      const trackKey = upsertTrackFromMusicInfo(info, now)
+      if (seen.has(trackKey)) continue
+      seen.add(trackKey)
+      deduped.push({ trackKey, addedAt: info.meta?.createTime || now })
+    }
+    const positions = generateRebalancedPositions(deduped.length, SPARSE_POSITION_STEP)
+    for (let i = 0; i < deduped.length; i++) {
+      scoped.run(
+        `INSERT INTO "playlist_tracks" ("account_id", "playlist_id", "track_key", "position", "added_at")
+         VALUES (@account_id, @playlist_id, @track_key, @position, @added_at)`,
+        {
+          playlist_id: listId,
+          track_key: deduped[i].trackKey,
+          position: positions[i],
+          added_at: deduped[i].addedAt,
+        }
+      )
+    }
+  })
+}
+
+const insertTracksIntoPlaylistTx = (
+  scoped: AccountScopedDb,
+  listId: string,
+  musicInfos: ReadonlyArray<Koda.Music.MusicInfo>,
+  location: Koda.AddMusicLocationType,
+  now: number
+): void => {
+  if (!musicInfos.length) return
+  const existingRows = scoped.all<PositionKeyRow>(
+    `SELECT "track_key", "position" FROM "playlist_tracks"
+     WHERE "account_id" = @account_id AND "playlist_id" = @playlist_id
+     ORDER BY "position" ASC, "added_at" ASC`,
+    { playlist_id: listId }
+  )
+  const existingSet = new Set(existingRows.map((r) => r.track_key))
+  const toInsert: Array<{ trackKey: string; addedAt: number }> = []
+  for (const info of musicInfos) {
+    const trackKey = upsertTrackFromMusicInfo(info, now)
+    if (existingSet.has(trackKey)) continue
+    existingSet.add(trackKey)
+    toInsert.push({ trackKey, addedAt: info.meta?.createTime || now })
+  }
+  if (!toInsert.length) return
+
+  const isTop = location === 'top'
+  const prev = isTop ? null : existingRows.length > 0 ? existingRows[existingRows.length - 1].position : null
+  const next = isTop ? (existingRows.length > 0 ? existingRows[0].position : null) : null
+  const computed = computeBatchInsertPositions(prev, next, toInsert.length)
+
+  if (!computed.needsRebalance) {
+    for (let i = 0; i < toInsert.length; i++) {
+      scoped.run(
+        `INSERT INTO "playlist_tracks" ("account_id", "playlist_id", "track_key", "position", "added_at")
+         VALUES (@account_id, @playlist_id, @track_key, @position, @added_at)`,
+        {
+          playlist_id: listId,
+          track_key: toInsert[i].trackKey,
+          position: computed.positions[i],
+          added_at: toInsert[i].addedAt,
+        }
+      )
+    }
+    return
+  }
+
+  for (const entry of toInsert) {
+    scoped.run(
+      `INSERT INTO "playlist_tracks" ("account_id", "playlist_id", "track_key", "position", "added_at")
+       VALUES (@account_id, @playlist_id, @track_key, 0, @added_at)`,
+      { playlist_id: listId, track_key: entry.trackKey, added_at: entry.addedAt }
+    )
+  }
+  const orderedKeys = isTop
+    ? [...toInsert.map((e) => e.trackKey), ...existingRows.map((r) => r.track_key)]
+    : [...existingRows.map((r) => r.track_key), ...toInsert.map((e) => e.trackKey)]
+  rebalancePlaylistTracks(scoped, listId, orderedKeys)
+}
+
 export const musicsAdd = (
   listId: string,
   musicInfos: Koda.Music.MusicInfo[],
   addMusicLocationType: Koda.AddMusicLocationType
-) => {
-  const state = initUserList()
-  if (![LIST_IDS.DEFAULT, LIST_IDS.LOVE, LIST_IDS.LAST_PLAYED, ...state.userLists.map((l) => l.id)].includes(listId)) {
+): void => {
+  const scoped = getAccountDb()
+  const exists = scoped.get<{ id: string }>(
+    `SELECT "id" FROM "playlists" WHERE "account_id" = @account_id AND "id" = @id`,
+    { id: listId }
+  )
+  if (!exists) {
     throw new Error(`listId ${listId} not found`)
   }
-  const targetList = getListMusics(listId)
-
-  const set = new Set<string>()
-  for (const item of targetList) set.add(item.id)
-  musicInfos = musicInfos.filter((item) => {
-    if (set.has(item.id)) return false
-    set.add(item.id)
-    return true
+  const now = Date.now()
+  scoped.transaction(() => {
+    insertTracksIntoPlaylistTx(scoped, listId, musicInfos, addMusicLocationType, now)
   })
+}
 
-  switch (addMusicLocationType) {
-    case 'top':
-      insertMusicInfoListAndRefreshOrder(
-        toDBMusicInfo(musicInfos, listId),
-        listId,
-        toDBMusicInfo(targetList, listId, musicInfos.length)
+export const musicsRemove = (listId: string, ids: string[]): void => {
+  if (!ids.length) return
+  const scoped = getAccountDb()
+  scoped.transaction(() => {
+    for (const rawId of ids) {
+      const trackKey = resolveTrackKeyInput(rawId)
+      scoped.run(
+        `DELETE FROM "playlist_tracks"
+         WHERE "account_id" = @account_id AND "playlist_id" = @playlist_id AND "track_key" = @track_key`,
+        { playlist_id: listId, track_key: trackKey }
       )
-      arrUnshift(targetList, musicInfos)
-      break
-    case 'bottom':
-    // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check, no-fallthrough
-    default: {
-      // 如果是添加到最后，那么取最后一个歌曲的原始位置 + 1 作为新歌曲的原始位置，否则新歌曲的原始位置为 position
-      // 因为原始 pos 可能比 targetList.length 大，所以不能直接用 targetList.length 作为新歌曲的原始位置
-      const order = targetList.length ? (getMusicInfoOrder(listId, targetList.at(-1)!.id)?.order ?? targetList.length) + 1 : 0
-      insertMusicInfoList(toDBMusicInfo(musicInfos, listId, order))
-      arrPush(targetList, musicInfos)
-      break
     }
-  }
-  updateSongCount(listId, targetList.length)
+  })
 }
 
-/**
- * 批量删除歌曲
- * @param listId 列表Id
- * @param ids 要删除歌曲的id
- */
-export const musicsRemove = (listId: string, ids: string[]) => {
-  const state = getState()
-  const targetList = getListMusics(listId)
-  if (!targetList.length) return
-  removeMusicInfos(listId, ids)
-  const idsSet = new Set<string>(ids)
-  const newList = targetList.filter((mInfo) => !idsSet.has(mInfo.id))
-  state.musicLists.set(listId, newList)
-  updateSongCount(listId, newList.length)
-}
-
-/**
- * 批量移动歌曲
- * @param fromId 源列表id
- * @param toId 目标列表id
- * @param musicInfos 添加的歌曲信息
- * @param addMusicLocationType 添加在到列表的位置
- */
 export const musicsMove = (
   fromId: string,
   toId: string,
   musicInfos: Koda.Music.MusicInfo[],
   addMusicLocationType: Koda.AddMusicLocationType
-) => {
-  // moving within the same list is not a move, and the dedup below would strip
-  // the entries while the removal still runs, deleting them instead
-  if (fromId == toId) return
-  const state = getState()
-  const fromList = getListMusics(fromId)
-  const toList = getListMusics(toId)
-
-  const ids = musicInfos.map((musicInfo) => musicInfo.id)
-
-  let listSet = new Set<string>()
-  for (const item of toList) listSet.add(item.id)
-  musicInfos = musicInfos.filter((item) => {
-    if (listSet.has(item.id)) return false
-    listSet.add(item.id)
-    return true
-  })
-
-  switch (addMusicLocationType) {
-    case 'top':
-      moveMusicInfoAndRefreshOrder(
-        fromId,
-        ids,
-        toId,
-        toDBMusicInfo(musicInfos, toId),
-        toDBMusicInfo(toList, toId, musicInfos.length)
-      )
-      arrUnshift(toList, musicInfos)
-      break
-    case 'bottom':
-    // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check, no-fallthrough
-    default: {
-      // 如果是添加到最后，那么取最后一个歌曲的原始位置 + 1 作为新歌曲的原始位置，否则新歌曲的原始位置为 position
-      // 因为原始 pos 可能比 targetList.length 大，所以不能直接用 targetList.length 作为新歌曲的原始位置
-      const order = toList.length ? (getMusicInfoOrder(toId, toList.at(-1)!.id)?.order ?? toList.length) + 1 : 0
-      moveMusicInfo(fromId, ids, toDBMusicInfo(musicInfos, toId, order))
-      arrPush(toList, musicInfos)
-      break
-    }
-  }
-
-  listSet = new Set<string>(ids)
-  const newFromList = fromList.filter((mInfo) => !listSet.has(mInfo.id))
-  state.musicLists.set(fromId, newFromList)
-  updateSongCount(fromId, newFromList.length)
-  updateSongCount(toId, toList.length)
-}
-
-/**
- * 批量更新歌曲信息
- * @param musicInfos 歌曲&列表信息
- */
-export const musicsUpdate = (musicInfos: Koda.IPCList.ListActionMusicUpdate) => {
-  const state = getState()
-  updateMusicInfos(
-    musicInfos.map(({ id, musicInfo }) => {
-      return {
-        id: musicInfo.id,
-        interval: musicInfo.interval,
-        is_local: 0,
-        list_id: id,
-        name: musicInfo.name,
-        singer: musicInfo.singer,
-        meta: JSON.stringify(musicInfo.meta),
-        order: 0,
-      } satisfies MusicInfo
-    })
-  )
-  for (const { id, musicInfo } of musicInfos) {
-    const targetList = state.musicLists.get(id)
-    if (targetList == null) continue
-    const targetMusic = targetList.find((item) => item.id == musicInfo.id)
-    if (!targetMusic) continue
-    targetMusic.name = musicInfo.name
-    targetMusic.singer = musicInfo.singer
-    targetMusic.interval = musicInfo.interval
-    targetMusic.meta = musicInfo.meta
-  }
-}
-export const musicsUpdateLastPlayedList = (musicInfos: Koda.IPCList.ListActionMusicUpdate) => {
-  const notLastPlayedListInfos: Koda.IPCList.ListActionMusicUpdate = []
-  const lastPlayedListMusicIds = new Map<string, boolean | undefined>()
-  const list = getListMusics(LIST_IDS.LAST_PLAYED)
-  for (const musicInfo of list) lastPlayedListMusicIds.set(musicInfo.id, musicInfo.meta.unparsed)
-  for (const info of musicInfos) {
-    if (
-      info.id !== LIST_IDS.LAST_PLAYED &&
-      lastPlayedListMusicIds.has(info.musicInfo.id) &&
-      lastPlayedListMusicIds.get(info.musicInfo.id)
-    ) {
-      notLastPlayedListInfos.push({
-        musicInfo: info.musicInfo,
-        id: LIST_IDS.LAST_PLAYED,
-      })
-    }
-  }
-  if (notLastPlayedListInfos.length) musicsUpdate(notLastPlayedListInfos)
-  return notLastPlayedListInfos
-}
-
-/**
- * 更新歌曲图片
- * @param listId 列表Id
- * @param musicId 歌曲Id
- * @param picUrl 图片Url
- */
-export const musicPicUpdate = (listId: string, musicId: string, picUrl: string) => {
-  const state = getState()
-  let targetList = state.musicLists.get(listId)
-  if (!targetList) {
-    targetList = getListMusics(listId)
-    state.musicLists.set(listId, targetList)
-  }
-  const musicInfo = targetList.find((item) => item.id == musicId)
-  if (!musicInfo) return
-  musicInfo.meta.picUrl = picUrl
-  musicsUpdate([{ id: listId, musicInfo }])
-  return musicInfo
-}
-
-/**
- * 更新歌曲基本信息
- * @param musicInfos 歌曲&列表信息
- */
-export const musicBaseInfosUpdate = (listId: string, musicInfos: Koda.Music.MusicInfo[]) => {
-  const state = getState()
-  let targetList = state.musicLists.get(listId)
-  if (!targetList) {
-    targetList = getListMusics(listId)
-    state.musicLists.set(listId, targetList)
-  }
-  const infosMap = new Map<string, Koda.Music.MusicInfo>()
-  for (const item of musicInfos) infosMap.set(item.id, item)
-  const updatedInfos: Koda.Music.MusicInfo[] = []
-  for (const targetInfo of targetList) {
-    const musicInfo = infosMap.get(targetInfo.id)
-    if (musicInfo) {
-      musicInfo.meta.picUrl ||= targetInfo.meta.picUrl
-      updatedInfos.push(musicInfo)
-    }
-  }
-  musicsUpdate(updatedInfos.map((musicInfo) => ({ id: listId, musicInfo })))
-  return updatedInfos
-}
-
-/**
- * 清空列表内的歌曲
- * @param listId 列表Id
- */
-export const musicsClear = (ids: string[]) => {
-  const state = getState()
-  removeMusicInfoByListId(ids)
-  for (const id of ids) {
-    const targetList = state.musicLists.get(id)
-    if (!targetList) continue
-    targetList.splice(0, targetList.length)
-    updateSongCount(id, 0)
-  }
-}
-
-/**
- * 批量更新歌曲位置
- * @param listId 列表id
- * @param position 新位置
- * @param ids 要更新位置的歌曲id
- */
-export const musicsPositionUpdate = (listId: string, position: number, ids: string[]) => {
-  const state = getState()
-  const targetList = getListMusics(listId)
-  if (!targetList.length) return
-
-  let newTargetList = [...targetList]
-
-  const infos: Koda.Music.MusicInfo[] = []
-  const map = new Map<string, Koda.Music.MusicInfo>()
-  for (const item of newTargetList) map.set(item.id, item)
+): void => {
+  if (fromId === toId || !musicInfos.length) return
+  const scoped = getAccountDb()
   const now = Date.now()
-  let i = 0
-  const step = 1 / ids.length
-  for (const id of ids) {
-    const target = map.get(id)
-    if (!target) continue
-    target.meta.posTime = now + i++ * step
-    infos.push(target)
-    map.delete(id)
-  }
-  newTargetList = newTargetList.filter((mInfo) => map.has(mInfo.id))
-  arrPushByPosition(newTargetList, infos, Math.min(position, newTargetList.length))
-
-  updateMusicInfoOrder(
-    listId,
-    newTargetList.map((info, index) => {
-      return {
-        list_id: listId,
-        music_id: info.id,
-        order: index,
-      } satisfies MusicInfoOrder
-    })
-  )
-  updateMusicInfos(toDBMusicInfo(infos, listId))
-  state.musicLists.set(listId, newTargetList)
+  scoped.transaction(() => {
+    for (const info of musicInfos) {
+      const trackKey = resolveTrackKeyInput(info.id)
+      scoped.run(
+        `DELETE FROM "playlist_tracks"
+         WHERE "account_id" = @account_id AND "playlist_id" = @playlist_id AND "track_key" = @track_key`,
+        { playlist_id: fromId, track_key: trackKey }
+      )
+    }
+    insertTracksIntoPlaylistTx(scoped, toId, musicInfos, addMusicLocationType, now)
+  })
 }
 
-/**
- * 覆盖所有列表数据
- * @param myListData 完整列表数据
- */
-export const listDataOverwrite = (myListData: Koda.List.ListDataFull) => {
-  const state = initListInfo()
-  const dbLists: UserListInfo[] = []
-  const listData = { ...myListData }
+export const musicsUpdate = (musicInfos: Koda.IPCList.ListActionMusicUpdate): void => {
+  if (!musicInfos.length) return
+  const scoped = getAccountDb()
+  const now = Date.now()
+  scoped.transaction(() => {
+    for (const { musicInfo } of musicInfos) {
+      upsertTrackFromMusicInfo(musicInfo, now)
+    }
+  })
+}
 
-  const dbMusicInfos: MusicInfo[] = [
-    ...toDBMusicInfo(listData.defaultList.list, LIST_IDS.DEFAULT),
-    ...toDBMusicInfo(listData.loveList.list, LIST_IDS.LOVE),
-    ...queryMusicInfoByListId(LIST_IDS.LAST_PLAYED),
-  ]
-  const idxMap = new Map<string | null, number>()
-  for (const { list, ...listInfo } of listData.userList) {
-    let idx = idxMap.get(listInfo.parentId) ?? -1
-    idx++
-    idxMap.set(listInfo.parentId, idx)
-    dbLists.push({
-      id: listInfo.id,
-      name: listInfo.name,
-      parent_id: listInfo.parentId,
-      type: listInfo.type,
-      position: idx,
-      meta: JSON.stringify(listInfo.meta),
-    } satisfies UserListInfo)
-    arrPush(dbMusicInfos, toDBMusicInfo(list, listInfo.id))
-  }
-  overwriteListData(dbLists, dbMusicInfos)
-  updateUserListsFromDB(
-    toDBListInfo(
-      [listData.defaultList, listData.loveList].map(({ list, ...listInfo }) => {
-        return listInfo
-      })
+export const musicsUpdateLastPlayedList = (
+  musicInfos: Koda.IPCList.ListActionMusicUpdate
+): Koda.IPCList.ListActionMusicUpdate => {
+  // With canonical shared `tracks`, updating tracks once automatically updates all playlists including LAST_PLAYED.
+  musicsUpdate(musicInfos)
+  return []
+}
+
+export const musicPicUpdate = (listId: string, musicId: string, picUrl: string): Koda.Music.MusicInfo | undefined => {
+  const scoped = getAccountDb()
+  const trackKey = resolveTrackKeyInput(musicId)
+  updateTrackCoverUrl(trackKey, picUrl)
+  const row = scoped.get<PlaylistTrackJoinedRow>(
+    `SELECT
+       t.*,
+       pt."position" AS "pt_position",
+       pt."added_at" AS "pt_added_at"
+     FROM "playlist_tracks" pt
+     INNER JOIN "tracks" t ON t."track_key" = pt."track_key"
+     WHERE pt."account_id" = @account_id AND pt."playlist_id" = @playlist_id AND pt."track_key" = @track_key`,
+    { playlist_id: listId, track_key: trackKey }
+  )
+  return row ? rowToMusicInfo(row, { createTime: row.pt_added_at }) : undefined
+}
+
+export const musicBaseInfosUpdate = (listId: string, musicInfos: Koda.Music.MusicInfo[]): Koda.Music.MusicInfo[] => {
+  if (!musicInfos.length) return []
+  const scoped = getAccountDb()
+  const now = Date.now()
+  const updatedKeys: string[] = []
+  scoped.transaction(() => {
+    for (const info of musicInfos) {
+      const trackKey = upsertTrackFromMusicInfo(info, now)
+      updatedKeys.push(trackKey)
+    }
+  })
+  return getListMusicsByIds(listId, updatedKeys)
+}
+
+export const musicsClear = (ids: string[]): void => {
+  if (!ids.length) return
+  const scoped = getAccountDb()
+  scoped.transaction(() => {
+    for (const listId of ids) {
+      scoped.run(
+        `DELETE FROM "playlist_tracks"
+         WHERE "account_id" = @account_id AND "playlist_id" = @playlist_id`,
+        { playlist_id: listId }
+      )
+    }
+  })
+}
+
+export const musicsPositionUpdate = (listId: string, position: number, ids: string[]): void => {
+  if (!ids.length) return
+  const scoped = getAccountDb()
+  scoped.transaction(() => {
+    const allRows = scoped.all<PositionKeyRow>(
+      `SELECT "track_key", "position" FROM "playlist_tracks"
+       WHERE "account_id" = @account_id AND "playlist_id" = @playlist_id
+       ORDER BY "position" ASC, "added_at" ASC`,
+      { playlist_id: listId }
     )
-  )
+    if (!allRows.length) return
 
-  state.musicLists.clear()
-  state.musicLists.set(LIST_IDS.DEFAULT, listData.defaultList.list)
-  state.musicLists.set(LIST_IDS.LOVE, listData.loveList.list)
-  for (const list of listData.userList) state.musicLists.set(list.id, list.list)
+    const existingSet = new Set(allRows.map((r) => r.track_key))
+    const movingKeys: string[] = []
+    const movingSet = new Set<string>()
+    for (const rawId of ids) {
+      const key = resolveTrackKeyInput(rawId)
+      if (existingSet.has(key) && !movingSet.has(key)) {
+        movingKeys.push(key)
+        movingSet.add(key)
+      }
+    }
+    if (!movingKeys.length) return
 
-  initListInfo(true)
+    const remaining = allRows.filter((r) => !movingSet.has(r.track_key))
+    const insertIdx = Math.max(0, Math.min(remaining.length, position))
+    const prev = insertIdx > 0 ? remaining[insertIdx - 1].position : null
+    const next = insertIdx < remaining.length ? remaining[insertIdx].position : null
+    const computed = computeBatchInsertPositions(prev, next, movingKeys.length)
+
+    if (!computed.needsRebalance) {
+      for (let i = 0; i < movingKeys.length; i++) {
+        scoped.run(
+          `UPDATE "playlist_tracks"
+           SET "position" = @position
+           WHERE "account_id" = @account_id AND "playlist_id" = @playlist_id AND "track_key" = @track_key`,
+          { playlist_id: listId, track_key: movingKeys[i], position: computed.positions[i] }
+        )
+      }
+      return
+    }
+
+    const orderedKeys = [
+      ...remaining.slice(0, insertIdx).map((r) => r.track_key),
+      ...movingKeys,
+      ...remaining.slice(insertIdx).map((r) => r.track_key),
+    ]
+    rebalancePlaylistTracks(scoped, listId, orderedKeys)
+  })
 }
 
-/**
- * 检查音乐是否存在列表中
- * @param listId 列表id
- * @param musicInfoId 音乐id
- * @returns
- */
+export const listDataOverwrite = (myListData: Koda.List.ListDataFull): void => {
+  const scoped = getAccountDb()
+  const now = Date.now()
+  scoped.transaction(() => {
+    const lastPlayedRows = scoped.all<PositionKeyRow & { added_at: number }>(
+      `SELECT "track_key", "position", "added_at" FROM "playlist_tracks"
+       WHERE "account_id" = @account_id AND "playlist_id" = @playlist_id
+       ORDER BY "position" ASC`,
+      { playlist_id: LIST_IDS.LAST_PLAYED }
+    )
+
+    scoped.run(
+      `DELETE FROM "playlists" WHERE "account_id" = @account_id AND "kind" <> 'system'`
+    )
+    scoped.run(
+      `DELETE FROM "playlist_tracks" WHERE "account_id" = @account_id AND "playlist_id" <> @last_played`,
+      { last_played: LIST_IDS.LAST_PLAYED }
+    )
+
+    const updateSystemList = (listInfo: Koda.List.MyDefaultListInfo | Koda.List.MyLoveListInfo) => {
+      const meta = listInfo.meta as Partial<Koda.List.UserListInfoBaseMeta> | undefined
+      scoped.run(
+        `UPDATE "playlists"
+         SET "name" = @name, "description" = @description, "cover_url" = @cover_url,
+             "play_count" = @play_count, "updated_at" = @updated_at
+         WHERE "account_id" = @account_id AND "id" = @id`,
+        {
+          id: listInfo.id,
+          name: listInfo.name,
+          description: meta?.desc ?? '',
+          cover_url: meta?.pic || null,
+          play_count: meta?.playCount ?? 0,
+          updated_at: meta?.updateTime ?? now,
+        }
+      )
+    }
+
+    updateSystemList(myListData.defaultList)
+    updateSystemList(myListData.loveList)
+
+    const writeTracks = (playlistId: string, tracks: ReadonlyArray<Koda.Music.MusicInfo>) => {
+      const seen = new Set<string>()
+      const deduped: Array<{ trackKey: string; addedAt: number }> = []
+      for (const info of tracks) {
+        const trackKey = upsertTrackFromMusicInfo(info, now)
+        if (seen.has(trackKey)) continue
+        seen.add(trackKey)
+        deduped.push({ trackKey, addedAt: info.meta?.createTime || now })
+      }
+      const positions = generateRebalancedPositions(deduped.length, SPARSE_POSITION_STEP)
+      for (let i = 0; i < deduped.length; i++) {
+        scoped.run(
+          `INSERT INTO "playlist_tracks" ("account_id", "playlist_id", "track_key", "position", "added_at")
+           VALUES (@account_id, @playlist_id, @track_key, @position, @added_at)`,
+          {
+            playlist_id: playlistId,
+            track_key: deduped[i].trackKey,
+            position: positions[i],
+            added_at: deduped[i].addedAt,
+          }
+        )
+      }
+    }
+
+    writeTracks(LIST_IDS.DEFAULT, myListData.defaultList.list)
+    writeTracks(LIST_IDS.LOVE, myListData.loveList.list)
+
+    const siblingIdx = new Map<string | null, number>()
+    for (const fullList of myListData.userList) {
+      const parentKey = fullList.parentId ?? null
+      const idx = (siblingIdx.get(parentKey) ?? 0) + 1
+      siblingIdx.set(parentKey, idx)
+      const meta = fullList.meta as Partial<Koda.List.UserListInfoBaseMeta> | undefined
+      scoped.run(
+        `INSERT INTO "playlists" (
+           "account_id", "id", "kind", "parent_id", "name", "description", "cover_url",
+           "sort_order", "play_count", "sync_json", "created_at", "updated_at"
+         ) VALUES (
+           @account_id, @id, @kind, @parent_id, @name, @description, @cover_url,
+           @sort_order, @play_count, @sync_json, @created_at, @updated_at
+         )`,
+        {
+          id: fullList.id,
+          kind: mapLegacyTypeToKind(fullList.type),
+          parent_id: parentKey,
+          name: fullList.name,
+          description: meta?.desc ?? '',
+          cover_url: meta?.pic || null,
+          sort_order: idx * SPARSE_POSITION_STEP,
+          play_count: meta?.playCount ?? 0,
+          sync_json: extractSyncJson(fullList),
+          created_at: meta?.createTime ?? now,
+          updated_at: meta?.updateTime ?? now,
+        }
+      )
+      writeTracks(fullList.id, fullList.list)
+    }
+
+    // Preserve lastPlayedRows intact (already untouched above, verify non-empty reference)
+    void lastPlayedRows
+  })
+}
+
 export const checkListExistMusic = (listId: string, musicInfoId: string): boolean => {
-  const musicInfo = queryMusicInfoByListIdAndMusicInfoId(listId, musicInfoId)
-  return musicInfo != null
+  const scoped = getAccountDb()
+  const trackKey = resolveTrackKeyInput(musicInfoId)
+  const row = scoped.get<{ ok: number }>(
+    `SELECT 1 AS ok FROM "playlist_tracks"
+     WHERE "account_id" = @account_id AND "playlist_id" = @playlist_id AND "track_key" = @track_key`,
+    { playlist_id: listId, track_key: trackKey }
+  )
+  return row?.ok === 1
 }
 
-/**
- * 获取所有存在该音乐的列表id
- * @param musicInfoId 音乐id
- * @returns
- */
 export const getMusicExistListIds = (musicInfoId: string): string[] => {
-  const musicInfos = queryMusicInfoByMusicInfoId(musicInfoId)
-  return musicInfos.map((m) => m.list_id)
+  const scoped = getAccountDb()
+  const trackKey = resolveTrackKeyInput(musicInfoId)
+  const rows = scoped.all<{ playlist_id: string }>(
+    `SELECT "playlist_id" FROM "playlist_tracks"
+     WHERE "account_id" = @account_id AND "track_key" = @track_key`,
+    { track_key: trackKey }
+  )
+  return rows.map((r) => r.playlist_id)
 }
 
 export const getListInfos = (ids: string[]): Array<Koda.List.MyListInfo | undefined> => {
-  return ids.map((id) => getAllListInfo().find((l) => l.id == id))
+  const all = getAllUserLists()
+  const byId = new Map<string, Koda.List.MyListInfo>()
+  byId.set(all.defaultList.id, all.defaultList)
+  byId.set(all.loveList.id, all.loveList)
+  byId.set(all.lastPlayList.id, all.lastPlayList)
+  for (const list of all.userList) byId.set(list.id, list)
+  return ids.map((id) => byId.get(id))
 }
 
-export const getListsFirstMusics = (ids: string[]) => {
-  return ids.map((id) => {
-    const list = getListMusics(id)
-    return list.slice(0, 4)
+/**
+ * Direct SQL `LIMIT 4` cover lookup — never loads the entire playlist into memory.
+ */
+export const getListsFirstMusics = (ids: string[]): Koda.Music.MusicInfo[][] => {
+  const scoped = getAccountDb()
+  return ids.map((listId) => {
+    const rows = scoped.all<PlaylistTrackJoinedRow>(
+      `SELECT
+         t.*,
+         pt."position" AS "pt_position",
+         pt."added_at" AS "pt_added_at"
+       FROM "playlist_tracks" pt
+       INNER JOIN "tracks" t ON t."track_key" = pt."track_key"
+       WHERE pt."account_id" = @account_id AND pt."playlist_id" = @playlist_id
+       ORDER BY pt."position" ASC, pt."added_at" ASC
+       LIMIT 4`,
+      { playlist_id: listId }
+    )
+    return rows.map((row) => rowToMusicInfo(row, { createTime: row.pt_added_at }))
   })
 }
 
 export const getAllListData = (): Koda.List.ListDataFull => {
-  const state = initListInfo()
-  initUserList()
-
-  const lists = {
-    defaultList: {
-      ...state.defaultList!,
-      list: getListMusics(LIST_IDS.DEFAULT),
-    },
-    loveList: { ...state.loveList!, list: getListMusics(LIST_IDS.LOVE) },
-    userList: [] as Koda.List.UserListInfoFull[],
-  }
-
-  for (const list of state.userLists) {
-    lists.userList.push({ ...list, list: getListMusics(list.id) })
-  }
-
-  return buildListDataFull(lists)
+  const all = getAllUserLists()
+  return buildListDataFull({
+    defaultList: { ...all.defaultList, list: getListMusics(LIST_IDS.DEFAULT) },
+    loveList: { ...all.loveList, list: getListMusics(LIST_IDS.LOVE) },
+    userList: all.userList.map((list) => ({ ...list, list: getListMusics(list.id) })) as Koda.List.UserListInfoFull[],
+  })
 }
 
-export const getAllListDataMD5 = () => {
+export const getAllListDataMD5 = (): string => {
   return getListDataMD5(getAllListData())
+}
+
+/** Exposed helper for verifying sparse position values in tests. */
+export const getPlaylistTrackPositions = (listId: string): Array<{ trackKey: string; position: number }> => {
+  const scoped = getAccountDb()
+  const rows = scoped.all<PositionKeyRow>(
+    `SELECT "track_key", "position" FROM "playlist_tracks"
+     WHERE "account_id" = @account_id AND "playlist_id" = @playlist_id
+     ORDER BY "position" ASC, "added_at" ASC`,
+    { playlist_id: listId }
+  )
+  return rows.map((r) => ({ trackKey: r.track_key, position: r.position }))
 }

@@ -1,115 +1,151 @@
 import { SPLIT_CHAR } from '@koda/common/constants'
 import { toMD5 } from '@koda/nodejs'
 
-import { inertDislikeList, overwirteDislikeList, queryDislikeList } from './dbHelper'
-import type { DislikeInfo } from './statements'
+import { getAccountDb } from '../../db'
 
-// let dislikeInfo: Koda.Dislike.DislikeInfo
-
-const toDBDislikeInfo = (musicInfos: string[]): DislikeInfo[] => {
-  const list: DislikeInfo[] = []
-  for (const item of musicInfos) {
-    if (!item.trim()) continue
-    list.push({
-      content: item,
-    })
-  }
-  return list
+interface DislikeRuleRow {
+  id: number
+  match_kind: 'track' | 'title' | 'singer'
+  track_name: string | null
+  singer: string | null
+  raw_rule: string
+  created_at: number
 }
 
-const initDislikeList = (): Koda.Dislike.DislikeInfo => {
-  const dislikeInfo = {
-    // musicIds: new Set<string>(),
-    names: new Set<string>(),
-    singerNames: new Set<string>(),
-    musicNames: new Set<string>(),
-    rules: '',
+interface ParsedRule {
+  matchKind: 'track' | 'title' | 'singer'
+  trackName: string | null
+  singer: string | null
+  rawRule: string
+}
+
+const parseRuleLine = (rawLine: string): ParsedRule | null => {
+  const trimmed = rawLine.trim()
+  if (!trimmed) return null
+  const [rawName, rawSinger] = trimmed.split(SPLIT_CHAR.DISLIKE_NAME)
+  const name = rawName ? rawName.toLowerCase().trim() : ''
+  const singer = rawSinger ? rawSinger.toLowerCase().trim() : ''
+  if (name && singer) {
+    return {
+      matchKind: 'track',
+      trackName: name,
+      singer,
+      rawRule: `${name}${SPLIT_CHAR.DISLIKE_NAME}${singer}`,
+    }
   }
-  const list: string[] = []
-  for (const item of queryDislikeList()) {
-    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-    if (!item) continue
-    let [name, singer] = item.content.split(SPLIT_CHAR.DISLIKE_NAME)
-    if (name) {
-      name = name.toLowerCase().trim()
-      if (singer) {
-        singer = singer.toLowerCase().trim()
-        const rule = `${name}${SPLIT_CHAR.DISLIKE_NAME}${singer}`
-        dislikeInfo.names.add(rule)
-        list.push(rule)
-      } else {
-        dislikeInfo.musicNames.add(name)
-        list.push(name)
-      }
-    } else if (singer) {
-      singer = singer.toLowerCase().trim()
-      dislikeInfo.singerNames.add(singer)
-      list.push(`${SPLIT_CHAR.DISLIKE_NAME}${singer}`)
+  if (name) {
+    return {
+      matchKind: 'title',
+      trackName: name,
+      singer: null,
+      rawRule: name,
+    }
+  }
+  if (singer) {
+    return {
+      matchKind: 'singer',
+      trackName: null,
+      singer,
+      rawRule: `${SPLIT_CHAR.DISLIKE_NAME}${singer}`,
+    }
+  }
+  return null
+}
+
+export const queryDislikeRules = (): DislikeRuleRow[] => {
+  return getAccountDb().all<DislikeRuleRow>(
+    `SELECT "id", "match_kind", "track_name", "singer", "raw_rule", "created_at"
+     FROM "dislike_rules"
+     WHERE "account_id" = @account_id
+     ORDER BY "id" ASC`
+  )
+}
+
+export const getDislikeListInfo = (): Koda.Dislike.DislikeInfo => {
+  const rows = queryDislikeRules()
+  const names = new Set<string>()
+  const singerNames = new Set<string>()
+  const musicNames = new Set<string>()
+  const ruleLines: string[] = []
+
+  for (const row of rows) {
+    if (row.match_kind === 'track' && row.track_name && row.singer) {
+      const rule = `${row.track_name}${SPLIT_CHAR.DISLIKE_NAME}${row.singer}`
+      names.add(rule)
+      ruleLines.push(rule)
+    } else if (row.match_kind === 'title' && row.track_name) {
+      musicNames.add(row.track_name)
+      ruleLines.push(row.track_name)
+    } else if (row.match_kind === 'singer' && row.singer) {
+      singerNames.add(row.singer)
+      ruleLines.push(`${SPLIT_CHAR.DISLIKE_NAME}${row.singer}`)
     }
   }
 
-  dislikeInfo.rules = Array.from(new Set(list)).join('\n')
-
   return {
-    names: Array.from(dislikeInfo.names),
-    singerNames: Array.from(dislikeInfo.singerNames),
-    musicNames: Array.from(dislikeInfo.musicNames),
-    rules: dislikeInfo.rules,
+    names: Array.from(names),
+    singerNames: Array.from(singerNames),
+    musicNames: Array.from(musicNames),
+    rules: Array.from(new Set(ruleLines)).join('\n'),
   }
 }
 
-/**
- * 获取不喜欢列表信息
- * @returns 不喜欢列表信息
- */
-export const getDislikeListInfo = (): Koda.Dislike.DislikeInfo => {
-  // if (!dislikeInfo) initDislikeList()
-  return initDislikeList()
-}
-
-/**
- * 获取不喜欢列表规则
- * @returns 不喜欢列表规则
- */
-export const getDislikeRules = () => {
+export const getDislikeRules = (): string => {
   return getDislikeListInfo().rules
 }
 
-/**
- * 获取不喜欢列表规则的MD5值
- * @returns 不喜欢列表规则的MD5值
- */
-export const getDislikeRulesMD5 = () => {
+export const getDislikeRulesMD5 = (): string => {
   return toMD5(getDislikeListInfo().rules)
 }
 
-/**
- * 添加信息
- * @param lists 列表信息
- */
-export const dislikeInfoAdd = async (lists: Koda.Dislike.DislikeMusicInfo[]) => {
-  await inertDislikeList(lists.map((info) => ({ content: `${info.name}${SPLIT_CHAR.DISLIKE_NAME}${info.singer}` })))
+export const dislikeInfoAdd = async (lists: Koda.Dislike.DislikeMusicInfo[]): Promise<void> => {
+  if (!lists.length) return
+  const scoped = getAccountDb()
+  const now = Date.now()
+  scoped.transaction(() => {
+    for (const info of lists) {
+      const parsed = parseRuleLine(`${info.name ?? ''}${SPLIT_CHAR.DISLIKE_NAME}${info.singer ?? ''}`)
+      if (!parsed) continue
+      scoped.run(
+        `INSERT OR IGNORE INTO "dislike_rules" (
+           "account_id", "match_kind", "track_name", "singer", "raw_rule", "created_at"
+         ) VALUES (
+           @account_id, @match_kind, @track_name, @singer, @raw_rule, @created_at
+         )`,
+        {
+          match_kind: parsed.matchKind,
+          track_name: parsed.trackName,
+          singer: parsed.singer,
+          raw_rule: parsed.rawRule,
+          created_at: now,
+        }
+      )
+    }
+  })
 }
 
-/**
- * 覆盖列表信息
- * @param rules 规则信息
- */
-export const dislikeInfoOverwrite = async (rules: string) => {
-  await overwirteDislikeList(toDBDislikeInfo(rules.split('\n')))
+export const dislikeInfoOverwrite = async (rules: string): Promise<void> => {
+  const scoped = getAccountDb()
+  const now = Date.now()
+  scoped.transaction(() => {
+    scoped.run('DELETE FROM "dislike_rules" WHERE "account_id" = @account_id')
+    for (const line of rules.split('\n')) {
+      const parsed = parseRuleLine(line)
+      if (!parsed) continue
+      scoped.run(
+        `INSERT OR IGNORE INTO "dislike_rules" (
+           "account_id", "match_kind", "track_name", "singer", "raw_rule", "created_at"
+         ) VALUES (
+           @account_id, @match_kind, @track_name, @singer, @raw_rule, @created_at
+         )`,
+        {
+          match_kind: parsed.matchKind,
+          track_name: parsed.trackName,
+          singer: parsed.singer,
+          raw_rule: parsed.rawRule,
+          created_at: now,
+        }
+      )
+    }
+  })
 }
-
-// /**
-//  * 删除不喜欢列表
-//  * @param ids 歌曲id
-//  */
-// export const dislikeInfoRemove = (ids: string[]) => {
-//   deleteDislikeList(ids)
-// }
-
-// /**
-//  * 清空不喜欢列表
-//  */
-// export const dislikeInfoClear = () => {
-//   clearDislikeList()
-// }

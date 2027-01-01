@@ -17,11 +17,34 @@ export const createResourcesModule = (host: HostAdapter, deps: ResourcesModuleDe
 
   const initResources = async () => {
     const dataPath = host.getDataPath()
-    void initSourceScoresFn(dataPath)
-    void initRoamEngineFn(dataPath, {
-      getSeedSnapshot: () => host.workers.dbService.getRoamSeedSnapshot(),
-      saveProfile: (profile) => host.workers.dbService.saveRoamProfile(profile),
-    })
+    const db = host.workers.dbService
+    const hasScoreDb = typeof db?.cacheSourceScoreLoadAll === 'function'
+    const hasRoamGraphDb = typeof db?.cacheRoamGraphLoadAll === 'function'
+
+    void initSourceScoresFn(
+      dataPath,
+      hasScoreDb
+        ? {
+            loadAll: () => db.cacheSourceScoreLoadAll(),
+            upsert: (row) => db.cacheSourceScoreUpsert(row),
+            replaceAll: (rows) => db.cacheSourceScoreReplaceAll(rows),
+          }
+        : undefined
+    )
+    void initRoamEngineFn(
+      dataPath,
+      {
+        getSeedSnapshot: () => host.workers.dbService.getRoamSeedSnapshot(),
+        saveProfile: (profile) => host.workers.dbService.saveRoamProfile(profile),
+      },
+      hasRoamGraphDb
+        ? {
+            loadAll: (now) => db.cacheRoamGraphLoadAll(now),
+            upsert: (row) => db.cacheRoamGraphUpsert(row),
+            pruneExpired: (now) => db.cacheRoamGraphPruneExpired(now),
+          }
+        : undefined
+    )
     initResourcesFn(host.workers.extensionService)
   }
 

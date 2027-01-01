@@ -1,15 +1,21 @@
 import { unlink } from 'node:fs/promises'
 import path from 'node:path'
 
-import { DB_NAME } from '@koda/common/constants'
+import { APP_DB_NAME, CACHE_DB_NAME } from '@koda/common/constants'
 
 import { toMD5 } from '.'
 
 export const removeDB = async (dataPath: string) => {
-  const dbPath = path.join(dataPath, DB_NAME)
-  try {
-    await Promise.all([unlink(dbPath), unlink(`${dbPath}-wal`), unlink(`${dbPath}-shm`)])
-  } catch {}
+  const appDbPath = path.join(dataPath, APP_DB_NAME)
+  const cacheDbPath = path.join(dataPath, CACHE_DB_NAME)
+  await Promise.allSettled([
+    unlink(appDbPath),
+    unlink(`${appDbPath}-wal`),
+    unlink(`${appDbPath}-shm`),
+    unlink(cacheDbPath),
+    unlink(`${cacheDbPath}-wal`),
+    unlink(`${cacheDbPath}-shm`),
+  ])
 }
 
 export const getListDataMD5 = (listData: Koda.List.ListDataFull) => {

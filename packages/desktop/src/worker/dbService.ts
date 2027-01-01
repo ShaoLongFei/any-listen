@@ -8,6 +8,7 @@ import { appState } from '@/app'
 // import { log } from '@/shared/log'
 import { i18n } from '@/i18n'
 import { openDirInExplorer } from '@/shared/electron'
+import { bindAccountKvDb } from '@/shared/store'
 
 const initServices = async (dataPath: string) => {
   let nativeBindingPath = './native/better_sqlite3.node'
@@ -17,7 +18,8 @@ const initServices = async (dataPath: string) => {
     dataPath,
     nativeBindingPath,
     appState.machineId,
-    appState.appSetting['backup.backupPath']
+    appState.appSetting['backup.backupPath'],
+    appState.cacheDataPath
   )
   if (dbFileExists === null) {
     const backupPath = path.join(dataPath, `${DB_NAME}.${Date.now()}.bak`)
@@ -30,8 +32,15 @@ const initServices = async (dataPath: string) => {
     })
     await workers.dbService.backupDB(dataPath, nativeBindingPath, backupPath)
     openDirInExplorer(backupPath)
-    await workers.dbService.init(dataPath, nativeBindingPath, appState.machineId, appState.appSetting['backup.backupPath'])
+    await workers.dbService.init(
+      dataPath,
+      nativeBindingPath,
+      appState.machineId,
+      appState.appSetting['backup.backupPath'],
+      appState.cacheDataPath
+    )
   }
+  await bindAccountKvDb(workers.dbService)
 }
 
 export const startDBServiceWorker = async (dataPath: string) => {

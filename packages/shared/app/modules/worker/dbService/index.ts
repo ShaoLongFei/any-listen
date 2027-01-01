@@ -1,17 +1,20 @@
 import { exposeWorker } from '../utils/worker'
 import { breakChangeBackup, setBackupPath } from './backupTask'
-import { init, backupDB, closeAllDBs, getDB, ping, runWithAccount } from './db'
+import { backupDB, closeAllDBs, getDB, init, ping, pruneExpiredCache, runWithAccount } from './db'
 import {
+  account_kv,
+  auth_sessions,
+  cache_stores,
   dislike_list,
-  download,
   download_v2,
   lyric,
   metadata,
   music_library,
-  music_other_source,
   music_url,
   play_count,
   play_list,
+  search_history,
+  tracks,
 } from './modules/index'
 
 const common = {
@@ -21,6 +24,9 @@ const common = {
     closeAllDBs()
   },
   ping: async (): Promise<boolean> => ping(),
+  pruneExpiredCache: async (): Promise<void> => {
+    pruneExpiredCache()
+  },
   breakChangeBackup: async () => {
     await breakChangeBackup(getDB())
   },
@@ -31,16 +37,19 @@ const common = {
 
 const exposedMethods = {
   ...common,
+  ...tracks,
   ...metadata,
   ...play_list,
   ...music_library,
   ...lyric,
   ...music_url,
-  ...music_other_source,
-  ...download,
   ...download_v2,
   ...dislike_list,
   ...play_count,
+  ...account_kv,
+  ...auth_sessions,
+  ...search_history,
+  ...cache_stores,
 }
 
 void exposeWorker<{
@@ -57,13 +66,16 @@ void exposeWorker<{
 })
 
 export type workerDBSeriveTypes = typeof common &
+  typeof tracks &
   typeof metadata &
   typeof play_list &
   typeof music_library &
   typeof lyric &
   typeof music_url &
-  typeof music_other_source &
-  typeof download &
   typeof download_v2 &
   typeof dislike_list &
-  typeof play_count
+  typeof play_count &
+  typeof account_kv &
+  typeof auth_sessions &
+  typeof search_history &
+  typeof cache_stores

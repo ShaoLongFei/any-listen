@@ -1,35 +1,47 @@
+import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
+
+import { writeJsonAtomicSync } from './atomicJson'
 
 export default class Store {
   private readonly filePath: string
   private readonly dirPath: string
   private readonly batch: boolean
-  // eslint-disable-next-line @typescript-eslint/no-unused-private-class-members
   private immediate: NodeJS.Immediate | null = null
   private data: string | Record<string, unknown> | Buffer | Uint8Array | null = null
 
-  private getFormatData() {
-    if (this.data) {
-      if (Buffer.isBuffer(this.data) || this.data instanceof Uint8Array) return this.data
-      if (typeof this.data === 'object') return JSON.stringify(this.data, null, '\t')
-      return this.data
-    }
-    return ''
-  }
   private handleWriteFile() {
-    const tempPath = `${this.filePath}.${Math.random().toString().substring(2, 10)}.temp`
-    try {
-      fs.writeFileSync(tempPath, this.getFormatData())
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
-        fs.mkdirSync(this.dirPath, { recursive: true })
-        fs.writeFileSync(tempPath, this.getFormatData())
-      } else throw err as Error
-    } finally {
-      this.data = null
+    const payload = this.data
+    this.data = null
+    if (payload === null) return
+
+    if (typeof payload === 'object' && !Buffer.isBuffer(payload) && !(payload instanceof Uint8Array)) {
+      writeJsonAtomicSync(this.filePath, payload, { space: '\t' })
+      return
     }
-    fs.renameSync(tempPath, this.filePath)
+
+    fs.mkdirSync(this.dirPath, { recursive: true })
+    const tempPath = `${this.filePath}.${process.pid}.${randomUUID().slice(0, 8)}.tmp`
+    let fd: number | null = null
+    try {
+      fd = fs.openSync(tempPath, 'w', 0o600)
+      fs.writeFileSync(fd, payload)
+      fs.fsyncSync(fd)
+      fs.closeSync(fd)
+      fd = null
+      fs.renameSync(tempPath, this.filePath)
+    } catch (err) {
+      if (fd !== null) {
+        try {
+          fs.closeSync(fd)
+        } catch {}
+      }
+      try {
+        fs.unlinkSync(tempPath)
+      } catch {}
+      throw err
+    }
   }
 
   constructor(filePath: string, batch = false) {

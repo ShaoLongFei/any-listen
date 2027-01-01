@@ -7,6 +7,7 @@ import { parseEnvParams } from '@koda/nodejs/env'
 
 import { setProxyByHost } from '@/app/shared/request'
 import { getCurrentAccountId, runWithAccountContext } from '@/app/shared/accountContext'
+import { hydrateAccountStores } from '@/app/shared/store'
 import { socketEvent } from '@/modules/ipc/event'
 import { logger } from '@/shared/log4js'
 import { checkAndCreateDir, removePath } from '@/shared/utils'
@@ -78,8 +79,10 @@ const listenerAppEvent = () => {
   })
   socketEvent.on('new_socket_inited', (socket) => {
     setImmediate(() => {
-      runWithAccountContext(socket.keyInfo.accountId, () => {
-        appEvent.clientConnected(socket)
+      void hydrateAccountStores(socket.keyInfo.accountId).finally(() => {
+        runWithAccountContext(socket.keyInfo.accountId, () => {
+          appEvent.clientConnected(socket)
+        })
       })
     })
   })

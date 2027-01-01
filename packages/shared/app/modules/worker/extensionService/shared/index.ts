@@ -19,6 +19,7 @@ import {
   renamePath,
   toSha256,
 } from '@koda/nodejs'
+import { writeJsonAtomic } from '@koda/nodejs/atomicJson'
 import { simpleDownload } from '@koda/nodejs/download'
 import { readLastLines } from '@koda/nodejs/logs'
 import { eachMirror } from '@koda/nodejs/mirrorReuqest'
@@ -101,23 +102,22 @@ export const getCompareVersionMessage = (target: string) => {
 let preSetting = ''
 export const saveExtensionsSetting = async (extensions: Koda.Extension.Extension[]) => {
   if (!extensionState.configFilePath) return
-  const setting = JSON.stringify(
-    extensions.map(
-      (ext) =>
-        ({
-          id: ext.id,
-          name: ext.name,
-          enabled: ext.enabled,
-          installedTimestamp: ext.installedTimestamp,
-          updatedTimestamp: ext.updatedTimestamp,
-          removed: ext.removed,
-          official: ext.official,
-        }) satisfies Koda.Extension.Setting
-    )
+  const payload = extensions.map(
+    (ext) =>
+      ({
+        id: ext.id,
+        name: ext.name,
+        enabled: ext.enabled,
+        installedTimestamp: ext.installedTimestamp,
+        updatedTimestamp: ext.updatedTimestamp,
+        removed: ext.removed,
+        official: ext.official,
+      }) satisfies Koda.Extension.Setting
   )
+  const setting = JSON.stringify(payload)
   if (preSetting === setting) return
   preSetting = setting
-  return fs.promises.writeFile(extensionState.configFilePath, setting)
+  return writeJsonAtomic(extensionState.configFilePath, payload)
 }
 
 export const removeExtensions = async (extensions: Koda.Extension.Extension[]) => {

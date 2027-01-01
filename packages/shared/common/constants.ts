@@ -9,7 +9,9 @@ export const DEV_SERVER_PORTS = {
   'view-lyric': 9300,
 } as const
 
-export const DB_NAME = 'anylisten.data.db'
+export const APP_DB_NAME = 'app.db'
+export const CACHE_DB_NAME = 'cache.db'
+export const DB_NAME = APP_DB_NAME
 
 export const SPLIT_CHAR = {
   DISLIKE_NAME: '@',

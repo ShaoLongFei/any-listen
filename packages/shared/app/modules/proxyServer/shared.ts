@@ -37,41 +37,8 @@ export const parseRange = (range?: string, total?: number) => {
   return { start, end }
 }
 
-const LEGACY_SCAN_TTL_MS = 30_000
-let legacyCacheSnapshot: { size: number; count: number; dir: string; scannedAt: number } | null = null
-
-const scanLegacyCache = async (force = false) => {
-  const dir = proxyServerState.cacheDir
-  if (!dir) return { size: 0, count: 0 }
-  const now = Date.now()
-  if (
-    !force &&
-    legacyCacheSnapshot &&
-    legacyCacheSnapshot.dir === dir &&
-    now - legacyCacheSnapshot.scannedAt < LEGACY_SCAN_TTL_MS
-  ) {
-    return { size: legacyCacheSnapshot.size, count: legacyCacheSnapshot.count }
-  }
-  let size = 0
-  let count = 0
-  const files = await fs.readdir(dir).catch(() => [] as string[])
-  for (const file of files) {
-    if (file === 'shared' || file.endsWith(TEMP_FILE_EXT)) continue
-    const filePath = joinPath(dir, file)
-    const stat = await fs.stat(filePath).catch(() => null)
-    if (stat?.isFile()) {
-      size += stat.size
-      count++
-    }
-  }
-  legacyCacheSnapshot = { size, count, dir, scannedAt: now }
-  return { size, count }
-}
-
 export const getCacheSize = async () => {
-  const legacy = await scanLegacyCache()
-  const sharedSize = proxyServerState.sharedCache.getTotalSize()
-  return legacy.size + sharedSize
+  return proxyServerState.sharedCache.getTotalSize()
 }
 
 export interface ResourceCacheDetail {
@@ -85,16 +52,15 @@ export interface ResourceCacheDetail {
 }
 
 export const getResourceCacheDetail = async (): Promise<ResourceCacheDetail> => {
-  const legacy = await scanLegacyCache()
   const items = proxyServerState.sharedCache.listEntries()
   const audioSize = proxyServerState.sharedCache.getTotalSize()
   return {
-    totalSize: legacy.size + audioSize,
+    totalSize: audioSize,
     quotaBytes: proxyServerState.sharedCache.getQuotaBytes(),
     audioSize,
     audioCount: items.length,
-    legacySize: legacy.size,
-    legacyCount: legacy.count,
+    legacySize: 0,
+    legacyCount: 0,
     items,
   }
 }
@@ -104,12 +70,10 @@ export const deleteResourceCacheItem = async (key: string): Promise<boolean> => 
 }
 
 export const clearCache = async () => {
-  legacyCacheSnapshot = null
   const dir = proxyServerState.cacheDir
   if (dir) {
     const files = await fs.readdir(dir).catch(() => [] as string[])
     for (const file of files) {
-      // The shared cache owns its directory, including live writers and readers.
       if (file === 'shared' || file.endsWith(TEMP_FILE_EXT)) continue
       const filePath = joinPath(dir, file)
       const stat = await fs.stat(filePath).catch(() => null)
@@ -125,6 +89,7 @@ export const clearCache = async () => {
 }
 
 export const clearTempFiles = async () => {
+  if (!proxyServerState.cacheDir) return
   const files = await fs.readdir(proxyServerState.cacheDir).catch(() => [])
   for (const file of files) {
     if (!file.endsWith(TEMP_FILE_EXT)) continue

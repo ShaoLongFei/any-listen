@@ -36,6 +36,7 @@ export const tsxTests = [
   'packages/shared/app/modules/resources/winnerCache.test.mjs',
   'packages/shared/app/modules/roam/roam.test.ts',
   'packages/shared/app/utils/boundarySchemas.test.ts',
+  'packages/shared/app/modules/worker/dbService/storageV1.test.ts',
   'packages/shared/app/modules/worker/extensionService/loaderPool.test.cjs',
   'packages/shared/common/trackId.test.ts',
   'packages/shared/domain/domain.test.ts',

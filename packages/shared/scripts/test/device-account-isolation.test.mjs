@@ -7,7 +7,6 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 
-const __filename = fileURLToPath(import.meta.url)
 const repoRoot = fileURLToPath(new URL('../../../../', import.meta.url))
 const dbServiceDir = path.join(repoRoot, 'packages/shared/app/modules/worker/dbService')
 const nativeBindingAbs = path.join(
@@ -21,11 +20,12 @@ const { outputFiles: [bundle] } = await build({
   stdin: {
     resolveDir: dbServiceDir,
     contents: `
-      export { init, runWithAccount } from './db'
+      export { closeAllDBs, init, runWithAccount } from './db'
       export { createUserLists, getAllUserLists } from './modules/music_library'
       export { editedLyricSave, getPlayerLyric, rawLyricSave } from './modules/lyric'
       export { getMusicUrl, musicUrlSave } from './modules/music_url'
       export { dislikeInfoAdd, getDislikeListInfo } from './modules/dislike_list'
+      export { kvGet, kvSet } from './modules/account_kv'
     `,
   },
   plugins: [{
@@ -53,41 +53,60 @@ new Function('exports', 'require', 'module', '__filename', '__dirname', bundle.t
   path.join(dbServiceDir, 'db.ts'),
   dbServiceDir
 )
-const { init, runWithAccount, createUserLists, getAllUserLists, editedLyricSave, getPlayerLyric, rawLyricSave, getMusicUrl, musicUrlSave, dislikeInfoAdd, getDislikeListInfo } = dbMod.exports
+const {
+  closeAllDBs,
+  init,
+  runWithAccount,
+  createUserLists,
+  getAllUserLists,
+  editedLyricSave,
+  getPlayerLyric,
+  rawLyricSave,
+  getMusicUrl,
+  musicUrlSave,
+  dislikeInfoAdd,
+  getDislikeListInfo,
+  kvGet,
+  kvSet,
+} = dbMod.exports
 
-test('isolates playlists, dislikes, and edited lyrics per device while sharing musicUrl and raw lyric caches', async () => {
-  const dataPath = await fs.mkdtemp(path.join(tmpdir(), 'any-listen-acct-'))
+test('isolates playlists, dislikes, edited lyrics, and sound_effect KV per account while sharing musicUrl and raw lyric caches', async () => {
+  const dataPath = await fs.mkdtemp(path.join(tmpdir(), 'any-listen-acct-v1-'))
   try {
     await init(dataPath, nativeBindingRel, 'machine-1')
 
     await runWithAccount('dev_device_alpha_1', async () => {
-      await createUserLists(0, [{ id: 'list_alpha', name: 'Alpha Mix', type: 'general', meta: {} }])
+      createUserLists(0, [{ id: 'list_alpha', name: 'Alpha Mix', type: 'general', parentId: null, meta: {} }])
       await dislikeInfoAdd([{ name: 'SkipSong', singer: 'ArtistA' }])
-      await editedLyricSave('song_shared', { name: 'Song', singer: 'Singer', interval: '03:00', lyric: '[00:00.00]Alpha custom' })
-      await musicUrlSave([{ id: 'song_shared__128k', url: 'https://cdn.example/alpha.mp3' }])
-      await rawLyricSave('song_shared', { name: 'Song', singer: 'Singer', interval: '03:00', lyric: '[00:00.00]Shared raw' })
+      editedLyricSave('wy:8888', { name: 'Song', singer: 'Singer', interval: '03:00', lyric: '[00:00.00]Alpha custom' })
+      kvSet('sound_effect', 'eqPreset', [{ id: 'bass', name: 'Alpha Bass' }])
+      musicUrlSave([{ id: 'wy:8888_128k', url: 'https://cdn.example/alpha.mp3' }])
+      rawLyricSave('wy:8888', { name: 'Song', singer: 'Singer', interval: '03:00', lyric: '[00:00.00]Shared raw' })
     })
 
     await runWithAccount('dev_device_beta_2', async () => {
-      const lists = await getAllUserLists()
+      const lists = getAllUserLists()
       assert.equal(lists.userList.length, 0)
-      const dislike = await getDislikeListInfo()
+      const dislike = getDislikeListInfo()
       assert.equal(dislike.names.length, 0)
       assert.equal(dislike.rules, '')
+      assert.equal(kvGet('sound_effect', 'eqPreset'), null)
 
-      assert.equal(await getMusicUrl('song_shared__128k'), 'https://cdn.example/alpha.mp3')
-      const lrc = await getPlayerLyric('song_shared')
+      assert.equal(getMusicUrl('wy:8888_128k'), 'https://cdn.example/alpha.mp3')
+      const lrc = getPlayerLyric('wy:8888')
       assert.equal(lrc.lyric, '[00:00.00]Shared raw')
     })
 
     await runWithAccount('dev_device_alpha_1', async () => {
-      const lists = await getAllUserLists()
+      const lists = getAllUserLists()
       assert.equal(lists.userList.length, 1)
       assert.equal(lists.userList[0].name, 'Alpha Mix')
-      const lrc = await getPlayerLyric('song_shared')
+      const lrc = getPlayerLyric('wy:8888')
       assert.equal(lrc.lyric, '[00:00.00]Alpha custom')
+      assert.deepEqual(kvGet('sound_effect', 'eqPreset'), [{ id: 'bass', name: 'Alpha Bass' }])
     })
   } finally {
+    closeAllDBs()
     await fs.rm(dataPath, { recursive: true, force: true })
   }
 })

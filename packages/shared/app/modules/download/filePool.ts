@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -26,12 +26,35 @@ export interface ReusableAudioMatch {
   filePath: string
 }
 
+/**
+ * Transactional SQLite `asset_pool_refs` adapter (backed by `app.db`) eliminating
+ * `global-ref-index.json` / `active-accounts.json` Split-Brain in production.
+ */
+export interface AssetPoolRefDbAdapter {
+  retain: (
+    kind: 'audio' | 'cover',
+    fileKey: string,
+    accountScope: string,
+    trackKey?: string,
+    sizeBytes?: number
+  ) => Promise<void> | void
+  release: (
+    kind: 'audio' | 'cover',
+    fileKey: string,
+    accountScope: string
+  ) => Promise<{ hadRef: boolean; remainingCount: number }> | { hadRef: boolean; remainingCount: number }
+  listFileKeysByPrefix?: (kind: 'audio' | 'cover', prefix: string) => Promise<string[]> | string[]
+  listAllRefs: () => Promise<GlobalRefIndex> | GlobalRefIndex
+  getActiveAccounts: () => Promise<string[]> | string[]
+}
+
 const VALID_KINDS = new Set<string>(['audio', 'covers'])
 const LINK_FALLBACK_ERRNO_CODES = new Set(['EXDEV', 'EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'EMLINK'])
 const REF_INDEX_FILENAME = 'global-ref-index.json'
 const ACTIVE_ACCOUNTS_FILENAME = 'active-accounts.json'
 
 const isValidKind = (kind: string): kind is DownloadAssetKind => VALID_KINDS.has(kind)
+const toDbAssetKind = (kind: DownloadAssetKind): 'audio' | 'cover' => (kind === 'audio' ? 'audio' : 'cover')
 
 const isErrnoCode = (err: unknown, code: string): boolean =>
   typeof err === 'object' && err !== null && (err as NodeJS.ErrnoException).code === code
@@ -127,6 +150,7 @@ export class GlobalDownloadFilePool {
   private readonly coversDir: string
   private readonly refIndexPath: string
   private readonly activeAccountsPath: string
+  private readonly refDb?: AssetPoolRefDbAdapter
   private refIndex: { audio: Map<string, Set<string>>; covers: Map<string, Set<string>> } = {
     audio: new Map(),
     covers: new Map(),
@@ -134,12 +158,13 @@ export class GlobalDownloadFilePool {
   private activeAccounts = new Set<string>()
   private mutation: Promise<void> = Promise.resolve()
 
-  constructor(downloadsRootDir: string) {
+  constructor(downloadsRootDir: string, options?: { refDb?: AssetPoolRefDbAdapter }) {
     this.rootDir = path.resolve(downloadsRootDir)
     this.audioDir = path.join(this.rootDir, 'audio')
     this.coversDir = path.join(this.rootDir, 'covers')
     this.refIndexPath = path.join(this.rootDir, REF_INDEX_FILENAME)
     this.activeAccountsPath = path.join(this.rootDir, ACTIVE_ACCOUNTS_FILENAME)
+    this.refDb = options?.refDb
   }
 
   private run<T>(fn: () => Promise<T>): Promise<T> {
@@ -169,33 +194,50 @@ export class GlobalDownloadFilePool {
     }
   }
 
-  private async writeJsonAtomic(filePath: string, data: unknown): Promise<void> {
+  private async writeJsonAtomicLocal(filePath: string, data: unknown): Promise<void> {
     await fs.mkdir(path.dirname(filePath), { recursive: true })
-    const tmpPath = `${filePath}.tmp`
-    await fs.writeFile(tmpPath, JSON.stringify(data), 'utf8')
-    await fs.rename(tmpPath, filePath)
+    const tmpPath = `${filePath}.${process.pid}.${randomUUID().slice(0, 8)}.tmp`
+    try {
+      await fs.writeFile(tmpPath, JSON.stringify(data), 'utf8')
+      await fs.rename(tmpPath, filePath)
+    } catch (err) {
+      await fs.unlink(tmpPath).catch(() => {})
+      throw err
+    }
   }
 
   private async persistRefIndex(): Promise<void> {
+    if (this.refDb) return
     const payload: GlobalRefIndex = {
       audio: serializeRefBucket(this.refIndex.audio),
       covers: serializeRefBucket(this.refIndex.covers),
     }
-    await this.writeJsonAtomic(this.refIndexPath, payload)
+    await this.writeJsonAtomicLocal(this.refIndexPath, payload)
   }
 
   private async persistActiveAccounts(): Promise<void> {
-    await this.writeJsonAtomic(this.activeAccountsPath, [...this.activeAccounts].sort())
+    if (this.refDb) return
+    await this.writeJsonAtomicLocal(this.activeAccountsPath, [...this.activeAccounts].sort())
   }
 
   private async commitRetain(
     kind: DownloadAssetKind,
     fileKey: string,
     accountScope: string,
-    forcePersist: boolean
+    forcePersist: boolean,
+    sizeBytes = 0
   ): Promise<void> {
     const bucket = this.refIndex[kind]
     const prev = bucket.get(fileKey)
+
+    if (this.refDb) {
+      await Promise.resolve(this.refDb.retain(toDbAssetKind(kind), fileKey, accountScope, '', sizeBytes))
+      const next = prev ? new Set(prev) : new Set<string>()
+      next.add(accountScope)
+      bucket.set(fileKey, next)
+      return
+    }
+
     if (prev?.has(accountScope)) {
       if (forcePersist) await this.persistRefIndex()
       return
@@ -216,6 +258,24 @@ export class GlobalDownloadFilePool {
     return this.run(async () => {
       await fs.mkdir(this.audioDir, { recursive: true })
       await fs.mkdir(this.coversDir, { recursive: true })
+
+      if (this.refDb) {
+        try {
+          const [refs, active] = await Promise.all([
+            Promise.resolve(this.refDb.listAllRefs()),
+            Promise.resolve(this.refDb.getActiveAccounts()),
+          ])
+          this.refIndex = {
+            audio: loadRefBucket(refs.audio),
+            covers: loadRefBucket(refs.covers),
+          }
+          this.activeAccounts = new Set(active.filter((item) => typeof item === 'string' && item.trim().length > 0))
+        } catch {
+          this.refIndex = { audio: new Map(), covers: new Map() }
+          this.activeAccounts = new Set()
+        }
+        return
+      }
 
       try {
         const raw = JSON.parse(await fs.readFile(this.refIndexPath, 'utf8')) as Partial<GlobalRefIndex> | null
@@ -291,7 +351,7 @@ export class GlobalDownloadFilePool {
       await fs.mkdir(this.getDir(kind), { recursive: true })
       const targetPath = this.resolvePath(kind, targetFileKey)!
       await moveFileAtomic(tempPath, targetPath)
-      await this.commitRetain(kind, targetFileKey, accountScope, true)
+      await this.commitRetain(kind, targetFileKey, accountScope, true, stat.size)
       return { fileKey: targetFileKey, sizeBytes: stat.size }
     })
   }
@@ -320,7 +380,7 @@ export class GlobalDownloadFilePool {
       await fs.mkdir(this.audioDir, { recursive: true })
       const targetPath = this.resolvePath('audio', targetFileKey)!
       await linkOrCopyAtomic(sharedCacheFilePath, targetPath)
-      await this.commitRetain('audio', targetFileKey, accountScope, true)
+      await this.commitRetain('audio', targetFileKey, accountScope, true, stat.size)
       return { fileKey: targetFileKey, sizeBytes: stat.size }
     })
   }
@@ -335,8 +395,14 @@ export class GlobalDownloadFilePool {
         const q = DOWNLOAD_QUALITIES[i]
         if (qualityRank(q) < minRank) continue
         const prefix = buildAudioFileKey(trackKey, q, 'mp3').split('.')[0]!
-        for (const [fileKey, accounts] of this.refIndex.audio.entries()) {
-          if (accounts.size === 0 || !fileKey.startsWith(`${prefix}.`)) continue
+
+        const candidates: string[] = this.refDb?.listFileKeysByPrefix
+          ? await Promise.resolve(this.refDb.listFileKeysByPrefix('audio', `${prefix}.`))
+          : [...this.refIndex.audio.entries()]
+              .filter(([fileKey, accounts]) => accounts.size > 0 && fileKey.startsWith(`${prefix}.`))
+              .map(([fileKey]) => fileKey)
+
+        for (const fileKey of candidates) {
           const ext = fileKey.slice(prefix.length + 1)
           if (fileKey !== buildAudioFileKey(trackKey, q, ext)) continue
           const filePath = this.resolvePath('audio', fileKey)
@@ -370,6 +436,34 @@ export class GlobalDownloadFilePool {
 
     return this.run(async () => {
       const bucket = this.refIndex[kind]
+
+      if (this.refDb) {
+        const { hadRef, remainingCount } = await Promise.resolve(
+          this.refDb.release(toDbAssetKind(kind), fileKey, accountScope)
+        )
+        const prev = bucket.get(fileKey)
+        if (prev) {
+          const next = new Set(prev)
+          next.delete(accountScope)
+          if (next.size > 0) bucket.set(fileKey, next)
+          else bucket.delete(fileKey)
+        }
+        if (!hadRef || remainingCount > 0) return false
+        const filePath = this.resolvePath(kind, fileKey)!
+        try {
+          await fs.unlink(filePath)
+          return true
+        } catch (err) {
+          if (!isErrnoCode(err, 'ENOENT')) {
+            // Restore ref on unlink failure so subsequent retry can unlink cleanly.
+            await Promise.resolve(this.refDb.retain(toDbAssetKind(kind), fileKey, accountScope, '', 0)).catch(() => {})
+            if (prev) bucket.set(fileKey, prev)
+            throw err
+          }
+          return false
+        }
+      }
+
       const prev = bucket.get(fileKey)
       if (!prev || !prev.has(accountScope)) return false
 
@@ -452,6 +546,7 @@ export class GlobalDownloadFilePool {
         next.delete(accountScope)
       }
       this.activeAccounts = next
+      if (this.refDb) return
       try {
         await this.persistActiveAccounts()
       } catch (err) {

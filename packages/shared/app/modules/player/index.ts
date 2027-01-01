@@ -1,26 +1,8 @@
 import type { DBSeriveTypes } from '../worker/utils'
 import { initPlayerEvent, playerEvent } from './event'
-import { initPlayTimeStore } from './playTimeStore'
 
-// let dbService: DBSeriveTypes
-
-// import { hotKeyState } from './state'
-
-// export const getHotKeyConfig = () => {
-//   return {
-//     local: hotKeyState.config.local,
-//     global: hotKeyState.config.global,
-//   }
-// }
-
-// export const getHotkeyStatus = () => {
-//   return hotKeyState.state
-// }
-
-export const initPlayer = (_dbService: DBSeriveTypes, dataPath: string) => {
-  // dbService = _dbService
+export const initPlayer = (_dbService: DBSeriveTypes, _dataPath?: string) => {
   initPlayerEvent(_dbService)
-  initPlayTimeStore(dataPath)
 }
 
 export const onPlayListAction = (listAction: (action: Koda.IPCPlayer.PlayListAction) => Promise<void>): (() => void) => {
@@ -39,10 +21,7 @@ export const onPlayHistoryListAction = (
   }
 }
 
-export {
-  // hotKeyState,
-  playerEvent,
-}
+export { playerEvent }
 
 export { getPlayInfo, setPlayInfo, setPlayMusic, setPlayTime } from './playInfo'
 export { getPlayMusicInfo, setPlayMusicInfo } from './state'

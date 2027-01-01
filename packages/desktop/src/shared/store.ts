@@ -1,52 +1,39 @@
-import fs from 'node:fs'
-import path from 'node:path'
+import { AccountKvStore, type AccountKvDbBridge, type KvStoreLike } from '@koda/app/modules/storage/accountKvStore'
+import { STORE_NAMES } from '@koda/common/constants'
 
-import Store from '@koda/nodejs/Store'
-// import { writeFileSync } from 'atomically'
-import { app, dialog, shell } from 'electron'
+const DEFAULT_NAMESPACES = [
+  STORE_NAMES.APP_SETTINGS,
+  STORE_NAMES.DATA,
+  STORE_NAMES.LIST_SCROLL_POSITION,
+  STORE_NAMES.HOTKEY,
+  STORE_NAMES.SOUND_EFFECT,
+] as const
 
-import { appState } from '@/app/state'
-import { log } from '@/shared/log'
+const stores = new Map<string, AccountKvStore>()
+let activeDbBridge: AccountKvDbBridge | null = null
 
-const stores = new Map<string, Store>()
+export const bindAccountKvDb = async (dbBridge: AccountKvDbBridge): Promise<void> => {
+  activeDbBridge = dbBridge
+  for (const name of DEFAULT_NAMESPACES) {
+    getStore(name)
+  }
+  await Promise.all([...stores.values()].map((store) => store.hydrate().catch(() => {})))
+}
 
-/**
- * 获取 Store 对象
- * @param name store 名
- * @param isIgnoredError 是否忽略错误
- * @param isShowErrorAlert=true 是否显示错误弹窗
- * @returns Store
- */
-export const getStore = (name: string, isIgnoredError = true, isShowErrorAlert = true): Store => {
-  if (stores.has(name)) return stores.get(name)!
-  let store: Store
-  const storePath = path.join(appState.dataPath, `${name}.json`)
-  try {
-    stores.set(name, (store = new Store(storePath, false)))
-  } catch (err) {
-    const error = err as Error
-    log.error(error)
+export const getStore = (name: string, _isIgnoredError = true, _isShowErrorAlert = true): KvStoreLike => {
+  const existing = stores.get(name)
+  if (existing) return existing
 
-    if (!isIgnoredError) throw error
-
-    const backupPath = `${storePath}.bak`
-    fs.renameSync(storePath, backupPath)
-    if (isShowErrorAlert) {
-      // dialogs can only be shown after the app is ready, which may not be the case yet
-      void app.whenReady().then(() => {
-        dialog.showMessageBoxSync({
-          type: 'error',
-          message: `${name} data load error`,
-          detail: `We have helped you back up the old ${name} file to: ${backupPath}\nYou can try to repair and restore it manually\n\nError detail: ${error.message}`,
-        })
-        shell.showItemInFolder(backupPath)
-      })
-    }
-
-    store = new Store(storePath, true)
-    stores.set(name, store)
+  const store = new AccountKvStore({
+    namespace: name,
+    runInAccount: <T>(fn: () => Promise<T>): Promise<T> => fn(),
+    getDb: () => activeDbBridge,
+  })
+  stores.set(name, store)
+  if (activeDbBridge) {
+    void store.hydrate().catch(() => {})
   }
   return store
 }
 
-export type { Store }
+export type { KvStoreLike as Store }

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 
-import { createFileRoamGraphCache, RoamGraphCache } from './graphCache'
+import { createDbRoamGraphCache, createFileRoamGraphCache, RoamGraphCache, type RoamGraphDbAdapter } from './graphCache'
 import { decayWeight, primaryArtist, trackFingerprint } from './normalize'
 import {
   buildWeightedSeeds,
@@ -719,10 +719,12 @@ export class RoamEngine {
 
 let activeEnginePromise: Promise<RoamEngine> | null = null
 
-export const initRoamEngine = (appDataPath: string, dataPort: RoamDataPort) => {
-  activeEnginePromise = createFileRoamGraphCache(join(appDataPath, 'roam-graph-cache.json')).then(
-    (cache) => new RoamEngine({ cache, dataPort })
-  )
+export const initRoamEngine = (appDataPath: string, dataPort: RoamDataPort, graphCacheDb?: RoamGraphDbAdapter) => {
+  activeEnginePromise = (
+    graphCacheDb
+      ? createDbRoamGraphCache(graphCacheDb)
+      : createFileRoamGraphCache(join(appDataPath, 'roam-graph-cache.json'))
+  ).then((cache) => new RoamEngine({ cache, dataPort }))
   return activeEnginePromise
 }
 

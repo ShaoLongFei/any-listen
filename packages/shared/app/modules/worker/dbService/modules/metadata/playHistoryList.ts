@@ -1,77 +1,113 @@
-import { arrPush } from '@koda/common/utils'
+import { getAccountDb, type AccountScopedDb } from '../../db'
+import { ensureTrackStub, tryResolveCanonicalTrackId } from '../tracks'
 
-import { dbPrepare, getDbScopedState } from '../../db'
-
-const STATE_KEY = Symbol('playHistoryListState')
-interface PlayHistoryState {
-  playHistoryList: Koda.IPCPlayer.PlayHistoryListItem[] | undefined
+interface PlayHistoryRow {
+  id: number
+  item_id: string | null
+  track_key: string
+  played_at: number
 }
-const getState = () => getDbScopedState<PlayHistoryState>(STATE_KEY, () => ({ playHistoryList: undefined }))
 
-const initPlayHistoryList = () => {
-  const state = getState()
-  if (state.playHistoryList) return state
-  const result = dbPrepare<[], { field_value: string }>(`
-    SELECT "field_value"
-    FROM "main"."metadata"
-    WHERE "field_name"='play_history_list'
-  `).get() as { field_value: string } | null
+const resolveTrackKeyForHistoryItem = (scoped: AccountScopedDb, rawId: string, now: number): string | null => {
+  const queueRow = scoped.get<{ track_key: string }>(
+    `SELECT "track_key" FROM "queue_items"
+     WHERE "account_id" = @account_id AND "item_id" = @item_id`,
+    { item_id: rawId }
+  )
+  if (queueRow) return queueRow.track_key
 
-  if (!result) {
-    dbPrepare(`
-      INSERT INTO "main"."metadata" ("field_name", "field_value")
-      VALUES ('play_history_list', '[]')
-    `).run()
-    state.playHistoryList = []
-    return state
+  const direct = tryResolveCanonicalTrackId(rawId)
+  if (direct) {
+    try {
+      return ensureTrackStub(direct, undefined, now)
+    } catch {
+      return null
+    }
   }
-  try {
-    state.playHistoryList = (JSON.parse(result.field_value) as Koda.IPCPlayer.PlayHistoryListItem[] | null) ?? []
-  } catch {
-    state.playHistoryList = []
+
+  // Queue item IDs have the form `${listId}_${musicId}`; extract the trailing track segment if canonicalizable.
+  const firstSep = rawId.indexOf('_')
+  if (firstSep > 0 && firstSep < rawId.length - 1) {
+    const candidate = rawId.slice(firstSep + 1)
+    const canonical = tryResolveCanonicalTrackId(candidate)
+    if (canonical) {
+      try {
+        return ensureTrackStub(canonical, undefined, now)
+      } catch {
+        return null
+      }
+    }
   }
-  return state
-}
-const savePlayHistoryList = () => {
-  const state = getState()
-  dbPrepare<string>(`
-    UPDATE "main"."metadata"
-    SET "field_value"=?
-    WHERE "field_name"='play_history_list'
-  `).run(JSON.stringify(state.playHistoryList))
-}
-/**
- * 获取播放历史列表
- */
-export const queryMetadataPlayHistoryList = () => {
-  return initPlayHistoryList().playHistoryList!
+  return null
 }
 
-/**
- * 覆盖播放历史列表
- */
-export const setMetadataPlayHistoryList = (ids: Koda.IPCPlayer.PlayHistoryListItem[]) => {
-  const state = initPlayHistoryList()
-  if (!state.playHistoryList!.length && !ids.length) return
-  state.playHistoryList = ids
-  savePlayHistoryList()
+const queryRows = (scoped: AccountScopedDb): PlayHistoryRow[] => {
+  return scoped.all<PlayHistoryRow>(
+    `SELECT "id", "item_id", "track_key", "played_at"
+     FROM "play_history"
+     WHERE "account_id" = @account_id
+     ORDER BY "id" ASC`
+  )
 }
 
-/**
- * 添加播放历史列表
- */
-export const addMetadataPlayHistoryList = (ids: Koda.IPCPlayer.PlayHistoryListItem[]) => {
-  const state = initPlayHistoryList()
-  arrPush(state.playHistoryList!, ids)
-  savePlayHistoryList()
+export const queryMetadataPlayHistoryList = (): Koda.IPCPlayer.PlayHistoryListItem[] => {
+  const rows = queryRows(getAccountDb())
+  return rows.map((row) => ({
+    id: row.item_id ?? row.track_key,
+    time: row.played_at,
+  }))
 }
 
-/**
- * 添加播放历史列表
- */
-export const removeMetadataPlayHistoryList = (idxs: number[]) => {
-  const state = initPlayHistoryList()
-  idxs.sort((a, b) => b - a)
-  for (const idx of idxs) state.playHistoryList!.splice(idx, 1)
-  savePlayHistoryList()
+export const setMetadataPlayHistoryList = (items: Koda.IPCPlayer.PlayHistoryListItem[]): void => {
+  const scoped = getAccountDb()
+  const now = Date.now()
+  scoped.transaction(() => {
+    scoped.run('DELETE FROM "play_history" WHERE "account_id" = @account_id')
+    for (const item of items) {
+      const trackKey = resolveTrackKeyForHistoryItem(scoped, item.id, now)
+      if (!trackKey) continue
+      scoped.run(
+        `INSERT INTO "play_history" ("account_id", "item_id", "track_key", "played_at")
+         VALUES (@account_id, @item_id, @track_key, @played_at)`,
+        { item_id: item.id, track_key: trackKey, played_at: item.time || now }
+      )
+    }
+  })
+}
+
+export const addMetadataPlayHistoryList = (items: Koda.IPCPlayer.PlayHistoryListItem[]): void => {
+  if (!items.length) return
+  const scoped = getAccountDb()
+  const now = Date.now()
+  scoped.transaction(() => {
+    for (const item of items) {
+      const trackKey = resolveTrackKeyForHistoryItem(scoped, item.id, now)
+      if (!trackKey) continue
+      scoped.run(
+        `INSERT INTO "play_history" ("account_id", "item_id", "track_key", "played_at")
+         VALUES (@account_id, @item_id, @track_key, @played_at)`,
+        { item_id: item.id, track_key: trackKey, played_at: item.time || now }
+      )
+    }
+  })
+}
+
+export const removeMetadataPlayHistoryList = (idxs: number[]): void => {
+  if (!idxs.length) return
+  const scoped = getAccountDb()
+  scoped.transaction(() => {
+    const rows = queryRows(scoped)
+    const idsToDelete = new Set<number>()
+    for (const idx of idxs) {
+      const target = rows[idx]
+      if (target) idsToDelete.add(target.id)
+    }
+    for (const rowId of idsToDelete) {
+      scoped.run(
+        `DELETE FROM "play_history"
+         WHERE "account_id" = @account_id AND "id" = @id`,
+        { id: rowId }
+      )
+    }
+  })
 }

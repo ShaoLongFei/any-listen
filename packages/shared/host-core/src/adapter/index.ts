@@ -1,5 +1,5 @@
+import type { KvStoreLike } from '@koda/app/modules/storage/accountKvStore'
 import type { DBSeriveTypes, ExtensionSeriveTypes, UtilSeriveTypes } from '@koda/app/modules/worker/utils'
-import type Store from '@koda/nodejs/Store'
 
 export type HostBroadcastChannel = 'default' | 'player' | 'list' | 'dislike' | 'download' | 'extension_q'
 
@@ -21,8 +21,8 @@ export interface HostWorkers {
 }
 
 export interface HostStoreAccess {
-  /** 获取与当前账号作用域绑定的 JSON Store（Web 按 accountId 隔离，Desktop 单例） */
-  getStore(name: string): Store
+  /** 获取与当前账号作用域绑定的 KV Store（Web 按 accountId 隔离于 account_kv，Desktop 默认作用域） */
+  getStore(name: string): KvStoreLike
 }
 
 export interface HostLogger {
