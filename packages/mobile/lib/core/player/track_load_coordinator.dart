@@ -34,6 +34,7 @@ class TrackLoadCoordinator {
     required this._setMediaItem,
     required this._isDisposed,
     this._ensureAudioFocus,
+    this._resolveMediaArtUri,
   });
 
   final MobileDatabase _db;
@@ -51,6 +52,7 @@ class TrackLoadCoordinator {
   final void Function(MediaItem) _setMediaItem;
   final bool Function() _isDisposed;
   final Future<bool> Function()? _ensureAudioFocus;
+  final Uri? Function(MusicTrack track)? _resolveMediaArtUri;
 
   CancelToken? _activeResolveCancel;
 
@@ -126,7 +128,7 @@ class TrackLoadCoordinator {
       clearLyric: true,
       isLyricLoading: true,
       resolveStatus: PlaybackResolveStatus(
-        stage: 'resolving_primary',
+        stage: ResolveStage.resolvingPrimary,
         quality: _resolver.preferredQuality,
       ),
     ));
@@ -135,9 +137,13 @@ class TrackLoadCoordinator {
       title: track.name,
       artist: track.singer,
       album: track.albumName,
-      artUri: track.picUrl != null && track.picUrl!.startsWith('http')
-          ? Uri.tryParse(track.picUrl!)
+      duration: track.durationMs != null
+          ? Duration(milliseconds: track.durationMs!)
           : null,
+      artUri: _resolveMediaArtUri?.call(track) ??
+          (track.picUrl != null && track.picUrl!.startsWith('http')
+              ? Uri.tryParse(track.picUrl!)
+              : null),
     ));
     unawaited(loadMetadataAsync(track, index));
     final upcoming = _queueController.peekUpcomingTracks(TrackResolver.queuePrefetchLookahead);
@@ -152,7 +158,7 @@ class TrackLoadCoordinator {
           if (cancelToken.isCancelled || _queueController.currentIndex != index) return;
           _emitSnapshot(_getSnapshot().copyWith(
             resolveStatus: PlaybackResolveStatus(
-              stage: stage,
+              stage: ResolveStage.fromWire(stage),
               quality: _resolver.preferredQuality,
             ),
           ));
@@ -161,7 +167,7 @@ class TrackLoadCoordinator {
       if (cancelToken.isCancelled) return;
       _emitSnapshot(_getSnapshot().copyWith(
         resolveStatus: PlaybackResolveStatus(
-          stage: 'buffering',
+          stage: ResolveStage.buffering,
           sourceName: resolved.sourceName,
           quality: resolved.quality,
           fromCache: resolved.fromCache,
@@ -181,7 +187,7 @@ class TrackLoadCoordinator {
       if (cancelToken.isCancelled) return;
       _emitSnapshot(_getSnapshot().copyWith(
         resolveStatus: PlaybackResolveStatus(
-          stage: 'ready',
+          stage: ResolveStage.ready,
           sourceName: resolved.sourceName,
           quality: resolved.quality,
           fromCache: resolved.fromCache,
@@ -212,7 +218,10 @@ class TrackLoadCoordinator {
             );
       final canAutoSkip = _fsm.recordLoadErrorAndShouldAutoSkip();
       _emitSnapshot(_getSnapshot().copyWith(
-        resolveStatus: PlaybackResolveStatus(stage: 'error', error: friendlyErr),
+        resolveStatus: PlaybackResolveStatus(
+          stage: ResolveStage.error,
+          error: friendlyErr,
+        ),
       ));
       if (canAutoSkip && _queueController.queue.length > 1) {
         final nextIdx = _queueController.resolveNextIndex();
@@ -255,12 +264,16 @@ class TrackLoadCoordinator {
     if (track.picUrl == null || !track.picUrl!.startsWith('http')) {
       final pic = await _resolver.resolveCoverUrl(track);
       if (pic != null && matches()) {
+        _db.updateTrackCover(track.trackKey, pic);
         final updated = _queueController.queue[expectedIndex].copyWith(picUrl: pic);
         if (_queueController.updateTrackAt(expectedIndex, updated)) {
           _syncQueue();
           final cur = _getMediaItem();
           if (cur != null && cur.id == track.id) {
-            _setMediaItem(cur.copyWith(artUri: Uri.tryParse(pic)));
+            final artUri = _resolveMediaArtUri?.call(updated) ?? Uri.tryParse(pic);
+            if (artUri != null) {
+              _setMediaItem(cur.copyWith(artUri: artUri));
+            }
           }
         }
       }

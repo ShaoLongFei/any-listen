@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -30,12 +28,13 @@ class TrackTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    ref.watch(libraryRevisionProvider);
-    ref.watch(downloadOverviewProvider);
     final services = ref.read(mobileServicesProvider);
-    final isLoved = services.db.isTrackInPlaylist('love', track.id);
-    final downloaded = services.downloadStore.getDownloadedTrack(buildTrackKey(track));
-    final localCover = localDownloadCoverPath(services, downloaded);
+    final trackKey = track.trackKey;
+    final isLoved = ref.watch(
+      lovedTrackKeysProvider.select((keys) => keys.contains(trackKey)),
+    );
+    final downloaded = ref.watch(downloadedTrackSummaryProvider(trackKey));
+    final localCover = localDownloadCoverPathForSummary(services, downloaded);
     final cs = Theme.of(context).colorScheme;
 
     return Padding(
@@ -128,20 +127,7 @@ class TrackTile extends ConsumerWidget {
                     color: isLoved ? cs.primary : cs.onSurfaceVariant,
                   ),
                   onPressed: () {
-                    if (isLoved) {
-                      services.db.removeTrackFromPlaylist('love', track.id);
-                      unawaited(
-                        services.downloadService
-                            .onUserPlaylistTracksRemoved('love', [track]),
-                      );
-                    } else {
-                      services.db.addTrackToPlaylist('love', track);
-                      unawaited(
-                        services.downloadService
-                            .onUserPlaylistTracksAdded('love', [track]),
-                      );
-                    }
-                    ref.read(libraryRevisionProvider.notifier).bump();
+                    ref.read(lovedTrackKeysProvider.notifier).toggleLove(track);
                   },
                 ),
                 if (trailingAction != null)
@@ -163,7 +149,7 @@ class TrackTile extends ConsumerWidget {
   void _showTrackMenu(
     BuildContext context,
     WidgetRef ref,
-    DownloadedTrackRecord? downloaded,
+    DownloadedTrackSummary? downloaded,
     String? localCover,
   ) {
     final services = ref.read(mobileServicesProvider);

@@ -1,10 +1,10 @@
 import 'package:dio/dio.dart';
 
 import '../catalog/catalog_engine.dart';
+import '../contracts/track_normalizer.dart';
 import '../models/music_models.dart';
-import '../utils/cover_url_utils.dart';
 import '../net/network_probe.dart';
-import '../sources/source_racer.dart';
+import '../utils/cover_url_utils.dart';
 
 /// Cross-platform same-song matcher and catalog fallback lookup for playback
 /// alternatives and missing album artwork.
@@ -18,29 +18,12 @@ class CrossPlatformTrackMatcher {
   final NetworkProbeService? networkProbe;
 
   static const List<String> _allPlatforms = ['wy', 'kw', 'tx', 'kg'];
-  static final RegExp _bracketTagsRe = RegExp(r'[\(\[（【][^)\]）】]*[\)\]）】]');
-  static final RegExp _whitespaceRe = RegExp(r'\s+');
-  static final RegExp _punctuationRe =
-      RegExp(r"[\s\-_·.,!?'’" '"`~&/\\\\]+');
-  static final RegExp _primarySingerSplitRe = RegExp(r'[、,/&]');
-  static final RegExp _singerSplitRe = RegExp(r'[、,/&×xX]+');
-  static final RegExp _liveVariantRe =
-      RegExp(r'(?:\blive\b|现场)', caseSensitive: false);
-  static final RegExp _coverVariantRe =
-      RegExp(r'(?:\bcover\b|翻唱|翻自)', caseSensitive: false);
 
-  static String stripBracketTags(String input) {
-    return input
-        .replaceAll(_bracketTagsRe, ' ')
-        .replaceAll(_whitespaceRe, ' ')
-        .trim();
-  }
+  static String stripBracketTags(String input) =>
+      TrackNormalizer.stripBracketTags(input);
 
-  static String _normalizeToken(String input) {
-    return stripBracketTags(input)
-        .toLowerCase()
-        .replaceAll(_punctuationRe, '');
-  }
+  static String _normalizeToken(String input) =>
+      TrackNormalizer.normalizeText(TrackNormalizer.stripBracketTags(input));
 
   /// Returns true when [candidate] represents the same recording as [original]
   /// across platforms: normalized title match, live/cover variant consistency,
@@ -50,10 +33,12 @@ class CrossPlatformTrackMatcher {
     final candName = _normalizeToken(candidate.name);
     if (origName.isEmpty || candName.isEmpty) return false;
 
-    final origIsLive = _liveVariantRe.hasMatch(original.name);
-    final candIsLive = _liveVariantRe.hasMatch(candidate.name);
-    final origIsCover = _coverVariantRe.hasMatch(original.name);
-    final candIsCover = _coverVariantRe.hasMatch(candidate.name);
+    final origTags = TrackNormalizer.extractVersionTags(original.name);
+    final candTags = TrackNormalizer.extractVersionTags(candidate.name);
+    final origIsLive = origTags.contains('live');
+    final candIsLive = candTags.contains('live');
+    final origIsCover = origTags.contains('cover');
+    final candIsCover = candTags.contains('cover');
     if (origIsLive != candIsLive || origIsCover != candIsCover) {
       return false;
     }
@@ -65,13 +50,11 @@ class CrossPlatformTrackMatcher {
     if (!nameMatch) return false;
 
     // Require at least one matching artist token when both tracks have singers.
-    final origSingers = original.singer
-        .split(_singerSplitRe)
+    final origSingers = TrackNormalizer.splitArtists(original.singer)
         .map(_normalizeToken)
         .where((s) => s.length >= 2)
         .toSet();
-    final candSingers = candidate.singer
-        .split(_singerSplitRe)
+    final candSingers = TrackNormalizer.splitArtists(candidate.singer)
         .map(_normalizeToken)
         .where((s) => s.length >= 2)
         .toSet();
@@ -84,8 +67,12 @@ class CrossPlatformTrackMatcher {
     }
 
     // Check duration consistency (±10s tolerance when both have valid durations).
-    final d1 = AudioStreamValidator.parseIntervalSeconds(original.interval);
-    final d2 = AudioStreamValidator.parseIntervalSeconds(candidate.interval);
+    final d1 = original.durationMs != null
+        ? (original.durationMs! / 1000).round()
+        : (TrackNormalizer.parseDurationSec(original.interval) ?? 0);
+    final d2 = candidate.durationMs != null
+        ? (candidate.durationMs! / 1000).round()
+        : (TrackNormalizer.parseDurationSec(candidate.interval) ?? 0);
     if (d1 > 20 && d2 > 20 && (d1 - d2).abs() > 10) {
       return false;
     }
@@ -103,8 +90,8 @@ class CrossPlatformTrackMatcher {
         _allPlatforms.where((p) => p != track.source).take(3).toList();
     if (altPlatforms.isEmpty) return const [];
 
-    final primarySinger =
-        track.singer.split(_primarySingerSplitRe).first;
+    final artists = TrackNormalizer.splitArtists(track.singer);
+    final primarySinger = artists.isNotEmpty ? artists.first : track.singer;
     final cleanQuery = '${stripBracketTags(track.name)} $primarySinger'.trim();
     if (cleanQuery.isEmpty) return const [];
 
@@ -136,8 +123,9 @@ class CrossPlatformTrackMatcher {
     if (networkProbe?.snapshot.tier == NetworkQualityTier.offline) {
       return null;
     }
+    final artists = TrackNormalizer.splitArtists(track.singer);
     final primarySinger =
-        track.singer.split(_primarySingerSplitRe).first.trim();
+        (artists.isNotEmpty ? artists.first : track.singer).trim();
     final cleanQuery = '${stripBracketTags(track.name)} $primarySinger'.trim();
     if (cleanQuery.isEmpty) return null;
 

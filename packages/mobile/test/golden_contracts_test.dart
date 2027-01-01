@@ -4,6 +4,7 @@ import 'dart:math';
 
 import 'package:koda_mobile/core/comments/comment_aggregator.dart';
 import 'package:koda_mobile/core/contracts/generated_constants.dart';
+import 'package:koda_mobile/core/contracts/track_normalizer.dart';
 import 'package:koda_mobile/core/download/download_models.dart';
 import 'package:koda_mobile/core/models/music_models.dart';
 import 'package:koda_mobile/core/roam/roam_engine.dart';
@@ -187,6 +188,55 @@ void main() {
         ContractConstants.downloadFallbackOrderDesc,
         List<String>.from(download['fallbackOrderDesc'] as List<dynamic>),
       );
+
+      expect(ContractConstants.dbSchemaVersion, constants['dbSchemaVersion']);
+      expect(
+        ContractConstants.platforms,
+        List<String>.from(constants['platforms'] as List<dynamic>),
+      );
+      expect(
+        ContractConstants.platformLabels,
+        (constants['platformLabels'] as Map<String, dynamic>).map(
+          (k, v) => MapEntry(k, v.toString()),
+        ),
+      );
+      expect(
+        ContractConstants.loopModes,
+        List<String>.from(constants['loopModes'] as List<dynamic>),
+      );
+      expect(
+        ContractConstants.downloadTaskStatuses,
+        List<String>.from(constants['downloadTaskStatuses'] as List<dynamic>),
+      );
+      expect(
+        ContractConstants.queueBuckets,
+        List<String>.from(constants['queueBuckets'] as List<dynamic>),
+      );
+      expect(
+        ContractConstants.queueOriginKinds,
+        List<String>.from(constants['queueOriginKinds'] as List<dynamic>),
+      );
+
+      final audioQualities = constants['audioQualities'] as Map<String, dynamic>;
+      final order = List<String>.from(audioQualities['order'] as List<dynamic>);
+      expect(ContractConstants.audioQualityOrder, order);
+      final tiers = audioQualities['tiers'] as Map<String, dynamic>;
+      expect(AudioQuality.values.length, tiers.length);
+      for (final entry in tiers.entries) {
+        final q = entry.value as Map<String, dynamic>;
+        final parsed = AudioQuality.fromWire(entry.key);
+        expect(parsed, isNotNull, reason: 'audioQualities: ${entry.key}');
+        expect(parsed!.wireValue, entry.key);
+        expect(parsed.rank, q['rank']);
+        expect(parsed.label, q['label']);
+        expect(parsed.badge, q['badge']);
+        expect(parsed.downloadable, q['downloadable']);
+        expect(parsed.ext, q['ext']);
+        expect(
+          parsed.fallbackOrderWire,
+          List<String>.from(q['fallbackOrder'] as List<dynamic>),
+        );
+      }
     });
   });
 
@@ -428,6 +478,11 @@ void main() {
       for (final raw in textSection['cases'] as List<dynamic>) {
         final c = raw as Map<String, dynamic>;
         expect(
+          TrackNormalizer.normalizeText(c['input'] as String?),
+          c['expected'],
+          reason: 'TrackNormalizer.normalizeText: ${c['name']}',
+        );
+        expect(
           RoamNormalize.normalizeText(c['input'] as String?),
           c['expected'],
           reason: 'normalizeText: ${c['name']}',
@@ -437,6 +492,11 @@ void main() {
       final titleSection = fixture['normalizeTitle'] as Map<String, dynamic>;
       for (final raw in titleSection['cases'] as List<dynamic>) {
         final c = raw as Map<String, dynamic>;
+        expect(
+          TrackNormalizer.normalizeTitle(c['input'] as String?),
+          c['expected'],
+          reason: 'TrackNormalizer.normalizeTitle: ${c['name']}',
+        );
         expect(
           RoamNormalize.normalizeTitle(c['input'] as String?),
           c['expected'],
@@ -448,6 +508,11 @@ void main() {
       for (final raw in splitSection['cases'] as List<dynamic>) {
         final c = raw as Map<String, dynamic>;
         expect(
+          TrackNormalizer.splitArtists(c['input'] as String?),
+          List<String>.from(c['expected'] as List<dynamic>),
+          reason: 'TrackNormalizer.splitArtists: ${c['name']}',
+        );
+        expect(
           RoamNormalize.splitArtists(c['input'] as String?),
           List<String>.from(c['expected'] as List<dynamic>),
           reason: 'splitArtists: ${c['name']}',
@@ -458,6 +523,11 @@ void main() {
       for (final raw in primarySection['cases'] as List<dynamic>) {
         final c = raw as Map<String, dynamic>;
         expect(
+          TrackNormalizer.primaryArtist(c['input'] as String?),
+          c['expected'],
+          reason: 'TrackNormalizer.primaryArtist: ${c['name']}',
+        );
+        expect(
           RoamNormalize.primaryArtist(c['input'] as String?),
           c['expected'],
           reason: 'primaryArtist: ${c['name']}',
@@ -467,6 +537,14 @@ void main() {
       final fpSection = fixture['trackFingerprint'] as Map<String, dynamic>;
       for (final raw in fpSection['cases'] as List<dynamic>) {
         final c = raw as Map<String, dynamic>;
+        expect(
+          TrackNormalizer.trackFingerprint(
+            c['trackName'] as String?,
+            c['singer'] as String?,
+          ),
+          c['expected'],
+          reason: 'TrackNormalizer.trackFingerprint: ${c['name']}',
+        );
         expect(
           RoamNormalize.trackFingerprint(
             c['trackName'] as String?,
@@ -481,6 +559,11 @@ void main() {
       for (final raw in noiseSection['cases'] as List<dynamic>) {
         final c = raw as Map<String, dynamic>;
         final seedNames = List<String>.from(c['seedNames'] as List<dynamic>);
+        expect(
+          TrackNormalizer.isNoiseTrack(c['input'] as String?, seedNames),
+          c['expected'],
+          reason: 'TrackNormalizer.isNoiseTrack: ${c['name']}',
+        );
         expect(
           RoamNormalize.isNoiseTrack(c['input'] as String?, seedNames),
           c['expected'],
@@ -564,6 +647,122 @@ void main() {
           c['expected'],
           reason: 'trackKey: ${c['name']}',
         );
+      }
+    });
+  });
+
+  group('Domain 6: track-id.json', () {
+    test('matches all golden fixture cases for buildTrackId, canonicalizeTrackId, parseTrackId', () {
+      final fixture = _loadContractJson(
+        'packages/shared/contracts/fixtures/track-id.json',
+      );
+      expect(fixture['schemaVersion'], 1);
+      expect(fixture['domain'], 'track-id');
+
+      final fromInfoSection = fixture['fromMusicInfo'] as Map<String, dynamic>;
+      for (final raw in fromInfoSection['cases'] as List<dynamic>) {
+        final c = raw as Map<String, dynamic>;
+        final expected = c['expected'] as String;
+        final meta = <String, dynamic>{
+          if (c['songMid'] != null) 'songMid': c['songMid'],
+          if (c['songId'] != null) 'songId': c['songId'],
+          if (c['hash'] != null) 'hash': c['hash'],
+        };
+        final built = buildTrackIdFromRaw(
+          source: c['source'] as String,
+          id: c['id'] as String?,
+          musicId: c['musicId'] as String?,
+          songMid: c['songMid'] as String?,
+          songId: c['songId'] as String?,
+          hash: c['hash'] as String?,
+        );
+        expect(built, expected, reason: 'fromMusicInfo: ${c['name']}');
+        expect(
+          isCanonicalTrackId(built),
+          isTrue,
+          reason: 'isCanonicalTrackId(built): ${c['name']}',
+        );
+        expect(
+          canonicalizeTrackId(built),
+          expected,
+          reason: 'idempotence: ${c['name']}',
+        );
+
+        // Also verify extractPlatformTrackExtra -> buildTrackId & MusicTrack.fromCatalogJson match 100%.
+        final extra = extractPlatformTrackExtra(
+          source: c['source'] as String,
+          id: c['id'] as String?,
+          musicId: c['musicId'] as String?,
+          meta: meta,
+        );
+        expect(
+          buildTrackId(extra),
+          expected,
+          reason: 'buildTrackId(extra): ${c['name']}',
+        );
+        final track = MusicTrack.fromCatalogJson(
+          <String, dynamic>{
+            'id': c['id'] ?? '',
+            'source': c['source'],
+            'musicId': c['musicId'] ?? '',
+            'name': 'Song',
+            'singer': 'Artist',
+            'meta': meta,
+          },
+          c['source'] as String,
+        );
+        expect(
+          buildTrackIdFromTrack(track),
+          expected,
+          reason: 'buildTrackIdFromTrack: ${c['name']}',
+        );
+        expect(
+          track.id,
+          expected,
+          reason: 'MusicTrack.fromCatalogJson canonical id: ${c['name']}',
+        );
+      }
+
+      final canonSection = fixture['canonicalize'] as Map<String, dynamic>;
+      for (final raw in canonSection['cases'] as List<dynamic>) {
+        final c = raw as Map<String, dynamic>;
+        final expected = c['expected'] as String;
+        final actual = canonicalizeTrackId(
+          c['rawId'] as String,
+          platformHint: c['platformHint'] as String?,
+        );
+        expect(actual, expected, reason: 'canonicalize: ${c['name']}');
+        expect(
+          canonicalizeTrackId(actual, platformHint: c['platformHint'] as String?),
+          expected,
+          reason: 'canonicalize idempotent: ${c['name']}',
+        );
+      }
+
+      final parseSection = fixture['parse'] as Map<String, dynamic>;
+      for (final raw in parseSection['cases'] as List<dynamic>) {
+        final c = raw as Map<String, dynamic>;
+        final input = c['input'] as String;
+        final valid = c['valid'] as bool;
+        final parsed = parseTrackId(input);
+        expect(
+          isCanonicalTrackId(input),
+          valid,
+          reason: 'isCanonicalTrackId: ${c['name']}',
+        );
+        if (!valid) {
+          expect(parsed, isNull, reason: 'parse(invalid): ${c['name']}');
+        } else {
+          expect(parsed, isNotNull, reason: 'parse(valid): ${c['name']}');
+          expect(parsed!.platform, c['platform'], reason: 'platform: ${c['name']}');
+          expect(parsed.nativeId, c['nativeId'], reason: 'nativeId: ${c['name']}');
+          if (c.containsKey('audioId')) {
+            expect(parsed.audioId, c['audioId'], reason: 'audioId: ${c['name']}');
+          }
+          if (c.containsKey('fileHash')) {
+            expect(parsed.fileHash, c['fileHash'], reason: 'fileHash: ${c['name']}');
+          }
+        }
       }
     });
   });

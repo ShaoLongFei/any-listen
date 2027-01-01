@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -76,13 +75,7 @@ DownloadedTrackRecord _downloadedRecord(
 }) {
   return DownloadedTrackRecord(
     trackKey: buildTrackKey(track),
-    musicId: track.musicId,
-    source: track.source,
-    name: track.name,
-    singer: track.singer,
-    albumName: track.albumName,
-    interval: track.interval,
-    trackJson: jsonEncode(track.toJson()),
+    track: track,
     isSingle: true,
     requestedQuality: '320k',
     actualQuality: '320k',
@@ -154,7 +147,7 @@ void main() {
       expect(store.getWifiOnlyEnabled(), isFalse);
       store.setWifiOnlyEnabled(true);
       expect(store.getWifiOnlyEnabled(), isTrue);
-      expect(db.getSetting('download_wifi_only'), 'true');
+      expect(db.getBoolSetting('download_wifi_only'), isTrue);
       store.setWifiOnlyEnabled(false);
       expect(store.getWifiOnlyEnabled(), isFalse);
 
@@ -263,7 +256,7 @@ void main() {
       store.upsertCollection(
         const DownloadCollectionRecord(
           collectionId: 'online:wy:1',
-          kind: 'online',
+          kind: DownloadCollectionKind.online,
           sourceListId: '1',
           sourcePlatform: 'wy',
           name: 'Col 1',
@@ -295,11 +288,7 @@ void main() {
         DownloadTaskRecord(
           taskId: 'task_1',
           trackKey: buildTrackKey(t1),
-          musicId: t1.musicId,
-          source: t1.source,
-          name: t1.name,
-          singer: t1.singer,
-          trackJson: jsonEncode(t1.toJson()),
+          track: t1,
           requestedQuality: '320k',
           targetSingle: true,
           targetCollections: const [],
@@ -387,7 +376,7 @@ void main() {
       store.upsertCollection(
         const DownloadCollectionRecord(
           collectionId: 'col_prio',
-          kind: 'user',
+          kind: DownloadCollectionKind.user,
           sourceListId: 'u1',
           name: 'Priority Col',
           preferredQuality: '320k',
@@ -401,7 +390,7 @@ void main() {
             collectionId: 'col_prio',
             trackKey: buildTrackKey(t2),
             position: 0,
-            trackJson: jsonEncode(t2.toJson()),
+            track: t2,
             status: DownloadTaskStatus.completed,
             addedAt: 1000,
           ),
@@ -409,7 +398,7 @@ void main() {
             collectionId: 'col_prio',
             trackKey: buildTrackKey(t3),
             position: 1,
-            trackJson: jsonEncode(t3.toJson()),
+            track: t3,
             status: DownloadTaskStatus.queued,
             addedAt: 1001,
           ),
@@ -420,7 +409,7 @@ void main() {
       store.upsertCollection(
         const DownloadCollectionRecord(
           collectionId: 'col_other',
-          kind: 'online',
+          kind: DownloadCollectionKind.online,
           sourceListId: 'o1',
           sourcePlatform: 'wy',
           name: 'Other Col',
@@ -436,7 +425,7 @@ void main() {
             collectionId: 'col_other',
             trackKey: buildTrackKey(t1),
             position: 0,
-            trackJson: jsonEncode(t1.toJson()),
+            track: t1,
             status: DownloadTaskStatus.completed,
             addedAt: 900,
           ),
@@ -519,7 +508,7 @@ void main() {
       store.upsertCollection(
         const DownloadCollectionRecord(
           collectionId: 'col_retry',
-          kind: 'user',
+          kind: DownloadCollectionKind.user,
           sourceListId: 'u2',
           name: 'Retry Col',
           preferredQuality: '320k',
@@ -533,7 +522,7 @@ void main() {
             collectionId: 'col_retry',
             trackKey: buildTrackKey(t2),
             position: 0,
-            trackJson: jsonEncode(t2.toJson()),
+            track: t2,
             status: DownloadTaskStatus.completed,
             addedAt: 1000,
           ),
@@ -640,7 +629,7 @@ void main() {
       store.upsertCollection(
         const DownloadCollectionRecord(
           collectionId: 'col_1',
-          kind: 'online',
+          kind: DownloadCollectionKind.online,
           sourceListId: '1',
           sourcePlatform: 'wy',
           name: 'Col 1',
@@ -677,6 +666,7 @@ void main() {
             lyric: '[00:00.00]Line 1',
             tlyric: '[00:00.00]译文',
             rlyric: null,
+            awlyric: null,
           );
         },
       );
@@ -706,7 +696,7 @@ void main() {
         isDisposed: () => disposed,
         onSnapshotDirty: () {},
         fetchCoverBytes: (url) async => _pngBytes(1),
-        resolveLyric: (_) async => (lyric: '   ', tlyric: null, rlyric: null),
+        resolveLyric: (_) async => (lyric: '   ', tlyric: null, rlyric: null, awlyric: null),
       );
 
       final lyricRes = await enrichment.fetchAndPersistLyricWithStatus(t1);
@@ -768,11 +758,7 @@ void main() {
       return DownloadTaskRecord(
         taskId: taskId,
         trackKey: buildTrackKey(track),
-        musicId: track.musicId,
-        source: track.source,
-        name: track.name,
-        singer: track.singer,
-        trackJson: jsonEncode(track.toJson()),
+        track: track,
         requestedQuality: quality,
         targetSingle: targetSingle,
         targetCollections: targetCollections,
@@ -1069,11 +1055,7 @@ void main() {
         DownloadTaskRecord(
           taskId: 'task_ph',
           trackKey: buildTrackKey(t1),
-          musicId: t1.musicId,
-          source: t1.source,
-          name: t1.name,
-          singer: t1.singer,
-          trackJson: jsonEncode(t1.toJson()),
+          track: t1,
           requestedQuality: '320k',
           targetSingle: true,
           targetCollections: const [],
@@ -1112,11 +1094,7 @@ void main() {
         DownloadTaskRecord(
           taskId: 'task_trunc',
           trackKey: buildTrackKey(t1),
-          musicId: t1.musicId,
-          source: t1.source,
-          name: t1.name,
-          singer: t1.singer,
-          trackJson: jsonEncode(t1.toJson()),
+          track: t1,
           requestedQuality: '320k',
           targetSingle: true,
           targetCollections: const [],
@@ -1162,11 +1140,7 @@ void main() {
         DownloadTaskRecord(
           taskId: 'task_dg',
           trackKey: buildTrackKey(t1),
-          musicId: t1.musicId,
-          source: t1.source,
-          name: t1.name,
-          singer: t1.singer,
-          trackJson: jsonEncode(t1.toJson()),
+          track: t1,
           requestedQuality: 'flac',
           targetSingle: true,
           targetCollections: const [],
@@ -1215,11 +1189,7 @@ void main() {
             DownloadTaskRecord(
               taskId: 'task_upg_new',
               trackKey: buildTrackKey(t1),
-              musicId: t1.musicId,
-              source: t1.source,
-              name: t1.name,
-              singer: t1.singer,
-              trackJson: jsonEncode(t1.toJson()),
+              track: t1,
               requestedQuality: 'flac',
               targetSingle: true,
               targetCollections: const [],
@@ -1229,7 +1199,7 @@ void main() {
             ),
           );
           lyricGate.complete();
-          return (lyric: '[00:00.00]Upgrade', tlyric: null, rlyric: null);
+          return (lyric: '[00:00.00]Upgrade', tlyric: null, rlyric: null, awlyric: null);
         },
       );
       addTearDown(harness.scheduler.dispose);
@@ -1238,11 +1208,7 @@ void main() {
         DownloadTaskRecord(
           taskId: 'task_upg',
           trackKey: buildTrackKey(t1),
-          musicId: t1.musicId,
-          source: t1.source,
-          name: t1.name,
-          singer: t1.singer,
-          trackJson: jsonEncode(t1.toJson()),
+          track: t1,
           requestedQuality: '320k',
           targetSingle: true,
           targetCollections: const [],
@@ -1313,7 +1279,7 @@ void main() {
         store.upsertCollection(
           DownloadCollectionRecord(
             collectionId: 'user:$ignored',
-            kind: 'user',
+            kind: DownloadCollectionKind.user,
             sourceListId: ignored,
             name: 'Ignored',
             preferredQuality: '320k',
@@ -1358,7 +1324,7 @@ void main() {
       store.upsertCollection(
         const DownloadCollectionRecord(
           collectionId: 'user:fav',
-          kind: 'user',
+          kind: DownloadCollectionKind.user,
           sourceListId: 'fav',
           name: 'Favorites',
           preferredQuality: 'flac',
@@ -1453,7 +1419,7 @@ void main() {
       store.upsertCollection(
         const DownloadCollectionRecord(
           collectionId: 'user:sync_col',
-          kind: 'user',
+          kind: DownloadCollectionKind.user,
           sourceListId: 'sync_col',
           name: 'Sync Col',
           preferredQuality: '320k',
@@ -1467,7 +1433,7 @@ void main() {
             collectionId: 'user:sync_col',
             trackKey: buildTrackKey(t1),
             position: 0,
-            trackJson: jsonEncode(t1.toJson()),
+            track: t1,
             status: DownloadTaskStatus.queued,
             addedAt: 1000,
           ),
@@ -1475,7 +1441,7 @@ void main() {
             collectionId: 'user:sync_col',
             trackKey: buildTrackKey(t2),
             position: 1,
-            trackJson: jsonEncode(t2.toJson()),
+            track: t2,
             status: DownloadTaskStatus.queued,
             addedAt: 1001,
           ),
@@ -1485,11 +1451,7 @@ void main() {
         DownloadTaskRecord(
           taskId: 'task_active',
           trackKey: buildTrackKey(t1),
-          musicId: t1.musicId,
-          source: t1.source,
-          name: t1.name,
-          singer: t1.singer,
-          trackJson: jsonEncode(t1.toJson()),
+          track: t1,
           requestedQuality: '320k',
           targetSingle: false,
           targetCollections: const ['user:sync_col'],
@@ -1502,11 +1464,7 @@ void main() {
         DownloadTaskRecord(
           taskId: 'task_queued',
           trackKey: buildTrackKey(t2),
-          musicId: t2.musicId,
-          source: t2.source,
-          name: t2.name,
-          singer: t2.singer,
-          trackJson: jsonEncode(t2.toJson()),
+          track: t2,
           requestedQuality: '320k',
           targetSingle: false,
           targetCollections: const ['user:sync_col'],
@@ -1650,7 +1608,7 @@ void main() {
       await h.service.enqueueCollection(
         const DownloadCollectionMeta(
           collectionId: 'online:wy:rm_col',
-          kind: 'online',
+          kind: DownloadCollectionKind.online,
           sourceListId: 'rm_col',
           sourcePlatform: 'wy',
           name: 'Remove Col',
@@ -1689,7 +1647,7 @@ void main() {
       await h.service.enqueueCollection(
         const DownloadCollectionMeta(
           collectionId: 'online:wy:detach_col',
-          kind: 'online',
+          kind: DownloadCollectionKind.online,
           sourceListId: 'detach_col',
           sourcePlatform: 'wy',
           name: 'Detach Col',
@@ -1728,7 +1686,7 @@ void main() {
       await h.service.enqueueCollection(
         const DownloadCollectionMeta(
           collectionId: 'user:fav_race',
-          kind: 'user',
+          kind: DownloadCollectionKind.user,
           sourceListId: 'fav_race',
           name: 'Fav Race',
         ),
@@ -1790,7 +1748,7 @@ void main() {
       await h.service.enqueueCollection(
         const DownloadCollectionMeta(
           collectionId: 'online:wy:mix_col',
-          kind: 'online',
+          kind: DownloadCollectionKind.online,
           sourceListId: 'mix_col',
           sourcePlatform: 'wy',
           name: 'Mix Col',

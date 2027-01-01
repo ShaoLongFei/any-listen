@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../models/music_models.dart';
 import '../storage/mobile_database.dart';
+import 'roam_models.dart';
 
 class _CacheEntry<T> {
   const _CacheEntry(this.value, this.updatedAt);
@@ -10,9 +11,8 @@ class _CacheEntry<T> {
   final int updatedAt;
 }
 
-/// Synchronous L1 (in-memory) + L2 (SQLite `roam_graph_cache`) persistent cache
-/// for NetEase music-graph lookups. Mirrors bucket TTLs and capacities from
-/// `packages/shared/app/modules/roam/graphCache.ts` without background timers.
+/// Synchronous L1 (in-memory) + L2 (SQLite `cache.sqlite` `roam_graph_cache`)
+/// persistent cache for NetEase music-graph lookups using named DTOs.
 class RoamGraphCache {
   RoamGraphCache({
     this.db,
@@ -39,43 +39,36 @@ class RoamGraphCache {
   final MobileDatabase? db;
   final int Function() _nowMs;
 
-  final Map<String, _CacheEntry<({String wySongId, String? wyArtistId})>> _wyMappingL1 = {};
-  final Map<String, _CacheEntry<List<({String id, String name, int trackCount})>>>
-      _simiPlaylistsL1 = {};
-  final Map<String, _CacheEntry<({String id, String name, List<String> trackIds, List<String> tags})>>
-      _playlistIdsL1 = {};
+  final Map<String, _CacheEntry<WySongMapping>> _wyMappingL1 = {};
+  final Map<String, _CacheEntry<List<WySimiPlaylist>>> _simiPlaylistsL1 = {};
+  final Map<String, _CacheEntry<WyPlaylistTrackIndex>> _playlistIdsL1 = {};
   final Map<String, _CacheEntry<List<MusicTrack>>> _simiSongsL1 = {};
   final Map<String, _CacheEntry<List<MusicTrack>>> _artistTopL1 = {};
 
-  ({String wySongId, String? wyArtistId})? getWyMapping(String fingerprint) {
+  WySongMapping? getWyMapping(String fingerprint) {
     return _get(
       bucket: _bucketWyMapping,
       key: fingerprint,
       l1: _wyMappingL1,
       ttlMs: mappingTtlMs,
       maxEntries: _wyMappingMaxEntries,
-      decode: _decodeWyMapping,
+      decode: WySongMapping.fromJson,
     );
   }
 
-  void setWyMapping(
-    String fingerprint,
-    ({String wySongId, String? wyArtistId}) value,
-  ) {
+  void setWyMapping(String fingerprint, WySongMapping value) {
     _set(
       bucket: _bucketWyMapping,
       key: fingerprint,
       value: value,
       l1: _wyMappingL1,
       maxEntries: _wyMappingMaxEntries,
-      encode: (v) => {
-        'wySongId': v.wySongId,
-        if (v.wyArtistId != null) 'wyArtistId': v.wyArtistId,
-      },
+      ttlMs: mappingTtlMs,
+      encode: (v) => v.toJson(),
     );
   }
 
-  List<({String id, String name, int trackCount})>? getSimiPlaylists(String wySongId) {
+  List<WySimiPlaylist>? getSimiPlaylists(String wySongId) {
     final hit = _get(
       bucket: _bucketSimiPlaylists,
       key: wySongId,
@@ -84,45 +77,33 @@ class RoamGraphCache {
       maxEntries: _simiPlaylistsMaxEntries,
       decode: _decodeSimiPlaylists,
     );
-    return hit == null ? null : List<({String id, String name, int trackCount})>.of(hit);
+    return hit == null ? null : List<WySimiPlaylist>.of(hit);
   }
 
-  void setSimiPlaylists(
-    String wySongId,
-    List<({String id, String name, int trackCount})> value,
-  ) {
-    final copy = List<({String id, String name, int trackCount})>.of(value);
+  void setSimiPlaylists(String wySongId, List<WySimiPlaylist> value) {
+    final copy = List<WySimiPlaylist>.of(value);
     _set(
       bucket: _bucketSimiPlaylists,
       key: wySongId,
       value: copy,
       l1: _simiPlaylistsL1,
       maxEntries: _simiPlaylistsMaxEntries,
-      encode: (list) => list
-          .map(
-            (p) => {
-              'id': p.id,
-              'name': p.name,
-              'trackCount': p.trackCount,
-            },
-          )
-          .toList(),
+      ttlMs: graphTtlMs,
+      encode: (list) => list.map((p) => p.toJson()).toList(),
     );
   }
 
-  ({String id, String name, List<String> trackIds, List<String> tags})? getPlaylistTrackIds(
-    String playlistId,
-  ) {
+  WyPlaylistTrackIndex? getPlaylistTrackIds(String playlistId) {
     final hit = _get(
       bucket: _bucketPlaylistIds,
       key: playlistId,
       l1: _playlistIdsL1,
       ttlMs: graphTtlMs,
       maxEntries: _playlistIdsMaxEntries,
-      decode: _decodePlaylistTrackIds,
+      decode: WyPlaylistTrackIndex.fromJson,
     );
     if (hit == null) return null;
-    return (
+    return WyPlaylistTrackIndex(
       id: hit.id,
       name: hit.name,
       trackIds: List<String>.of(hit.trackIds),
@@ -130,11 +111,8 @@ class RoamGraphCache {
     );
   }
 
-  void setPlaylistTrackIds(
-    String playlistId,
-    ({String id, String name, List<String> trackIds, List<String> tags}) value,
-  ) {
-    final copy = (
+  void setPlaylistTrackIds(String playlistId, WyPlaylistTrackIndex value) {
+    final copy = WyPlaylistTrackIndex(
       id: value.id,
       name: value.name,
       trackIds: List<String>.of(value.trackIds),
@@ -146,12 +124,8 @@ class RoamGraphCache {
       value: copy,
       l1: _playlistIdsL1,
       maxEntries: _playlistIdsMaxEntries,
-      encode: (v) => {
-        'id': v.id,
-        'name': v.name,
-        'trackIds': v.trackIds,
-        'tags': v.tags,
-      },
+      ttlMs: graphTtlMs,
+      encode: (v) => v.toJson(),
     );
   }
 
@@ -175,6 +149,7 @@ class RoamGraphCache {
       value: copy,
       l1: _simiSongsL1,
       maxEntries: _simiSongsMaxEntries,
+      ttlMs: graphTtlMs,
       encode: (list) => list.map((t) => t.toJson()).toList(),
     );
   }
@@ -199,6 +174,7 @@ class RoamGraphCache {
       value: copy,
       l1: _artistTopL1,
       maxEntries: _artistTopMaxEntries,
+      ttlMs: graphTtlMs,
       encode: (list) => list.map((t) => t.toJson()).toList(),
     );
   }
@@ -254,6 +230,7 @@ class RoamGraphCache {
     required T value,
     required Map<String, _CacheEntry<T>> l1,
     required int maxEntries,
+    required int ttlMs,
     required Object Function(T value) encode,
   }) {
     final now = _nowMs();
@@ -265,6 +242,7 @@ class RoamGraphCache {
       jsonEncode(encode(value)),
       now,
       maxEntries: maxEntries,
+      expiresAt: now + ttlMs,
     );
   }
 
@@ -281,48 +259,16 @@ class RoamGraphCache {
       ..addEntries(entries.take(maxEntries));
   }
 
-  static ({String wySongId, String? wyArtistId})? _decodeWyMapping(Object? decoded) {
-    if (decoded is! Map) return null;
-    final wySongId = decoded['wySongId']?.toString() ?? '';
-    if (wySongId.isEmpty) return null;
-    final wyArtistIdRaw = decoded['wyArtistId']?.toString();
-    return (
-      wySongId: wySongId,
-      wyArtistId: (wyArtistIdRaw != null && wyArtistIdRaw.isNotEmpty) ? wyArtistIdRaw : null,
-    );
-  }
-
-  static List<({String id, String name, int trackCount})>? _decodeSimiPlaylists(Object? decoded) {
+  static List<WySimiPlaylist>? _decodeSimiPlaylists(Object? decoded) {
     if (decoded is! List) return null;
-    final out = <({String id, String name, int trackCount})>[];
+    final out = <WySimiPlaylist>[];
     for (final item in decoded) {
-      if (item is! Map) return null;
-      final id = item['id']?.toString() ?? '';
-      if (id.isEmpty) return null;
-      final rawTrackCount = item['trackCount'];
-      out.add((
-        id: id,
-        name: item['name']?.toString() ?? '',
-        trackCount: rawTrackCount is num ? rawTrackCount.toInt() : 0,
-      ));
+      final parsed = WySimiPlaylist.fromJson(item);
+      if (parsed == null) return null;
+      out.add(parsed);
     }
     if (decoded.isNotEmpty && out.isEmpty) return null;
     return out;
-  }
-
-  static ({String id, String name, List<String> trackIds, List<String> tags})?
-      _decodePlaylistTrackIds(Object? decoded) {
-    if (decoded is! Map) return null;
-    final id = decoded['id']?.toString() ?? '';
-    final rawTrackIds = decoded['trackIds'];
-    final rawTags = decoded['tags'];
-    if (id.isEmpty || rawTrackIds is! List || rawTags is! List) return null;
-    return (
-      id: id,
-      name: decoded['name']?.toString() ?? '',
-      trackIds: rawTrackIds.map((e) => e.toString()).toList(),
-      tags: rawTags.map((e) => e.toString()).toList(),
-    );
   }
 
   static List<MusicTrack>? _decodeTrackList(Object? decoded) {

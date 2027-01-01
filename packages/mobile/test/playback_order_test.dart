@@ -137,23 +137,23 @@ void main() {
 
       final tracks = [_track(1), _track(2), _track(3), _track(4)];
       handler.seedQueueForTest(tracks, currentIndex: 2, loopMode: PlaybackLoopMode.listLoop);
-      expect(handler.snapshot.currentTrack!.id, 'wy_3');
+      expect(handler.snapshot.currentTrack!.id, 'wy:3');
 
-      // Moving earlier track wy_1 (index 0 < currentIndex 2) to "play next"
+      // Moving earlier track wy:1 (index 0 < currentIndex 2) to "play next"
       handler.addToQueueNext(_track(1));
-      expect(handler.snapshot.currentTrack!.id, 'wy_3');
+      expect(handler.snapshot.currentTrack!.id, 'wy:3');
       expect(
         handler.snapshot.queue.map((t) => t.id).toList(),
-        ['wy_2', 'wy_3', 'wy_1', 'wy_4'],
+        ['wy:2', 'wy:3', 'wy:1', 'wy:4'],
       );
       expect(handler.snapshot.currentIndex, 1);
 
-      // Calling addToQueueNext on the currently playing track wy_3 must NOT shift it after itself
+      // Calling addToQueueNext on the currently playing track wy:3 must NOT shift it after itself
       handler.addToQueueNext(_track(3));
-      expect(handler.snapshot.currentTrack!.id, 'wy_3');
+      expect(handler.snapshot.currentTrack!.id, 'wy:3');
       expect(
         handler.snapshot.queue.map((t) => t.id).toList(),
-        ['wy_2', 'wy_3', 'wy_1', 'wy_4'],
+        ['wy:2', 'wy:3', 'wy:1', 'wy:4'],
       );
       expect(handler.snapshot.currentIndex, 1);
     });
@@ -169,7 +169,7 @@ void main() {
       // Invoke skipToQueueItem(2) — before fix this is a BaseAudioHandler no-op!
       await handler.skipToQueueItem(2);
       expect(handler.snapshot.currentIndex, 2);
-      expect(handler.snapshot.currentTrack!.id, 'wy_3');
+      expect(handler.snapshot.currentTrack!.id, 'wy:3');
     });
   });
 }

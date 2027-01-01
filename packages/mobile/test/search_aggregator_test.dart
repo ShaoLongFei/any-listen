@@ -16,6 +16,17 @@ MusicTrack _makeTrack({
   },
   Map<String, dynamic> extraMeta = const {},
 }) {
+  final parsedQualities = <AudioQuality, TrackQualityMeta>{
+    for (final e in qualitys.entries)
+      if (AudioQuality.fromWire(e.key) != null)
+        AudioQuality.fromWire(e.key)!: TrackQualityMeta.fromJson(e.value),
+  };
+  final isPreview = extraMeta['isPreview'] == true ||
+      extraMeta['preview'] == true ||
+      extraMeta['isTrial'] == true ||
+      extraMeta['trial'] == true ||
+      extraMeta['pay'] == 'preview';
+  final year = extraMeta['year'] is num ? (extraMeta['year'] as num).toInt() : null;
   return MusicTrack(
     id: id,
     name: name,
@@ -25,8 +36,12 @@ MusicTrack _makeTrack({
     interval: interval,
     albumName: albumName,
     picUrl: picUrl,
-    qualitys: qualitys,
-    extraMeta: extraMeta,
+    qualities: parsedQualities,
+    platformExtra: extraMeta.isNotEmpty
+        ? UnknownTrackExtra(platform: source, nativeId: id, raw: extraMeta)
+        : null,
+    isPreview: isPreview,
+    year: year,
   );
 }
 
@@ -110,10 +125,10 @@ void main() {
 
     expect(groups.length, 1);
     final group = groups.first;
-    expect(group.canonical.id, 'tx_1');
+    expect(group.canonical.id, 'tx:1');
     expect(group.bestQuality, 'flac24bit');
     expect(group.platforms, ['tx', 'kg', 'wy']);
-    expect(group.variants.map((v) => v.id).toList(), ['tx_1', 'kg_1', 'wy_1']);
+    expect(group.variants.map((v) => v.id).toList(), ['tx:1', 'kg:1', 'wy:1']);
     expect(formatQualityBadge(group.bestQuality), 'Hi-Res');
     expect(getPlatformShortLabel('tx'), 'QQ');
     expect(getPlatformShortLabel('wy'), '网易');
@@ -196,9 +211,9 @@ void main() {
     ]);
 
     expect(groups.length, 1);
-    expect(groups.first.canonical.id, 'tx_rich');
+    expect(groups.first.canonical.id, 'tx:rich');
     expect(groups.first.bestQuality, 'flac24bit');
-    expect(groups.first.variants.map((v) => v.id).toList(), ['tx_rich', 'kg_sparse', 'wy_prev']);
+    expect(groups.first.variants.map((v) => v.id).toList(), ['tx:rich', 'kg:sparse', 'wy:prev']);
   });
 
   test('preserves relevance ranking order with multi-platform consensus boost', () {
@@ -228,8 +243,8 @@ void main() {
 
     final groups = aggregateTrackList([t1, t1Dup, t2, t3]);
     expect(groups.length, 2);
-    expect(groups[0].variants.map((v) => v.id).toList(), ['wy_1', 'tx_2']);
-    expect(groups[1].variants.map((v) => v.id).toList(), ['kg_3']);
+    expect(groups[0].variants.map((v) => v.id).toList(), ['wy:1', 'tx:2']);
+    expect(groups[1].variants.map((v) => v.id).toList(), ['kg:3']);
   });
 
   test('quality ordering and file-meta fallback match TS implementation', () {

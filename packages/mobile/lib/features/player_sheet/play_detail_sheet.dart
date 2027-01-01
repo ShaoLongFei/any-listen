@@ -6,7 +6,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/app_providers.dart';
-import '../../core/download/download_models.dart';
 import '../../core/errors/friendly_error.dart';
 import '../../core/models/music_models.dart';
 import '../../theme/app_skin.dart';
@@ -45,8 +44,6 @@ class _PlayDetailSheetState extends ConsumerState<PlayDetailSheet> {
 
   @override
   Widget build(BuildContext context) {
-    ref.watch(libraryRevisionProvider);
-    ref.watch(downloadOverviewProvider);
     final snap = ref.watch(playerStateProvider).asData?.value;
     final services = ref.read(mobileServicesProvider);
     final handler = services.audioHandler;
@@ -62,14 +59,15 @@ class _PlayDetailSheetState extends ConsumerState<PlayDetailSheet> {
       );
     }
 
-    final isLoved = services.db.isTrackInPlaylist('love', track.id);
-    final downloaded = services.downloadStore.getDownloadedTrack(buildTrackKey(track));
-    final localCover = localDownloadCoverPath(services, downloaded);
+    final trackKey = track.trackKey;
+    final isLoved = ref.watch(
+      lovedTrackKeysProvider.select((keys) => keys.contains(trackKey)),
+    );
+    final downloaded = ref.watch(downloadedTrackSummaryProvider(trackKey));
+    final localCover = localDownloadCoverPathForSummary(services, downloaded);
     final fxState = ref.watch(soundEffectStateProvider).asData?.value ?? services.soundEffects.state;
-    final isBusyResolving = snap.resolveStatus.stage == 'resolving' ||
-        snap.resolveStatus.stage == 'resolving_primary' ||
-        snap.resolveStatus.stage == 'resolving_alternatives' ||
-        snap.resolveStatus.stage == 'buffering';
+    final isBusyResolving = snap.resolveStatus.stage.isResolving ||
+        snap.resolveStatus.stage == ResolveStage.buffering;
 
     final mq = MediaQuery.of(context);
     final view = View.of(context);
@@ -239,20 +237,7 @@ class _PlayDetailSheetState extends ConsumerState<PlayDetailSheet> {
                         color: isLoved ? tokens.accent : tokens.muted,
                       ),
                       onPressed: () {
-                        if (isLoved) {
-                          services.db.removeTrackFromPlaylist('love', track.id);
-                          unawaited(
-                            services.downloadService
-                                .onUserPlaylistTracksRemoved('love', [track]),
-                          );
-                        } else {
-                          services.db.addTrackToPlaylist('love', track);
-                          unawaited(
-                            services.downloadService
-                                .onUserPlaylistTracksAdded('love', [track]),
-                          );
-                        }
-                        ref.read(libraryRevisionProvider.notifier).bump();
+                        ref.read(lovedTrackKeysProvider.notifier).toggleLove(track);
                       },
                     ),
                   ],
@@ -280,9 +265,9 @@ class _PlayDetailSheetState extends ConsumerState<PlayDetailSheet> {
                         ),
                       if (isBusyResolving)
                         _MetaPill(
-                          label: snap.resolveStatus.stage == 'buffering'
+                          label: snap.resolveStatus.stage == ResolveStage.buffering
                               ? '缓冲中...'
-                              : snap.resolveStatus.stage == 'resolving_alternatives'
+                              : snap.resolveStatus.stage == ResolveStage.resolvingAlternatives
                                   ? '切换备选音源中...'
                                   : '解析音源中...',
                           highlighted: true,
@@ -291,7 +276,7 @@ class _PlayDetailSheetState extends ConsumerState<PlayDetailSheet> {
                   ),
                 ),
 
-                if (snap.resolveStatus.stage == 'error' && snap.resolveStatus.error != null)
+                if (snap.resolveStatus.stage == ResolveStage.error && snap.resolveStatus.error != null)
                   Container(
                     width: double.infinity,
                     margin: const EdgeInsets.only(top: 8),

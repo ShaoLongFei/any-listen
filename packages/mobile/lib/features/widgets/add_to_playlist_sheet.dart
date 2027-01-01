@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/app_providers.dart';
-import '../../core/download/download_models.dart';
 import '../../core/models/music_models.dart';
 import '../../theme/app_skin.dart';
 import '../../theme/journal_theme.dart';
@@ -31,12 +30,11 @@ class AddToPlaylistSheet extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    ref.watch(libraryRevisionProvider);
-    ref.watch(downloadOverviewProvider);
     final services = ref.read(mobileServicesProvider);
-    final downloaded = services.downloadStore.getDownloadedTrack(buildTrackKey(track));
-    final playlists = services.db
-        .getPlaylists()
+    final trackKey = track.trackKey;
+    final downloaded = ref.watch(downloadedTrackSummaryProvider(trackKey));
+    final playlists = ref
+        .watch(playlistsProvider)
         .where((p) => p.id != 'last_played')
         .toList();
     final tokens = context.skinTokens;
@@ -51,7 +49,8 @@ class AddToPlaylistSheet extends ConsumerWidget {
               children: [
                 CoverArtImage(
                   url: track.picUrl,
-                  localFilePath: localDownloadCoverPath(services, downloaded),
+                  localFilePath:
+                      localDownloadCoverPathForSummary(services, downloaded),
                   width: 40,
                   height: 40,
                   borderRadius: 6,
@@ -97,7 +96,10 @@ class AddToPlaylistSheet extends ConsumerWidget {
                   itemCount: playlists.length,
                   itemBuilder: (ctx, idx) {
                     final pl = playlists[idx];
-                    final alreadyIn = services.db.isTrackInPlaylist(pl.id, track.id);
+                    final alreadyIn = ref.watch(
+                      playlistTrackKeysProvider(pl.id)
+                          .select((keys) => keys.contains(trackKey)),
+                    );
                     final displayName = pl.id == 'love' ? '我喜欢的音乐' : pl.name;
                     return ListTile(
                       leading: Container(

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:just_audio/just_audio.dart';
 
+import '../models/music_models.dart';
 import 'jamesdsp_player_bridge.dart';
 
 /// Unified playback engine event emitted by both JamesDSP ExoPlayer and `just_audio`.
@@ -17,9 +18,7 @@ class NormalizedEngineEvent {
   });
 
   final bool playing;
-
-  /// idle | loading | buffering | ready | completed
-  final String processingState;
+  final EngineProcessingState processingState;
   final Duration position;
   final Duration bufferedPosition;
   final Duration duration;
@@ -79,7 +78,7 @@ class JamesDspEngineAdapter implements PlaybackEngineAdapter {
   static NormalizedEngineEvent normalizeEvent(JamesDspPlaybackEvent evt) {
     return NormalizedEngineEvent(
       playing: evt.playing,
-      processingState: evt.processingState,
+      processingState: EngineProcessingState.fromWire(evt.processingState),
       position: evt.position,
       bufferedPosition: evt.bufferedPosition,
       duration: evt.duration,
@@ -175,20 +174,20 @@ class JustAudioEngineAdapter implements PlaybackEngineAdapter {
   /// Exposes the underlying player for `SoundEffectController.attachFallbackPlayer`.
   AudioPlayer get player => _player;
 
-  /// Converts a `just_audio` [ProcessingState] into the unified string representation.
-  static String mapJustAudioState(ProcessingState state) {
+  /// Converts a `just_audio` [ProcessingState] into the typed [EngineProcessingState].
+  static EngineProcessingState mapJustAudioState(ProcessingState state) {
     return switch (state) {
-      ProcessingState.idle => 'idle',
-      ProcessingState.loading => 'loading',
-      ProcessingState.buffering => 'buffering',
-      ProcessingState.ready => 'ready',
-      ProcessingState.completed => 'completed',
+      ProcessingState.idle => EngineProcessingState.idle,
+      ProcessingState.loading => EngineProcessingState.loading,
+      ProcessingState.buffering => EngineProcessingState.buffering,
+      ProcessingState.ready => EngineProcessingState.ready,
+      ProcessingState.completed => EngineProcessingState.completed,
     };
   }
 
   void _emitNormalized({
     required bool playing,
-    required String processingState,
+    required EngineProcessingState processingState,
     required Duration position,
     required Duration bufferedPosition,
     required Duration duration,
@@ -197,7 +196,7 @@ class JustAudioEngineAdapter implements PlaybackEngineAdapter {
     if (_disposed || _eventController.isClosed) return;
     if (_awaitingNewSource) return;
     if (_suppressPreSwitchCompleted) {
-      if (processingState == 'completed') return;
+      if (processingState == EngineProcessingState.completed) return;
       _suppressPreSwitchCompleted = false;
     }
     final prev = _lastEvent;

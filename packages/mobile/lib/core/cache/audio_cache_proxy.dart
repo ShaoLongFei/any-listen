@@ -1,13 +1,14 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
 import 'package:path/path.dart' as p;
+import 'package:sqlite3/sqlite3.dart';
 
 import '../js_runtime/host_crypto.dart';
 import '../net/network_probe.dart';
 import '../sources/source_racer.dart';
+import '../storage/mobile_database.dart';
 
 class CachedTrackEntry {
   CachedTrackEntry({
@@ -16,6 +17,11 @@ class CachedTrackEntry {
     required this.contentType,
     required this.sizeBytes,
     required this.lastAccessMs,
+    this.createdAtMs = 0,
+    this.ext = 'mp3',
+    this.trackKey,
+    this.platform,
+    this.quality,
   });
 
   final String key;
@@ -23,22 +29,11 @@ class CachedTrackEntry {
   final String contentType;
   final int sizeBytes;
   int lastAccessMs;
-
-  Map<String, dynamic> toJson() => {
-        'key': key,
-        'filePath': filePath,
-        'contentType': contentType,
-        'sizeBytes': sizeBytes,
-        'lastAccessMs': lastAccessMs,
-      };
-
-  static CachedTrackEntry fromJson(Map<String, dynamic> j) => CachedTrackEntry(
-        key: j['key'].toString(),
-        filePath: j['filePath'].toString(),
-        contentType: j['contentType']?.toString() ?? 'audio/mpeg',
-        sizeBytes: (j['sizeBytes'] as num?)?.toInt() ?? 0,
-        lastAccessMs: (j['lastAccessMs'] as num?)?.toInt() ?? 0,
-      );
+  final int createdAtMs;
+  final String ext;
+  final String? trackKey;
+  final String? platform;
+  final String? quality;
 }
 
 class _ActiveDownload {
@@ -46,19 +41,20 @@ class _ActiveDownload {
     required this.key,
     required this.partPath,
     required this.finalPath,
+    required this.ext,
     required this.contentType,
     required this.expectedLength,
     this.upstreamUrl,
     this.cancelToken,
     this.tailRange,
   }) {
-    // Prevent unhandled async errors in root Zone when no caller awaits waitForDownload().
     doneCompleter.future.ignore();
   }
 
   final String key;
   final String partPath;
   final String finalPath;
+  final String ext;
   final String contentType;
   final int? expectedLength;
   final String? upstreamUrl;
@@ -92,27 +88,46 @@ class _ActiveDownload {
   }
 }
 
-/// Local loopback (`127.0.0.1`) HTTP Range cache proxy + LRU audio cache store.
-/// - Complete cached files can be played directly offline via `getCompleteFile(key)`.
-/// - In-flight downloads stream concurrently via `http://127.0.0.1:<port>/track/<key>`
-///   with HTTP `206 Partial Content` support so `just_audio` can seek smoothly.
-/// - Deduplicates shared download tasks across foreground playback & queue prefetch.
+/// Local loopback (`127.0.0.1`) HTTP Range cache proxy + SQLite-backed LRU audio cache store.
+///
+/// Replaces the legacy `index.json` flat file with `cache.sqlite`'s
+/// `audio_cache_entries` table:
+/// - Atomic per-entry SQLite upserts instead of whole-index JSON rewrites.
+/// - Persists `last_access_at` on `getCompleteFile()` hits (throttled per key)
+///   so LRU eviction order survives process restarts!
+/// - When constructed without an injected [MobileDatabase] (e.g. standalone unit
+///   tests), opens a self-contained SQLite index `audio_cache_index.sqlite` in
+///   [cacheDirPath] with the identical `audio_cache_entries` schema.
 class AudioCacheProxy {
   AudioCacheProxy({
     required String cacheDirPath,
     this.maxCacheBytes = 10 * 1024 * 1024 * 1024, // 10 GiB fixed cap
     this.onDownloadMeasured,
-  }) : _cacheDir = Directory(cacheDirPath);
+    MobileDatabase? db,
+    int Function()? nowMs,
+    this.lruPersistThrottleMs = 1000,
+  })  : _cacheDir = Directory(cacheDirPath),
+        _db = db,
+        _nowMs = nowMs ?? _defaultNowMs;
+
+  static int _defaultNowMs() => DateTime.now().millisecondsSinceEpoch;
 
   final Directory _cacheDir;
+  final MobileDatabase? _db;
+  final int Function() _nowMs;
+  final int lruPersistThrottleMs;
   int maxCacheBytes;
   final void Function(AudioDownloadMetrics metrics)? onDownloadMeasured;
 
+  Database? _standaloneDb;
   HttpServer? _server;
   Future<void>? _ensureRunningFuture;
   String? _pinnedKey;
   final Map<String, CachedTrackEntry> _index = {};
   final Map<String, _ActiveDownload> _active = {};
+  final Map<String, int> _lastPersistedAccessMs = {};
+  final Map<String, int> _pendingAccessUpdates = {};
+  bool _indexLoaded = false;
 
   int get port => _server?.port ?? 0;
 
@@ -136,7 +151,6 @@ class AudioCacheProxy {
     _loadIndex();
     if (_server != null) {
       try {
-        // Quick liveness probe
         final s = await Socket.connect(
           InternetAddress.loopbackIPv4,
           _server!.port,
@@ -149,7 +163,8 @@ class AudioCacheProxy {
         _server = null;
       }
     }
-    _server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0, shared: false);
+    _server =
+        await HttpServer.bind(InternetAddress.loopbackIPv4, 0, shared: false);
     _server!.listen(_handleRequest);
   }
 
@@ -164,18 +179,41 @@ class AudioCacheProxy {
     final f = File(entry.filePath);
     if (!f.existsSync() || f.lengthSync() <= 0) {
       _index.remove(key);
-      _persistIndex();
+      _deleteEntryRow(key);
       return null;
     }
-    entry.lastAccessMs = DateTime.now().millisecondsSinceEpoch;
+    final now = _nowMs();
+    entry.lastAccessMs = now;
+    final lastPersisted = _lastPersistedAccessMs[key] ?? 0;
+    if (lruPersistThrottleMs <= 0 || now - lastPersisted >= lruPersistThrottleMs) {
+      _touchAccessRow(key, now);
+      _lastPersistedAccessMs[key] = now;
+      _pendingAccessUpdates.remove(key);
+    } else {
+      _pendingAccessUpdates[key] = now;
+    }
     return f;
+  }
+
+  /// Flushes any throttled `last_access_at` updates to SQLite immediately.
+  void flushPendingAccessUpdates() {
+    if (_pendingAccessUpdates.isEmpty) return;
+    final snapshot = Map<String, int>.from(_pendingAccessUpdates);
+    _pendingAccessUpdates.clear();
+    snapshot.forEach((key, ts) {
+      _touchAccessRow(key, ts);
+      _lastPersistedAccessMs[key] = ts;
+    });
   }
 
   bool isDownloading(String key) => _active.containsKey(key);
 
   /// Starts streaming [validated] into local cache and returns the local loopback
   /// HTTP Range URL for immediate playback while caching in background.
-  Future<Uri> startCachingStream(String key, ValidatedAudioStream validated) async {
+  Future<Uri> startCachingStream(
+    String key,
+    ValidatedAudioStream validated,
+  ) async {
     await ensureRunning();
 
     final complete = getCompleteFile(key);
@@ -199,6 +237,7 @@ class AudioCacheProxy {
       key: key,
       partPath: partPath,
       finalPath: finalPath,
+      ext: ext,
       contentType: validated.contentType,
       expectedLength: validated.contentLength,
       upstreamUrl: validated.url,
@@ -226,9 +265,12 @@ class AudioCacheProxy {
     } catch (_) {}
   }
 
-  Future<void> _pumpDownload(_ActiveDownload dl, ValidatedAudioStream validated) async {
+  Future<void> _pumpDownload(
+    _ActiveDownload dl,
+    ValidatedAudioStream validated,
+  ) async {
     IOSink? sink;
-    final downloadStartMs = DateTime.now().millisecondsSinceEpoch;
+    final downloadStartMs = _nowMs();
     var lastProgressReportMs = downloadStartMs;
     var lastProgressBytes = 0;
     var emittedMidStream = false;
@@ -239,9 +281,8 @@ class AudioCacheProxy {
         if (chunk.isEmpty) continue;
         sink.add(chunk);
         unflushedBytes += chunk.length;
-        // Flush first chunk immediately, then every 16 KiB during initial 256 KiB for rapid
-        // stream-while-cache playback start, scaling to 64 KiB batches once buffered.
-        final flushThreshold = dl.writtenBytes < 256 * 1024 ? 16 * 1024 : 64 * 1024;
+        final flushThreshold =
+            dl.writtenBytes < 256 * 1024 ? 16 * 1024 : 64 * 1024;
         if (dl.writtenBytes == 0 || unflushedBytes >= flushThreshold) {
           await sink.flush();
           dl.writtenBytes += unflushedBytes;
@@ -249,12 +290,13 @@ class AudioCacheProxy {
           dl.notifyProgress();
 
           if (onDownloadMeasured != null) {
-            final nowMs = DateTime.now().millisecondsSinceEpoch;
+            final nowMs = _nowMs();
             final totalElapsed = nowMs - downloadStartMs;
             final deltaMs = nowMs - lastProgressReportMs;
             final deltaBytes = dl.writtenBytes - lastProgressBytes;
-            final shouldEmitFirst =
-                !emittedMidStream && dl.writtenBytes >= 256 * 1024 && totalElapsed >= 1500;
+            final shouldEmitFirst = !emittedMidStream &&
+                dl.writtenBytes >= 256 * 1024 &&
+                totalElapsed >= 1500;
             final shouldEmitPeriodic =
                 emittedMidStream && deltaMs >= 3000 && deltaBytes >= 32 * 1024;
             if (shouldEmitFirst || shouldEmitPeriodic) {
@@ -298,29 +340,34 @@ class AudioCacheProxy {
           size < dl.expectedLength!) {
         throw Exception('Incomplete audio stream ($size/${dl.expectedLength})');
       }
-      // Guard against prematurely terminated chunked transfers with no Content-Length.
-      if ((dl.expectedLength == null || dl.expectedLength! <= 0) && size < 4096) {
+      if ((dl.expectedLength == null || dl.expectedLength! <= 0) &&
+          size < 4096) {
         throw Exception('Suspiciously short chunked audio stream ($size bytes)');
       }
       final finalFile = File(dl.finalPath);
       if (finalFile.existsSync()) finalFile.deleteSync();
       partFile.renameSync(dl.finalPath);
 
-      _index[dl.key] = CachedTrackEntry(
+      final now = _nowMs();
+      final entry = CachedTrackEntry(
         key: dl.key,
         filePath: dl.finalPath,
         contentType: dl.contentType,
         sizeBytes: size,
-        lastAccessMs: DateTime.now().millisecondsSinceEpoch,
+        lastAccessMs: now,
+        createdAtMs: now,
+        ext: dl.ext,
       );
-      _persistIndex();
+      _index[dl.key] = entry;
+      _upsertEntryRow(entry);
+      _lastPersistedAccessMs[dl.key] = now;
       evictToQuota();
 
-      final nowMs = DateTime.now().millisecondsSinceEpoch;
-      final reportBytes = emittedMidStream ? max(0, size - lastProgressBytes) : size;
+      final reportBytes =
+          emittedMidStream ? max(0, size - lastProgressBytes) : size;
       final reportDurationMs = emittedMidStream
-          ? max(1, nowMs - lastProgressReportMs)
-          : max(1, nowMs - downloadStartMs);
+          ? max(1, now - lastProgressReportMs)
+          : max(1, now - downloadStartMs);
       _emitDownloadMetrics(
         AudioDownloadMetrics(
           bytes: reportBytes,
@@ -343,7 +390,7 @@ class AudioCacheProxy {
         } catch (_) {}
       }
 
-      final totalElapsed = max(1, DateTime.now().millisecondsSinceEpoch - downloadStartMs);
+      final totalElapsed = max(1, _nowMs() - downloadStartMs);
       _emitDownloadMetrics(
         AudioDownloadMetrics(
           bytes: dl.writtenBytes,
@@ -407,13 +454,15 @@ class AudioCacheProxy {
       final parsed = _parseRange(rangeHeader, totalLen);
       if (parsed == null) {
         req.response.statusCode = HttpStatus.requestedRangeNotSatisfiable;
-        req.response.headers.set(HttpHeaders.contentRangeHeader, 'bytes */$totalLen');
+        req.response.headers
+            .set(HttpHeaders.contentRangeHeader, 'bytes */$totalLen');
         await req.response.close();
         return;
       }
       final (start, end) = parsed;
       req.response.statusCode = HttpStatus.partialContent;
-      req.response.headers.set(HttpHeaders.contentRangeHeader, 'bytes $start-$end/$totalLen');
+      req.response.headers
+          .set(HttpHeaders.contentRangeHeader, 'bytes $start-$end/$totalLen');
       req.response.contentLength = end - start + 1;
       if (req.method == 'HEAD') {
         await req.response.close();
@@ -451,14 +500,16 @@ class AudioCacheProxy {
         HttpHeaders.userAgentHeader,
         'Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/69.0.3497.100 Safari/537.36',
       );
-      final upstreamResp = await upstreamReq.close().timeout(const Duration(seconds: 6));
+      final upstreamResp =
+          await upstreamReq.close().timeout(const Duration(seconds: 6));
       if (upstreamResp.statusCode != HttpStatus.partialContent) {
         await upstreamResp.drain<void>().catchError((_) {});
         return false;
       }
       req.response.statusCode = HttpStatus.partialContent;
       req.response.headers.set(HttpHeaders.acceptRangesHeader, 'bytes');
-      req.response.headers.set(HttpHeaders.contentRangeHeader, 'bytes $start-$end/$total');
+      req.response.headers
+          .set(HttpHeaders.contentRangeHeader, 'bytes $start-$end/$total');
       req.response.headers.set(HttpHeaders.contentTypeHeader, dl.contentType);
       req.response.contentLength = end - start + 1;
       await req.response.addStream(upstreamResp);
@@ -477,11 +528,15 @@ class AudioCacheProxy {
     var start = 0;
     int? end;
 
-    if (rangeHeader != null && rangeHeader.startsWith('bytes=') && total != null && total > 0) {
+    if (rangeHeader != null &&
+        rangeHeader.startsWith('bytes=') &&
+        total != null &&
+        total > 0) {
       final parsed = _parseRange(rangeHeader, total);
       if (parsed == null) {
         req.response.statusCode = HttpStatus.requestedRangeNotSatisfiable;
-        req.response.headers.set(HttpHeaders.contentRangeHeader, 'bytes */$total');
+        req.response.headers
+            .set(HttpHeaders.contentRangeHeader, 'bytes */$total');
         await req.response.close();
         return;
       }
@@ -489,7 +544,8 @@ class AudioCacheProxy {
       end = parsed.$2;
       req.response.statusCode = HttpStatus.partialContent;
       req.response.headers.set(HttpHeaders.acceptRangesHeader, 'bytes');
-      req.response.headers.set(HttpHeaders.contentRangeHeader, 'bytes $start-$end/$total');
+      req.response.headers
+          .set(HttpHeaders.contentRangeHeader, 'bytes $start-$end/$total');
       req.response.contentLength = end - start + 1;
     } else {
       req.response.statusCode = HttpStatus.ok;
@@ -505,17 +561,19 @@ class AudioCacheProxy {
       return;
     }
 
-    // Fast path for tail-moov M4A: serve tail Range requests immediately from parallel tail prefetch
-    // without blocking on sequential mdat download.
     final tail = dl.tailRange;
     if (!dl.completed && tail != null && start >= tail.start) {
-      final targetEnd = end ?? (total != null && total > 0 ? total - 1 : tail.end);
+      final targetEnd =
+          end ?? (total != null && total > 0 ? total - 1 : tail.end);
       if (targetEnd <= tail.end) {
-        final data = tail.settled ? tail.cachedData : await tail.future.catchError((_) => null);
+        final data = tail.settled
+            ? tail.cachedData
+            : await tail.future.catchError((_) => null);
         if (data != null && start >= tail.start) {
           final sliceStart = start - tail.start;
           final sliceEnd = min(data.length, targetEnd - tail.start + 1);
-          if (sliceEnd > sliceStart && sliceEnd - sliceStart == targetEnd - start + 1) {
+          if (sliceEnd > sliceStart &&
+              sliceEnd - sliceStart == targetEnd - start + 1) {
             req.response.add(data.sublist(sliceStart, sliceEnd));
             await req.response.flush();
             await req.response.close();
@@ -525,8 +583,6 @@ class AudioCacheProxy {
       }
     }
 
-    // On-demand upstream Range bypass when seeking far past currently cached bytes
-    // (e.g. scrubbing forward in a large FLAC), so seeking never stalls waiting for sequential download.
     if (!dl.completed &&
         total != null &&
         total > 0 &&
@@ -542,8 +598,6 @@ class AudioCacheProxy {
       if (proxied) return;
     }
 
-    // Detect client disconnect (e.g. fast scrub cancelling prior HTTP Range request)
-    // so we exit immediately instead of leaking spinning coroutines.
     var clientDisconnected = false;
     final disconnectCompleter = Completer<void>();
     req.response.done.then(
@@ -596,16 +650,12 @@ class AudioCacheProxy {
         if (end != null && cursor > end) break;
         if (dl.completed || dl.error != null) break;
 
-        // Flush any buffered bytes to ExoPlayer BEFORE waiting for the next network chunk so
-        // stream-while-cache starts playing immediately instead of stalling in HttpResponse buffer.
         if (bufferedSinceFlush > 0) {
           await req.response.flush();
           bufferedSinceFlush = 0;
         }
 
         if (clientDisconnected) break;
-        // Re-check after await: if _pumpDownload finished during flush(), loop back to drain
-        // any remaining tail bytes from dl.finalPath instead of waiting on a closed stream.
         if (dl.completed || dl.error != null) continue;
 
         try {
@@ -617,7 +667,7 @@ class AudioCacheProxy {
             onTimeout: () {},
           );
         } on StateError {
-          // Stream closed concurrently after final chunk; re-enter loop to flush tail bytes.
+          // Stream closed concurrently after final chunk.
         }
       }
     } finally {
@@ -646,7 +696,9 @@ class AudioCacheProxy {
       final s = int.tryParse(startStr);
       if (s == null || s < 0 || s >= totalLen) return null;
       start = s;
-      end = endStr.isEmpty ? totalLen - 1 : min(totalLen - 1, int.tryParse(endStr) ?? totalLen - 1);
+      end = endStr.isEmpty
+          ? totalLen - 1
+          : min(totalLen - 1, int.tryParse(endStr) ?? totalLen - 1);
     }
     if (start > end) return null;
     return (start, end);
@@ -670,6 +722,7 @@ class AudioCacheProxy {
 
   void evictToQuota() {
     _loadIndex();
+    flushPendingAccessUpdates();
     var total = totalCacheBytes();
     if (total <= maxCacheBytes) return;
 
@@ -687,9 +740,9 @@ class AudioCacheProxy {
         } catch (_) {}
       }
       _index.remove(e.key);
+      _deleteEntryRow(e.key);
       total -= e.sizeBytes;
     }
-    _persistIndex();
   }
 
   void clearAllCache() {
@@ -704,41 +757,196 @@ class AudioCacheProxy {
       }
       _index.remove(e.key);
     }
-    _persistIndex();
+    _clearEntryRows(exceptKey: _pinnedKey);
   }
 
-  bool _indexLoaded = false;
+  // ---- SQLite Backing (`cache.sqlite` `audio_cache_entries`) ----
+
+  Database _ensureStandaloneDb() {
+    final existing = _standaloneDb;
+    if (existing != null) return existing;
+    if (!_cacheDir.existsSync()) {
+      _cacheDir.createSync(recursive: true);
+    }
+    final dbPath = p.join(_cacheDir.path, 'audio_cache_index.sqlite');
+    final db = sqlite3.open(dbPath);
+    db.execute('PRAGMA journal_mode = WAL;');
+    db.execute('PRAGMA synchronous = NORMAL;');
+    db.execute('''
+      CREATE TABLE IF NOT EXISTS audio_cache_entries (
+        cache_key       TEXT PRIMARY KEY,
+        track_key       TEXT,
+        platform        TEXT,
+        quality         TEXT,
+        ext             TEXT NOT NULL,
+        content_type    TEXT NOT NULL DEFAULT 'audio/mpeg',
+        file_path       TEXT NOT NULL,
+        size_bytes      INTEGER NOT NULL DEFAULT 0,
+        status          TEXT NOT NULL CHECK (status IN ('partial', 'complete', 'failed')),
+        last_access_at  INTEGER NOT NULL,
+        created_at      INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_audio_cache_lru ON audio_cache_entries (status, last_access_at);
+    ''');
+    _standaloneDb = db;
+    return db;
+  }
+
+  List<AudioCacheEntryRow> _readAllEntryRows() {
+    if (_db != null) {
+      return _db.listAudioCacheEntries(status: 'complete');
+    }
+    final sdb = _ensureStandaloneDb();
+    final rows = sdb.select(
+      "SELECT * FROM audio_cache_entries WHERE status = 'complete'",
+    );
+    return rows
+        .map(
+          (r) => AudioCacheEntryRow(
+            cacheKey: r['cache_key'].toString(),
+            trackKey: r['track_key']?.toString(),
+            platform: r['platform']?.toString(),
+            quality: r['quality']?.toString(),
+            ext: r['ext'].toString(),
+            contentType: r['content_type']?.toString() ?? 'audio/mpeg',
+            filePath: r['file_path'].toString(),
+            sizeBytes: (r['size_bytes'] as num?)?.toInt() ?? 0,
+            status: r['status']?.toString() ?? 'complete',
+            lastAccessAt: (r['last_access_at'] as num?)?.toInt() ?? 0,
+            createdAt: (r['created_at'] as num?)?.toInt() ?? 0,
+          ),
+        )
+        .toList();
+  }
+
+  void _upsertEntryRow(CachedTrackEntry entry) {
+    final row = AudioCacheEntryRow(
+      cacheKey: entry.key,
+      trackKey: entry.trackKey,
+      platform: entry.platform,
+      quality: entry.quality,
+      ext: entry.ext,
+      contentType: entry.contentType,
+      filePath: entry.filePath,
+      sizeBytes: entry.sizeBytes,
+      status: 'complete',
+      lastAccessAt: entry.lastAccessMs,
+      createdAt: entry.createdAtMs,
+    );
+    if (_db != null) {
+      _db.upsertAudioCacheEntry(row);
+      return;
+    }
+    final sdb = _ensureStandaloneDb();
+    sdb.execute(
+      '''
+      INSERT INTO audio_cache_entries (
+        cache_key, track_key, platform, quality, ext, content_type,
+        file_path, size_bytes, status, last_access_at, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'complete', ?, ?)
+      ON CONFLICT(cache_key) DO UPDATE SET
+        ext = excluded.ext,
+        content_type = excluded.content_type,
+        file_path = excluded.file_path,
+        size_bytes = excluded.size_bytes,
+        status = 'complete',
+        last_access_at = excluded.last_access_at
+      ''',
+      [
+        row.cacheKey,
+        row.trackKey,
+        row.platform,
+        row.quality,
+        row.ext,
+        row.contentType,
+        row.filePath,
+        row.sizeBytes,
+        row.lastAccessAt,
+        row.createdAt,
+      ],
+    );
+  }
+
+  void _touchAccessRow(String key, int lastAccessAt) {
+    if (_db != null) {
+      _db.touchAudioCacheAccess(key, lastAccessAt);
+      return;
+    }
+    final sdb = _ensureStandaloneDb();
+    sdb.execute(
+      'UPDATE audio_cache_entries SET last_access_at = ? WHERE cache_key = ?',
+      [lastAccessAt, key],
+    );
+  }
+
+  void _deleteEntryRow(String key) {
+    if (_db != null) {
+      _db.deleteAudioCacheEntry(key);
+      return;
+    }
+    final sdb = _ensureStandaloneDb();
+    sdb.execute('DELETE FROM audio_cache_entries WHERE cache_key = ?', [key]);
+  }
+
+  void _clearEntryRows({String? exceptKey}) {
+    if (_db != null) {
+      _db.clearAudioCacheEntries(exceptKey: exceptKey);
+      return;
+    }
+    final sdb = _ensureStandaloneDb();
+    if (exceptKey != null && exceptKey.isNotEmpty) {
+      sdb.execute(
+        'DELETE FROM audio_cache_entries WHERE cache_key != ?',
+        [exceptKey],
+      );
+    } else {
+      sdb.execute('DELETE FROM audio_cache_entries');
+    }
+  }
 
   void _loadIndex() {
     if (_indexLoaded) return;
     _indexLoaded = true;
-    final idxFile = File(p.join(_cacheDir.path, 'index.json'));
     final indexedPaths = <String>{};
-    if (idxFile.existsSync()) {
-      try {
-        final decoded = jsonDecode(idxFile.readAsStringSync());
-        if (decoded is Map) {
-          for (final entry in decoded.entries) {
-            if (entry.value is Map) {
-              final item = CachedTrackEntry.fromJson(Map<String, dynamic>.from(entry.value as Map));
-              if (File(item.filePath).existsSync()) {
-                _index[entry.key.toString()] = item;
-                indexedPaths.add(p.normalize(item.filePath));
-              }
-            }
-          }
-        }
-      } catch (_) {}
+    final rows = _readAllEntryRows();
+    for (final row in rows) {
+      if (File(row.filePath).existsSync()) {
+        _index[row.cacheKey] = CachedTrackEntry(
+          key: row.cacheKey,
+          filePath: row.filePath,
+          contentType: row.contentType,
+          sizeBytes: row.sizeBytes,
+          lastAccessMs: row.lastAccessAt,
+          createdAtMs: row.createdAt,
+          ext: row.ext,
+          trackKey: row.trackKey,
+          platform: row.platform,
+          quality: row.quality,
+        );
+        indexedPaths.add(p.normalize(row.filePath));
+      } else {
+        _deleteEntryRow(row.cacheKey);
+      }
     }
-    // Remove orphaned .part files, stale .tmp files, and unindexed audio files left by crashes.
+
+    // Remove orphaned .part files, stale .tmp/index.json files, and unindexed audio files left by crashes.
     if (_cacheDir.existsSync()) {
-      final idxNorm = p.normalize(idxFile.path);
+      final standaloneBase = p.normalize(
+        p.join(_cacheDir.path, 'audio_cache_index.sqlite'),
+      );
       try {
         for (final entity in _cacheDir.listSync()) {
           if (entity is! File) continue;
           final norm = p.normalize(entity.path);
-          if (norm == idxNorm) continue;
-          if (norm.endsWith('.part') || norm.endsWith('.tmp') || !indexedPaths.contains(norm)) {
+          if (norm == standaloneBase ||
+              norm == '$standaloneBase-wal' ||
+              norm == '$standaloneBase-shm') {
+            continue;
+          }
+          if (norm.endsWith('.part') ||
+              norm.endsWith('.tmp') ||
+              norm.endsWith('index.json') ||
+              !indexedPaths.contains(norm)) {
             try {
               entity.deleteSync();
             } catch (_) {}
@@ -748,22 +956,8 @@ class AudioCacheProxy {
     }
   }
 
-  void _persistIndex() {
-    if (!_cacheDir.existsSync()) _cacheDir.createSync(recursive: true);
-    final idxPath = p.join(_cacheDir.path, 'index.json');
-    final tmpFile = File('$idxPath.tmp');
-    final data = {for (final e in _index.entries) e.key: e.value.toJson()};
-    try {
-      tmpFile.writeAsStringSync(jsonEncode(data));
-      tmpFile.renameSync(idxPath);
-    } catch (_) {
-      try {
-        if (tmpFile.existsSync()) tmpFile.deleteSync();
-      } catch (_) {}
-    }
-  }
-
   Future<void> dispose() async {
+    flushPendingAccessUpdates();
     for (final dl in List<_ActiveDownload>.from(_active.values)) {
       final ct = dl.cancelToken;
       if (ct != null) {
@@ -774,5 +968,7 @@ class AudioCacheProxy {
     }
     await _server?.close(force: true);
     _server = null;
+    _standaloneDb?.close();
+    _standaloneDb = null;
   }
 }

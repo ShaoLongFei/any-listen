@@ -151,13 +151,7 @@ class _TestEnv {
     final now = DateTime.now().millisecondsSinceEpoch;
     final record = DownloadedTrackRecord(
       trackKey: buildTrackKey(track),
-      musicId: track.musicId,
-      source: track.source,
-      name: track.name,
-      singer: track.singer,
-      albumName: track.albumName,
-      interval: track.interval,
-      trackJson: jsonEncode(track.toJson()),
+      track: track,
       isSingle: isSingle,
       requestedQuality: actualQuality,
       actualQuality: actualQuality,
@@ -165,12 +159,14 @@ class _TestEnv {
       audioExt: 'mp3',
       audioSizeBytes: 2048,
       coverFileKey: coverFileKey,
+      coverSizeBytes: withCover ? _kTinyPng.length : 0,
       coverUrl: track.picUrl,
       singleAddedAt: isSingle ? now : null,
       downloadedAt: now,
       updatedAt: now,
     );
     store.upsertDownloadedTrack(record);
+    downloadService.refreshDownloadedIndex();
     return record;
   }
 }
@@ -419,7 +415,7 @@ void main() {
 
     const meta = DownloadCollectionMeta(
       collectionId: 'user:p1',
-      kind: 'user',
+      kind: DownloadCollectionKind.user,
       sourceListId: 'p1',
       name: '通勤歌单',
     );
@@ -503,7 +499,7 @@ void main() {
             ref,
             collectionMeta: const DownloadCollectionMeta(
               collectionId: 'user:default',
-              kind: 'user',
+              kind: DownloadCollectionKind.user,
               sourceListId: 'default',
               name: '默认试听',
             ),
@@ -564,7 +560,7 @@ void main() {
     await env.downloadService.enqueueCollection(
       const DownloadCollectionMeta(
         collectionId: 'user:love',
-        kind: 'user',
+        kind: DownloadCollectionKind.user,
         sourceListId: 'love',
         name: '我喜欢的音乐',
       ),
@@ -575,7 +571,7 @@ void main() {
     await env.downloadService.enqueueCollection(
       DownloadCollectionMeta(
         collectionId: 'user:${customPl.id}',
-        kind: 'user',
+        kind: DownloadCollectionKind.user,
         sourceListId: customPl.id,
         name: customPl.name,
       ),
@@ -666,7 +662,7 @@ void main() {
     await env.downloadService.enqueueCollection(
       const DownloadCollectionMeta(
         collectionId: 'chart:wy:3778678',
-        kind: 'chart',
+        kind: DownloadCollectionKind.chart,
         sourceListId: '3778678',
         sourcePlatform: 'wy',
         name: '热歌榜',

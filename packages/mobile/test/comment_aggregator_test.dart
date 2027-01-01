@@ -95,7 +95,7 @@ void main() {
   });
 
   test('matchBestTrackCandidate filters live/instrumental mismatches and matches canonical song', () {
-    const target = MusicTrack(
+    final target = MusicTrack(
       id: 'wy_1',
       name: '天黑',
       singer: '阿杜',
@@ -105,7 +105,7 @@ void main() {
       albumName: '天黑',
     );
 
-    const candidates = [
+    final candidates = [
       MusicTrack(
         id: 'tx_live',
         name: '天黑 (Live)',
@@ -138,7 +138,7 @@ void main() {
   });
 
   testWidgets('HotCommentsView renders aggregated Top 50 list with platform badges and likes', (tester) async {
-    const track = MusicTrack(
+    final track = MusicTrack(
       id: 'wy_186016',
       name: '晴天',
       singer: '周杰伦',

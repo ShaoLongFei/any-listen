@@ -336,7 +336,7 @@ void main() {
 
       final matcher = CrossPlatformTrackMatcher(catalog: catalog, networkProbe: probe);
       final matches = await matcher.findFallbackCandidates(orig);
-      expect(matches.map((m) => m.id).toList(), ['kw_ok', 'tx_ok']);
+      expect(matches.map((m) => m.id).toList(), ['kw:ok', 'tx:ok']);
       expect(catalog.searchedPlatforms, isNot(contains('wy')));
 
       final cancelled = CancelToken()..cancel('skip');
@@ -472,7 +472,7 @@ void main() {
         streamRacer.resolveAudioStreamForDownload(track, 'flac'),
         throwsA(isA<Exception>()),
       );
-      expect(pool.calls, ['s1:dl_t1:flac', 's1:dl_t1:320k', 's1:dl_t1:128k']);
+      expect(pool.calls, ['s1:wy:dl_t1:flac', 's1:wy:dl_t1:320k', 's1:wy:dl_t1:128k']);
       for (final tier in const ['flac', '320k', '128k']) {
         expect(proxy.getCompleteFile(AudioCacheProxy.cacheKey(track.id, tier)), isNull);
         expect(scorer.getStats('s1', track.source, tier)!.cooldownUntil, 0);
@@ -529,7 +529,7 @@ void main() {
       expect(resolved.fromCache, isFalse);
       expect(resolved.sourceName, 's1');
       expect(resolved.quality, '320k');
-      expect(urlCache.getCachedUrl('play_t1', '320k')?.sourceName, 's1');
+      expect(urlCache.getCachedUrl(track.id, '320k')?.sourceName, 's1');
       await proxy.waitForDownload(resolved.cacheKey);
       expect(proxy.getCompleteFile(resolved.cacheKey), isNotNull);
     });
@@ -618,8 +618,8 @@ void main() {
       final queue = List.generate(17, (i) => _mkTrack('q$i'));
       coordinator.prefetchUpcoming(queue, 0);
       await Future<void>.delayed(const Duration(milliseconds: 300));
-      expect(requestedIds, contains('q12'));
-      expect(requestedIds, isNot(contains('q13')));
+      expect(requestedIds, contains('wy:q12'));
+      expect(requestedIds, isNot(contains('wy:q13')));
 
       // 3. Upgrade good -> excellent (lookahead 12 -> 15) must re-trigger prefetchUpcoming for q13..q15
       for (var i = 0; i < 12; i++) {
@@ -634,24 +634,24 @@ void main() {
       }
       await Future<void>.delayed(const Duration(milliseconds: 300));
       expect(probe.snapshot.tier, NetworkQualityTier.excellent);
-      expect(requestedIds, contains('q13'));
-      expect(requestedIds, contains('q15'));
-      expect(requestedIds, isNot(contains('q16')));
+      expect(requestedIds, contains('wy:q13'));
+      expect(requestedIds, contains('wy:q15'));
+      expect(requestedIds, isNot(contains('wy:q16')));
 
       // 4. Transition online -> offline -> online must reset scheduler._audioDone without clearing PlayUrlCache
-      final prefetchedCallsBefore = sourcePool.calls.where((c) => c.contains(':q1:')).length;
+      final prefetchedCallsBefore = sourcePool.calls.where((c) => c.contains(':wy:q1:')).length;
       probe.applyNativeStatus({'transport': 'offline', 'isMetered': false, 'hasInternet': false});
       await Future<void>.delayed(Duration.zero);
       // Clear cached file for q1 so a re-run after resetQualityCache() triggers a fresh fetch
       // (whereas if resetQualityCache() were NOT called, PrefetchScheduler._audioDone would skip q1).
-      final q1File = proxy.getCompleteFile(AudioCacheProxy.cacheKey('q1', '320k'));
+      final q1File = proxy.getCompleteFile(AudioCacheProxy.cacheKey('wy:q1', '320k'));
       q1File?.deleteSync();
       // Keep PlayUrlCache untouched across offline -> online
       probe.applyNativeStatus({'transport': 'wifi', 'isMetered': false, 'hasInternet': true});
       await Future<void>.delayed(const Duration(milliseconds: 300));
 
       expect(urlCache.getCachedUrl('keep_me', '320k')?.url, 'https://cdn.example/keep.mp3');
-      final prefetchedCallsAfter = sourcePool.calls.where((c) => c.contains(':q1:')).length;
+      final prefetchedCallsAfter = sourcePool.calls.where((c) => c.contains(':wy:q1:')).length;
       expect(prefetchedCallsAfter, greaterThan(prefetchedCallsBefore));
     });
 
@@ -670,7 +670,7 @@ void main() {
       final sourcePool = _StubSourcePool(
         sources: const ['s1'],
         urlHandler: (_, track, q) async {
-          if (track.id == 'touch_me') {
+          if (track.id == 'wy:touch_me') {
             return 'https://cdn.example/touch.mp3';
           }
           await warmGate.future;
@@ -711,10 +711,11 @@ void main() {
       coordinator.scheduler.endUrgentPlayback();
 
       // Speculative touch warm saves URL into PlayUrlCache without touching AudioCacheProxy
-      coordinator.speculativeTouchWarm(_mkTrack('touch_me'));
+      final touchTrack = _mkTrack('touch_me');
+      coordinator.speculativeTouchWarm(touchTrack);
       await Future<void>.delayed(const Duration(milliseconds: 50));
-      expect(urlCache.getCachedUrl('touch_me', '320k')?.url, 'https://cdn.example/touch.mp3');
-      expect(proxy.getCompleteFile(AudioCacheProxy.cacheKey('touch_me', '320k')), isNull);
+      expect(urlCache.getCachedUrl(touchTrack.id, '320k')?.url, 'https://cdn.example/touch.mp3');
+      expect(proxy.getCompleteFile(AudioCacheProxy.cacheKey(touchTrack.id, '320k')), isNull);
 
       // joinInFlightAudio returns null when nothing in flight
       expect(await coordinator.joinInFlightAudio(AudioCacheProxy.cacheKey('none', '320k')), isNull);

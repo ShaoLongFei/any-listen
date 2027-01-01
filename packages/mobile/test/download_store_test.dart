@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:koda_mobile/core/download/download_models.dart';
@@ -7,7 +6,6 @@ import 'package:koda_mobile/core/models/music_models.dart';
 import 'package:koda_mobile/core/storage/mobile_database.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
-import 'package:sqlite3/sqlite3.dart';
 
 MusicTrack _track({
   required String id,
@@ -38,6 +36,7 @@ DownloadedTrackRecord _downloaded({
   String requestedQuality = 'flac',
   String actualQuality = 'flac',
   String? coverFileKey,
+  int coverSizeBytes = 0,
   String? coverUrl,
   bool hasLyric = false,
   int? singleAddedAt,
@@ -46,13 +45,7 @@ DownloadedTrackRecord _downloaded({
 }) {
   return DownloadedTrackRecord(
     trackKey: buildTrackKey(track),
-    musicId: track.musicId,
-    source: track.source,
-    name: track.name,
-    singer: track.singer,
-    albumName: track.albumName,
-    interval: track.interval,
-    trackJson: jsonEncode(track.toJson()),
+    track: track,
     isSingle: isSingle,
     requestedQuality: requestedQuality,
     actualQuality: actualQuality,
@@ -60,6 +53,7 @@ DownloadedTrackRecord _downloaded({
     audioExt: audioExt,
     audioSizeBytes: audioSizeBytes,
     coverFileKey: coverFileKey,
+    coverSizeBytes: coverSizeBytes,
     coverUrl: coverUrl,
     hasLyric: hasLyric,
     singleAddedAt: isSingle ? (singleAddedAt ?? downloadedAt) : null,
@@ -86,47 +80,45 @@ void main() {
     }
   });
 
-  group('MobileDatabase v6 schema & migration', () {
-    test('seeds v6 defaults and upgrades v5 database without overwriting user quality', () {
-      expect(db.getSetting('db_version'), '6');
+  group('MobileDatabase v1 dual SQLite schema', () {
+    test('seeds v1 defaults and creates normalized download tables across dual SQLite DBs', () {
+      expect(
+        db.appDb.select('PRAGMA user_version').first.values.first,
+        MobileDatabase.schemaVersion,
+      );
+      expect(
+        db.cacheDb.select('PRAGMA user_version').first.values.first,
+        MobileDatabase.schemaVersion,
+      );
       expect(db.getSetting('preferred_quality'), '128k');
-      expect(db.getSetting('download_wifi_only'), 'false');
+      expect(db.getBoolSetting('download_wifi_only'), isFalse);
 
-      final dbPath = p.join(tmpDir.path, 'legacy_v5.sqlite');
-      final legacy = sqlite3.open(dbPath);
-      legacy.execute('''
-        CREATE TABLE metadata (
-          field_name TEXT NOT NULL UNIQUE ON CONFLICT REPLACE,
-          field_value TEXT
-        );
-        INSERT INTO metadata (field_name, field_value) VALUES
-          ('db_version', '5'),
-          ('preferred_quality', '320k');
-      ''');
-      legacy.close();
+      final appPath = p.join(tmpDir.path, 'any_listen_app.sqlite');
+      final cachePath = p.join(tmpDir.path, 'any_listen_cache.sqlite');
+      final diskDb = MobileDatabase.open(appPath, cachePath: cachePath);
+      addTearDown(diskDb.close);
+      expect(diskDb.getSetting('preferred_quality'), '128k');
+      expect(diskDb.getBoolSetting('download_wifi_only'), isFalse);
 
-      final upgraded = MobileDatabase.open(dbPath);
-      addTearDown(upgraded.close);
-      expect(upgraded.getSetting('db_version'), '6');
-      expect(upgraded.getSetting('preferred_quality'), '320k');
-      expect(upgraded.getSetting('download_wifi_only'), 'false');
-
-      final tables = upgraded.rawDb
+      final tables = diskDb.appDb
           .select("SELECT name FROM sqlite_master WHERE type = 'table'")
           .map((r) => r['name'].toString())
           .toSet();
       expect(
         tables,
         containsAll([
+          'tracks',
           'downloaded_tracks',
           'download_collections',
           'download_collection_tracks',
           'download_tasks',
+          'download_task_targets',
+          'user_lyrics',
         ]),
       );
     });
 
-    test('downloaded lyric matches schema, can be deleted, and survives pruneExpiredCache', () {
+    test('downloaded lyric matches user_lyrics schema (with awlyric), can be deleted, and survives pruneExpiredCache', () {
       db.saveDownloadedLyric(
         'wy_1',
         name: 'A',
@@ -135,14 +127,15 @@ void main() {
         lyric: '[00:00.00]test',
         tlyric: '[00:00.00]译文',
         rlyric: '[00:00.00]roman',
+        awlyric: '[0,500]test',
       );
-      db.rawDb.execute(
+      db.cacheDb.execute(
         '''
-        INSERT INTO lyric (id, name, singer, interval, lyric, tlyric, rlyric, type, time)
-        VALUES ('wy_1', 'A', 'S', '03:30', '[00:00.00]raw', NULL, NULL, 'raw', 0)
+        INSERT INTO cached_lyrics (track_key, lyric, tlyric, rlyric, awlyric, updated_at, last_access_at)
+        VALUES ('wy:1', '[00:00.00]raw', NULL, NULL, NULL, 0, 0)
         ''',
       );
-      db.rawDb.execute("UPDATE lyric SET time = 0 WHERE id = 'wy_1' AND type = 'downloaded'");
+      db.appDb.execute("UPDATE user_lyrics SET updated_at = 0 WHERE track_key = 'wy:1'");
 
       db.pruneExpiredCache();
 
@@ -151,9 +144,10 @@ void main() {
       expect(downloaded!.lyric, '[00:00.00]test');
       expect(downloaded.tlyric, '[00:00.00]译文');
       expect(downloaded.rlyric, '[00:00.00]roman');
+      expect(downloaded.awlyric, '[0,500]test');
 
-      final rawRows = db.rawDb.select(
-        "SELECT 1 FROM lyric WHERE id = 'wy_1' AND type = 'raw'",
+      final rawRows = db.cacheDb.select(
+        "SELECT 1 FROM cached_lyrics WHERE track_key = 'wy:1'",
       );
       expect(rawRows, isEmpty);
 
@@ -184,7 +178,7 @@ void main() {
       );
       expect(
         buildTrackKey(_track(id: 'wy_fallback', source: 'wy', musicId: '', name: 'A')),
-        'wy:wy_fallback',
+        'wy:fallback',
       );
     });
   });
@@ -226,6 +220,7 @@ void main() {
           audioFileKey: 'aaaa.flac',
           audioSizeBytes: 3,
           coverFileKey: 'covera.jpg',
+          coverSizeBytes: 2,
           hasLyric: true,
           singleAddedAt: 2000,
         ),
@@ -249,6 +244,7 @@ void main() {
           audioExt: 'mp3',
           audioSizeBytes: 3,
           coverFileKey: 'coverb.jpg',
+          coverSizeBytes: 3,
           hasLyric: true,
           downloadedAt: 2200,
         ),
@@ -257,7 +253,7 @@ void main() {
       store.upsertCollection(
         const DownloadCollectionRecord(
           collectionId: 'user:love',
-          kind: 'user',
+          kind: DownloadCollectionKind.user,
           sourceListId: 'love',
           name: '我的收藏',
           preferredQuality: 'flac',
@@ -271,7 +267,7 @@ void main() {
             collectionId: 'user:love',
             trackKey: 'wy:1',
             position: 0,
-            trackJson: jsonEncode(trackA.toJson()),
+            track: trackA,
             status: DownloadTaskStatus.completed,
             addedAt: 1000,
           ),
@@ -279,7 +275,7 @@ void main() {
             collectionId: 'user:love',
             trackKey: 'wy:2',
             position: 1,
-            trackJson: jsonEncode(trackB.toJson()),
+            track: trackB,
             status: DownloadTaskStatus.completed,
             addedAt: 1001,
           ),
@@ -342,11 +338,12 @@ void main() {
       store.upsertCollection(
         const DownloadCollectionRecord(
           collectionId: 'online:wy:99',
-          kind: 'online',
+          kind: DownloadCollectionKind.online,
           sourceListId: '99',
           sourcePlatform: 'wy',
           name: 'Online List',
           coverFileKey: 'shared.jpg',
+          coverSizeBytes: 3,
           preferredQuality: 'flac',
           autoSync: false,
           totalCount: 0,
@@ -393,7 +390,7 @@ void main() {
       store.upsertCollection(
         const DownloadCollectionRecord(
           collectionId: 'user:love',
-          kind: 'user',
+          kind: DownloadCollectionKind.user,
           sourceListId: 'love',
           name: 'My Love',
           preferredQuality: '320k',
@@ -407,7 +404,7 @@ void main() {
             collectionId: 'user:love',
             trackKey: 'tx:7',
             position: 0,
-            trackJson: jsonEncode(track.toJson()),
+            track: track,
             status: DownloadTaskStatus.queued,
             addedAt: 1000,
           ),
@@ -416,7 +413,7 @@ void main() {
       store.upsertCollection(
         const DownloadCollectionRecord(
           collectionId: 'user:manual',
-          kind: 'user',
+          kind: DownloadCollectionKind.user,
           sourceListId: 'manual',
           name: 'Manual',
           preferredQuality: '128k',
@@ -430,7 +427,7 @@ void main() {
       store.upsertCollection(
         const DownloadCollectionRecord(
           collectionId: 'online:wy:love',
-          kind: 'online',
+          kind: DownloadCollectionKind.online,
           sourceListId: 'love',
           sourcePlatform: 'wy',
           name: 'Online Love',
@@ -481,15 +478,39 @@ void main() {
   group('DownloadStore tasks', () {
     test('merges duplicate trackKey tasks, updates progress/status, and resets interrupted tasks', () {
       final track = _track(id: 'wy_5', source: 'wy', musicId: '5', name: 'Five');
+      store.upsertCollection(
+        const DownloadCollectionRecord(
+          collectionId: 'user:a',
+          kind: DownloadCollectionKind.user,
+          sourceListId: 'a',
+          name: 'A',
+          preferredQuality: '320k',
+          autoSync: true,
+          totalCount: 0,
+          createdAt: 1000,
+          updatedAt: 1000,
+        ),
+        const [],
+      );
+      store.upsertCollection(
+        const DownloadCollectionRecord(
+          collectionId: 'user:b',
+          kind: DownloadCollectionKind.user,
+          sourceListId: 'b',
+          name: 'B',
+          preferredQuality: 'flac',
+          autoSync: true,
+          totalCount: 0,
+          createdAt: 1000,
+          updatedAt: 1000,
+        ),
+        const [],
+      );
       store.upsertTask(
         DownloadTaskRecord(
           taskId: 't1',
           trackKey: 'wy:5',
-          musicId: '5',
-          source: 'wy',
-          name: 'Five',
-          singer: 'Singer',
-          trackJson: jsonEncode(track.toJson()),
+          track: track,
           requestedQuality: '320k',
           targetSingle: false,
           targetCollections: const ['user:a'],
@@ -505,11 +526,7 @@ void main() {
         DownloadTaskRecord(
           taskId: 't2',
           trackKey: 'wy:5',
-          musicId: '5',
-          source: 'wy',
-          name: 'Five',
-          singer: 'Singer',
-          trackJson: jsonEncode(track.toJson()),
+          track: track,
           requestedQuality: 'flac',
           targetSingle: true,
           targetCollections: const ['user:a', 'user:b'],
@@ -540,11 +557,7 @@ void main() {
         DownloadTaskRecord(
           taskId: 'tp',
           trackKey: 'wy:6',
-          musicId: '6',
-          source: 'wy',
-          name: 'Six',
-          singer: 'Singer',
-          trackJson: jsonEncode(_track(id: 'wy_6', source: 'wy', musicId: '6', name: 'Six').toJson()),
+          track: _track(id: 'wy_6', source: 'wy', musicId: '6', name: 'Six'),
           requestedQuality: '128k',
           targetSingle: true,
           targetCollections: const [],
@@ -557,11 +570,7 @@ void main() {
         DownloadTaskRecord(
           taskId: 'tr',
           trackKey: 'wy:7',
-          musicId: '7',
-          source: 'wy',
-          name: 'Seven',
-          singer: 'Singer',
-          trackJson: jsonEncode(_track(id: 'wy_7', source: 'wy', musicId: '7', name: 'Seven').toJson()),
+          track: _track(id: 'wy_7', source: 'wy', musicId: '7', name: 'Seven'),
           requestedQuality: '128k',
           targetSingle: true,
           targetCollections: const [],
@@ -584,21 +593,7 @@ void main() {
       store.deleteTask('tp');
       expect(store.listTasks().any((t) => t.taskId == 'tp'), isFalse);
 
-      // Removing targets cleans up orphaned task entries
-      store.upsertCollection(
-        const DownloadCollectionRecord(
-          collectionId: 'user:b',
-          kind: 'user',
-          sourceListId: 'b',
-          name: 'B',
-          preferredQuality: 'flac',
-          autoSync: true,
-          totalCount: 0,
-          createdAt: 1000,
-          updatedAt: 1000,
-        ),
-        const [],
-      );
+      // Removing targets cleans up orphaned task entries (FK ON DELETE CASCADE removes download_task_targets)
       store.removeSingleTracks(['wy:7']);
       expect(store.listTasks().any((t) => t.taskId == 'tr'), isFalse);
 

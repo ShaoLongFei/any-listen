@@ -23,36 +23,35 @@ class _FakeWyGraphClient extends WyGraphClient {
   _FakeWyGraphClient({required super.catalog});
 
   @override
-  Future<({String wySongId, String? wyArtistId})?> resolveWySong(MusicTrack track) async {
-    return (wySongId: track.musicId, wyArtistId: 'artist_1');
+  Future<WySongMapping?> resolveWySong(MusicTrack track) async {
+    return WySongMapping(wySongId: track.musicId, wyArtistId: 'artist_1');
   }
 
   @override
-  Future<List<({String id, String name, int trackCount})>> getSimiPlaylists(
+  Future<List<WySimiPlaylist>> getSimiPlaylists(
     String wySongId,
   ) async {
     return const [
-      (id: 'pl_1', name: '华语精选', trackCount: 50),
-      (id: 'pl_2', name: '深夜民谣', trackCount: 40),
+      WySimiPlaylist(id: 'pl_1', name: '华语精选', trackCount: 50),
+      WySimiPlaylist(id: 'pl_2', name: '深夜民谣', trackCount: 40),
     ];
   }
 
   @override
-  Future<({String id, String name, List<String> trackIds, List<String> tags})?>
-      getPlaylistTrackIds(String playlistId) async {
+  Future<WyPlaylistTrackIndex?> getPlaylistTrackIds(String playlistId) async {
     if (playlistId == 'pl_1') {
-      return (
+      return const WyPlaylistTrackIndex(
         id: 'pl_1',
         name: '华语精选',
-        trackIds: const ['101', '102', '103', '104'],
-        tags: const ['华语', '民谣'],
+        trackIds: ['101', '102', '103', '104'],
+        tags: ['华语', '民谣'],
       );
     }
-    return (
+    return const WyPlaylistTrackIndex(
       id: 'pl_2',
       name: '深夜民谣',
-      trackIds: const ['101', '102', '105', '106'],
-      tags: const ['民谣', '夜晚'],
+      trackIds: ['101', '102', '105', '106'],
+      tags: ['民谣', '夜晚'],
     );
   }
 
@@ -61,7 +60,7 @@ class _FakeWyGraphClient extends WyGraphClient {
     return wySongIds
         .map(
           (id) => MusicTrack(
-            id: 'wy_$id',
+            id: 'wy:$id',
             name: '共现歌曲 $id',
             singer: '歌手 $id',
             source: 'wy',
@@ -73,16 +72,16 @@ class _FakeWyGraphClient extends WyGraphClient {
 
   @override
   Future<List<MusicTrack>> getSimiSongs(String wySongId) async {
-    return const [
+    return [
       MusicTrack(
-        id: 'wy_201',
+        id: 'wy:201',
         name: '相似歌曲 A',
         singer: '歌手 A',
         source: 'wy',
         musicId: '201',
       ),
       MusicTrack(
-        id: 'wy_202',
+        id: 'wy:202',
         name: '某首歌 (伴奏)',
         singer: '歌手 B',
         source: 'wy',
@@ -93,9 +92,9 @@ class _FakeWyGraphClient extends WyGraphClient {
 
   @override
   Future<List<MusicTrack>> getArtistTopSongs(String wyArtistId) async {
-    return const [
+    return [
       MusicTrack(
-        id: 'wy_301',
+        id: 'wy:301',
         name: '歌手延伸曲',
         singer: '常听歌手',
         source: 'wy',

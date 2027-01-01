@@ -1,10 +1,10 @@
-import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 import '../js_runtime/host_crypto.dart';
 import '../models/music_models.dart';
 import '../net/network_probe.dart';
+import '../utils/cover_url_utils.dart';
 import 'download_models.dart';
 import 'download_store.dart';
 import 'download_types.dart';
@@ -35,31 +35,9 @@ class DownloadEnrichmentService {
   bool _queuedBackfillForce = false;
   final Set<String> _coverBackfillAttemptedKeys = {};
 
-  /// Normalizes a candidate cover URL, rejecting placeholders like `no_pic`,
-  /// `/undefined/`, and `/null/`, expanding `{size}` to `400`, and prepending
-  /// `https:` for protocol-relative URLs.
-  static String? normalizeCoverUrl(String? raw) {
-    final trimmed = _normalizeOptional(raw);
-    if (trimmed == null) return null;
-    final lower = trimmed.toLowerCase();
-    if (lower == 'no_pic' ||
-        lower.contains('/undefined/') ||
-        lower.endsWith('/undefined') ||
-        lower.contains('/null/')) {
-      return null;
-    }
-    var out = trimmed;
-    if (out.contains('{size}')) {
-      out = out.replaceAll('{size}', '400');
-    }
-    if (out.startsWith('//')) {
-      out = 'https:$out';
-    }
-    if (!out.startsWith('http://') && !out.startsWith('https://')) {
-      return null;
-    }
-    return out;
-  }
+  /// Delegates cover URL normalization to unified [CoverUrlUtils.normalizeUrl].
+  static String? normalizeCoverUrl(String? raw) =>
+      CoverUrlUtils.normalizeUrl(raw);
 
   /// Detects image file extension from magic bytes, defaulting to `'jpg'`.
   static String detectImageExt(Uint8List bytes) {
@@ -204,13 +182,11 @@ class DownloadEnrichmentService {
             }
 
             final currentPicValid = normalizeCoverUrl(track.picUrl) != null;
-            final nextTrackJson = resolvedUrl != null &&
-                    (!currentPicValid || track.picUrl != resolvedUrl)
-                ? jsonEncode(track.copyWith(picUrl: resolvedUrl).toJson())
-                : null;
+            final coverChanged = resolvedUrl != null &&
+                (!currentPicValid || track.picUrl != resolvedUrl);
             if (persistedKey == null &&
                 current.coverUrl == resolvedUrl &&
-                nextTrackJson == null) {
+                !coverChanged) {
               return false;
             }
 
@@ -218,7 +194,6 @@ class DownloadEnrichmentService {
               rec.trackKey,
               coverFileKey: persistedKey,
               coverUrl: resolvedUrl,
-              trackJson: nextTrackJson,
             );
             return true;
           }),
@@ -268,14 +243,7 @@ class DownloadEnrichmentService {
                 _coverBackfillAttemptedKeys.add('col:${item.row.trackKey}');
                 return false;
               }
-              final nextJson = jsonEncode(
-                track.copyWith(picUrl: resolvedUrl).toJson(),
-              );
-              store.updateCollectionTrackJson(
-                item.collectionId,
-                item.row.trackKey,
-                nextJson,
-              );
+              store.db.updateTrackCover(item.row.trackKey, resolvedUrl);
               return true;
             }),
           );
@@ -419,7 +387,8 @@ class DownloadEnrichmentService {
   Future<({bool hasLyric, bool newlyCreated})> fetchAndPersistLyricWithStatus(
     MusicTrack track,
   ) async {
-    if (store.hasDownloadedLyric(track.id)) {
+    final trackKey = buildTrackKey(track);
+    if (store.hasDownloadedLyric(trackKey)) {
       return (hasLyric: true, newlyCreated: false);
     }
     final resolver = resolveLyric;
@@ -432,13 +401,14 @@ class DownloadEnrichmentService {
         return (hasLyric: false, newlyCreated: false);
       }
       store.saveDownloadedLyric(
-        track.id,
+        trackKey,
         name: track.name,
         singer: track.singer,
         interval: track.interval,
         lyric: result.lyric,
         tlyric: result.tlyric,
         rlyric: result.rlyric,
+        awlyric: result.awlyric,
       );
       return (hasLyric: true, newlyCreated: true);
     } catch (_) {
@@ -502,9 +472,4 @@ class DownloadEnrichmentService {
     }
   }
 
-  static String? _normalizeOptional(String? value) {
-    if (value == null) return null;
-    final trimmed = value.trim();
-    return trimmed.isEmpty ? null : trimmed;
-  }
 }

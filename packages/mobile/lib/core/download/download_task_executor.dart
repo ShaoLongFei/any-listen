@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart' as crypto;
@@ -457,7 +456,7 @@ class DownloadTaskExecutor {
       store.deleteUnreferencedCoverBestEffort(newlyCreatedCoverFileKey);
       if (newlyCreatedLyric) {
         try {
-          store.deleteDownloadedLyric(track.id);
+          store.deleteDownloadedLyric(task.trackKey);
         } catch (_) {}
       }
       return;
@@ -524,24 +523,17 @@ class DownloadTaskExecutor {
         _normalizeOptional(coverFileKey) ?? latestExisting?.coverFileKey;
     final mergedCoverUrl = coverUrl ?? latestExisting?.coverUrl;
     final mergedHasLyric = hasLyric || (latestExisting?.hasLyric ?? false);
-    final trackForJson =
+    final enrichedTrack =
         (track.picUrl == null || track.picUrl!.trim().isEmpty) &&
                 mergedCoverUrl != null
             ? track.copyWith(picUrl: mergedCoverUrl)
             : track;
+    final coverSizeBytes = store.coverFileSizeBytes(mergedCoverFileKey);
 
     store.upsertDownloadedTrack(
       DownloadedTrackRecord(
         trackKey: task.trackKey,
-        musicId: task.musicId,
-        source: task.source,
-        name: task.name,
-        singer: task.singer,
-        albumName: track.albumName.isNotEmpty
-            ? track.albumName
-            : latestExisting?.albumName,
-        interval: track.interval ?? latestExisting?.interval,
-        trackJson: jsonEncode(trackForJson.toJson()),
+        track: enrichedTrack,
         isSingle: isSingle,
         requestedQuality: task.requestedQuality,
         actualQuality: actualQuality,
@@ -549,6 +541,7 @@ class DownloadTaskExecutor {
         audioExt: audioExt,
         audioSizeBytes: audioSizeBytes,
         coverFileKey: mergedCoverFileKey,
+        coverSizeBytes: coverSizeBytes,
         coverUrl: mergedCoverUrl,
         hasLyric: mergedHasLyric,
         singleAddedAt: mergedSingle

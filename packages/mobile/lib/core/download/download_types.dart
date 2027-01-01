@@ -46,7 +46,7 @@ typedef DownloadAudioResolver = Future<ResolvedDownloadAudio?> Function(
 );
 
 typedef DownloadLyricResolver = Future<
-    ({String lyric, String? tlyric, String? rlyric})?> Function(
+    ({String lyric, String? tlyric, String? rlyric, String? awlyric})?> Function(
   MusicTrack track,
 );
 
@@ -68,9 +68,7 @@ class DownloadCollectionMeta {
   });
 
   final String collectionId;
-
-  /// `'user' | 'online' | 'chart'`
-  final String kind;
+  final DownloadCollectionKind kind;
   final String sourceListId;
   final String? sourcePlatform;
   final String name;

@@ -18,8 +18,8 @@ void main() {
       addTearDown(() => tmpDir.deleteSync(recursive: true));
       final dbPath = '${tmpDir.path}/any_listen.sqlite';
 
-      final track = const MusicTrack(
-        id: 'wy_1001',
+      final track = MusicTrack(
+        id: 'wy:1001',
         name: '晴天',
         singer: '周杰伦',
         source: 'wy',

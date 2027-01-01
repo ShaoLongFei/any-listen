@@ -53,7 +53,7 @@ void main() {
     // Complete one in-flight task -> next picked MUST be highest priority ('queue' -> q1)
     completers[startedOrder.first]!.complete();
     await Future<void>.delayed(const Duration(milliseconds: 10));
-    expect(startedOrder[6], 'q1');
+    expect(startedOrder[6], 'kg:q1');
 
     // Complete all remaining
     while (completers.values.any((c) => !c.isCompleted)) {
@@ -63,7 +63,17 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 10));
     }
 
-    expect(startedOrder.toSet(), {'d1', 'd2', 'p1', 'p2', 'r1', 'r2', 'q1', 'q2', 'q3'});
+    expect(startedOrder.toSet(), {
+      'kg:d1',
+      'kg:d2',
+      'kg:p1',
+      'kg:p2',
+      'kg:r1',
+      'kg:r2',
+      'kg:q1',
+      'kg:q2',
+      'kg:q3',
+    });
 
     // Calling resetQualityCache re-runs active owners
     startedOrder.clear();
@@ -71,7 +81,7 @@ void main() {
     scheduler.resetQualityCache();
     await Future<void>.delayed(const Duration(milliseconds: 10));
     // Now queue is picked FIRST because all owners are already registered!
-    expect(startedOrder.take(3).toList(), ['q1', 'q2', 'q3']);
+    expect(startedOrder.take(3).toList(), ['kg:q1', 'kg:q2', 'kg:q3']);
 
     for (final c in List<Completer<void>>.from(completers.values)) {
       if (!c.isCompleted) c.complete();
@@ -96,15 +106,18 @@ void main() {
 
     scheduler.endUrgentPlayback();
     await Future<void>.delayed(const Duration(milliseconds: 10));
-    expect(started, ['u1', 'u2']);
+    expect(started, ['kg:u1', 'kg:u2']);
     scheduler.dispose();
   });
 
-  test('MobileDatabase defaults preferred_quality to 128k at db_version 6', () {
+  test('MobileDatabase defaults preferred_quality to 128k at schema user_version 1', () {
     final db = MobileDatabase.open(':memory:');
     expect(db.getSetting('preferred_quality'), '128k');
-    expect(db.getSetting('db_version'), '6');
-    expect(db.getSetting('download_wifi_only'), 'false');
+    expect(
+      db.appDb.select('PRAGMA user_version').first.values.first,
+      MobileDatabase.schemaVersion,
+    );
+    expect(db.getBoolSetting('download_wifi_only'), isFalse);
     db.close();
   });
 }

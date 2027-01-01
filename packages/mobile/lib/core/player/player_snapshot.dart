@@ -1,9 +1,12 @@
+import 'package:flutter/foundation.dart';
+
 import '../models/music_models.dart';
 
 /// Immutable UI-facing playback state snapshot emitted by [AnyListenAudioHandler].
+@immutable
 class PlayerSnapshot {
   const PlayerSnapshot({
-    this.queue = const [],
+    this.queue = const <MusicTrack>[],
     this.currentIndex = -1,
     this.queueContextId,
     this.isPlaying = false,
@@ -52,7 +55,8 @@ class PlayerSnapshot {
     return PlayerSnapshot(
       queue: queue ?? this.queue,
       currentIndex: currentIndex ?? this.currentIndex,
-      queueContextId: clearQueueContext ? null : (queueContextId ?? this.queueContextId),
+      queueContextId:
+          clearQueueContext ? null : (queueContextId ?? this.queueContextId),
       isPlaying: isPlaying ?? this.isPlaying,
       position: position ?? this.position,
       bufferedPosition: bufferedPosition ?? this.bufferedPosition,
@@ -63,4 +67,35 @@ class PlayerSnapshot {
       isLyricLoading: isLyricLoading ?? this.isLyricLoading,
     );
   }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PlayerSnapshot &&
+          identical(queue, other.queue) &&
+          currentIndex == other.currentIndex &&
+          queueContextId == other.queueContextId &&
+          isPlaying == other.isPlaying &&
+          position == other.position &&
+          bufferedPosition == other.bufferedPosition &&
+          duration == other.duration &&
+          loopMode == other.loopMode &&
+          resolveStatus == other.resolveStatus &&
+          lyric == other.lyric &&
+          isLyricLoading == other.isLyricLoading;
+
+  @override
+  int get hashCode => Object.hash(
+        identityHashCode(queue),
+        currentIndex,
+        queueContextId,
+        isPlaying,
+        position,
+        bufferedPosition,
+        duration,
+        loopMode,
+        resolveStatus,
+        lyric,
+        isLyricLoading,
+      );
 }

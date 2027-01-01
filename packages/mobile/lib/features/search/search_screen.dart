@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/app_providers.dart';
 import '../../core/catalog/search_aggregator.dart';
-import '../../core/download/download_models.dart';
 import '../../core/errors/friendly_error.dart';
 import '../../core/models/music_models.dart';
 import '../../core/player/track_resolver.dart';
@@ -661,15 +660,16 @@ class _AggregatedTrackCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    ref.watch(libraryRevisionProvider);
-    ref.watch(downloadOverviewProvider);
     final services = ref.read(mobileServicesProvider);
     final cs = Theme.of(context).colorScheme;
     final canonical = group.canonical;
+    final canonicalKey = canonical.trackKey;
     final isActive = activeTrackId != null && group.variants.any((v) => v.id == activeTrackId);
-    final isLoved = services.db.isTrackInPlaylist('love', canonical.id);
-    final downloaded = services.downloadStore.getDownloadedTrack(buildTrackKey(canonical));
-    final localCover = localDownloadCoverPath(services, downloaded);
+    final isLoved = ref.watch(
+      lovedTrackKeysProvider.select((keys) => keys.contains(canonicalKey)),
+    );
+    final downloaded = ref.watch(downloadedTrackSummaryProvider(canonicalKey));
+    final localCover = localDownloadCoverPathForSummary(services, downloaded);
     final bestQualityBadge = formatQualityBadge(group.bestQuality);
 
     return Padding(
@@ -808,18 +808,7 @@ class _AggregatedTrackCard extends ConsumerWidget {
                         color: isLoved ? cs.primary : cs.onSurfaceVariant,
                       ),
                       onPressed: () {
-                        if (isLoved) {
-                          services.db.removeTrackFromPlaylist('love', canonical.id);
-                          unawaited(
-                            services.downloadService.onUserPlaylistTracksRemoved('love', [canonical]),
-                          );
-                        } else {
-                          services.db.addTrackToPlaylist('love', canonical);
-                          unawaited(
-                            services.downloadService.onUserPlaylistTracksAdded('love', [canonical]),
-                          );
-                        }
-                        ref.read(libraryRevisionProvider.notifier).bump();
+                        ref.read(lovedTrackKeysProvider.notifier).toggleLove(canonical);
                       },
                     ),
                   ],
@@ -867,8 +856,8 @@ class _VariantRow extends ConsumerWidget {
     final cs = Theme.of(context).colorScheme;
     final track = variant.track;
     final qBadge = formatQualityBadge(variant.bestQuality);
-    final bestQ = variant.bestQuality;
-    final sizeStr = bestQ == null ? null : track.qualitys[bestQ]?['sizeStr']?.toString();
+    final bestQ = AudioQuality.fromWire(variant.bestQuality);
+    final sizeStr = bestQ == null ? null : track.qualities[bestQ]?.sizeStr;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),

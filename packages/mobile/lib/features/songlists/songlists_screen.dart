@@ -13,12 +13,6 @@ import '../widgets/collection_detail_page.dart';
 import '../widgets/cover_art_image.dart';
 import '../widgets/mobile_top_header.dart';
 
-typedef _TagItem = ({String id, String name});
-typedef _TagGroup = ({String name, List<_TagItem> list});
-
-/// Dedicated "歌单"广场 tab aligned with Web's Sorts + Full Grouped Tag Picker:
-/// - Surface bar: platform's sort tabs (推荐 / 最热 / 最新 / 热藏 / 飙升) + expandable tag filter button
-/// - Tap the tag filter button to expand the complete grouped tag picker (热门标签 + 全部分类)
 class SonglistsScreen extends ConsumerStatefulWidget {
   const SonglistsScreen({super.key});
 
@@ -28,9 +22,9 @@ class SonglistsScreen extends ConsumerStatefulWidget {
 
 class _SonglistsScreenState extends ConsumerState<SonglistsScreen> {
   MusicPlatform? _loadedPlatform;
-  List<_TagItem> _sorts = const [];
-  List<_TagItem> _hotTags = const [];
-  List<_TagGroup> _tagGroups = const [];
+  List<SonglistSortOption> _sorts = const [];
+  List<SonglistTagItem> _hotTags = const [];
+  List<SonglistTagGroup> _tagGroups = const [];
 
   String _selectedSortId = 'hot';
   String _selectedTagId = '';
@@ -249,8 +243,8 @@ class _SonglistsScreenState extends ConsumerState<SonglistsScreen> {
   }
 
   void _openTagPicker(MusicPlatform platform) {
-    final allGroups = <_TagGroup>[
-      if (_hotTags.isNotEmpty) (name: '热门标签', list: _hotTags),
+    final allGroups = <SonglistTagGroup>[
+      if (_hotTags.isNotEmpty) SonglistTagGroup(name: '热门标签', list: _hotTags),
       ..._tagGroups,
     ];
 

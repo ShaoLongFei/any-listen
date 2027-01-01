@@ -312,7 +312,7 @@ void main() {
         expect(pickedIds, isNot(contains('disliked_artist')));
         expect(pickedIds, isNot(contains('in_library')));
         expect(pickedIds, isNot(contains('recent_7d')));
-        expect(pickedIds, containsAll(['recent_10d', 'fresh']));
+        expect(pickedIds, containsAll(['wy:recent_10d', 'wy:fresh']));
       });
 
       test('enforces 5-track artist sliding window and 3-track playlist sliding window', () {
@@ -541,7 +541,7 @@ void main() {
         // '晴天' merged love (4.0) + custom (1.8) + like (2.5) = 8.3 and preferred wy track
         final qingtian = seeds.firstWhere((s) => s.track.name.contains('晴天'));
         expect(qingtian.track.source, 'wy');
-        expect(qingtian.track.id, 'wy_1');
+        expect(qingtian.track.id, 'wy:wy1');
         expect(qingtian.weight, closeTo(8.3, 0.001));
 
         // Summary with 2 seeds -> hasTasteHistory == false
@@ -1221,7 +1221,7 @@ void main() {
 
     MusicTrack richWyTrack(String musicId, String name, String singer, String wyArtistId) {
       return MusicTrack(
-        id: 'wy_$musicId',
+        id: 'wy:$musicId',
         name: name,
         singer: singer,
         source: 'wy',
@@ -1230,12 +1230,16 @@ void main() {
         albumName: '专辑_$musicId',
         albumId: 'alb_$musicId',
         picUrl: 'https://p1.music.126.net/$musicId.jpg',
-        qualitys: const {
-          '128k': {'size': '4.2MB'},
-          '320k': {},
-          'flac': {},
+        qualities: const {
+          AudioQuality.k128: TrackQualityMeta(sizeStr: '4.2MB'),
+          AudioQuality.k320: TrackQualityMeta(),
+          AudioQuality.flac: TrackQualityMeta(),
         },
-        extraMeta: {'wyArtistId': wyArtistId},
+        platformExtra: WyTrackExtra(
+          songId: musicId,
+          albumId: 'alb_$musicId',
+          artistIds: [wyArtistId],
+        ),
       );
     }
 
@@ -1247,11 +1251,11 @@ void main() {
       final cache1 = RoamGraphCache(db: db, nowMs: () => now);
 
       final fp = RoamNormalize.trackFingerprint('晴天', '周杰伦');
-      final simiPlaylists = [
-        (id: 'pl_1', name: '华语精选', trackCount: 50),
-        (id: 'pl_2', name: '深夜民谣', trackCount: 32),
+      const simiPlaylists = [
+        WySimiPlaylist(id: 'pl_1', name: '华语精选', trackCount: 50),
+        WySimiPlaylist(id: 'pl_2', name: '深夜民谣', trackCount: 32),
       ];
-      final playlistDetail = (
+      const playlistDetail = WyPlaylistTrackIndex(
         id: 'pl_1',
         name: '华语精选',
         trackIds: ['101', '102', '103'],
@@ -1265,7 +1269,7 @@ void main() {
         richWyTrack('301', '稻香', '周杰伦', '6452'),
       ];
 
-      cache1.setWyMapping(fp, (wySongId: '186016', wyArtistId: '6452'));
+      cache1.setWyMapping(fp, const WySongMapping(wySongId: '186016', wyArtistId: '6452'));
       cache1.setSimiPlaylists('186016', simiPlaylists);
       cache1.setPlaylistTrackIds('pl_1', playlistDetail);
       cache1.setSimiSongs('186016', simiSongs);
@@ -1292,23 +1296,29 @@ void main() {
       final gotSimiSongs = cache2.getSimiSongs('186016');
       expect(gotSimiSongs, isNotNull);
       expect(gotSimiSongs!.length, 2);
-      expect(gotSimiSongs.first.id, 'wy_201');
+      expect(gotSimiSongs.first.id, 'wy:201');
       expect(gotSimiSongs.first.name, '七里香');
       expect(gotSimiSongs.first.singer, '周杰伦');
       expect(gotSimiSongs.first.interval, '04:29');
       expect(gotSimiSongs.first.picUrl, 'https://p1.music.126.net/201.jpg');
-      expect(gotSimiSongs.first.extraMeta['wyArtistId'], '6452');
-      expect(gotSimiSongs.first.qualitys.keys, containsAll(['128k', '320k', 'flac']));
-      expect(gotSimiSongs.first.qualitys['128k']?['size'], '4.2MB');
+      expect((gotSimiSongs.first.platformExtra as WyTrackExtra).primaryArtistId, '6452');
+      expect(
+        gotSimiSongs.first.qualities.keys,
+        containsAll([AudioQuality.k128, AudioQuality.k320, AudioQuality.flac]),
+      );
+      expect(gotSimiSongs.first.qualities[AudioQuality.k128]?.sizeStr, '4.2MB');
 
       final gotArtistTop = cache2.getArtistTop('6452');
       expect(gotArtistTop, isNotNull);
       expect(gotArtistTop!.length, 1);
-      expect(gotArtistTop.first.id, 'wy_301');
-      expect(gotArtistTop.first.extraMeta['wyArtistId'], '6452');
+      expect(gotArtistTop.first.id, 'wy:301');
+      expect((gotArtistTop.first.platformExtra as WyTrackExtra).primaryArtistId, '6452');
       expect(gotArtistTop.first.interval, '04:29');
       expect(gotArtistTop.first.picUrl, 'https://p1.music.126.net/301.jpg');
-      expect(gotArtistTop.first.qualitys.keys, containsAll(['128k', '320k', 'flac']));
+      expect(
+        gotArtistTop.first.qualities.keys,
+        containsAll([AudioQuality.k128, AudioQuality.k320, AudioQuality.flac]),
+      );
     });
 
     test('expires graph buckets at 14d and wy_mapping at 30d while deleting stale SQLite rows', () {
@@ -1318,11 +1328,14 @@ void main() {
       var now = baseNowMs;
       final cache = RoamGraphCache(db: db, nowMs: () => now);
 
-      cache.setWyMapping('fp_1', (wySongId: '100', wyArtistId: 'a_1'));
-      cache.setSimiPlaylists('100', const [(id: 'p1', name: '歌单1', trackCount: 10)]);
+      cache.setWyMapping('fp_1', const WySongMapping(wySongId: '100', wyArtistId: 'a_1'));
+      cache.setSimiPlaylists(
+        '100',
+        const [WySimiPlaylist(id: 'p1', name: '歌单1', trackCount: 10)],
+      );
       cache.setPlaylistTrackIds(
         'p1',
-        const (id: 'p1', name: '歌单1', trackIds: ['1'], tags: ['华语']),
+        const WyPlaylistTrackIndex(id: 'p1', name: '歌单1', trackIds: ['1'], tags: ['华语']),
       );
       cache.setSimiSongs('100', [richWyTrack('101', '歌1', '手1', 'a_1')]);
       cache.setArtistTop('a_1', [richWyTrack('102', '歌2', '手1', 'a_1')]);
@@ -1475,14 +1488,14 @@ void main() {
       final txTrack = _track('tx_99', '晴天', '周杰伦', source: 'tx', musicId: 'tx_99');
       final fp = RoamNormalize.trackFingerprint(txTrack.name, txTrack.singer);
 
-      preCache.setWyMapping(fp, (wySongId: '186016', wyArtistId: '6452'));
+      preCache.setWyMapping(fp, const WySongMapping(wySongId: '186016', wyArtistId: '6452'));
       preCache.setSimiPlaylists(
         '186016',
-        const [(id: 'pl_9', name: '缓存歌单', trackCount: 25)],
+        const [WySimiPlaylist(id: 'pl_9', name: '缓存歌单', trackCount: 25)],
       );
       preCache.setPlaylistTrackIds(
         'pl_9',
-        const (id: 'pl_9', name: '缓存歌单', trackIds: ['11', '22'], tags: ['华语']),
+        const WyPlaylistTrackIndex(id: 'pl_9', name: '缓存歌单', trackIds: ['11', '22'], tags: ['华语']),
       );
       preCache.setSimiSongs('186016', [richWyTrack('211', '缓存相似曲', '周杰伦', '6452')]);
       preCache.setArtistTop('6452', [richWyTrack('311', '缓存热门曲', '周杰伦', '6452')]);
@@ -1519,12 +1532,12 @@ void main() {
       final simiSongs = await client.getSimiSongs('186016');
       expect(simiSongs.length, 1);
       expect(simiSongs.first.musicId, '211');
-      expect(simiSongs.first.extraMeta['wyArtistId'], '6452');
+      expect((simiSongs.first.platformExtra as WyTrackExtra).primaryArtistId, '6452');
 
       final artistTop = await client.getArtistTopSongs('6452');
       expect(artistTop.length, 1);
       expect(artistTop.first.musicId, '311');
-      expect(artistTop.first.extraMeta['wyArtistId'], '6452');
+      expect((artistTop.first.platformExtra as WyTrackExtra).primaryArtistId, '6452');
 
       expect(httpRequests, 0);
     });
@@ -1863,7 +1876,7 @@ void main() {
         hasActiveSession: true,
       );
       expect(completed.length, 1);
-      expect(completed.single.track.id, 't1');
+      expect(completed.single.track.id, 'wy:t1');
       expect(completed.single.event, RoamFeedbackType.complete);
 
       // Further ticks and flushCurrent do not double-report
@@ -1918,7 +1931,7 @@ void main() {
       );
       final flushedSeek = tracker.flushCurrent();
       expect(flushedSeek, isNotNull);
-      expect(flushedSeek!.track.id, 't_seek');
+      expect(flushedSeek!.track.id, 'wy:t_seek');
       expect(flushedSeek.event, RoamFeedbackType.skipEarly);
 
       // 2. Unknown duration (Duration.zero): steady 1s ticks complete at 90s
@@ -1945,7 +1958,7 @@ void main() {
         hasActiveSession: true,
       );
       expect(uCompleted.length, 1);
-      expect(uCompleted.single.track.id, 't_u1');
+      expect(uCompleted.single.track.id, 'wy:t_u1');
       expect(uCompleted.single.event, RoamFeedbackType.complete);
 
       // 3. Unknown duration: switching at 10s flushes skipEarly; switching at 20s flushes skipMid
@@ -1974,7 +1987,7 @@ void main() {
         hasActiveSession: true,
       );
       expect(switchedFromEarly.length, 1);
-      expect(switchedFromEarly.single.track.id, 't_u2');
+      expect(switchedFromEarly.single.track.id, 'wy:t_u2');
       expect(switchedFromEarly.single.event, RoamFeedbackType.skipEarly);
 
       for (var sec = 1; sec <= 20; sec++) {
@@ -1991,7 +2004,7 @@ void main() {
         hasActiveSession: true,
       );
       expect(switchedFromMid.length, 1);
-      expect(switchedFromMid.single.track.id, 't_u3');
+      expect(switchedFromMid.single.track.id, 'wy:t_u3');
       expect(switchedFromMid.single.event, RoamFeedbackType.skipMid);
     });
 
@@ -2003,7 +2016,7 @@ void main() {
         tracker.onSnapshot(
           roamSnap(
             tErr,
-            resolveStatus: const PlaybackResolveStatus(stage: 'resolving'),
+            resolveStatus: const PlaybackResolveStatus(stage: ResolveStage.resolving),
           ),
           hasActiveSession: true,
         ),
@@ -2013,12 +2026,12 @@ void main() {
       final errEvents = tracker.onSnapshot(
         roamSnap(
           tErr,
-          resolveStatus: const PlaybackResolveStatus(stage: 'error', error: 'no source'),
+          resolveStatus: const PlaybackResolveStatus(stage: ResolveStage.error, error: 'no source'),
         ),
         hasActiveSession: true,
       );
       expect(errEvents.length, 1);
-      expect(errEvents.single.track.id, 't_err');
+      expect(errEvents.single.track.id, 'wy:t_err');
       expect(errEvents.single.event, RoamFeedbackType.playError);
 
       // Repeated error snapshot or flush must not double-report
@@ -2026,7 +2039,7 @@ void main() {
         tracker.onSnapshot(
           roamSnap(
             tErr,
-            resolveStatus: const PlaybackResolveStatus(stage: 'error', error: 'no source'),
+            resolveStatus: const PlaybackResolveStatus(stage: ResolveStage.error, error: 'no source'),
           ),
           hasActiveSession: true,
         ),
@@ -2059,7 +2072,7 @@ void main() {
         hasActiveSession: true,
       );
       expect(flush1.length, 1);
-      expect(flush1.single.track.id, 't_sw1');
+      expect(flush1.single.track.id, 'wy:t_sw1');
       expect(flush1.single.event, RoamFeedbackType.skipEarly);
 
       // t2: 20s of 200s (listened >= 15) -> skipMid
@@ -2074,7 +2087,7 @@ void main() {
         hasActiveSession: true,
       );
       expect(flush2.length, 1);
-      expect(flush2.single.track.id, 't_sw2');
+      expect(flush2.single.track.id, 'wy:t_sw2');
       expect(flush2.single.event, RoamFeedbackType.skipMid);
 
       // t3: 12s of 40s (listened < 15, but ratio == 0.30 >= 0.25) -> skipMid
@@ -2089,7 +2102,7 @@ void main() {
         hasActiveSession: true,
       );
       expect(flush3.length, 1);
-      expect(flush3.single.track.id, 't_sw3');
+      expect(flush3.single.track.id, 'wy:t_sw3');
       expect(flush3.single.event, RoamFeedbackType.skipMid);
 
       // t4 counter was reset to 0: only 1s listened -> skipEarly
@@ -2099,7 +2112,7 @@ void main() {
       );
       final flush4 = tracker.flushCurrent();
       expect(flush4, isNotNull);
-      expect(flush4!.track.id, 't_sw4');
+      expect(flush4!.track.id, 'wy:t_sw4');
       expect(flush4.event, RoamFeedbackType.skipEarly);
     });
 
@@ -2136,7 +2149,7 @@ void main() {
       );
       final t2Flush = tracker.flushCurrent();
       expect(t2Flush, isNotNull);
-      expect(t2Flush!.track.id, 't_mr2');
+      expect(t2Flush!.track.id, 'wy:t_mr2');
       expect(t2Flush.event, RoamFeedbackType.skipEarly);
     });
 
@@ -2258,7 +2271,7 @@ void main() {
       await coordinator.prewarmIfIdle(mode: RoamMode.defaultMode, coldTags: const ['民谣', '华语']);
       expect(startCalls, 1);
       expect(prefetched.length, 1);
-      expect(prefetched.single.map((t) => t.id).toList(), ['pw_1_1', 'pw_2_1']);
+      expect(prefetched.single.map((t) => t.id).toList(), ['wy:pw_1_1', 'wy:pw_2_1']);
 
       // Re-invoking within 15-min TTL with equivalent tag set skips duplicate network call
       now = now.add(const Duration(minutes: 10));
@@ -2819,14 +2832,14 @@ class _EmptyWyGraphClient extends WyGraphClient {
   _EmptyWyGraphClient({required super.catalog});
 
   @override
-  Future<({String wySongId, String? wyArtistId})?> resolveWySong(MusicTrack track) async => null;
+  Future<WySongMapping?> resolveWySong(MusicTrack track) async => null;
 
   @override
-  Future<List<({String id, String name, int trackCount})>> getSimiPlaylists(String wySongId) async =>
+  Future<List<WySimiPlaylist>> getSimiPlaylists(String wySongId) async =>
       const [];
 
   @override
-  Future<({String id, String name, List<String> trackIds, List<String> tags})?> getPlaylistTrackIds(
+  Future<WyPlaylistTrackIndex?> getPlaylistTrackIds(
     String playlistId,
   ) async =>
       null;
@@ -2858,27 +2871,27 @@ class _SuspendingWyGraphClient extends WyGraphClient {
   final List<String> discoveredTags;
 
   @override
-  Future<({String wySongId, String? wyArtistId})?> resolveWySong(MusicTrack track) async {
-    return (wySongId: track.musicId, wyArtistId: 'artist_1');
+  Future<WySongMapping?> resolveWySong(MusicTrack track) async {
+    return WySongMapping(wySongId: track.musicId, wyArtistId: 'artist_1');
   }
 
   @override
-  Future<List<({String id, String name, int trackCount})>> getSimiPlaylists(String wySongId) async {
+  Future<List<WySimiPlaylist>> getSimiPlaylists(String wySongId) async {
     if (!simiPlaylistsEntered.isCompleted) {
       simiPlaylistsEntered.complete();
     }
     await simiPlaylistsGate.future;
     return const [
-      (id: 'pl_susp_1', name: '并发歌单1', trackCount: 20),
-      (id: 'pl_susp_2', name: '并发歌单2', trackCount: 20),
+      WySimiPlaylist(id: 'pl_susp_1', name: '并发歌单1', trackCount: 20),
+      WySimiPlaylist(id: 'pl_susp_2', name: '并发歌单2', trackCount: 20),
     ];
   }
 
   @override
-  Future<({String id, String name, List<String> trackIds, List<String> tags})?> getPlaylistTrackIds(
+  Future<WyPlaylistTrackIndex?> getPlaylistTrackIds(
     String playlistId,
   ) async {
-    return (
+    return WyPlaylistTrackIndex(
       id: playlistId,
       name: '并发歌单',
       trackIds: const ['501', '502', '503', '504'],

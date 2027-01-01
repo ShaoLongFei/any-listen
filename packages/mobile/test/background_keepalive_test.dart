@@ -65,7 +65,7 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 20));
 
       // Seed queue & simulate active playback state
-      const track = MusicTrack(
+      final track = MusicTrack(
         id: 'wy_100',
         name: '晴天',
         singer: '周杰伦',
@@ -132,23 +132,38 @@ void main() {
 
     test('transient idle state during active track switch maps to loading to prevent FGS teardown', () {
       expect(
-        AnyListenAudioHandler.mapProcessingStateForService('idle', isSwitchingTrack: true),
+        AnyListenAudioHandler.mapProcessingStateForService(
+          EngineProcessingState.idle,
+          isSwitchingTrack: true,
+        ),
         AudioProcessingState.loading,
       );
       expect(
-        AnyListenAudioHandler.mapProcessingStateForService('idle', isSwitchingTrack: false),
+        AnyListenAudioHandler.mapProcessingStateForService(
+          EngineProcessingState.idle,
+          isSwitchingTrack: false,
+        ),
         AudioProcessingState.idle,
       );
       expect(
-        AnyListenAudioHandler.mapProcessingStateForService('loading', isSwitchingTrack: false),
+        AnyListenAudioHandler.mapProcessingStateForService(
+          EngineProcessingState.loading,
+          isSwitchingTrack: false,
+        ),
         AudioProcessingState.loading,
       );
       expect(
-        AnyListenAudioHandler.mapProcessingStateForService('buffering', isSwitchingTrack: true),
+        AnyListenAudioHandler.mapProcessingStateForService(
+          EngineProcessingState.buffering,
+          isSwitchingTrack: true,
+        ),
         AudioProcessingState.buffering,
       );
       expect(
-        AnyListenAudioHandler.mapProcessingStateForService('ready', isSwitchingTrack: false),
+        AnyListenAudioHandler.mapProcessingStateForService(
+          EngineProcessingState.ready,
+          isSwitchingTrack: false,
+        ),
         AudioProcessingState.ready,
       );
     });

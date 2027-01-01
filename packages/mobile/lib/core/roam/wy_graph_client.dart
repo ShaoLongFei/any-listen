@@ -8,6 +8,7 @@ import '../catalog/catalog_engine.dart';
 import '../js_runtime/host_crypto.dart';
 import '../models/music_models.dart';
 import '../storage/mobile_database.dart';
+import '../utils/cover_url_utils.dart';
 import 'roam_graph_cache.dart';
 import 'roam_models.dart';
 
@@ -100,52 +101,71 @@ MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDgtQn2JZ34ZC28NWYpAUd98iZ37BUrX/aKzmFbt7cl
     Map<String, dynamic>? privilege,
   ]) {
     if (item['id'] == null || item['name'] == null) return null;
-    final idStr = item['id'].toString();
+    final idStr = item['id'].toString().trim();
+    if (idStr.isEmpty) return null;
     final rawArtists = (item['ar'] ?? item['artists']) as List? ?? const [];
     final artistNames = rawArtists
         .whereType<Map>()
         .map((a) => a['name']?.toString().trim() ?? '')
         .where((s) => s.isNotEmpty)
         .toList();
-    final firstArtistId = rawArtists.isNotEmpty && rawArtists.first is Map
-        ? (rawArtists.first as Map)['id']?.toString()
-        : null;
+    final artistIds = rawArtists
+        .whereType<Map>()
+        .map((a) => a['id']?.toString().trim() ?? '')
+        .where((s) => s.isNotEmpty)
+        .toList();
     final album = (item['al'] ?? item['album']) is Map
         ? Map<String, dynamic>.from((item['al'] ?? item['album']) as Map)
         : <String, dynamic>{};
 
-    String? pic = (album['picUrl'] ?? album['blurPicUrl'])?.toString();
-    if (pic != null && pic.startsWith('http://')) {
-      pic = 'https://${pic.substring(7)}';
+    final rawPic = (album['picUrl'] ?? album['blurPicUrl'])?.toString();
+    final pic = CoverUrlUtils.normalizeUrl(rawPic) ??
+        (rawPic != null && rawPic.startsWith('http://')
+            ? 'https://${rawPic.substring(7)}'
+            : rawPic);
+
+    final qualities = <AudioQuality, TrackQualityMeta>{
+      AudioQuality.k128: const TrackQualityMeta(),
+    };
+    final maxbr = (privilege?['maxbr'] as num?)?.toInt() ?? 320000;
+    if (privilege?['maxBrLevel'] == 'hires') {
+      qualities[AudioQuality.flac24bit] = const TrackQualityMeta();
+    }
+    if (maxbr >= 999000) {
+      qualities[AudioQuality.flac] = const TrackQualityMeta();
+    }
+    if (maxbr >= 320000) {
+      qualities[AudioQuality.k320] = const TrackQualityMeta();
     }
 
-    final qualitys = <String, Map<String, dynamic>>{'128k': {}};
-    final maxbr = (privilege?['maxbr'] as num?)?.toInt() ?? 320000;
-    if (privilege?['maxBrLevel'] == 'hires') qualitys['flac24bit'] = {};
-    if (maxbr >= 999000) qualitys['flac'] = {};
-    if (maxbr >= 320000) qualitys['320k'] = {};
+    final dtRaw = item['dt'] ?? item['duration'];
+    final durationMs = dtRaw is num && dtRaw > 0 ? dtRaw.round() : null;
+    final albumId = album['id']?.toString() ?? '';
 
     return MusicTrack(
-      id: 'wy_$idStr',
+      id: 'wy:$idStr',
       name: item['name'].toString(),
       singer: artistNames.isNotEmpty ? artistNames.join('、') : '未知歌手',
       source: 'wy',
       musicId: idStr,
-      interval: RoamNormalize.formatDurationMs((item['dt'] ?? item['duration']) as num?),
+      durationMs: durationMs,
       albumName: album['name']?.toString() ?? '',
-      albumId: album['id']?.toString() ?? '',
+      albumId: albumId,
       picUrl: pic,
-      qualitys: qualitys,
-      extraMeta: {
-        'wyArtistId': ?firstArtistId,
-      },
+      qualities: qualities,
+      platformExtra: WyTrackExtra(
+        songId: idStr,
+        albumId: albumId.isNotEmpty ? albumId : null,
+        artistIds: List<String>.unmodifiable(artistIds),
+      ),
     );
   }
 
-  Future<({String wySongId, String? wyArtistId})?> resolveWySong(MusicTrack track) async {
+  Future<WySongMapping?> resolveWySong(MusicTrack track) async {
     if (track.source == 'wy' && track.musicId.isNotEmpty) {
-      final artistId = track.extraMeta['wyArtistId']?.toString();
-      return (wySongId: track.musicId, wyArtistId: artistId);
+      final extra = track.platformExtra;
+      final artistId = extra is WyTrackExtra ? extra.primaryArtistId : null;
+      return WySongMapping(wySongId: track.musicId, wyArtistId: artistId);
     }
 
     final fp = RoamNormalize.trackFingerprint(track.name, track.singer);
@@ -167,9 +187,10 @@ MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDgtQn2JZ34ZC28NWYpAUd98iZ37BUrX/aKzmFbt7cl
           list.where((i) => RoamNormalize.normalizeTitle(i.name) == targetTitle).firstOrNull ??
           list.first;
       if (match.musicId.isEmpty) return null;
-      final resolved = (
+      final extra = match.platformExtra;
+      final resolved = WySongMapping(
         wySongId: match.musicId,
-        wyArtistId: match.extraMeta['wyArtistId']?.toString(),
+        wyArtistId: extra is WyTrackExtra ? extra.primaryArtistId : null,
       );
       cache.setWyMapping(fp, resolved);
       return resolved;
@@ -178,7 +199,7 @@ MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDgtQn2JZ34ZC28NWYpAUd98iZ37BUrX/aKzmFbt7cl
     }
   }
 
-  Future<List<({String id, String name, int trackCount})>> getSimiPlaylists(String wySongId) async {
+  Future<List<WySimiPlaylist>> getSimiPlaylists(String wySongId) async {
     final cached = cache.getSimiPlaylists(wySongId);
     if (cached != null) return cached;
 
@@ -192,7 +213,7 @@ MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDgtQn2JZ34ZC28NWYpAUd98iZ37BUrX/aKzmFbt7cl
         .whereType<Map>()
         .where((p) => p['id'] != null)
         .map(
-          (p) => (
+          (p) => WySimiPlaylist(
             id: p['id'].toString(),
             name: p['name']?.toString() ?? '',
             trackCount: (p['trackCount'] as num?)?.toInt() ?? 0,
@@ -203,8 +224,7 @@ MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDgtQn2JZ34ZC28NWYpAUd98iZ37BUrX/aKzmFbt7cl
     return list;
   }
 
-  Future<({String id, String name, List<String> trackIds, List<String> tags})?>
-      getPlaylistTrackIds(String playlistId) async {
+  Future<WyPlaylistTrackIndex?> getPlaylistTrackIds(String playlistId) async {
     final cached = cache.getPlaylistTrackIds(playlistId);
     if (cached != null) return cached;
 
@@ -226,11 +246,11 @@ MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDgtQn2JZ34ZC28NWYpAUd98iZ37BUrX/aKzmFbt7cl
         .map((t) => t.toString())
         .where((s) => s.isNotEmpty)
         .toList();
-    final result = (
+    final result = WyPlaylistTrackIndex(
       id: playlistId,
       name: pl['name']?.toString() ?? '',
-      trackIds: trackIds,
-      tags: tags,
+      trackIds: List<String>.unmodifiable(trackIds),
+      tags: List<String>.unmodifiable(tags),
     );
     if (trackIds.isNotEmpty) cache.setPlaylistTrackIds(playlistId, result);
     return result;

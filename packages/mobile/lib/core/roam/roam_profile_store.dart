@@ -16,29 +16,126 @@ export 'roam_scorer.dart'
 
 /// SQLite persistence boundary for the Roam taste profile, library seed snapshot,
 /// dislike rules, and atomic discovered-tag merging.
+///
+/// Backed by normalized v1 tables (`roam_events`, `roam_weights`, `roam_recent`)
+/// so every feedback or tag-discovery update performs O(1) incremental row
+/// upserts instead of rewriting a giant JSON blob in `app_kv`.
 class RoamProfileStore {
-  RoamProfileStore({
-    required this.db,
-    this.settingKey = 'roam_profile_v1',
-  });
+  RoamProfileStore({required this.db});
 
   final MobileDatabase db;
-  final String settingKey;
+
+  static String _feedbackTypeToWire(RoamFeedbackType type) {
+    return switch (type) {
+      RoamFeedbackType.complete => 'complete',
+      RoamFeedbackType.skipEarly => 'skip_early',
+      RoamFeedbackType.skipMid => 'skip_mid',
+      RoamFeedbackType.like => 'like',
+      RoamFeedbackType.dislike => 'dislike',
+      RoamFeedbackType.playError => 'play_error',
+    };
+  }
+
+  static RoamFeedbackType? _wireToFeedbackType(String? wire) {
+    return switch (wire) {
+      'complete' => RoamFeedbackType.complete,
+      'skip_early' || 'skipEarly' => RoamFeedbackType.skipEarly,
+      'skip_mid' || 'skipMid' => RoamFeedbackType.skipMid,
+      'like' => RoamFeedbackType.like,
+      'dislike' => RoamFeedbackType.dislike,
+      'play_error' || 'playError' => RoamFeedbackType.playError,
+      _ => null,
+    };
+  }
 
   RoamProfileData loadProfile() {
-    final raw = db.getSetting(settingKey);
-    if (raw == null || raw.isEmpty) return const RoamProfileData();
-    try {
-      final decoded = jsonDecode(raw);
-      if (decoded is Map) {
-        return RoamProfileData.fromJson(Map<String, dynamic>.from(decoded));
+    final eventRows = db.getRoamEventRows(limit: 500);
+    final events = <RoamEventRecord>[];
+    for (final row in eventRows) {
+      final ev = _wireToFeedbackType(row['event_type']?.toString());
+      if (ev == null) continue;
+      List<String> tags = const <String>[];
+      final rawTags = row['tags_json']?.toString();
+      if (rawTags != null && rawTags.isNotEmpty) {
+        try {
+          final decoded = jsonDecode(rawTags);
+          if (decoded is List) {
+            tags = decoded.map((e) => e.toString()).toList();
+          }
+        } catch (_) {}
       }
-    } catch (_) {}
-    return const RoamProfileData();
+      events.add(
+        RoamEventRecord(
+          ts: (row['created_at'] as num?)?.toInt() ?? 0,
+          fingerprint: row['fingerprint']?.toString() ?? '',
+          artist: row['artist']?.toString() ?? '',
+          event: ev,
+          tags: tags,
+        ),
+      );
+    }
+
+    final rawTagWeights = db.getRoamWeightsByKind('tag');
+    final tagWeights = <String, RoamWeightedEntry>{
+      for (final e in rawTagWeights.entries)
+        e.key: RoamWeightedEntry(score: e.value.score, updatedAt: e.value.updatedAt),
+    };
+
+    final rawArtistWeights = db.getRoamWeightsByKind('artist');
+    final artistAffinity = <String, RoamWeightedEntry>{
+      for (final e in rawArtistWeights.entries)
+        e.key: RoamWeightedEntry(score: e.value.score, updatedAt: e.value.updatedAt),
+    };
+
+    final recentPlayed = db.getRoamRecentMap();
+    final preferredColdTags = db.getRoamColdTags();
+
+    return RoamProfileData(
+      events: events,
+      tagWeights: tagWeights,
+      artistAffinity: artistAffinity,
+      recentPlayed: recentPlayed,
+      preferredColdTags: preferredColdTags,
+    );
   }
 
   void saveProfile(RoamProfileData profile) {
-    db.setSetting(settingKey, jsonEncode(profile.toJson()));
+    final now = DateTime.now().millisecondsSinceEpoch;
+    db.clearRoamProfileTables();
+    for (final ev in profile.events) {
+      db.insertRoamEvent(
+        fingerprint: ev.fingerprint,
+        trackKey: ev.fingerprint,
+        artist: ev.artist,
+        eventType: _feedbackTypeToWire(ev.event),
+        tags: ev.tags,
+        createdAt: ev.ts,
+        maxEvents: 500,
+      );
+    }
+    profile.tagWeights.forEach((tag, entry) {
+      if (tag.isEmpty) return;
+      db.upsertRoamWeight(
+        kind: 'tag',
+        itemKey: tag,
+        score: entry.score,
+        updatedAt: entry.updatedAt,
+      );
+    });
+    profile.artistAffinity.forEach((artist, entry) {
+      if (artist.isEmpty) return;
+      db.upsertRoamWeight(
+        kind: 'artist',
+        itemKey: artist,
+        score: entry.score,
+        updatedAt: entry.updatedAt,
+      );
+    });
+    profile.recentPlayed.forEach((fp, ts) {
+      if (fp.isEmpty) return;
+      db.upsertRoamRecent(fp, ts);
+    });
+    db.replaceRoamColdTags(profile.preferredColdTags, now);
   }
 
   RoamSeedLibrarySnapshot loadSeedLibrarySnapshot() {
@@ -52,9 +149,9 @@ class RoamProfileStore {
   }
 
   void savePreferredColdTags(List<String> cleanedTags) {
-    final profile = loadProfile();
-    saveProfile(
-      profile.copyWith(preferredColdTags: List<String>.from(cleanedTags)),
+    db.replaceRoamColdTags(
+      cleanedTags,
+      DateTime.now().millisecondsSinceEpoch,
     );
   }
 
@@ -74,22 +171,16 @@ class RoamProfileStore {
       db.addDislike(fingerprint, name: track.name, singer: track.singer);
     }
 
-    final profile = loadProfile();
-    final nextEvents = List<RoamEventRecord>.from(profile.events)
-      ..add(
-        RoamEventRecord(
-          ts: nowMs,
-          fingerprint: fingerprint,
-          artist: artist,
-          event: event,
-          tags: List<String>.from(tags),
-        ),
-      );
-    final trimmedEvents = nextEvents.length > 500
-        ? nextEvents.sublist(nextEvents.length - 500)
-        : nextEvents;
+    db.insertRoamEvent(
+      fingerprint: fingerprint,
+      trackKey: track.trackKey,
+      artist: artist,
+      eventType: _feedbackTypeToWire(event),
+      tags: tags,
+      createdAt: nowMs,
+      maxEvents: 500,
+    );
 
-    final nextArtists = Map<String, RoamWeightedEntry>.from(profile.artistAffinity);
     final artistDelta = switch (event) {
       RoamFeedbackType.like => 2.2,
       RoamFeedbackType.complete => 0.9,
@@ -99,17 +190,19 @@ class RoamProfileStore {
       RoamFeedbackType.playError => 0.0,
     };
     if (artist.isNotEmpty && artistDelta != 0) {
-      final prev = nextArtists[artist];
+      final prev = db.getRoamWeight('artist', artist);
       final decayed = prev != null
-          ? prev.score * RoamNormalize.decayWeight(prev.updatedAt, nowMs, halfLifeDays: 30)
+          ? prev.score *
+              RoamNormalize.decayWeight(prev.updatedAt, nowMs, halfLifeDays: 30)
           : 0.0;
-      nextArtists[artist] = RoamWeightedEntry(
+      db.upsertRoamWeight(
+        kind: 'artist',
+        itemKey: artist,
         score: (decayed + artistDelta).clamp(-8.0, 12.0),
         updatedAt: nowMs,
       );
     }
 
-    final nextTags = Map<String, RoamWeightedEntry>.from(profile.tagWeights);
     final tagDelta = switch (event) {
       RoamFeedbackType.like => 1.5,
       RoamFeedbackType.complete => 0.6,
@@ -120,62 +213,47 @@ class RoamProfileStore {
     if (tagDelta != 0) {
       for (final tag in tags) {
         if (tag.isEmpty) continue;
-        final prev = nextTags[tag];
+        final prev = db.getRoamWeight('tag', tag);
         final decayed = prev != null
-            ? prev.score * RoamNormalize.decayWeight(prev.updatedAt, nowMs, halfLifeDays: 30)
+            ? prev.score *
+                RoamNormalize.decayWeight(prev.updatedAt, nowMs, halfLifeDays: 30)
             : 0.0;
-        nextTags[tag] = RoamWeightedEntry(
+        db.upsertRoamWeight(
+          kind: 'tag',
+          itemKey: tag,
           score: (decayed + tagDelta).clamp(-4.0, 10.0),
           updatedAt: nowMs,
         );
       }
     }
 
-    final nextRecent = Map<String, int>.from(profile.recentPlayed);
     if (fingerprint.isNotEmpty) {
-      nextRecent[fingerprint] = nowMs;
+      db.upsertRoamRecent(fingerprint, nowMs);
     }
-    if (nextRecent.length > 400) {
-      final entries = nextRecent.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
-      nextRecent
-        ..clear()
-        ..addEntries(entries.take(350));
-    }
-
-    saveProfile(
-      profile.copyWith(
-        events: trimmedEvents,
-        tagWeights: nextTags,
-        artistAffinity: nextArtists,
-        recentPlayed: nextRecent,
-      ),
-    );
   }
 
-  /// Re-reads the latest SQLite profile before merging newly discovered batch tags
+  /// Incrementally merges newly discovered batch tags directly into `roam_weights`
   /// so concurrent `recordFeedback` writes during async network calls are preserved.
   void mergeDiscoveredTags(Map<String, int> discovered, int nowMs) {
     if (discovered.isEmpty) return;
 
-    final profile = loadProfile();
-    final nextTags = Map<String, RoamWeightedEntry>.from(profile.tagWeights);
-    var changed = false;
-
     discovered.forEach((tag, count) {
       if (tag.isEmpty || count <= 0) return;
-      final prev = nextTags[tag];
+      final prev = db.getRoamWeight('tag', tag);
       final decayed = prev != null
-          ? prev.score * RoamNormalize.decayWeight(prev.updatedAt, nowMs, halfLifeDays: 30)
+          ? prev.score *
+              RoamNormalize.decayWeight(prev.updatedAt, nowMs, halfLifeDays: 30)
           : 0.0;
-      nextTags[tag] = RoamWeightedEntry(
-        score: min(8.0, double.parse((decayed + min(1.0, count * 0.25)).toStringAsFixed(3))),
+      db.upsertRoamWeight(
+        kind: 'tag',
+        itemKey: tag,
+        score: min(
+          8.0,
+          double.parse((decayed + min(1.0, count * 0.25)).toStringAsFixed(3)),
+        ),
         updatedAt: nowMs,
       );
-      changed = true;
     });
-
-    if (!changed) return;
-    saveProfile(profile.copyWith(tagWeights: nextTags));
   }
 
   RoamProfileSummary buildProfileSummary({int? nowMs}) {

@@ -35,22 +35,23 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    ref.watch(libraryRevisionProvider);
     final services = ref.read(mobileServicesProvider);
     final overview = ref.watch(downloadOverviewProvider).asData?.value ??
         services.downloadService.snapshot;
     final syncedCollectionIds = overview.collections
         .map((c) => c.collectionId)
         .toSet();
-    final playlists = services.db.getPlaylists();
+    final playlists = ref.watch(playlistsProvider);
 
     final love = playlists.where((p) => p.id == 'love').firstOrNull;
     final recent = playlists.where((p) => p.id == 'last_played').firstOrNull;
     final defaultList = playlists.where((p) => p.id == 'default').firstOrNull;
     final userLists = playlists.where((p) => !p.isBuiltIn).toList();
-    final savedSonglists = services.db.getSavedSonglists();
+    final savedSonglists = ref.watch(savedSonglistsProvider);
 
-    final loveTracks = love != null ? services.db.getPlaylistTracks(love.id) : const <MusicTrack>[];
+    final loveTracks = love != null
+        ? ref.watch(playlistTracksProvider(love.id))
+        : const <MusicTrack>[];
     final cs = Theme.of(context).colorScheme;
 
     return Scaffold(
@@ -278,7 +279,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                             ref,
                             collectionMeta: DownloadCollectionMeta(
                               collectionId: colId,
-                              kind: 'user',
+                              kind: DownloadCollectionKind.user,
                               sourceListId: pl.id,
                               name: pl.name,
                               coverUrl: latestTracks.isNotEmpty
@@ -480,7 +481,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         ref,
         collectionMeta: DownloadCollectionMeta(
           collectionId: 'online:${item.source}:${item.id}',
-          kind: 'online',
+          kind: DownloadCollectionKind.online,
           sourceListId: item.id,
           sourcePlatform: item.source,
           name: item.name,
@@ -725,12 +726,11 @@ class _PlaylistDetailPageState extends ConsumerState<_PlaylistDetailPage> {
   @override
   Widget build(BuildContext context) {
     final playlist = widget.playlist;
-    ref.watch(libraryRevisionProvider);
     final snap = ref.watch(playerStateProvider).asData?.value;
     final services = _services;
     final overview = ref.watch(downloadOverviewProvider).asData?.value ??
         services.downloadService.snapshot;
-    final tracks = services.db.getPlaylistTracks(playlist.id);
+    final tracks = ref.watch(playlistTracksProvider(playlist.id));
     final isSystemTransient =
         playlist.id == 'default' || playlist.id == 'last_played';
     final colId = 'user:${playlist.id}';
@@ -761,7 +761,7 @@ class _PlaylistDetailPageState extends ConsumerState<_PlaylistDetailPage> {
                   ref,
                   collectionMeta: DownloadCollectionMeta(
                     collectionId: colId,
-                    kind: 'user',
+                    kind: DownloadCollectionKind.user,
                     sourceListId: playlist.id,
                     name: displayTitle,
                     coverUrl: tracks.isNotEmpty ? tracks.first.picUrl : null,

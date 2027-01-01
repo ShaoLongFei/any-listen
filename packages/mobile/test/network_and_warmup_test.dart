@@ -151,7 +151,7 @@ void main() {
 
   group('Cross-platform same-song matcher', () {
     test('matches identical song across platforms and rejects covers/wrong duration', () {
-      const orig = MusicTrack(
+      final orig = MusicTrack(
         id: 'kg_1',
         name: "We Can't Stop (Radio Edit)",
         singer: 'Miley Cyrus',
@@ -159,7 +159,7 @@ void main() {
         musicId: '1',
         interval: '03:51',
       );
-      const goodMatch = MusicTrack(
+      final goodMatch = MusicTrack(
         id: 'wy_99',
         name: "We Can't Stop",
         singer: 'Miley Cyrus',
@@ -167,7 +167,7 @@ void main() {
         musicId: '99',
         interval: '03:52',
       );
-      const wrongSinger = MusicTrack(
+      final wrongSinger = MusicTrack(
         id: 'wy_100',
         name: "We Can't Stop",
         singer: 'Random Cover Band',
@@ -175,7 +175,7 @@ void main() {
         musicId: '100',
         interval: '03:51',
       );
-      const wrongDuration = MusicTrack(
+      final wrongDuration = MusicTrack(
         id: 'wy_101',
         name: "We Can't Stop",
         singer: 'Miley Cyrus',

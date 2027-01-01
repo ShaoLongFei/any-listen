@@ -1,5 +1,7 @@
 import 'package:audio_service/audio_service.dart';
 
+import '../models/music_models.dart';
+
 /// Explicit playback lifecycle phases for the mobile audio handler.
 enum MobilePlaybackPhase {
   idle,
@@ -166,7 +168,7 @@ class MobilePlaybackFsm {
 
   /// Applies a normalized engine processing-state report if allowed by `sourceSeq` fencing.
   void onEngineState({
-    required String processingState,
+    required EngineProcessingState processingState,
     required bool playing,
     required int sourceSeq,
   }) {
@@ -174,10 +176,12 @@ class MobilePlaybackFsm {
     if (_state.phase == MobilePlaybackPhase.autoSkipping) return;
 
     final nextCompletedHandledSeq =
-        processingState == 'completed' ? _state.completedHandledSeq : -1;
+        processingState == EngineProcessingState.completed
+            ? _state.completedHandledSeq
+            : -1;
 
     switch (processingState) {
-      case 'idle':
+      case EngineProcessingState.idle:
         if (_state.isSwitchingTrack || _state.phase == MobilePlaybackPhase.stopped) {
           _state = _state.copyWith(completedHandledSeq: nextCompletedHandledSeq);
         } else {
@@ -187,13 +191,13 @@ class MobilePlaybackFsm {
           );
         }
         break;
-      case 'loading':
+      case EngineProcessingState.loading:
         _state = _state.copyWith(
           phase: MobilePlaybackPhase.loading,
           completedHandledSeq: nextCompletedHandledSeq,
         );
         break;
-      case 'buffering':
+      case EngineProcessingState.buffering:
         _state = _state.copyWith(
           phase: _state.phase == MobilePlaybackPhase.loading
               ? MobilePlaybackPhase.loading
@@ -201,19 +205,17 @@ class MobilePlaybackFsm {
           completedHandledSeq: nextCompletedHandledSeq,
         );
         break;
-      case 'ready':
+      case EngineProcessingState.ready:
         _state = _state.copyWith(
           phase: playing ? MobilePlaybackPhase.readyPlaying : MobilePlaybackPhase.readyPaused,
           consecutiveLoadErrors: 0,
           completedHandledSeq: -1,
         );
         break;
-      case 'completed':
+      case EngineProcessingState.completed:
         if (!_state.isSwitchingTrack) {
           _state = _state.copyWith(phase: MobilePlaybackPhase.completed);
         }
-        break;
-      default:
         break;
     }
   }
@@ -247,19 +249,19 @@ class MobilePlaybackFsm {
     );
   }
 
-  /// Maps raw engine state strings to [AudioProcessingState], disguising transient
-  /// `idle` states as `loading` while a track switch is active to protect the FGS.
+  /// Maps typed [EngineProcessingState] to [AudioProcessingState], disguising
+  /// transient `idle` states as `loading` while a track switch is active to protect the FGS.
   static AudioProcessingState mapProcessingStateForService(
-    String rawState, {
+    EngineProcessingState rawState, {
     required bool isSwitchingTrack,
   }) {
     return switch (rawState) {
-      'idle' => isSwitchingTrack ? AudioProcessingState.loading : AudioProcessingState.idle,
-      'loading' => AudioProcessingState.loading,
-      'buffering' => AudioProcessingState.buffering,
-      'ready' => AudioProcessingState.ready,
-      'completed' => AudioProcessingState.completed,
-      _ => isSwitchingTrack ? AudioProcessingState.loading : AudioProcessingState.idle,
+      EngineProcessingState.idle =>
+        isSwitchingTrack ? AudioProcessingState.loading : AudioProcessingState.idle,
+      EngineProcessingState.loading => AudioProcessingState.loading,
+      EngineProcessingState.buffering => AudioProcessingState.buffering,
+      EngineProcessingState.ready => AudioProcessingState.ready,
+      EngineProcessingState.completed => AudioProcessingState.completed,
     };
   }
 }

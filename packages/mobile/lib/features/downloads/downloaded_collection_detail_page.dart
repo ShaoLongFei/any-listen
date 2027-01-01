@@ -102,7 +102,7 @@ class _DownloadedCollectionDetailPageState
       ref,
       collectionMeta: _metaFor(col),
       tracks: tracks.map((ct) => ct.toMusicTrack()).toList(),
-      isUserPlaylist: col.kind == 'user',
+      isUserPlaylist: col.kind == DownloadCollectionKind.user,
     );
   }
 
@@ -116,7 +116,7 @@ class _DownloadedCollectionDetailPageState
       String? freshCover = col.coverUrl;
       String? freshAuthor = col.author;
       String? freshDesc = col.description;
-      if (col.kind == 'chart') {
+      if (col.kind == DownloadCollectionKind.chart) {
         freshTracks = await services.catalog.getTopSongsDetail(
           source: col.sourcePlatform!,
           boardId: col.sourceListId,
@@ -357,8 +357,8 @@ class _DownloadedCollectionDetailPageState
         .length;
     final failedCount =
         tracks.where((ct) => ct.status == DownloadTaskStatus.failed).length;
-    final canSyncOnline = (collection.kind == 'online' ||
-            collection.kind == 'chart') &&
+    final canSyncOnline = (collection.kind == DownloadCollectionKind.online ||
+            collection.kind == DownloadCollectionKind.chart) &&
         collection.sourcePlatform != null &&
         collection.sourcePlatform!.isNotEmpty;
     final canMultiDelete = !collection.autoSync && tracks.isNotEmpty;

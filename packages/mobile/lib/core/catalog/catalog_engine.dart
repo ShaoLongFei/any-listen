@@ -10,6 +10,7 @@ import '../js_runtime/host_zlib.dart';
 import '../js_runtime/js_codec.dart';
 import '../models/music_models.dart';
 import '../storage/mobile_database.dart';
+import '../utils/cover_url_utils.dart';
 
 typedef CatalogLogCallback = void Function(String level, String message);
 
@@ -703,20 +704,16 @@ class CatalogEngine {
 
   static String _translateSortLabel(String raw) => _sortLabelMap[raw.trim()] ?? raw;
 
-  List<({String id, String name})>? peekSonglistSorts(String source) {
+  List<SonglistSortOption>? peekSonglistSorts(String source) {
     final key = 'songlistSorts::$source';
-    final mem = _getCached<List<({String id, String name})>>(key);
+    final mem = _getCached<List<SonglistSortOption>>(key);
     if (mem != null) return mem;
     final raw = _db?.getCatalogSnapshot(key);
     if (raw == null) return null;
     try {
       final list = (jsonDecode(raw) as List)
-          .whereType<Map>()
-          .map((m) => (
-                id: m['id']?.toString() ?? '',
-                name: m['name']?.toString() ?? '',
-              ))
-          .where((s) => s.id.isNotEmpty && s.name.isNotEmpty)
+          .map(SonglistSortOption.fromJson)
+          .whereType<SonglistSortOption>()
           .toList();
       return list.isEmpty ? null : list;
     } catch (_) {
@@ -724,18 +721,18 @@ class CatalogEngine {
     }
   }
 
-  Future<List<({String id, String name})>> getSonglistSorts(String source) async {
+  Future<List<SonglistSortOption>> getSonglistSorts(String source) async {
     final cacheKey = 'songlistSorts::$source';
-    final cached = _getCached<List<({String id, String name})>>(cacheKey);
+    final cached = _getCached<List<SonglistSortOption>>(cacheKey);
     if (cached != null) return cached;
 
-    return _dedup<List<({String id, String name})>>(cacheKey, () async {
+    return _dedup<List<SonglistSortOption>>(cacheKey, () async {
       try {
         final raw = await invokeRaw('songlistSorts', {'source': source});
         if (raw is List && raw.isNotEmpty) {
           final list = raw
               .whereType<Map>()
-              .map((m) => (
+              .map((m) => SonglistSortOption(
                     id: m['id']?.toString() ?? '',
                     name: _translateSortLabel(m['name']?.toString() ?? ''),
                   ))
@@ -745,7 +742,7 @@ class CatalogEngine {
             _putCached(cacheKey, list);
             _db?.saveCatalogSnapshot(
               cacheKey,
-              jsonEncode(list.map((s) => {'id': s.id, 'name': s.name}).toList()),
+              jsonEncode(list.map((s) => s.toJson()).toList()),
             );
             return list;
           }
@@ -756,90 +753,67 @@ class CatalogEngine {
       final persisted = peekSonglistSorts(source);
       if (persisted != null && persisted.isNotEmpty) return persisted;
       final fallbackId = defaultSortIdSync(source);
-      return [(id: fallbackId, name: '最热')];
+      return [SonglistSortOption(id: fallbackId, name: '最热')];
     });
   }
 
-  static ({
-    List<({String id, String name})> hotTags,
-    List<({String name, List<({String id, String name})> list})> groups,
-  }) _parseSonglistTagPayload(dynamic raw) {
+  static SonglistTagCatalog _parseSonglistTagPayload(dynamic raw) {
     if (raw is! Map) {
-      return (
-        hotTags: const <({String id, String name})>[],
-        groups: const <({String name, List<({String id, String name})> list})>[],
-      );
+      return SonglistTagCatalog.empty;
     }
 
-    List<({String id, String name})> parseItems(dynamic input) {
-      if (input is! List) return const [];
+    List<SonglistTagItem> parseItems(dynamic input) {
+      if (input is! List) return const <SonglistTagItem>[];
       return input
-          .whereType<Map>()
-          .map((m) => (
-                id: m['id']?.toString() ?? '',
-                name: m['name']?.toString() ?? '',
-              ))
-          .where((t) => t.id.isNotEmpty && t.name.isNotEmpty)
+          .map(SonglistTagItem.fromJson)
+          .whereType<SonglistTagItem>()
           .toList();
     }
 
     final hotTags = parseItems(raw['hotTags']);
-    final groups = <({String name, List<({String id, String name})> list})>[];
+    final groups = <SonglistTagGroup>[];
     final rawGroups = raw['tags'] ?? raw['groups'];
     if (rawGroups is List) {
       for (final g in rawGroups.whereType<Map>()) {
         final name = g['name']?.toString() ?? '';
         final items = parseItems(g['list']);
         if (name.isNotEmpty && items.isNotEmpty) {
-          groups.add((name: name, list: items));
+          groups.add(SonglistTagGroup(name: name, list: items));
         }
       }
     }
-    return (hotTags: hotTags, groups: groups);
+    return SonglistTagCatalog(hotTags: hotTags, groups: groups);
   }
 
-  ({
-    List<({String id, String name})> hotTags,
-    List<({String name, List<({String id, String name})> list})> groups,
-  })? _readPersistedSonglistTags(String cacheKey) {
+  SonglistTagCatalog? _readPersistedSonglistTags(String cacheKey) {
     final raw = _db?.getCatalogSnapshot(cacheKey);
     if (raw == null) return null;
     try {
       final parsed = _parseSonglistTagPayload(jsonDecode(raw));
-      if (parsed.hotTags.isEmpty && parsed.groups.isEmpty) return null;
-      return parsed;
+      return parsed.isEmpty ? null : parsed;
     } catch (_) {
       return null;
     }
   }
 
-  ({
-    List<({String id, String name})> hotTags,
-    List<({String name, List<({String id, String name})> list})> groups,
-  })? peekSonglistTagCatalog(String source) {
+  SonglistTagCatalog? peekSonglistTagCatalog(String source) {
     final key = 'songlistTags::$source';
-    final mem = _getCached<({
-      List<({String id, String name})> hotTags,
-      List<({String name, List<({String id, String name})> list})> groups,
-    })>(key);
+    final mem = _getCached<SonglistTagCatalog>(key);
     if (mem != null) return mem;
     return _readPersistedSonglistTags(key);
   }
 
-  Future<({
-    List<({String id, String name})> hotTags,
-    List<({String name, List<({String id, String name})> list})> groups,
-  })> getSonglistTagCatalog(String source, {bool forceRefresh = false}) async {
+  Future<SonglistTagCatalog> getSonglistTagCatalog(
+    String source, {
+    bool forceRefresh = false,
+  }) async {
     final cacheKey = 'songlistTags::$source';
     if (!forceRefresh) {
-      final cached = _getCached<({
-        List<({String id, String name})> hotTags,
-        List<({String name, List<({String id, String name})> list})> groups,
-      })>(cacheKey);
+      final cached = _getCached<SonglistTagCatalog>(cacheKey);
       if (cached != null) return cached;
     }
 
-    return _dedup(cacheKey, () async {
+    return _dedup<SonglistTagCatalog>(cacheKey, () async {
       Object? lastError;
       for (var attempt = 0; attempt < 2; attempt++) {
         if (attempt > 0) {
@@ -849,19 +823,11 @@ class CatalogEngine {
         try {
           final raw = await invokeRaw('songlistTags', {'source': source});
           final result = _parseSonglistTagPayload(raw);
-          if (result.hotTags.isNotEmpty || result.groups.isNotEmpty) {
+          if (!result.isEmpty) {
             _putCached(cacheKey, result);
             _db?.saveCatalogSnapshot(
               cacheKey,
-              jsonEncode({
-                'hotTags': result.hotTags.map((t) => {'id': t.id, 'name': t.name}).toList(),
-                'tags': result.groups
-                    .map((g) => {
-                          'name': g.name,
-                          'list': g.list.map((t) => {'id': t.id, 'name': t.name}).toList(),
-                        })
-                    .toList(),
-              }),
+              jsonEncode(result.toJson()),
             );
             return result;
           }
@@ -873,10 +839,7 @@ class CatalogEngine {
       _onLog?.call('warn', '[catalog] songlistTags($source) failed after retry: $lastError');
       final persisted = _readPersistedSonglistTags(cacheKey);
       if (persisted != null) return persisted;
-      return (
-        hotTags: const <({String id, String name})>[],
-        groups: const <({String name, List<({String id, String name})> list})>[],
-      );
+      return SonglistTagCatalog.empty;
     });
   }
 
@@ -1014,10 +977,12 @@ class CatalogEngine {
       if (lyric.trim().isEmpty) return null;
       final tlyric = raw['tlyric']?.toString();
       final rlyric = raw['rlyric']?.toString();
+      final awlyric = raw['awlyric']?.toString();
       return LyricData(
         lyric: lyric,
         tlyric: tlyric,
         rlyric: rlyric,
+        awlyric: awlyric,
         lines: LyricData.parseLrc(lyric, tlyric, rlyric),
       );
     } catch (e) {
@@ -1026,33 +991,10 @@ class CatalogEngine {
     }
   }
 
-  static String? _sanitizeCoverUrl(String? raw) {
-    if (raw == null) return null;
-    var trimmed = raw.trim();
-    if (trimmed.isEmpty) return null;
-    final lower = trimmed.toLowerCase();
-    if (lower == 'no_pic' ||
-        lower.contains('/undefined/') ||
-        lower.endsWith('/undefined') ||
-        lower.contains('/null/')) {
-      return null;
-    }
-    if (trimmed.contains('{size}')) {
-      trimmed = trimmed.replaceAll('{size}', '400');
-    }
-    if (trimmed.startsWith('//')) {
-      trimmed = 'https:$trimmed';
-    }
-    if (!trimmed.startsWith('http://') && !trimmed.startsWith('https://')) {
-      return null;
-    }
-    return trimmed;
-  }
-
   Map<String, dynamic> _buildMusicPicPayload(MusicTrack track) {
     final rawId = track.musicId.trim().isNotEmpty
         ? track.musicId.trim()
-        : track.id.trim().replaceFirst(RegExp(r'^(wy|tx|kg|kw|mg)_'), '');
+        : stripPlatformPrefixes(track.id, track.source);
     final meta = Map<String, dynamic>.from(track.toMetaMap());
 
     // providerBundle's kg/pic.ts reads albumId as numeric & hash from meta.hash
@@ -1063,8 +1005,13 @@ class CatalogEngine {
       }
       final existingHash = meta['hash']?.toString().trim() ?? '';
       if (existingHash.isEmpty) {
-        for (final q in const ['128k', '320k', 'flac', 'flac24bit']) {
-          final h = track.qualitys[q]?['hash']?.toString().trim();
+        for (final q in const [
+          AudioQuality.k128,
+          AudioQuality.k320,
+          AudioQuality.flac,
+          AudioQuality.flac24bit,
+        ]) {
+          final h = track.qualities[q]?.hash?.trim();
           if (h != null && h.isNotEmpty) {
             meta['hash'] = h;
             break;
@@ -1087,16 +1034,16 @@ class CatalogEngine {
     bool ignoreExistingPicUrl = false,
   }) async {
     if (!ignoreExistingPicUrl) {
-      final existing = _sanitizeCoverUrl(track.picUrl);
+      final existing = CoverUrlUtils.normalizeUrl(track.picUrl);
       if (existing != null) return existing;
     }
 
     // QQ Music's built-in provider only echoes meta.picUrl; derive from albumMid when present.
     if (track.source == 'tx') {
-      final albumMid = (track.extraMeta['albumMid']?.toString().trim() ?? '')
-              .isNotEmpty
-          ? track.extraMeta['albumMid'].toString().trim()
-          : track.albumId.trim();
+      final extra = track.platformExtra;
+      final txAlbumMid = extra is TxTrackExtra ? (extra.albumMid ?? '').trim() : '';
+      final albumMid =
+          txAlbumMid.isNotEmpty ? txAlbumMid : track.albumId.trim();
       if (albumMid.isNotEmpty && albumMid != '0' && albumMid != '空') {
         return 'https://y.gtimg.cn/music/photo_new/T002R500x500M000$albumMid.jpg';
       }
@@ -1108,10 +1055,10 @@ class CatalogEngine {
         'musicInfo': _buildMusicPicPayload(track),
       });
       if (raw is String) {
-        return _sanitizeCoverUrl(raw);
+        return CoverUrlUtils.normalizeUrl(raw);
       }
       if (raw is List && raw.isNotEmpty && raw.first is String) {
-        return _sanitizeCoverUrl(raw.first as String);
+        return CoverUrlUtils.normalizeUrl(raw.first as String);
       }
       return null;
     } catch (_) {

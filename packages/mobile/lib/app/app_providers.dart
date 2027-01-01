@@ -182,8 +182,9 @@ class MobileAppServices {
     diagnostics.attachFallbackDirectory(Directory(p.join(appDir.path, 'crash_reports')));
     diagnostics.recordBreadcrumb('app', 'bootstrap start');
 
-    final dbPath = p.join(appDir.path, 'any_listen_mobile.sqlite');
-    final db = MobileDatabase.open(dbPath);
+    final dbPath = p.join(appDir.path, 'any_listen_app.sqlite');
+    final cacheDbPath = p.join(cacheDir.path, 'any_listen_cache.sqlite');
+    final db = MobileDatabase.open(dbPath, cachePath: cacheDbPath);
     void logFn(String level, String msg) {
       db.appendLog(level, msg);
     }
@@ -197,6 +198,7 @@ class MobileAppServices {
       cacheDirPath: p.join(cacheDir.path, 'audio_cache'),
       maxCacheBytes: fixedMaxCacheBytes,
       onDownloadMeasured: networkProbe.recordDownloadMetrics,
+      db: db,
     );
     final catalog = CatalogEngine(
       bundleCode: bundleCode,
@@ -267,7 +269,12 @@ class MobileAppServices {
       resolveLyric: (track) async {
         final data = await resolver.resolveLyric(track);
         if (data == null || data.lyric.trim().isEmpty) return null;
-        return (lyric: data.lyric, tlyric: data.tlyric, rlyric: data.rlyric);
+        return (
+          lyric: data.lyric,
+          tlyric: data.tlyric,
+          rlyric: data.rlyric,
+          awlyric: data.awlyric,
+        );
       },
       resolveCoverUrl: (track) =>
           resolver.resolveCoverUrl(track, ignoreExistingPicUrl: true),
@@ -561,6 +568,30 @@ final downloadOverviewProvider = StreamProvider<DownloadOverviewSnapshot>((ref) 
   yield* service.stream;
 });
 
+/// Reactive in-memory index (`trackKey -> DownloadedTrackSummary`) incrementally
+/// maintained by [DownloadService] so list tiles and players never hit SQLite
+/// during `build()` and never rebuild on byte-progress ticks.
+final downloadedTrackIndexProvider =
+    StreamProvider<Map<String, DownloadedTrackSummary>>((ref) async* {
+  final service = ref.watch(mobileServicesProvider).downloadService;
+  yield service.downloadedIndex;
+  yield* service.downloadedIndexStream;
+});
+
+/// Fine-grained per-track selector into [downloadedTrackIndexProvider].
+final downloadedTrackSummaryProvider =
+    Provider.family<DownloadedTrackSummary?, String>((ref, trackKey) {
+  final services = ref.watch(mobileServicesProvider);
+  final canonicalKey = services.db.resolveCanonicalTrackKey(trackKey);
+  return ref.watch(
+    downloadedTrackIndexProvider.select(
+      (asyncMap) =>
+          asyncMap.asData?.value[canonicalKey] ??
+          services.downloadService.downloadedIndex[canonicalKey],
+    ),
+  );
+});
+
 /// Simple counter to trigger reactive UI refreshes when playlists/settings mutate in SQLite.
 class RevisionNotifier extends Notifier<int> {
   @override
@@ -571,6 +602,69 @@ class RevisionNotifier extends Notifier<int> {
 
 final libraryRevisionProvider = NotifierProvider<RevisionNotifier, int>(RevisionNotifier.new);
 final settingsRevisionProvider = NotifierProvider<RevisionNotifier, int>(RevisionNotifier.new);
+
+/// Reactive in-memory set of canonical trackKeys in the `'love'` playlist.
+/// Eliminates synchronous `db.isTrackInPlaylist('love', ...)` calls inside `build()`.
+class LovedTrackKeysNotifier extends Notifier<Set<String>> {
+  @override
+  Set<String> build() {
+    ref.watch(libraryRevisionProvider);
+    final db = ref.watch(mobileServicesProvider).db;
+    return Set<String>.unmodifiable(db.getPlaylistTrackKeys('love'));
+  }
+
+  void toggleLove(MusicTrack track) {
+    final services = ref.read(mobileServicesProvider);
+    final key = track.trackKey;
+    final currentlyLoved = state.contains(key);
+    if (currentlyLoved) {
+      services.db.removeTrackFromPlaylist('love', key);
+      unawaited(
+        services.downloadService.onUserPlaylistTracksRemoved('love', [track]),
+      );
+      final next = Set<String>.from(state)..remove(key);
+      state = Set<String>.unmodifiable(next);
+    } else {
+      services.db.addTrackToPlaylist('love', track);
+      unawaited(
+        services.downloadService.onUserPlaylistTracksAdded('love', [track]),
+      );
+      final next = Set<String>.from(state)..add(key);
+      state = Set<String>.unmodifiable(next);
+    }
+    ref.read(libraryRevisionProvider.notifier).bump();
+  }
+}
+
+final lovedTrackKeysProvider =
+    NotifierProvider<LovedTrackKeysNotifier, Set<String>>(LovedTrackKeysNotifier.new);
+
+/// Cached reactive read-models for playlists and saved songlists (zero sync SQLite in `build()`).
+final playlistsProvider = Provider<List<UserPlaylist>>((ref) {
+  ref.watch(libraryRevisionProvider);
+  final db = ref.watch(mobileServicesProvider).db;
+  return List<UserPlaylist>.unmodifiable(db.getPlaylists());
+});
+
+final savedSonglistsProvider = Provider<List<SonglistSummary>>((ref) {
+  ref.watch(libraryRevisionProvider);
+  final db = ref.watch(mobileServicesProvider).db;
+  return List<SonglistSummary>.unmodifiable(db.getSavedSonglists());
+});
+
+final playlistTracksProvider =
+    Provider.family<List<MusicTrack>, String>((ref, listId) {
+  ref.watch(libraryRevisionProvider);
+  final db = ref.watch(mobileServicesProvider).db;
+  return List<MusicTrack>.unmodifiable(db.getPlaylistTracks(listId));
+});
+
+final playlistTrackKeysProvider =
+    Provider.family<Set<String>, String>((ref, listId) {
+  ref.watch(libraryRevisionProvider);
+  final db = ref.watch(mobileServicesProvider).db;
+  return Set<String>.unmodifiable(db.getPlaylistTrackKeys(listId));
+});
 
 class SelectedPlatformNotifier extends Notifier<MusicPlatform> {
   @override

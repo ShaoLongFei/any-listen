@@ -75,7 +75,7 @@ String? localCollectionCoverPath(
 /// Returns the localized badge label for a downloaded collection's sync mode.
 String collectionSyncBadgeLabel(DownloadCollectionRecord collection) {
   if (collection.autoSync) return '自动同步';
-  if (collection.kind == 'chart') return '榜单快照';
+  if (collection.kind == DownloadCollectionKind.chart) return '榜单快照';
   return '在线快照';
 }
 
@@ -1329,7 +1329,7 @@ class _QueueTab extends ConsumerWidget {
             itemCount: sorted.length,
             itemBuilder: (ctx, idx) {
               final task = sorted[idx];
-              final existing = services.downloadStore.getDownloadedTrack(
+              final existing = services.downloadService.getDownloadedSummary(
                 task.trackKey,
               );
               final taskTrack = task.toMusicTrack();
@@ -1342,7 +1342,8 @@ class _QueueTab extends ConsumerWidget {
                 child: _TaskCard(
                   task: task,
                   coverUrl: coverUrl,
-                  localCoverPath: localDownloadCoverPath(services, existing),
+                  localCoverPath:
+                      localDownloadCoverPathForSummary(services, existing),
                   cs: cs,
                   tokens: tokens,
                   onPause: () => services.downloadService.pauseTask(task.taskId),

@@ -126,7 +126,7 @@ void main() {
       expect(fsm.state.isSwitchingTrack, isTrue);
 
       // Transient idle while switching must not clear switching state.
-      fsm.onEngineState(processingState: 'idle', playing: false, sourceSeq: seq1);
+      fsm.onEngineState(processingState: EngineProcessingState.idle, playing: false, sourceSeq: seq1);
       expect(fsm.state.isSwitchingTrack, isTrue);
 
       // finishTrackSwitch with scheduledAutoSkip keeps autoSkipping active.
@@ -161,7 +161,7 @@ void main() {
       final gen = fsm.beginTrackSwitch();
       final seq = fsm.nextSourceSeq();
       fsm.markLoadingSource(generation: gen, sourceSeq: seq);
-      fsm.onEngineState(processingState: 'ready', playing: true, sourceSeq: seq);
+      fsm.onEngineState(processingState: EngineProcessingState.ready, playing: true, sourceSeq: seq);
 
       expect(fsm.state.phase, MobilePlaybackPhase.readyPlaying);
       fsm.finishTrackSwitch(gen, scheduledAutoSkip: false);
@@ -186,7 +186,7 @@ void main() {
       expect(fsm.markCompletedIfUnseen(2), isFalse);
 
       // Replaying the same track (e.g. singleLoop) emits ready and re-arms completion.
-      fsm.onEngineState(processingState: 'ready', playing: true, sourceSeq: 2);
+      fsm.onEngineState(processingState: EngineProcessingState.ready, playing: true, sourceSeq: 2);
       expect(fsm.state.phase, MobilePlaybackPhase.readyPlaying);
       expect(fsm.markCompletedIfUnseen(2), isTrue);
     });
@@ -204,7 +204,7 @@ void main() {
       expect(fsm.state.consecutiveLoadErrors, 5);
 
       fsm.setActiveSourceSeq(2);
-      fsm.onEngineState(processingState: 'ready', playing: true, sourceSeq: 2);
+      fsm.onEngineState(processingState: EngineProcessingState.ready, playing: true, sourceSeq: 2);
       expect(fsm.state.consecutiveLoadErrors, 0);
       expect(fsm.state.phase, MobilePlaybackPhase.readyPlaying);
       expect(fsm.recordLoadErrorAndShouldAutoSkip(), isTrue); // 1 again
@@ -213,7 +213,7 @@ void main() {
     test('resolving fences prior-track events and preserves completedHandledSeq until new source loads', () {
       final fsm = MobilePlaybackFsm();
       fsm.setActiveSourceSeq(1);
-      fsm.onEngineState(processingState: 'ready', playing: true, sourceSeq: 1);
+      fsm.onEngineState(processingState: EngineProcessingState.ready, playing: true, sourceSeq: 1);
       expect(fsm.markCompletedIfUnseen(1), isTrue);
       expect(fsm.recordLoadErrorAndShouldAutoSkip(), isTrue);
       expect(fsm.state.consecutiveLoadErrors, 1);
@@ -227,7 +227,7 @@ void main() {
       // Old-track events with prior activeSourceSeq or 0 must be rejected.
       expect(fsm.acceptEngineEvent(sourceSeq: 1), isFalse);
       expect(fsm.acceptEngineEvent(sourceSeq: 0), isFalse);
-      fsm.onEngineState(processingState: 'ready', playing: true, sourceSeq: 1);
+      fsm.onEngineState(processingState: EngineProcessingState.ready, playing: true, sourceSeq: 1);
       expect(fsm.state.phase, MobilePlaybackPhase.resolving);
       expect(fsm.state.isSwitchingTrack, isTrue);
       expect(fsm.state.consecutiveLoadErrors, 1);
@@ -306,8 +306,12 @@ void main() {
       fsm.markAutoSkipping();
       expect(fsm.state.phase, MobilePlaybackPhase.autoSkipping);
 
-      for (final state in ['loading', 'buffering', 'ready', 'idle', 'completed']) {
-        fsm.onEngineState(processingState: state, playing: state == 'ready', sourceSeq: seq);
+      for (final state in EngineProcessingState.values) {
+        fsm.onEngineState(
+          processingState: state,
+          playing: state == EngineProcessingState.ready,
+          sourceSeq: seq,
+        );
         expect(fsm.state.phase, MobilePlaybackPhase.autoSkipping);
         expect(fsm.state.isSwitchingTrack, isTrue);
         expect(fsm.state.consecutiveLoadErrors, 2);
@@ -326,62 +330,62 @@ void main() {
       fsm.markLoadingSource(generation: gen, sourceSeq: seq);
 
       // Buffering before ready must keep loading phase active so isSwitchingTrack stays true.
-      fsm.onEngineState(processingState: 'buffering', playing: false, sourceSeq: seq);
+      fsm.onEngineState(processingState: EngineProcessingState.buffering, playing: false, sourceSeq: seq);
       expect(fsm.state.phase, MobilePlaybackPhase.loading);
       expect(fsm.state.isSwitchingTrack, isTrue);
 
       // Subsequent transient idle still maps to AudioProcessingState.loading.
-      fsm.onEngineState(processingState: 'idle', playing: false, sourceSeq: seq);
+      fsm.onEngineState(processingState: EngineProcessingState.idle, playing: false, sourceSeq: seq);
       expect(fsm.state.phase, MobilePlaybackPhase.loading);
       expect(
         MobilePlaybackFsm.mapProcessingStateForService(
-          'idle',
+          EngineProcessingState.idle,
           isSwitchingTrack: fsm.state.isSwitchingTrack,
         ),
         AudioProcessingState.loading,
       );
 
       // Once ready is reached, subsequent buffering transitions to buffering normally.
-      fsm.onEngineState(processingState: 'ready', playing: true, sourceSeq: seq);
+      fsm.onEngineState(processingState: EngineProcessingState.ready, playing: true, sourceSeq: seq);
       expect(fsm.state.phase, MobilePlaybackPhase.readyPlaying);
       expect(fsm.state.isSwitchingTrack, isFalse);
 
-      fsm.onEngineState(processingState: 'buffering', playing: true, sourceSeq: seq);
+      fsm.onEngineState(processingState: EngineProcessingState.buffering, playing: true, sourceSeq: seq);
       expect(fsm.state.phase, MobilePlaybackPhase.buffering);
       expect(fsm.state.isSwitchingTrack, isFalse);
     });
 
     test('mapProcessingStateForService protects idle during active track switches', () {
       expect(
-        MobilePlaybackFsm.mapProcessingStateForService('idle', isSwitchingTrack: true),
+        MobilePlaybackFsm.mapProcessingStateForService(EngineProcessingState.idle, isSwitchingTrack: true),
         AudioProcessingState.loading,
       );
       expect(
-        MobilePlaybackFsm.mapProcessingStateForService('idle', isSwitchingTrack: false),
+        MobilePlaybackFsm.mapProcessingStateForService(EngineProcessingState.idle, isSwitchingTrack: false),
         AudioProcessingState.idle,
       );
       expect(
-        MobilePlaybackFsm.mapProcessingStateForService('loading', isSwitchingTrack: false),
+        MobilePlaybackFsm.mapProcessingStateForService(EngineProcessingState.loading, isSwitchingTrack: false),
         AudioProcessingState.loading,
       );
       expect(
-        MobilePlaybackFsm.mapProcessingStateForService('buffering', isSwitchingTrack: false),
+        MobilePlaybackFsm.mapProcessingStateForService(EngineProcessingState.buffering, isSwitchingTrack: false),
         AudioProcessingState.buffering,
       );
       expect(
-        MobilePlaybackFsm.mapProcessingStateForService('ready', isSwitchingTrack: false),
+        MobilePlaybackFsm.mapProcessingStateForService(EngineProcessingState.ready, isSwitchingTrack: false),
         AudioProcessingState.ready,
       );
       expect(
-        MobilePlaybackFsm.mapProcessingStateForService('completed', isSwitchingTrack: false),
+        MobilePlaybackFsm.mapProcessingStateForService(EngineProcessingState.completed, isSwitchingTrack: false),
         AudioProcessingState.completed,
       );
       expect(
-        MobilePlaybackFsm.mapProcessingStateForService('unknown', isSwitchingTrack: true),
+        MobilePlaybackFsm.mapProcessingStateForService(EngineProcessingState.fromWire('unknown'), isSwitchingTrack: true),
         AudioProcessingState.loading,
       );
       expect(
-        MobilePlaybackFsm.mapProcessingStateForService('unknown', isSwitchingTrack: false),
+        MobilePlaybackFsm.mapProcessingStateForService(EngineProcessingState.fromWire('unknown'), isSwitchingTrack: false),
         AudioProcessingState.idle,
       );
     });
@@ -407,11 +411,11 @@ void main() {
         startIndex: 0,
         queueContextId: 'roam:seed_1',
         skipKnownUnplayable: true,
-        isUnplayable: (id) => id == 'wy_1',
+        isUnplayable: (id) => id == 'wy:1',
       );
       expect(startedIdx, 1);
       expect(queue.currentIndex, 1);
-      expect(queue.currentTrack?.id, 'wy_2');
+      expect(queue.currentTrack?.id, 'wy:2');
       expect(queue.queueContextId, 'roam:seed_1');
 
       // Mismatched context is ignored.
@@ -424,7 +428,7 @@ void main() {
         queue.appendTracks([_track(2), _track(4), _track(5)], expectedContextId: 'roam:seed_1'),
         isTrue,
       );
-      expect(queue.queue.map((t) => t.id).toList(), ['wy_1', 'wy_2', 'wy_3', 'wy_4', 'wy_5']);
+      expect(queue.queue.map((t) => t.id).toList(), ['wy:1', 'wy:2', 'wy:3', 'wy:4', 'wy:5']);
 
       // replaceUpcoming keeps 0..currentIndex and deduplicates against prefix.
       expect(
@@ -435,7 +439,7 @@ void main() {
         queue.replaceUpcoming([_track(1), _track(6), _track(7)], expectedContextId: 'roam:seed_1'),
         isTrue,
       );
-      expect(queue.queue.map((t) => t.id).toList(), ['wy_1', 'wy_2', 'wy_6', 'wy_7']);
+      expect(queue.queue.map((t) => t.id).toList(), ['wy:1', 'wy:2', 'wy:6', 'wy:7']);
       expect(queue.currentIndex, 1);
 
       // Cycle loop mode to singleLoop and persist.
@@ -448,31 +452,31 @@ void main() {
       // Restore into a fresh controller instance using the same SQLite DB.
       final restored = PlaybackQueueController(db: db);
       restored.restoreFromDb();
-      expect(restored.queue.map((t) => t.id).toList(), ['wy_1', 'wy_2', 'wy_6', 'wy_7']);
+      expect(restored.queue.map((t) => t.id).toList(), ['wy:1', 'wy:2', 'wy:6', 'wy:7']);
       expect(restored.currentIndex, 2);
-      expect(restored.currentTrack?.id, 'wy_6');
+      expect(restored.currentTrack?.id, 'wy:6');
       expect(restored.loopMode, PlaybackLoopMode.singleLoop);
     });
 
     test('addToQueueNext handles before current, after current, and same as current', () {
       queue.seedForTest([_track(1), _track(2), _track(3), _track(4)], currentIndex: 2);
-      expect(queue.currentTrack?.id, 'wy_3');
+      expect(queue.currentTrack?.id, 'wy:3');
 
-      // Before current (wy_1 at index 0 -> placed right after wy_3).
+      // Before current (wy:1 at index 0 -> placed right after wy:3).
       queue.addToQueueNext(_track(1));
-      expect(queue.queue.map((t) => t.id).toList(), ['wy_2', 'wy_3', 'wy_1', 'wy_4']);
+      expect(queue.queue.map((t) => t.id).toList(), ['wy:2', 'wy:3', 'wy:1', 'wy:4']);
       expect(queue.currentIndex, 1);
-      expect(queue.currentTrack?.id, 'wy_3');
+      expect(queue.currentTrack?.id, 'wy:3');
 
-      // After current (wy_4 at index 3 -> placed right after wy_3).
+      // After current (wy:4 at index 3 -> placed right after wy:3).
       queue.addToQueueNext(_track(4));
-      expect(queue.queue.map((t) => t.id).toList(), ['wy_2', 'wy_3', 'wy_4', 'wy_1']);
+      expect(queue.queue.map((t) => t.id).toList(), ['wy:2', 'wy:3', 'wy:4', 'wy:1']);
       expect(queue.currentIndex, 1);
-      expect(queue.currentTrack?.id, 'wy_3');
+      expect(queue.currentTrack?.id, 'wy:3');
 
-      // Same as current (wy_3) is a no-op.
+      // Same as current (wy:3) is a no-op.
       queue.addToQueueNext(_track(3));
-      expect(queue.queue.map((t) => t.id).toList(), ['wy_2', 'wy_3', 'wy_4', 'wy_1']);
+      expect(queue.queue.map((t) => t.id).toList(), ['wy:2', 'wy:3', 'wy:4', 'wy:1']);
       expect(queue.currentIndex, 1);
     });
 
@@ -493,20 +497,20 @@ void main() {
       expect(rBefore.shouldReloadCurrent, isFalse);
       expect(rBefore.becameEmpty, isFalse);
       expect(queue.currentIndex, 1);
-      expect(queue.currentTrack?.id, 'wy_3');
+      expect(queue.currentTrack?.id, 'wy:3');
 
       // After current -> keeps currentIndex unchanged without reload.
       final rAfter = queue.removeAt(2);
       expect(rAfter.shouldReloadCurrent, isFalse);
       expect(queue.currentIndex, 1);
-      expect(queue.queue.map((t) => t.id).toList(), ['wy_2', 'wy_3']);
+      expect(queue.queue.map((t) => t.id).toList(), ['wy:2', 'wy:3']);
 
       // At current (last element) -> clamps index and requests reload.
       final rAt = queue.removeAt(1);
       expect(rAt.shouldReloadCurrent, isTrue);
       expect(rAt.becameEmpty, isFalse);
       expect(queue.currentIndex, 0);
-      expect(queue.currentTrack?.id, 'wy_2');
+      expect(queue.currentTrack?.id, 'wy:2');
       expect(queue.queueContextId, 'roam:seed_1');
 
       // Removing final remaining item empties queue and clears queueContextId.
@@ -523,24 +527,24 @@ void main() {
 
     test('reorder moves up, down, and preserves current track pointer', () {
       queue.seedForTest([_track(1), _track(2), _track(3), _track(4)], currentIndex: 1);
-      expect(queue.currentTrack?.id, 'wy_2');
+      expect(queue.currentTrack?.id, 'wy:2');
 
       // Move current track (index 1) down past index 3 (newIndex=4 per ReorderableListView).
       queue.reorder(1, 4);
-      expect(queue.queue.map((t) => t.id).toList(), ['wy_1', 'wy_3', 'wy_4', 'wy_2']);
+      expect(queue.queue.map((t) => t.id).toList(), ['wy:1', 'wy:3', 'wy:4', 'wy:2']);
       expect(queue.currentIndex, 3);
-      expect(queue.currentTrack?.id, 'wy_2');
+      expect(queue.currentTrack?.id, 'wy:2');
 
-      // Move wy_4 (index 2) up to index 0.
+      // Move wy:4 (index 2) up to index 0.
       queue.reorder(2, 0);
-      expect(queue.queue.map((t) => t.id).toList(), ['wy_4', 'wy_1', 'wy_3', 'wy_2']);
+      expect(queue.queue.map((t) => t.id).toList(), ['wy:4', 'wy:1', 'wy:3', 'wy:2']);
       expect(queue.currentIndex, 3);
 
-      // Move wy_2 (index 3) up to index 1.
+      // Move wy:2 (index 3) up to index 1.
       queue.reorder(3, 1);
-      expect(queue.queue.map((t) => t.id).toList(), ['wy_4', 'wy_2', 'wy_1', 'wy_3']);
+      expect(queue.queue.map((t) => t.id).toList(), ['wy:4', 'wy:2', 'wy:1', 'wy:3']);
       expect(queue.currentIndex, 1);
-      expect(queue.currentTrack?.id, 'wy_2');
+      expect(queue.currentTrack?.id, 'wy:2');
     });
 
     test('clear and cycleLoopMode persist changes cleanly', () {
@@ -638,7 +642,7 @@ void main() {
       expect(queue.appendTracks([_track(5)]), isTrue);
       queue.reorder(1, 0);
       expect(queue.currentIndex, 0);
-      expect(queue.queue[0].id, 'wy_2');
+      expect(queue.queue[0].id, 'wy:2');
       expect(queue.queue[0].picUrl, 'https://img.example.com/song2.jpg');
     });
   });
@@ -730,7 +734,7 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 20));
 
       handler.seedQueueForTest([_track(1)], currentIndex: 0);
-      handler.setPendingResumeForTest('wy_1', const Duration(minutes: 1, seconds: 45));
+      handler.setPendingResumeForTest('wy:1', const Duration(minutes: 1, seconds: 45));
       try {
         await handler.pause();
       } catch (_) {}
@@ -752,7 +756,7 @@ void main() {
 
       final normalized = JamesDspEngineAdapter.normalizeEvent(evtWithError);
       expect(normalized.playing, isFalse);
-      expect(normalized.processingState, 'buffering');
+      expect(normalized.processingState, EngineProcessingState.buffering);
       expect(normalized.position, const Duration(seconds: 12));
       expect(normalized.bufferedPosition, const Duration(seconds: 40));
       expect(normalized.duration, const Duration(minutes: 3, seconds: 25));
@@ -769,17 +773,17 @@ void main() {
       );
       final normalizedOk = JamesDspEngineAdapter.normalizeEvent(evtOk);
       expect(normalizedOk.playing, isTrue);
-      expect(normalizedOk.processingState, 'ready');
+      expect(normalizedOk.processingState, EngineProcessingState.ready);
       expect(normalizedOk.sourceSeq, 8);
       expect(normalizedOk.errorMessage, isNull);
     });
 
     test('JustAudioEngineAdapter.mapJustAudioState maps every ProcessingState cleanly', () {
-      expect(JustAudioEngineAdapter.mapJustAudioState(ProcessingState.idle), 'idle');
-      expect(JustAudioEngineAdapter.mapJustAudioState(ProcessingState.loading), 'loading');
-      expect(JustAudioEngineAdapter.mapJustAudioState(ProcessingState.buffering), 'buffering');
-      expect(JustAudioEngineAdapter.mapJustAudioState(ProcessingState.ready), 'ready');
-      expect(JustAudioEngineAdapter.mapJustAudioState(ProcessingState.completed), 'completed');
+      expect(JustAudioEngineAdapter.mapJustAudioState(ProcessingState.idle), EngineProcessingState.idle);
+      expect(JustAudioEngineAdapter.mapJustAudioState(ProcessingState.loading), EngineProcessingState.loading);
+      expect(JustAudioEngineAdapter.mapJustAudioState(ProcessingState.buffering), EngineProcessingState.buffering);
+      expect(JustAudioEngineAdapter.mapJustAudioState(ProcessingState.ready), EngineProcessingState.ready);
+      expect(JustAudioEngineAdapter.mapJustAudioState(ProcessingState.completed), EngineProcessingState.completed);
     });
 
     test('JustAudioEngineAdapter.setSource suppresses pre-switch events and stale completed', () async {
@@ -799,7 +803,7 @@ void main() {
       fakePlayer.stateEvents.add(ProcessingState.completed);
       await Future<void>.delayed(Duration.zero);
       expect(events, hasLength(1));
-      expect(events.single.processingState, 'completed');
+      expect(events.single.processingState, EngineProcessingState.completed);
       expect(events.single.sourceSeq, 0);
 
       // Begin switching to sourceSeq 2 while setAudioSource is still pending.
@@ -839,7 +843,7 @@ void main() {
       fakePlayer.stateEvents.add(ProcessingState.ready);
       await Future<void>.delayed(Duration.zero);
       expect(events, hasLength(2));
-      expect(events.last.processingState, 'ready');
+      expect(events.last.processingState, EngineProcessingState.ready);
       expect(events.last.sourceSeq, 2);
       expect(events.last.duration, const Duration(minutes: 4));
 
@@ -849,7 +853,7 @@ void main() {
       fakePlayer.stateEvents.add(ProcessingState.completed);
       await Future<void>.delayed(Duration.zero);
       expect(events, hasLength(3));
-      expect(events.last.processingState, 'completed');
+      expect(events.last.processingState, EngineProcessingState.completed);
       expect(events.last.sourceSeq, 2);
     });
   });
@@ -874,7 +878,7 @@ void main() {
       final t0 = DateTime(2027, 1, 1, 12, 0, 0);
       final initial = const NormalizedEngineEvent(
         playing: true,
-        processingState: 'ready',
+        processingState: EngineProcessingState.ready,
         position: Duration(seconds: 10),
         bufferedPosition: Duration(seconds: 30),
         duration: Duration(minutes: 3),
@@ -905,7 +909,7 @@ void main() {
       // 200ms later, position advanced 200ms steadily -> MUST NOT broadcast!
       final steadyTick = const NormalizedEngineEvent(
         playing: true,
-        processingState: 'ready',
+        processingState: EngineProcessingState.ready,
         position: Duration(milliseconds: 10200),
         bufferedPosition: Duration(milliseconds: 30500),
         duration: Duration(minutes: 3),
@@ -927,7 +931,7 @@ void main() {
       // User seeks +15s -> MUST broadcast!
       final seekTick = const NormalizedEngineEvent(
         playing: true,
-        processingState: 'ready',
+        processingState: EngineProcessingState.ready,
         position: Duration(seconds: 25),
         bufferedPosition: Duration(seconds: 30),
         duration: Duration(minutes: 3),

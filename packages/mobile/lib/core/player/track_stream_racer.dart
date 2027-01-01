@@ -47,17 +47,9 @@ class TrackStreamRacer {
   final void Function(String level, String message)? onLog;
 
   static List<String> fallbackTiersFor(String requested) {
-    final idx = kQualityOrder.indexOf(requested);
-    final tiers = <String>[requested];
-    if (idx > 0) {
-      for (final candidate in const ['320k', '128k']) {
-        final cIdx = kQualityOrder.indexOf(candidate);
-        if (cIdx < idx && !tiers.contains(candidate)) {
-          tiers.add(candidate);
-        }
-      }
-    }
-    return tiers;
+    final q = AudioQuality.fromWire(requested);
+    if (q == null) return <String>[requested];
+    return List<String>.of(q.fallbackOrderWire);
   }
 
   /// Builds hedged candidate specifications for a racing wave.

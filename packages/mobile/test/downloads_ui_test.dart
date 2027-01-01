@@ -186,13 +186,7 @@ class _TestEnv {
     final now = _seedClock++;
     final record = DownloadedTrackRecord(
       trackKey: buildTrackKey(track),
-      musicId: track.musicId,
-      source: track.source,
-      name: track.name,
-      singer: track.singer,
-      albumName: track.albumName,
-      interval: track.interval,
-      trackJson: jsonEncode(track.toJson()),
+      track: track,
       isSingle: isSingle,
       requestedQuality: actualQuality,
       actualQuality: actualQuality,
@@ -200,12 +194,14 @@ class _TestEnv {
       audioExt: actualQuality.startsWith('flac') ? 'flac' : 'mp3',
       audioSizeBytes: audioSizeBytes,
       coverFileKey: coverFileKey,
+      coverSizeBytes: withCover ? _kTinyPng.length : 0,
       coverUrl: track.picUrl,
       singleAddedAt: isSingle ? now : null,
       downloadedAt: now,
       updatedAt: now,
     );
     store.upsertDownloadedTrack(record);
+    downloadService.refreshDownloadedIndex();
     return record;
   }
 
@@ -230,11 +226,7 @@ class _TestEnv {
       DownloadTaskRecord(
         taskId: 'task_${track.musicId}',
         trackKey: buildTrackKey(track),
-        musicId: track.musicId,
-        source: track.source,
-        name: track.name,
-        singer: track.singer,
-        trackJson: jsonEncode(track.toJson()),
+        track: track,
         requestedQuality: requestedQuality,
         targetSingle: targetSingle,
         targetCollections: targetCollections,
@@ -317,7 +309,7 @@ void main() {
     env.store.upsertCollection(
       DownloadCollectionRecord(
         collectionId: 'user:love',
-        kind: 'user',
+        kind: DownloadCollectionKind.user,
         sourceListId: 'love',
         name: '我喜欢的音乐',
         preferredQuality: 'flac',
@@ -331,7 +323,7 @@ void main() {
           collectionId: 'user:love',
           trackKey: buildTrackKey(playlistOnly),
           position: 0,
-          trackJson: jsonEncode(playlistOnly.toJson()),
+          track: playlistOnly,
           status: DownloadTaskStatus.completed,
           addedAt: now,
         ),
@@ -397,7 +389,7 @@ void main() {
     env.store.upsertCollection(
       DownloadCollectionRecord(
         collectionId: 'online:wy:888',
-        kind: 'online',
+        kind: DownloadCollectionKind.online,
         sourceListId: '888',
         sourcePlatform: 'wy',
         name: '华语经典精选',
@@ -414,7 +406,7 @@ void main() {
           collectionId: 'online:wy:888',
           trackKey: buildTrackKey(playlistOnly),
           position: 0,
-          trackJson: jsonEncode(playlistOnly.toJson()),
+          track: playlistOnly,
           status: DownloadTaskStatus.completed,
           addedAt: now,
         ),
@@ -422,7 +414,7 @@ void main() {
           collectionId: 'online:wy:888',
           trackKey: buildTrackKey(failedTrack),
           position: 1,
-          trackJson: jsonEncode(failedTrack.toJson()),
+          track: failedTrack,
           status: DownloadTaskStatus.failed,
           addedAt: now,
         ),
@@ -583,7 +575,7 @@ void main() {
     env.store.upsertCollection(
       DownloadCollectionRecord(
         collectionId: 'online:wy:999',
-        kind: 'online',
+        kind: DownloadCollectionKind.online,
         sourceListId: '999',
         sourcePlatform: 'wy',
         name: '离线快照测试歌单',
@@ -599,7 +591,7 @@ void main() {
           collectionId: 'online:wy:999',
           trackKey: buildTrackKey(ok1),
           position: 0,
-          trackJson: jsonEncode(ok1.toJson()),
+          track: ok1,
           status: DownloadTaskStatus.completed,
           addedAt: now,
         ),
@@ -607,7 +599,7 @@ void main() {
           collectionId: 'online:wy:999',
           trackKey: buildTrackKey(failed),
           position: 1,
-          trackJson: jsonEncode(failed.toJson()),
+          track: failed,
           status: DownloadTaskStatus.failed,
           addedAt: now,
         ),
@@ -615,7 +607,7 @@ void main() {
           collectionId: 'online:wy:999',
           trackKey: buildTrackKey(ok2),
           position: 2,
-          trackJson: jsonEncode(ok2.toJson()),
+          track: ok2,
           status: DownloadTaskStatus.completed,
           addedAt: now,
         ),
@@ -713,7 +705,7 @@ void main() {
     env.store.upsertCollection(
       DownloadCollectionRecord(
         collectionId: 'user:custom_1',
-        kind: 'user',
+        kind: DownloadCollectionKind.user,
         sourceListId: 'custom_1',
         name: '我的同步歌单',
         preferredQuality: '320k',
@@ -727,7 +719,7 @@ void main() {
           collectionId: 'user:custom_1',
           trackKey: buildTrackKey(track),
           position: 0,
-          trackJson: jsonEncode(track.toJson()),
+          track: track,
           status: DownloadTaskStatus.completed,
           addedAt: now,
         ),
@@ -778,7 +770,7 @@ void main() {
     env.store.upsertCollection(
       DownloadCollectionRecord(
         collectionId: 'chart:wy:1',
-        kind: 'chart',
+        kind: DownloadCollectionKind.chart,
         sourceListId: '1',
         sourcePlatform: 'wy',
         name: '飙升榜快照',
@@ -793,7 +785,7 @@ void main() {
           collectionId: 'chart:wy:1',
           trackKey: 'wy:603',
           position: 0,
-          trackJson: jsonEncode(_track('603', '歌单曲目').toJson()),
+          track: _track('603', '歌单曲目'),
           status: DownloadTaskStatus.completed,
           addedAt: now,
         ),
@@ -928,7 +920,7 @@ void main() {
     env.store.upsertCollection(
       DownloadCollectionRecord(
         collectionId: 'online:wy:801col',
-        kind: 'online',
+        kind: DownloadCollectionKind.online,
         sourceListId: '801col',
         sourcePlatform: 'wy',
         name: '重试关联测试歌单',
@@ -943,7 +935,7 @@ void main() {
           collectionId: 'online:wy:801col',
           trackKey: buildTrackKey(sharedTrack),
           position: 0,
-          trackJson: jsonEncode(sharedTrack.toJson()),
+          track: sharedTrack,
           status: DownloadTaskStatus.failed,
           addedAt: now,
         ),
@@ -992,7 +984,7 @@ void main() {
     env.store.upsertCollection(
       DownloadCollectionRecord(
         collectionId: 'online:wy:901col',
-        kind: 'online',
+        kind: DownloadCollectionKind.online,
         sourceListId: '901col',
         sourcePlatform: 'wy',
         name: '超长标题歌单在320像素窄屏下不应该发生任何横向溢出',
@@ -1007,7 +999,7 @@ void main() {
           collectionId: 'online:wy:901col',
           trackKey: buildTrackKey(track),
           position: 0,
-          trackJson: jsonEncode(track.toJson()),
+          track: track,
           status: DownloadTaskStatus.completed,
           addedAt: now,
         ),
@@ -1016,7 +1008,7 @@ void main() {
             collectionId: 'online:wy:901col',
             trackKey: 'wy:fail_$i',
             position: i + 1,
-            trackJson: jsonEncode(_track('fail_$i', '失败$i').toJson()),
+            track: _track('fail_$i', '失败$i'),
             status: DownloadTaskStatus.failed,
             addedAt: now,
           ),

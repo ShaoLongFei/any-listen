@@ -120,11 +120,13 @@ class _CollectionDetailPageState extends ConsumerState<CollectionDetailPage> {
   DownloadCollectionMeta _buildCollectionMeta() {
     final summary = widget.songlistSummary;
     if (summary != null) {
-      final kind = widget.collectionKind ?? 'online';
+      final kind = widget.collectionKind != null
+          ? DownloadCollectionKind.fromWire(widget.collectionKind)
+          : DownloadCollectionKind.online;
       final platform = widget.sourcePlatform ?? summary.source;
       final listId = widget.sourceListId ?? summary.id;
       return DownloadCollectionMeta(
-        collectionId: widget.collectionId ?? '$kind:$platform:$listId',
+        collectionId: widget.collectionId ?? '${kind.wireValue}:$platform:$listId',
         kind: kind,
         sourceListId: listId,
         sourcePlatform: platform,
@@ -135,10 +137,12 @@ class _CollectionDetailPageState extends ConsumerState<CollectionDetailPage> {
       );
     }
     if (widget.sourcePlatform != null && widget.sourceListId != null) {
-      final kind = widget.collectionKind ?? 'chart';
+      final kind = widget.collectionKind != null
+          ? DownloadCollectionKind.fromWire(widget.collectionKind)
+          : DownloadCollectionKind.chart;
       return DownloadCollectionMeta(
-        collectionId:
-            widget.collectionId ?? '$kind:${widget.sourcePlatform}:${widget.sourceListId}',
+        collectionId: widget.collectionId ??
+            '${kind.wireValue}:${widget.sourcePlatform}:${widget.sourceListId}',
         kind: kind,
         sourceListId: widget.sourceListId!,
         sourcePlatform: widget.sourcePlatform,
@@ -148,11 +152,13 @@ class _CollectionDetailPageState extends ConsumerState<CollectionDetailPage> {
         coverUrl: widget.coverUrl,
       );
     }
-    final kind = widget.collectionKind ?? 'online';
+    final kind = widget.collectionKind != null
+        ? DownloadCollectionKind.fromWire(widget.collectionKind)
+        : DownloadCollectionKind.online;
     final listId = widget.sourceListId ?? widget.title;
     final platform = widget.sourcePlatform ?? 'unknown';
     return DownloadCollectionMeta(
-      collectionId: widget.collectionId ?? '$kind:$platform:$listId',
+      collectionId: widget.collectionId ?? '${kind.wireValue}:$platform:$listId',
       kind: kind,
       sourceListId: listId,
       sourcePlatform: widget.sourcePlatform,
@@ -165,7 +171,6 @@ class _CollectionDetailPageState extends ConsumerState<CollectionDetailPage> {
 
   @override
   Widget build(BuildContext context) {
-    ref.watch(libraryRevisionProvider);
     final snap = ref.watch(playerStateProvider).asData?.value;
     final services = ref.read(mobileServicesProvider);
     final overview = ref.watch(downloadOverviewProvider).asData?.value ??
@@ -176,8 +181,11 @@ class _CollectionDetailPageState extends ConsumerState<CollectionDetailPage> {
     );
     final handler = services.audioHandler;
     final summary = widget.songlistSummary;
+    final savedSonglists = ref.watch(savedSonglistsProvider);
     final isSaved = summary != null &&
-        services.db.isSonglistSaved(summary.source, summary.id);
+        savedSonglists.any(
+          (s) => s.source == summary.source && s.id == summary.id,
+        );
     final cs = Theme.of(context).colorScheme;
     final tokens = context.skinTokens;
 

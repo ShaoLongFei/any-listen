@@ -43,8 +43,8 @@ void main() {
     addTearDown(db.close);
     db.addTrackToPlaylist(
       'love',
-      const MusicTrack(
-        id: 'wy_1',
+      MusicTrack(
+        id: 'wy:1',
         name: '七里香',
         singer: '周杰伦',
         source: 'wy',

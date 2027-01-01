@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show mapEquals;
 
 import '../net/network_probe.dart';
 import 'download_models.dart';
@@ -33,7 +34,10 @@ class DownloadScheduler {
     required this._onExecuteTask,
   })  : _wifiOnlyEnabled =
             store.getWifiOnlyEnabled(settingKey: wifiOnlySettingKey),
-        _snapshot = store.getOverview();
+        _snapshot = store.getOverview(),
+        _downloadedIndex = Map<String, DownloadedTrackSummary>.unmodifiable(
+          store.listDownloadedTrackSummaries(),
+        );
 
   static const Duration defaultMaxRetryDelay = Duration(seconds: 60);
   static const int _fallbackFreeDiskBytes = 10 * 1024 * 1024 * 1024;
@@ -56,6 +60,9 @@ class DownloadScheduler {
 
   final StreamController<DownloadOverviewSnapshot> _controller =
       StreamController<DownloadOverviewSnapshot>.broadcast();
+  final StreamController<Map<String, DownloadedTrackSummary>>
+      _downloadedIndexController =
+      StreamController<Map<String, DownloadedTrackSummary>>.broadcast();
   final Map<String, CancelToken> _activeTokens = {};
   final Map<String, CancelToken> _activeAudioTokens = {};
   final Map<String, DownloadCancelReason> _cancelReasons = {};
@@ -67,6 +74,7 @@ class DownloadScheduler {
   Timer? _throttleTimer;
   Timer? _foregroundTimer;
   DownloadOverviewSnapshot _snapshot;
+  Map<String, DownloadedTrackSummary> _downloadedIndex;
   bool _wifiOnlyEnabled;
   bool _initialized = false;
   bool _disposed = false;
@@ -77,6 +85,9 @@ class DownloadScheduler {
 
   Stream<DownloadOverviewSnapshot> get stream => _controller.stream;
   DownloadOverviewSnapshot get snapshot => _snapshot;
+  Stream<Map<String, DownloadedTrackSummary>> get downloadedIndexStream =>
+      _downloadedIndexController.stream;
+  Map<String, DownloadedTrackSummary> get downloadedIndex => _downloadedIndex;
   bool get wifiOnlyEnabled => _wifiOnlyEnabled;
   bool get isDisposed => _disposed;
 
@@ -142,6 +153,9 @@ class DownloadScheduler {
 
     if (!_controller.isClosed) {
       await _controller.close();
+    }
+    if (!_downloadedIndexController.isClosed) {
+      await _downloadedIndexController.close();
     }
   }
 
@@ -457,17 +471,32 @@ class DownloadScheduler {
     if (_disposed || (_throttleTimer?.isActive ?? false)) return;
     _throttleTimer = Timer(progressThrottle, () {
       _throttleTimer = null;
-      emitNow();
+      emitNow(refreshDownloadedIndex: false);
     });
   }
 
-  void emitNow() {
+  void refreshDownloadedIndex() {
+    if (_disposed) return;
+    final next = store.listDownloadedTrackSummaries();
+    if (!mapEquals(next, _downloadedIndex)) {
+      _downloadedIndex =
+          Map<String, DownloadedTrackSummary>.unmodifiable(next);
+      if (!_downloadedIndexController.isClosed) {
+        _downloadedIndexController.add(_downloadedIndex);
+      }
+    }
+  }
+
+  void emitNow({bool refreshDownloadedIndex = true}) {
     if (_disposed) return;
     _throttleTimer?.cancel();
     _throttleTimer = null;
     _snapshot = store.getOverview();
     if (!_controller.isClosed) {
       _controller.add(_snapshot);
+    }
+    if (refreshDownloadedIndex) {
+      this.refreshDownloadedIndex();
     }
     _syncForegroundNotifier();
   }

@@ -184,6 +184,7 @@ void main() {
           lyric: '[00:00.00]Lyric for ${track.name}',
           tlyric: '[00:00.00]译文',
           rlyric: null,
+          awlyric: null,
         ),
         resolveAudioStream: (track, requestedQuality, cancelToken) async {
           resolveCalls.add('${track.id}:$requestedQuality');
@@ -282,7 +283,7 @@ void main() {
           (t) => t.trackKey == 'wy:1' && t.status == DownloadTaskStatus.failed,
         ),
       );
-      expect(resolveCalls.where((c) => c == 'wy_1:flac').length, 4); // 1 initial + 3 retries
+      expect(resolveCalls.where((c) => c == 'wy:1:flac').length, 4); // 1 initial + 3 retries
       expect(store.getDownloadedTrack('wy:1')!.audioFileKey, originalKey);
       expect(store.getDownloadedTrack('wy:1')!.actualQuality, '320k');
       expect(originalFile.readAsBytesSync(), cachedBytes);
@@ -339,7 +340,7 @@ void main() {
       await service.enqueueCollection(
         const DownloadCollectionMeta(
           collectionId: 'online:wy:100',
-          kind: 'online',
+          kind: DownloadCollectionKind.online,
           sourceListId: '100',
           sourcePlatform: 'wy',
           name: 'Test Playlist',
@@ -409,7 +410,7 @@ void main() {
       // 1. Enable wifiOnly; emit cellular -> enqueue enters waiting_wifi
       service.setWifiOnly(true);
       expect(service.wifiOnlyEnabled, isTrue);
-      expect(db.getSetting('download_wifi_only'), 'true');
+      expect(db.getBoolSetting('download_wifi_only'), isTrue);
       networkProbe.applyNativeStatus({
         'transport': 'cellular',
         'isMetered': true,
@@ -517,7 +518,7 @@ void main() {
         () => service.enqueueCollection(
           const DownloadCollectionMeta(
             collectionId: 'user:default',
-            kind: 'user',
+            kind: DownloadCollectionKind.user,
             sourceListId: 'default',
             name: '默认试听',
           ),
@@ -531,7 +532,7 @@ void main() {
         () => service.enqueueCollection(
           const DownloadCollectionMeta(
             collectionId: 'user:default',
-            kind: 'user',
+            kind: DownloadCollectionKind.user,
             sourceListId: 'default',
             name: '默认试听',
           ),
@@ -545,7 +546,7 @@ void main() {
         () => service.enqueueCollection(
           const DownloadCollectionMeta(
             collectionId: 'user:last_played',
-            kind: 'user',
+            kind: DownloadCollectionKind.user,
             sourceListId: 'last_played',
             name: '最近播放',
           ),
@@ -559,7 +560,7 @@ void main() {
         () => service.enqueueCollection(
           const DownloadCollectionMeta(
             collectionId: 'user:last_played',
-            kind: 'user',
+            kind: DownloadCollectionKind.user,
             sourceListId: 'last_played',
             name: '最近播放',
           ),
@@ -574,7 +575,7 @@ void main() {
       await service.enqueueCollection(
         const DownloadCollectionMeta(
           collectionId: 'user:love',
-          kind: 'user',
+          kind: DownloadCollectionKind.user,
           sourceListId: 'love',
           name: '我的收藏',
         ),
@@ -673,11 +674,7 @@ void main() {
         DownloadTaskRecord(
           taskId: 'stale_task',
           trackKey: 'wy:40',
-          musicId: '40',
-          source: 'wy',
-          name: interruptedTrack.name,
-          singer: interruptedTrack.singer,
-          trackJson: jsonEncode(interruptedTrack.toJson()),
+          track: interruptedTrack,
           requestedQuality: '128k',
           targetSingle: true,
           targetCollections: const [],
@@ -736,7 +733,7 @@ void main() {
       await service.enqueueCollection(
         const DownloadCollectionMeta(
           collectionId: 'online:wy:9',
-          kind: 'online',
+          kind: DownloadCollectionKind.online,
           sourceListId: '9',
           sourcePlatform: 'wy',
           name: 'Col 9',
@@ -763,7 +760,7 @@ void main() {
       expect(notifier.updates, isNotEmpty);
 
       // Complete all gates
-      for (final id in ['wy_40', 'wy_41', 'wy_42', 'wy_43']) {
+      for (final id in ['wy:40', 'wy:41', 'wy:42', 'wy:43']) {
         gates.putIfAbsent(id, () => Completer<void>()).complete();
       }
       await _waitUntil(() => service.snapshot.tasks.isEmpty);
@@ -825,7 +822,7 @@ void main() {
     await service.enqueueCollection(
       const DownloadCollectionMeta(
         collectionId: 'online:wy:500',
-        kind: 'online',
+        kind: DownloadCollectionKind.online,
         sourceListId: '500',
         sourcePlatform: 'wy',
         name: 'Upgrade List',
@@ -839,7 +836,7 @@ void main() {
     calls.clear();
     await service.upgradeCollectionQuality('online:wy:500', 'flac');
     await _waitUntil(() => store.getDownloadedTrack('wy:52')?.actualQuality == 'flac');
-    expect(calls, ['wy_52:flac']); // tHigh skipped completely
+    expect(calls, ['wy:52:flac']); // tHigh skipped completely
     expect(oldLowFile.existsSync(), isFalse);
     expect(store.getCollection('online:wy:500')!.preferredQuality, 'flac');
   });
@@ -945,7 +942,7 @@ void main() {
     await _waitUntil(() => service.snapshot.tasks.isEmpty);
     await Future<void>.delayed(const Duration(milliseconds: 50));
 
-    expect(calls, ['wy_70:flac']);
+    expect(calls, ['wy:70:flac']);
     expect(store.getDownloadedTrack('wy:70')!.audioFileKey, orig.audioFileKey);
     expect(store.getDownloadedTrack('wy:70')!.actualQuality, '320k');
     expect(origFile.readAsBytesSync(), origBytes);
@@ -1003,7 +1000,7 @@ void main() {
     await service.enqueueCollection(
       const DownloadCollectionMeta(
         collectionId: 'online:wy:77',
-        kind: 'online',
+        kind: DownloadCollectionKind.online,
         sourceListId: '77',
         sourcePlatform: 'wy',
         name: 'Shared Collection',
@@ -1018,7 +1015,7 @@ void main() {
     await service.enqueueCollection(
       const DownloadCollectionMeta(
         collectionId: 'online:wy:77',
-        kind: 'online',
+        kind: DownloadCollectionKind.online,
         sourceListId: '77',
         sourcePlatform: 'wy',
         name: 'Shared Collection',
@@ -1118,7 +1115,7 @@ void main() {
       },
       resolveLyric: (track) async {
         lyricCalls++;
-        return (lyric: '[00:00.00]should-not-leak', tlyric: null, rlyric: null);
+        return (lyric: '[00:00.00]should-not-leak', tlyric: null, rlyric: null, awlyric: null);
       },
     );
     await serviceB.init();
@@ -1166,7 +1163,7 @@ void main() {
       resolveLyric: (track) async {
         if (!lyricEntered.isCompleted) lyricEntered.complete();
         await lyricRelease.future;
-        return (lyric: '[00:00.00]should-be-deleted', tlyric: null, rlyric: null);
+        return (lyric: '[00:00.00]should-be-deleted', tlyric: null, rlyric: null, awlyric: null);
       },
     );
     await serviceC.init();
@@ -1284,11 +1281,7 @@ void main() {
       store.upsertDownloadedTrack(
         DownloadedTrackRecord(
           trackKey: 'wy:95',
-          musicId: '95',
-          source: 'wy',
-          name: legacyTrack.name,
-          singer: legacyTrack.singer,
-          trackJson: jsonEncode(legacyTrack.toJson()),
+          track: legacyTrack,
           isSingle: true,
           requestedQuality: '320k',
           actualQuality: '320k',
@@ -1305,7 +1298,7 @@ void main() {
       store.upsertCollection(
         DownloadCollectionRecord(
           collectionId: 'user:love',
-          kind: 'user',
+          kind: DownloadCollectionKind.user,
           sourceListId: 'love',
           name: '我喜欢的音乐',
           preferredQuality: '320k',
@@ -1319,7 +1312,7 @@ void main() {
             collectionId: 'user:love',
             trackKey: 'wy:95',
             position: 0,
-            trackJson: jsonEncode(legacyTrack.toJson()),
+            track: legacyTrack,
             status: DownloadTaskStatus.completed,
             addedAt: now,
           ),
@@ -1411,11 +1404,7 @@ void main() {
       store.upsertDownloadedTrack(
         DownloadedTrackRecord(
           trackKey: 'kg:97',
-          musicId: '97',
-          source: 'kg',
-          name: brokenUrlTrack.name,
-          singer: brokenUrlTrack.singer,
-          trackJson: jsonEncode(brokenUrlTrack.toJson()),
+          track: brokenUrlTrack,
           isSingle: false,
           requestedQuality: '320k',
           actualQuality: '320k',
@@ -1431,7 +1420,7 @@ void main() {
       store.upsertCollection(
         DownloadCollectionRecord(
           collectionId: 'online:kg:777',
-          kind: 'online',
+          kind: DownloadCollectionKind.online,
           sourceListId: '777',
           sourcePlatform: 'kg',
           name: '酷狗离线歌单',
@@ -1446,7 +1435,7 @@ void main() {
             collectionId: 'online:kg:777',
             trackKey: 'kg:97',
             position: 0,
-            trackJson: jsonEncode(brokenUrlTrack.toJson()),
+            track: brokenUrlTrack,
             status: DownloadTaskStatus.completed,
             addedAt: now,
           ),
@@ -1454,7 +1443,7 @@ void main() {
             collectionId: 'online:kg:777',
             trackKey: 'kw:98',
             position: 1,
-            trackJson: jsonEncode(pendingNoPic.toJson()),
+            track: pendingNoPic,
             status: DownloadTaskStatus.failed,
             addedAt: now,
           ),
@@ -1495,7 +1484,7 @@ void main() {
       });
 
       final fixedRec = store.getDownloadedTrack('kg:97')!;
-      expect(fixedRec.coverUrl, 'http://imge.kugou.com/stdmusic/400/fixed_97.jpg');
+      expect(fixedRec.coverUrl, 'https://imge.kugou.com/stdmusic/400/fixed_97.jpg');
       expect(store.coverFileFor(fixedRec.coverFileKey!).existsSync(), isTrue);
 
       final colTracks = store.getCollectionTracks('online:kg:777');

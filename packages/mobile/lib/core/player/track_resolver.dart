@@ -101,7 +101,7 @@ class TrackResolver {
   bool get isForegroundResolving => _foregroundResolveCount > 0;
   String get preferredQuality => db.getSetting('preferred_quality') ?? '128k';
   bool get autoQualityDowngradeEnabled =>
-      (db.getSetting(autoQualityDowngradeSettingKey) ?? 'true') != 'false';
+      db.getBoolSetting(autoQualityDowngradeSettingKey, defaultValue: true);
 
   String effectiveNetworkQuality({String? preferred}) {
     final base = preferred ?? preferredQuality;
@@ -310,9 +310,10 @@ class TrackResolver {
           );
 
   Future<LyricData?> resolveLyric(MusicTrack track) async {
-    final downloaded = db.getDownloadedLyric(track.id);
+    final key = track.trackKey;
+    final downloaded = db.getDownloadedLyric(key);
     if (downloaded != null) return downloaded;
-    final cached = db.getCachedLyric(track.id);
+    final cached = db.getCachedLyric(key);
     if (cached != null) return cached;
     final fetched = await catalog.getMusicLyric(track);
     if (fetched != null) db.saveCachedLyric(track, fetched);

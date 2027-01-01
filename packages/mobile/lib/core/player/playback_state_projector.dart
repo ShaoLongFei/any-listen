@@ -1,5 +1,6 @@
 import 'package:audio_service/audio_service.dart';
 
+import '../models/music_models.dart';
 import 'playback_engine_adapter.dart';
 import 'playback_fsm.dart';
 
@@ -9,7 +10,7 @@ class PlaybackStateProjector {
   static const Duration positionJumpThreshold = Duration(seconds: 1);
   static const Duration bufferedJumpThreshold = Duration(seconds: 2);
 
-  String? _lastState;
+  EngineProcessingState? _lastState;
   bool? _lastPlaying;
   Duration? _lastBuffered;
   Duration _lastPosition = Duration.zero;
@@ -29,7 +30,10 @@ class PlaybackStateProjector {
     _lastError = null;
   }
 
-  void recordManualState({required String processingState, required bool playing}) {
+  void recordManualState({
+    required EngineProcessingState processingState,
+    required bool playing,
+  }) {
     _lastState = processingState;
     _lastPlaying = playing;
     _lastBroadcastAt = DateTime.now();

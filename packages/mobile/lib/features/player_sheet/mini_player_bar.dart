@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/app_providers.dart';
-import '../../core/download/download_models.dart';
+import '../../core/models/music_models.dart';
 import '../../theme/app_skin.dart';
 import '../downloads/download_quality_sheet.dart';
 import '../widgets/cover_art_image.dart';
@@ -15,19 +15,16 @@ class MiniPlayerBar extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    ref.watch(downloadOverviewProvider);
     final snap = ref.watch(playerStateProvider).asData?.value;
     final track = snap?.currentTrack;
     if (snap == null || track == null) return const SizedBox.shrink();
 
     final services = ref.read(mobileServicesProvider);
     final handler = services.audioHandler;
-    final downloaded = services.downloadStore.getDownloadedTrack(buildTrackKey(track));
+    final downloaded = ref.watch(downloadedTrackSummaryProvider(track.trackKey));
     final cs = Theme.of(context).colorScheme;
     final tokens = context.skinTokens;
-    final isIndeterminate = snap.resolveStatus.stage == 'resolving' ||
-        snap.resolveStatus.stage == 'resolving_primary' ||
-        snap.resolveStatus.stage == 'resolving_alternatives';
+    final isIndeterminate = snap.resolveStatus.stage.isResolving;
 
     return Container(
       color: tokens.hasBackdrop ? Colors.transparent : cs.surface,
@@ -57,7 +54,8 @@ class MiniPlayerBar extends ConsumerWidget {
                     children: [
                       CoverArtImage(
                         url: track.picUrl,
-                        localFilePath: localDownloadCoverPath(services, downloaded),
+                        localFilePath:
+                            localDownloadCoverPathForSummary(services, downloaded),
                         width: 44,
                         height: 44,
                         borderRadius: 12,
@@ -135,31 +133,30 @@ class MiniPlayerBar extends ConsumerWidget {
     );
   }
 
-  bool _isActiveStatus(String stage) =>
-      stage == 'resolving' ||
-      stage == 'resolving_primary' ||
-      stage == 'resolving_alternatives' ||
-      stage == 'buffering' ||
-      stage == 'error';
+  bool _isActiveStatus(ResolveStage stage) =>
+      stage.isResolving ||
+      stage == ResolveStage.buffering ||
+      stage == ResolveStage.error;
 
   String _subtitleText(
     String singer,
-    String stage,
+    ResolveStage stage,
     String? sourceName,
     bool fromCache,
     String? error,
   ) {
     switch (stage) {
-      case 'resolving':
-      case 'resolving_primary':
+      case ResolveStage.resolving:
+      case ResolveStage.resolvingPrimary:
         return '解析主音源中...';
-      case 'resolving_alternatives':
+      case ResolveStage.resolvingAlternatives:
         return '跨平台寻找替代源中...';
-      case 'buffering':
+      case ResolveStage.buffering:
         return fromCache ? '缓存播放中...' : '缓冲播放中...';
-      case 'error':
+      case ResolveStage.error:
         return error ?? '播放失败 · 点击重试或切歌';
-      default:
+      case ResolveStage.idle:
+      case ResolveStage.ready:
         return sourceName != null ? '$singer · $sourceName' : singer;
     }
   }

@@ -84,9 +84,12 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
       getMediaItem: () => mediaItem.value, setMediaItem: mediaItem.add,
       isDisposed: () => _disposed,
       ensureAudioFocus: _sessionCoordinator.activate,
+      resolveMediaArtUri: resolveMediaArtUriForTrack,
     );
     _init();
   }
+
+  static const int osQueueWindowSize = 50;
 
   final MobileDatabase db;
   final TrackResolver resolver;
@@ -157,9 +160,68 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
   void handleJamesDspEventForTest(JamesDspPlaybackEvent evt) =>
       _onEngineEvent(JamesDspEngineAdapter.normalizeEvent(evt));
 
-  static AudioProcessingState mapProcessingStateForService(String state,
-          {required bool isSwitchingTrack}) =>
-      MobilePlaybackFsm.mapProcessingStateForService(state, isSwitchingTrack: isSwitchingTrack);
+  static AudioProcessingState mapProcessingStateForService(
+    EngineProcessingState state, {
+    required bool isSwitchingTrack,
+  }) =>
+      MobilePlaybackFsm.mapProcessingStateForService(
+        state,
+        isSwitchingTrack: isSwitchingTrack,
+      );
+
+  /// Resolves the best OS-visible `artUri` for [track], preferring a local
+  /// downloaded cover `Uri.file(...)` when available so offline notifications
+  /// still show album art.
+  Uri? resolveMediaArtUriForTrack(MusicTrack track) {
+    final store = resolver.downloadStore;
+    if (store != null) {
+      final rec = store.getDownloadedTrack(track.trackKey);
+      final coverKey = rec?.coverFileKey;
+      if (coverKey != null &&
+          coverKey.isNotEmpty &&
+          store.coverFileExists(coverKey)) {
+        try {
+          return Uri.file(store.coverFileFor(coverKey).path);
+        } catch (_) {}
+      }
+    }
+    final url = track.picUrl;
+    if (url != null && url.startsWith('http')) {
+      return Uri.tryParse(url);
+    }
+    return null;
+  }
+
+  MediaItem _buildMediaItem(MusicTrack track) {
+    return MediaItem(
+      id: track.id,
+      title: track.name,
+      artist: track.singer,
+      album: track.albumName,
+      duration: track.durationMs != null
+          ? Duration(milliseconds: track.durationMs!)
+          : null,
+      artUri: resolveMediaArtUriForTrack(track),
+    );
+  }
+
+  void _syncOsQueue() {
+    final q = _queueController.queue;
+    if (q.isEmpty) {
+      queue.add(const <MediaItem>[]);
+      return;
+    }
+    final cur = _queueController.currentIndex.clamp(0, q.length - 1);
+    final half = osQueueWindowSize ~/ 2;
+    var start = (cur - half).clamp(0, q.length);
+    var end = (start + osQueueWindowSize).clamp(0, q.length);
+    if (end - start < osQueueWindowSize && start > 0) {
+      start = (end - osQueueWindowSize).clamp(0, q.length);
+    }
+    queue.add([
+      for (var i = start; i < end; i++) _buildMediaItem(q[i]),
+    ]);
+  }
 
   void _emit(PlayerSnapshot next) {
     _snapshot = next;
@@ -175,6 +237,7 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
       queueContextId: ctx,
       clearQueueContext: clearQueueContext || ctx == null,
     ));
+    _syncOsQueue();
   }
 
   void _prefetchIfActive() {
@@ -310,7 +373,10 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
     try { await _engine?.stop(); } catch (_) {}
     await _sessionCoordinator.deactivate();
     _emit(_snapshot.copyWith(isPlaying: false));
-    _stateProjector.recordManualState(processingState: 'idle', playing: false);
+    _stateProjector.recordManualState(
+      processingState: EngineProcessingState.idle,
+      playing: false,
+    );
     playbackState.add(playbackState.value
         .copyWith(playing: false, processingState: AudioProcessingState.idle));
     try { await super.stop(); } catch (_) {}
@@ -350,15 +416,7 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
         _keepAliveController.recordPendingResume(cur.id, savedPos);
         _emit(_snapshot.copyWith(position: savedPos));
       }
-      mediaItem.add(MediaItem(
-        id: cur.id,
-        title: cur.name,
-        artist: cur.singer,
-        album: cur.albumName,
-        artUri: cur.picUrl != null && cur.picUrl!.startsWith('http')
-            ? Uri.tryParse(cur.picUrl!)
-            : null,
-      ));
+      mediaItem.add(_buildMediaItem(cur));
       unawaited(_trackLoader.loadMetadataAsync(cur, _queueController.currentIndex));
       resolver.claimPagePrefetch('restored_head', [cur], limit: 1);
     }
@@ -443,7 +501,9 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
     _emit(_snapshot.copyWith(
       isPlaying: effectivePlaying, position: event.position, bufferedPosition: event.bufferedPosition,
       duration: event.duration > Duration.zero ? event.duration : prevDur,
-      resolveStatus: hasError ? PlaybackResolveStatus(stage: 'error', error: friendlyErr) : null,
+      resolveStatus: hasError
+          ? PlaybackResolveStatus(stage: ResolveStage.error, error: friendlyErr)
+          : null,
     ));
     if (event.duration > Duration.zero && event.duration != prevDur) {
       final cur = mediaItem.value;
@@ -461,7 +521,9 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
         isPlaying: true,
       );
     } else if (((hasError && !willAutoSkip && !willRetryCurrent) ||
-            (!hasError && !_fsm.state.isSwitchingTrack && event.processingState == 'ready')) &&
+            (!hasError &&
+                !_fsm.state.isSwitchingTrack &&
+                event.processingState == EngineProcessingState.ready)) &&
         !_keepAliveController.isActive) {
       _keepAliveController.arm();
     }
@@ -498,7 +560,7 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
       }
       return;
     }
-    if (event.processingState == 'completed' &&
+    if (event.processingState == EngineProcessingState.completed &&
         !_fsm.state.isSwitchingTrack &&
         _fsm.markCompletedIfUnseen(event.sourceSeq)) {
       unawaited(_handleTrackCompleted());

@@ -637,25 +637,25 @@ void main() {
       expect(scheduler.maxConcurrentAudio, 2);
       expect(scheduler.maxConcurrentAssets, 2);
       expect(scheduler.activeAudioCount, 2);
-      expect(started, ['q1', 'q2']);
+      expect(started, ['kg:q1', 'kg:q2']);
 
       // Scale down to 1 -> completing 1 of 2 does NOT launch a 3rd while 1 is still active
       scheduler.updateConcurrency(maxConcurrentAudio: 1);
       expect(scheduler.maxConcurrentAudio, 1);
-      completers['q1']!.complete();
+      completers['kg:q1']!.complete();
       await Future<void>.delayed(const Duration(milliseconds: 10));
       expect(scheduler.activeAudioCount, 1);
-      expect(started, ['q1', 'q2']);
+      expect(started, ['kg:q1', 'kg:q2']);
 
       // Complete 2nd -> now launches 1 more (q3)
-      completers['q2']!.complete();
+      completers['kg:q2']!.complete();
       await Future<void>.delayed(const Duration(milliseconds: 10));
       expect(scheduler.activeAudioCount, 1);
-      expect(started, ['q1', 'q2', 'q3']);
+      expect(started, ['kg:q1', 'kg:q2', 'kg:q3']);
 
-      completers['q3']!.complete();
+      completers['kg:q3']!.complete();
       await Future<void>.delayed(const Duration(milliseconds: 10));
-      completers['q4']?.complete();
+      completers['kg:q4']?.complete();
     });
 
     test('TrackResolver syncs concurrency, downgrades quality on weak net, honors cache-first, offline fast-fail, and upgrades 128k cache on recovery', () async {
@@ -752,7 +752,7 @@ void main() {
       expect(resolver.effectiveNetworkQuality(), '128k');
 
       // Prefetch track A while on poor network -> fetches 128k into cache
-      const trackA = MusicTrack(
+      final trackA = MusicTrack(
         id: 'track_a',
         name: 'Song A',
         singer: 'Singer',
@@ -815,7 +815,7 @@ void main() {
       expect(cachedFlac.quality, 'flac');
 
       // Offline fast-fail: uncached track B throws SocketException WITHOUT poisoning negative cache
-      const trackB = MusicTrack(
+      final trackB = MusicTrack(
         id: 'track_b',
         name: 'Song B',
         singer: 'Singer',
@@ -1202,8 +1202,8 @@ void main() {
       final tPoor = mk('t_poor');
       final poorRes = await resolver.resolveForPlayback(tPoor);
       expect(poorRes.quality, '128k');
-      expect(requested, contains('t_poor:128k'));
-      expect(requested, isNot(contains('t_poor:flac')));
+      expect(requested, contains('kg:t_poor:128k'));
+      expect(requested, isNot(contains('kg:t_poor:flac')));
 
       // Important #2: cache track at 320k, recover to excellent, upgrade to flac -> must NOT request 128k
       final tUpgrade = mk('t_up');
@@ -1222,8 +1222,8 @@ void main() {
         );
       }
       await resolver.prefetchTrack(tUpgrade);
-      expect(requested, contains('t_up:flac'));
-      expect(requested, isNot(contains('t_up:128k')));
+      expect(requested, contains('kg:t_up:flac'));
+      expect(requested, isNot(contains('kg:t_up:128k')));
 
       // Important #3: flac is now cached on tUpgrade -> hasInstantCache with desiredQuality '128k' must be true!
       expect(resolver.hasInstantCache(tUpgrade, desiredQuality: '128k'), isTrue);
@@ -1248,8 +1248,8 @@ void main() {
         'hasInternet': true,
       });
       await Future<void>.delayed(const Duration(milliseconds: 250));
-      expect(requested.any((r) => r.startsWith('q1:')), isTrue);
-      expect(requested.any((r) => r.startsWith('q4:')), isTrue);
+      expect(requested.any((r) => r.startsWith('kg:q1:')), isTrue);
+      expect(requested.any((r) => r.startsWith('kg:q4:')), isTrue);
     });
   });
 }

@@ -62,7 +62,7 @@ class RoamTelemetryTracker {
         _lastPositionSec = posSec;
 
         // Record playError feedback if resolver exhausted all waves on this track
-        if (!_reportedCurrent && snap.resolveStatus.stage == 'error') {
+        if (!_reportedCurrent && snap.resolveStatus.stage == ResolveStage.error) {
           events.add(
             RoamTelemetryEvent(track: current, event: RoamFeedbackType.playError),
           );

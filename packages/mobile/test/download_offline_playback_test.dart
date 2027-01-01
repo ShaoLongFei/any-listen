@@ -121,13 +121,7 @@ DownloadedTrackRecord _seedDownloadedTrack({
   final now = DateTime.now().millisecondsSinceEpoch;
   final record = DownloadedTrackRecord(
     trackKey: buildTrackKey(track),
-    musicId: track.musicId,
-    source: track.source,
-    name: track.name,
-    singer: track.singer,
-    albumName: track.albumName,
-    interval: track.interval,
-    trackJson: jsonEncode(track.toJson()),
+    track: track,
     isSingle: true,
     requestedQuality: actualQuality,
     actualQuality: actualQuality,
@@ -154,7 +148,7 @@ DownloadedTrackRecord _seedDownloadedTrack({
 }
 
 void main() {
-  const trackX = MusicTrack(
+  final trackX = MusicTrack(
     id: 'wy_1001',
     name: 'Offline Song',
     singer: 'Offline Artist',

@@ -1,7 +1,7 @@
-import 'dart:convert';
 import 'dart:math' as math;
 
 import '../models/music_models.dart';
+import '../storage/mobile_database.dart';
 import 'download_models.dart';
 import 'download_scheduler.dart';
 import 'download_store.dart';
@@ -52,8 +52,9 @@ class DownloadPlaylistSync {
       final existingTracks = store.getCollectionTracks(colId);
       final existingKeys = existingTracks.map((e) => e.trackKey).toSet();
       var nextPos = existingTracks.isEmpty
-          ? 0
-          : existingTracks.map((e) => e.position).reduce(math.max) + 1;
+          ? MobileDatabase.sparsePositionStep
+          : existingTracks.map((e) => e.position).reduce(math.max) +
+              MobileDatabase.sparsePositionStep;
 
       final addedRows = <DownloadCollectionTrackRecord>[];
       for (final track in tracks) {
@@ -70,14 +71,15 @@ class DownloadPlaylistSync {
           DownloadCollectionTrackRecord(
             collectionId: colId,
             trackKey: trackKey,
-            position: nextPos++,
-            trackJson: jsonEncode(track.toJson()),
+            position: nextPos,
+            track: track,
             status: alreadySatisfied
                 ? DownloadTaskStatus.completed
                 : scheduler.initialTaskStatus(allowCellular: false),
             addedAt: now,
           ),
         );
+        nextPos += MobileDatabase.sparsePositionStep;
       }
 
       if (addedRows.isNotEmpty) {

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import '../catalog/catalog_engine.dart';
 import '../contracts/generated_constants.dart';
+import '../contracts/track_normalizer.dart';
 import '../models/music_models.dart';
 
 const int kPerPlatformHotCommentLimit = ContractConstants.perPlatformHotCommentLimit;
@@ -125,108 +126,12 @@ List<MusicCommentItem> mergePlatformHotComments(
   return sorted.take(safeMaxTotal).map((e) => e.item).toList();
 }
 
-const List<String> _kVersionChars = [
-  'instrumental',
-  'inst',
-  'karaoke',
-  'backing track',
-  'minus one',
-  'minus vocal',
-  'no vocal',
-  'off vocal',
-  'vocal removed',
-  '伴奏',
-  '伴唱',
-  '卡拉ok',
-  '纯音乐',
-  '无人声',
-  '去人声',
-  '消音',
-  'live',
-  'concert',
-  'tour',
-  'festival',
-  'stage',
-  'session',
-  '现场',
-  '演唱会',
-  '巡演',
-  '音乐会',
-  'cover',
-  'tribute',
-  'rendition',
-  'remake',
-  '翻唱',
-  '致敬',
-  '改编',
-  'remix',
-  'mix',
-  'club',
-  'dance',
-  'extended',
-  'house',
-  'edm',
-  'dj',
-  'dub',
-  'trap',
-  '混音',
-  '重混',
-  '电音',
-  'acoustic',
-  'unplugged',
-  'stripped',
-  '原声',
-  '不插电',
-  'demo',
-  '小样',
-  '试听',
-  'slowed',
-  'sped up',
-  'speed up',
-  'nightcore',
-  '慢速',
-  '加速',
-  '变速',
-  'piano',
-  'guitar',
-  'orchestra',
-  'symphony',
-  'violin',
-  '钢琴',
-  '吉他',
-  '管弦乐',
-  '小提琴',
-];
+String _filterStr(String input) => TrackNormalizer.normalizeText(input);
 
-final RegExp _kPunctuationRegex =
-    RegExp(r"""[\s'.,，&"、()（）`~\-<>|\/\]\[!！]""");
-final RegExp _kSingerSplitRegex = RegExp(r'[、/&,]');
+String _sortSingers(String singer) => TrackNormalizer.sortSingers(singer);
 
-String _filterStr(String input) => input.replaceAll(_kPunctuationRegex, '').toLowerCase();
-
-String _sortSingers(String singer) {
-  if (!_kSingerSplitRegex.hasMatch(singer)) return singer.trim();
-  final parts = singer
-      .split(_kSingerSplitRegex)
-      .map((s) => s.trim())
-      .where((s) => s.isNotEmpty)
-      .toList()
-    ..sort();
-  return parts.join('、');
-}
-
-int _intervalSeconds(String? interval) {
-  if (interval == null || !interval.contains(':')) return 0;
-  final parts = interval.split(':');
-  var total = 0;
-  var unit = 1;
-  for (var i = parts.length - 1; i >= 0; i--) {
-    final v = int.tryParse(parts[i].trim()) ?? 0;
-    total += v * unit;
-    unit *= 60;
-  }
-  return total;
-}
+int _intervalSeconds(String? interval) =>
+    TrackNormalizer.parseDurationSec(interval) ?? 0;
 
 /// Picks the best matching track from cross-platform search results,
 /// mirroring `packages/shared/app/modules/resources/search/music.ts`.
@@ -236,24 +141,30 @@ MusicTrack? matchBestTrackCandidate(MusicTrack target, List<MusicTrack> candidat
   final fName = _filterStr(target.name);
   final fSinger = _filterStr(_sortSingers(target.singer));
   final fAlbum = _filterStr(target.albumName);
-  final fInterval = _intervalSeconds(target.interval);
+  final fInterval = target.durationMs != null
+      ? (target.durationMs! / 1000).round()
+      : _intervalSeconds(target.interval);
+  final targetVersionTags = TrackNormalizer.extractVersionTags(target.name).toSet();
 
   bool intervalMatches(int candSec) {
     if (fInterval <= 0 || candSec <= 0) return true;
-    return (fInterval - candSec).abs() <= 5;
+    return TrackNormalizer.isDurationCompatible(
+      fInterval,
+      candSec,
+      toleranceSec: TrackNormalizer.defaultDurationToleranceSec,
+    );
   }
 
-  bool versionMatches(String candName) {
-    for (final v in _kVersionChars) {
-      if (candName.contains(v) != fName.contains(v)) return false;
-    }
-    return true;
+  bool versionMatches(String candNameRaw) {
+    final candTags = TrackNormalizer.extractVersionTags(candNameRaw).toSet();
+    return candTags.length == targetVersionTags.length &&
+        candTags.containsAll(targetVersionTags);
   }
 
-  bool nameIncludes(String candName) {
+  bool nameIncludes(String candName, String candNameRaw) {
     if (candName.isEmpty || fName.isEmpty) return false;
     return (fName.contains(candName) || candName.contains(fName)) &&
-        versionMatches(candName);
+        versionMatches(candNameRaw);
   }
 
   bool singerIncludes(String candSinger) {
@@ -276,7 +187,9 @@ MusicTrack? matchBestTrackCandidate(MusicTrack target, List<MusicTrack> candidat
   })>[];
 
   for (final cand in candidates) {
-    final cSec = _intervalSeconds(cand.interval);
+    final cSec = cand.durationMs != null
+        ? (cand.durationMs! / 1000).round()
+        : _intervalSeconds(cand.interval);
     if (!intervalMatches(cSec)) continue;
     final cName = _filterStr(cand.name);
     final cSinger = _filterStr(_sortSingers(cand.singer));
@@ -294,14 +207,14 @@ MusicTrack? matchBestTrackCandidate(MusicTrack target, List<MusicTrack> candidat
   }
 
   for (final entry in valid) {
-    if (entry.fSinger == fSinger && nameIncludes(entry.fName)) {
+    if (entry.fSinger == fSinger && nameIncludes(entry.fName, entry.track.name)) {
       return entry.track;
     }
   }
   for (final entry in valid) {
     if (albumMatches(entry.fAlbum) &&
         singerIncludes(entry.fSinger) &&
-        nameIncludes(entry.fName)) {
+        nameIncludes(entry.fName, entry.track.name)) {
       return entry.track;
     }
   }
@@ -330,9 +243,8 @@ class CommentAggregator {
   final Map<String, Future<AggregatedCommentsResult>> _inFlight = {};
 
   String _cacheKey(MusicTrack track) {
-    final normName = _filterStr(track.name);
-    final normSinger = _filterStr(_sortSingers(track.singer));
-    return '${track.source}::${track.musicId}::$normName::$normSinger';
+    final fp = TrackNormalizer.trackFingerprint(track.name, track.singer);
+    return '${track.trackKey}::$fp';
   }
 
   AggregatedCommentsResult? peekCached(MusicTrack track) {

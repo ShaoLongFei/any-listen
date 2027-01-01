@@ -1,13 +1,19 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart';
 
+import '../models/music_models.dart';
 import '../storage/mobile_database.dart';
 import 'download_models.dart';
 
 /// Transactional persistence layer and reference-counted file GC for offline downloads.
+///
+/// Backed by normalized v1 tables in `app.sqlite`:
+/// - `tracks` (canonical shared master table; NO `ON DELETE CASCADE` on `tracks`)
+/// - `downloaded_tracks` (FK -> `tracks`, with `cover_size_bytes` for pure-SQL accounting)
+/// - `download_collections` + `download_collection_tracks` (FK -> `tracks`)
+/// - `download_tasks` + `download_task_targets` (FK `ON DELETE CASCADE`, zero JSON arrays)
 class DownloadStore {
   DownloadStore({
     required this.db,
@@ -17,7 +23,7 @@ class DownloadStore {
   final MobileDatabase db;
   final Directory downloadsRootDir;
 
-  Database get _sql => db.rawDb;
+  Database get _sql => db.appDb;
 
   Directory get audioDir => Directory(p.join(downloadsRootDir.path, 'audio'));
   Directory get coversDir => Directory(p.join(downloadsRootDir.path, 'covers'));
@@ -42,17 +48,27 @@ class DownloadStore {
     return File(p.join(coversDir.path, fileKey));
   }
 
+  int coverFileSizeBytes(String? fileKey) {
+    if (fileKey == null || fileKey.isEmpty) return 0;
+    try {
+      final f = coverFileFor(fileKey);
+      return f.existsSync() ? f.lengthSync() : 0;
+    } catch (_) {
+      return 0;
+    }
+  }
+
   // ---- Settings & Lyrics Boundary ----
 
   bool getWifiOnlyEnabled({String settingKey = 'download_wifi_only'}) {
-    return db.getSetting(settingKey) == 'true';
+    return db.getBoolSetting(settingKey, defaultValue: false);
   }
 
   void setWifiOnlyEnabled(
     bool enabled, {
     String settingKey = 'download_wifi_only',
   }) {
-    db.setSetting(settingKey, enabled ? 'true' : 'false');
+    db.setBoolSetting(settingKey, enabled);
   }
 
   bool hasDownloadedLyric(String trackId) {
@@ -67,6 +83,7 @@ class DownloadStore {
     required String lyric,
     String? tlyric,
     String? rlyric,
+    String? awlyric,
   }) {
     db.saveDownloadedLyric(
       trackId,
@@ -76,6 +93,7 @@ class DownloadStore {
       lyric: lyric,
       tlyric: tlyric,
       rlyric: rlyric,
+      awlyric: awlyric,
     );
   }
 
@@ -158,17 +176,6 @@ class DownloadStore {
     }
   }
 
-  String _lyricKeyForTrack(String trackKey, String trackJson) {
-    try {
-      final decoded = jsonDecode(trackJson);
-      if (decoded is Map) {
-        final id = decoded['id']?.toString().trim() ?? '';
-        if (id.isNotEmpty) return id;
-      }
-    } catch (_) {}
-    return trackKey;
-  }
-
   bool _isAudioKeyReferenced(String audioFileKey) {
     return _sql.select(
       'SELECT 1 FROM downloaded_tracks WHERE audio_file_key = ? LIMIT 1',
@@ -191,7 +198,10 @@ class DownloadStore {
     ).isNotEmpty;
   }
 
-  void _deleteFilesBestEffort(Iterable<String> audioKeys, Iterable<String> coverKeys) {
+  void _deleteFilesBestEffort(
+    Iterable<String> audioKeys,
+    Iterable<String> coverKeys,
+  ) {
     for (final key in audioKeys) {
       try {
         final file = audioFileFor(key);
@@ -212,7 +222,7 @@ class DownloadStore {
     Set<String> orphanCoverKeys,
   ) {
     final rows = _sql.select(
-      'SELECT track_json, is_single, audio_file_key, cover_file_key FROM downloaded_tracks WHERE track_key = ? LIMIT 1',
+      'SELECT is_single, audio_file_key, cover_file_key FROM downloaded_tracks WHERE track_key = ? LIMIT 1',
       [trackKey],
     );
     if (rows.isEmpty) return false;
@@ -229,54 +239,134 @@ class DownloadStore {
 
     final audioKey = row['audio_file_key']?.toString();
     final coverKey = row['cover_file_key']?.toString();
-    final trackJson = row['track_json']?.toString() ?? '{}';
-    final lyricId = _lyricKeyForTrack(trackKey, trackJson);
 
     _sql.execute('DELETE FROM downloaded_tracks WHERE track_key = ?', [trackKey]);
-    db.deleteDownloadedLyric(lyricId);
+    _sql.execute('DELETE FROM asset_pool_refs WHERE track_key = ?', [trackKey]);
+    db.deleteDownloadedLyric(trackKey);
 
-    if (audioKey != null && audioKey.isNotEmpty && !_isAudioKeyReferenced(audioKey)) {
+    if (audioKey != null &&
+        audioKey.isNotEmpty &&
+        !_isAudioKeyReferenced(audioKey)) {
       orphanAudioKeys.add(audioKey);
     }
-    if (coverKey != null && coverKey.isNotEmpty && !_isCoverKeyReferenced(coverKey)) {
+    if (coverKey != null &&
+        coverKey.isNotEmpty &&
+        !_isCoverKeyReferenced(coverKey)) {
       orphanCoverKeys.add(coverKey);
     }
     return true;
   }
 
-  void _stripCollectionFromTasks(String collectionId, {String? trackKey}) {
-    final rows = trackKey == null
-        ? _sql.select('SELECT task_id, target_single, target_collections FROM download_tasks')
-        : _sql.select(
-            'SELECT task_id, target_single, target_collections FROM download_tasks WHERE track_key = ?',
-            [trackKey],
-          );
-    final now = DateTime.now().millisecondsSinceEpoch;
-    for (final row in rows) {
-      final rawTargets = row['target_collections']?.toString() ?? '[]';
-      List<String> targets;
-      try {
-        final decoded = jsonDecode(rawTargets);
-        targets = decoded is List ? decoded.map((e) => e.toString()).toList() : <String>[];
-      } catch (_) {
-        targets = <String>[];
-      }
-      if (!targets.contains(collectionId)) continue;
-      targets.removeWhere((id) => id == collectionId);
-      final targetSingle = ((row['target_single'] as num?)?.toInt() ?? 0) != 0;
-      final taskId = row['task_id'].toString();
-      if (!targetSingle && targets.isEmpty) {
-        _sql.execute('DELETE FROM download_tasks WHERE task_id = ?', [taskId]);
-      } else {
-        _sql.execute(
-          'UPDATE download_tasks SET target_collections = ?, updated_at = ? WHERE task_id = ?',
-          [jsonEncode(targets), now, taskId],
-        );
-      }
+  void _pruneOrphanedTasks({String? trackKey}) {
+    if (trackKey != null) {
+      _sql.execute(
+        '''
+        DELETE FROM download_tasks
+        WHERE track_key = ?
+          AND target_single = 0
+          AND NOT EXISTS (
+            SELECT 1 FROM download_task_targets dtt
+            WHERE dtt.task_id = download_tasks.task_id
+          )
+        ''',
+        [trackKey],
+      );
+    } else {
+      _sql.execute('''
+        DELETE FROM download_tasks
+        WHERE target_single = 0
+          AND NOT EXISTS (
+            SELECT 1 FROM download_task_targets dtt
+            WHERE dtt.task_id = download_tasks.task_id
+          )
+      ''');
     }
   }
 
-  // ---- Overview & Tracks ----
+  void _stripCollectionFromTasks(String collectionId, {String? trackKey}) {
+    final affectedRows = trackKey == null
+        ? _sql.select(
+            'SELECT task_id FROM download_task_targets WHERE collection_id = ?',
+            [collectionId],
+          )
+        : _sql.select(
+            '''
+            SELECT dtt.task_id
+            FROM download_task_targets dtt
+            JOIN download_tasks dt ON dt.task_id = dtt.task_id
+            WHERE dtt.collection_id = ? AND dt.track_key = ?
+            ''',
+            [collectionId, trackKey],
+          );
+    if (affectedRows.isEmpty) return;
+
+    final affectedIds = affectedRows.map((r) => r['task_id'].toString()).toSet();
+    if (trackKey == null) {
+      _sql.execute(
+        'DELETE FROM download_task_targets WHERE collection_id = ?',
+        [collectionId],
+      );
+    } else {
+      _sql.execute(
+        '''
+        DELETE FROM download_task_targets
+        WHERE collection_id = ?
+          AND task_id IN (SELECT task_id FROM download_tasks WHERE track_key = ?)
+        ''',
+        [collectionId, trackKey],
+      );
+    }
+    for (final taskId in affectedIds) {
+      _sql.execute(
+        '''
+        DELETE FROM download_tasks
+        WHERE task_id = ?
+          AND target_single = 0
+          AND NOT EXISTS (
+            SELECT 1 FROM download_task_targets dtt
+            WHERE dtt.task_id = download_tasks.task_id
+          )
+        ''',
+        [taskId],
+      );
+    }
+  }
+
+  // ---- SQL Select Helpers ----
+
+  static const String _trackColumnsAliased = '''
+    t.track_key AS t_track_key,
+    t.platform AS t_platform,
+    t.platform_ref_json AS t_platform_ref_json,
+    t.name AS t_name,
+    t.singer AS t_singer,
+    t.album_name AS t_album_name,
+    t.duration_ms AS t_duration_ms,
+    t.cover_url AS t_cover_url,
+    t.year AS t_year,
+    t.track_no AS t_track_no,
+    t.disc_no AS t_disc_no,
+    t.qualities_json AS t_qualities_json,
+    t.is_preview AS t_is_preview
+  ''';
+
+  static MusicTrack _trackFromAliasedRow(Map<String, Object?> row) {
+    return MusicTrack.fromTrackRow(<String, Object?>{
+      'track_key': row['t_track_key'],
+      'platform': row['t_platform'],
+      'platform_ref_json': row['t_platform_ref_json'],
+      'name': row['t_name'],
+      'singer': row['t_singer'],
+      'album_name': row['t_album_name'],
+      'duration_ms': row['t_duration_ms'],
+      'cover_url': row['t_cover_url'],
+      'year': row['t_year'],
+      'track_no': row['t_track_no'],
+      'disc_no': row['t_disc_no'],
+      'qualities_json': row['t_qualities_json'],
+      'is_preview': row['t_is_preview'],
+    });
+  }
 
   static const String _collectionAggregateSelect = '''
     SELECT
@@ -292,60 +382,126 @@ class DownloadStore {
     FROM download_collections c
   ''';
 
+  // ---- Overview & Tracks ----
+
   DownloadOverviewSnapshot getOverview() {
     final singleRows = _sql.select(
       '''
-      SELECT * FROM downloaded_tracks
-      WHERE is_single = 1
-      ORDER BY single_added_at DESC, downloaded_at DESC
+      SELECT dt.*, $_trackColumnsAliased
+      FROM downloaded_tracks dt
+      JOIN tracks t ON t.track_key = dt.track_key
+      WHERE dt.is_single = 1
+      ORDER BY dt.single_added_at DESC, dt.downloaded_at DESC
       ''',
     );
     final collectionRows = _sql.select(
       '$_collectionAggregateSelect ORDER BY c.updated_at DESC',
     );
     return DownloadOverviewSnapshot(
-      singles: singleRows.map(DownloadedTrackRecord.fromDbRow).toList(),
-      collections: collectionRows.map(DownloadCollectionRecord.fromDbRow).toList(),
+      singles: singleRows
+          .map(
+            (r) => DownloadedTrackRecord.fromJoinedRow(
+              r,
+              track: _trackFromAliasedRow(r),
+            ),
+          )
+          .toList(),
+      collections:
+          collectionRows.map(DownloadCollectionRecord.fromDbRow).toList(),
       tasks: listTasks(),
       totalBytes: totalDownloadBytes(),
     );
   }
 
   DownloadedTrackRecord? getDownloadedTrack(String trackKey) {
+    final canonical = db.resolveCanonicalTrackKey(trackKey);
     final rows = _sql.select(
-      'SELECT * FROM downloaded_tracks WHERE track_key = ? LIMIT 1',
-      [trackKey],
+      '''
+      SELECT dt.*, $_trackColumnsAliased
+      FROM downloaded_tracks dt
+      JOIN tracks t ON t.track_key = dt.track_key
+      WHERE dt.track_key = ?
+      LIMIT 1
+      ''',
+      [canonical],
     );
     if (rows.isEmpty) return null;
-    return DownloadedTrackRecord.fromDbRow(rows.first);
+    final r = rows.first;
+    return DownloadedTrackRecord.fromJoinedRow(
+      r,
+      track: _trackFromAliasedRow(r),
+    );
   }
 
   List<DownloadedTrackRecord> listAllDownloadedTracks() {
     final rows = _sql.select(
-      'SELECT * FROM downloaded_tracks ORDER BY updated_at DESC, downloaded_at DESC',
+      '''
+      SELECT dt.*, $_trackColumnsAliased
+      FROM downloaded_tracks dt
+      JOIN tracks t ON t.track_key = dt.track_key
+      ORDER BY dt.updated_at DESC, dt.downloaded_at DESC
+      ''',
     );
-    return rows.map(DownloadedTrackRecord.fromDbRow).toList();
+    return rows
+        .map(
+          (r) => DownloadedTrackRecord.fromJoinedRow(
+            r,
+            track: _trackFromAliasedRow(r),
+          ),
+        )
+        .toList();
+  }
+
+  /// Builds an in-memory `trackKey -> DownloadedTrackSummary` map for reactive UI read-models.
+  Map<String, DownloadedTrackSummary> listDownloadedTrackSummaries() {
+    final rows = _sql.select(
+      '''
+      SELECT dt.track_key, dt.actual_quality, dt.requested_quality,
+             dt.audio_file_key, dt.audio_ext, dt.audio_size_bytes,
+             dt.is_single, dt.cover_file_key, dt.cover_size_bytes,
+             COALESCE(dt.cover_url, t.cover_url) AS effective_cover_url,
+             dt.has_lyric
+      FROM downloaded_tracks dt
+      JOIN tracks t ON t.track_key = dt.track_key
+      ''',
+    );
+    return <String, DownloadedTrackSummary>{
+      for (final r in rows)
+        r['track_key'].toString(): DownloadedTrackSummary(
+          trackKey: r['track_key'].toString(),
+          actualQuality: r['actual_quality'].toString(),
+          requestedQuality: r['requested_quality'].toString(),
+          audioFileKey: r['audio_file_key'].toString(),
+          audioExt: r['audio_ext'].toString(),
+          audioSizeBytes: (r['audio_size_bytes'] as num?)?.toInt() ?? 0,
+          isSingle: ((r['is_single'] as num?)?.toInt() ?? 0) != 0,
+          coverFileKey: r['cover_file_key']?.toString(),
+          coverSizeBytes: (r['cover_size_bytes'] as num?)?.toInt() ?? 0,
+          coverUrl: r['effective_cover_url']?.toString(),
+          hasLyric: ((r['has_lyric'] as num?)?.toInt() ?? 0) != 0,
+        ),
+    };
   }
 
   void updateTrackCover(
     String trackKey, {
     String? coverFileKey,
+    int? coverSizeBytes,
     String? coverUrl,
-    String? trackJson,
   }) {
+    final canonical = db.resolveCanonicalTrackKey(trackKey);
     final sets = <String>[];
     final args = <Object?>[];
     if (coverFileKey != null && coverFileKey.isNotEmpty) {
+      final resolvedSize = coverSizeBytes ?? coverFileSizeBytes(coverFileKey);
       sets.add('cover_file_key = ?');
       args.add(coverFileKey);
+      sets.add('cover_size_bytes = ?');
+      args.add(resolvedSize);
     }
     if (coverUrl != null && coverUrl.isNotEmpty) {
       sets.add('cover_url = ?');
       args.add(coverUrl);
-    }
-    if (trackJson != null && trackJson.isNotEmpty) {
-      sets.add('track_json = ?');
-      args.add(trackJson);
     }
     if (sets.isEmpty) return;
 
@@ -353,18 +509,37 @@ class DownloadStore {
     _runInTransaction(() {
       final rows = _sql.select(
         'SELECT cover_file_key FROM downloaded_tracks WHERE track_key = ? LIMIT 1',
-        [trackKey],
+        [canonical],
       );
       if (rows.isEmpty) return;
       final oldCoverKey = rows.first['cover_file_key']?.toString();
+      final now = DateTime.now().millisecondsSinceEpoch;
 
       sets.add('updated_at = ?');
-      args.add(DateTime.now().millisecondsSinceEpoch);
-      args.add(trackKey);
+      args.add(now);
+      args.add(canonical);
       _sql.execute(
         'UPDATE downloaded_tracks SET ${sets.join(', ')} WHERE track_key = ?',
         args,
       );
+
+      if (coverUrl != null && coverUrl.isNotEmpty) {
+        db.updateTrackCover(canonical, coverUrl);
+      }
+      if (coverFileKey != null && coverFileKey.isNotEmpty) {
+        final sz = coverSizeBytes ?? coverFileSizeBytes(coverFileKey);
+        _sql.execute(
+          "DELETE FROM asset_pool_refs WHERE kind = 'cover' AND track_key = ?",
+          [canonical],
+        );
+        _sql.execute(
+          '''
+          INSERT OR REPLACE INTO asset_pool_refs (kind, file_key, track_key, size_bytes, created_at)
+          VALUES ('cover', ?, ?, ?, ?)
+          ''',
+          [coverFileKey, canonical, sz, now],
+        );
+      }
 
       if (oldCoverKey != null &&
           oldCoverKey.isNotEmpty &&
@@ -381,11 +556,24 @@ class DownloadStore {
   void upsertDownloadedTrack(DownloadedTrackRecord record) {
     final orphanAudioKeys = <String>{};
     final orphanCoverKeys = <String>{};
+    final resolvedCoverSize = record.coverSizeBytes > 0
+        ? record.coverSizeBytes
+        : coverFileSizeBytes(record.coverFileKey);
 
     _runInTransaction(() {
+      final canonicalKey = db.upsertTrack(
+        record.coverUrl != null &&
+                record.coverUrl!.trim().isNotEmpty &&
+                (record.track.picUrl == null ||
+                    record.track.picUrl!.trim().isEmpty)
+            ? record.track.copyWith(picUrl: record.coverUrl)
+            : record.track,
+        nowMs: record.updatedAt,
+      );
+
       final existingRows = _sql.select(
         'SELECT audio_file_key, cover_file_key FROM downloaded_tracks WHERE track_key = ? LIMIT 1',
-        [record.trackKey],
+        [canonicalKey],
       );
       final oldAudioKey = existingRows.isEmpty
           ? null
@@ -397,19 +585,12 @@ class DownloadStore {
       _sql.execute(
         '''
         INSERT INTO downloaded_tracks (
-          track_key, music_id, source, name, singer, album_name, interval, track_json,
-          is_single, requested_quality, actual_quality, audio_file_key, audio_ext,
-          audio_size_bytes, cover_file_key, cover_url, has_lyric, single_added_at,
-          downloaded_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          track_key, is_single, requested_quality, actual_quality,
+          audio_file_key, audio_ext, audio_size_bytes,
+          cover_file_key, cover_size_bytes, cover_url,
+          has_lyric, single_added_at, downloaded_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(track_key) DO UPDATE SET
-          music_id = excluded.music_id,
-          source = excluded.source,
-          name = excluded.name,
-          singer = excluded.singer,
-          album_name = excluded.album_name,
-          interval = excluded.interval,
-          track_json = excluded.track_json,
           is_single = CASE
             WHEN downloaded_tracks.is_single = 1 OR excluded.is_single = 1 THEN 1
             ELSE 0
@@ -420,6 +601,10 @@ class DownloadStore {
           audio_ext = excluded.audio_ext,
           audio_size_bytes = excluded.audio_size_bytes,
           cover_file_key = COALESCE(excluded.cover_file_key, downloaded_tracks.cover_file_key),
+          cover_size_bytes = CASE
+            WHEN excluded.cover_file_key IS NOT NULL THEN excluded.cover_size_bytes
+            ELSE downloaded_tracks.cover_size_bytes
+          END,
           cover_url = COALESCE(excluded.cover_url, downloaded_tracks.cover_url),
           has_lyric = CASE
             WHEN downloaded_tracks.has_lyric = 1 OR excluded.has_lyric = 1 THEN 1
@@ -429,14 +614,7 @@ class DownloadStore {
           updated_at = excluded.updated_at
         ''',
         [
-          record.trackKey,
-          record.musicId,
-          record.source,
-          record.name,
-          record.singer,
-          record.albumName,
-          record.interval,
-          record.trackJson,
+          canonicalKey,
           record.isSingle ? 1 : 0,
           record.requestedQuality,
           record.actualQuality,
@@ -444,6 +622,7 @@ class DownloadStore {
           record.audioExt,
           record.audioSizeBytes,
           record.coverFileKey,
+          resolvedCoverSize,
           record.coverUrl,
           record.hasLyric ? 1 : 0,
           record.isSingle ? (record.singleAddedAt ?? record.downloadedAt) : null,
@@ -451,6 +630,32 @@ class DownloadStore {
           record.updatedAt,
         ],
       );
+
+      // Update asset_pool_refs
+      _sql.execute(
+        "DELETE FROM asset_pool_refs WHERE kind = 'audio' AND track_key = ?",
+        [canonicalKey],
+      );
+      _sql.execute(
+        '''
+        INSERT OR REPLACE INTO asset_pool_refs (kind, file_key, track_key, size_bytes, created_at)
+        VALUES ('audio', ?, ?, ?, ?)
+        ''',
+        [record.audioFileKey, canonicalKey, record.audioSizeBytes, record.updatedAt],
+      );
+      if (record.coverFileKey != null && record.coverFileKey!.isNotEmpty) {
+        _sql.execute(
+          "DELETE FROM asset_pool_refs WHERE kind = 'cover' AND track_key = ?",
+          [canonicalKey],
+        );
+        _sql.execute(
+          '''
+          INSERT OR REPLACE INTO asset_pool_refs (kind, file_key, track_key, size_bytes, created_at)
+          VALUES ('cover', ?, ?, ?, ?)
+          ''',
+          [record.coverFileKey, canonicalKey, resolvedCoverSize, record.updatedAt],
+        );
+      }
 
       if (oldAudioKey != null &&
           oldAudioKey.isNotEmpty &&
@@ -471,7 +676,10 @@ class DownloadStore {
   }
 
   int removeSingleTracks(List<String> trackKeys) {
-    final uniqueKeys = trackKeys.where((k) => k.isNotEmpty).toSet();
+    final uniqueKeys = trackKeys
+        .where((k) => k.isNotEmpty)
+        .map(db.resolveCanonicalTrackKey)
+        .toSet();
     if (uniqueKeys.isEmpty) return 0;
 
     final orphanAudioKeys = <String>{};
@@ -481,29 +689,15 @@ class DownloadStore {
 
     _runInTransaction(() {
       for (final trackKey in uniqueKeys) {
-        final taskRows = _sql.select(
-          'SELECT task_id, target_collections FROM download_tasks WHERE track_key = ? AND target_single = 1',
-          [trackKey],
+        _sql.execute(
+          '''
+          UPDATE download_tasks
+          SET target_single = 0, updated_at = ?
+          WHERE track_key = ? AND target_single = 1
+          ''',
+          [now, trackKey],
         );
-        for (final taskRow in taskRows) {
-          final taskId = taskRow['task_id'].toString();
-          final rawTargets = taskRow['target_collections']?.toString() ?? '[]';
-          List<String> targets;
-          try {
-            final decoded = jsonDecode(rawTargets);
-            targets = decoded is List ? decoded.map((e) => e.toString()).toList() : <String>[];
-          } catch (_) {
-            targets = <String>[];
-          }
-          if (targets.isEmpty) {
-            _sql.execute('DELETE FROM download_tasks WHERE task_id = ?', [taskId]);
-          } else {
-            _sql.execute(
-              'UPDATE download_tasks SET target_single = 0, updated_at = ? WHERE task_id = ?',
-              [now, taskId],
-            );
-          }
-        }
+        _pruneOrphanedTasks(trackKey: trackKey);
 
         _sql.execute(
           '''
@@ -530,6 +724,9 @@ class DownloadStore {
     List<DownloadCollectionTrackRecord> tracks,
   ) {
     final orphanCoverKeys = <String>{};
+    final resolvedCoverSize = col.coverSizeBytes > 0
+        ? col.coverSizeBytes
+        : coverFileSizeBytes(col.coverFileKey);
 
     _runInTransaction(() {
       final existingRows = _sql.select(
@@ -544,9 +741,9 @@ class DownloadStore {
         '''
         INSERT INTO download_collections (
           collection_id, kind, source_list_id, source_platform, name, author,
-          description, cover_file_key, cover_url, preferred_quality, auto_sync,
-          total_count, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          description, cover_file_key, cover_size_bytes, cover_url,
+          preferred_quality, auto_sync, total_count, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(collection_id) DO UPDATE SET
           kind = excluded.kind,
           source_list_id = excluded.source_list_id,
@@ -555,6 +752,10 @@ class DownloadStore {
           author = excluded.author,
           description = excluded.description,
           cover_file_key = COALESCE(excluded.cover_file_key, download_collections.cover_file_key),
+          cover_size_bytes = CASE
+            WHEN excluded.cover_file_key IS NOT NULL THEN excluded.cover_size_bytes
+            ELSE download_collections.cover_size_bytes
+          END,
           cover_url = COALESCE(excluded.cover_url, download_collections.cover_url),
           preferred_quality = excluded.preferred_quality,
           auto_sync = excluded.auto_sync,
@@ -563,13 +764,14 @@ class DownloadStore {
         ''',
         [
           col.collectionId,
-          col.kind,
+          col.kind.wireValue,
           col.sourceListId,
           col.sourcePlatform,
           col.name,
           col.author,
           col.description,
           col.coverFileKey,
+          resolvedCoverSize,
           col.coverUrl,
           col.preferredQuality,
           col.autoSync ? 1 : 0,
@@ -579,24 +781,26 @@ class DownloadStore {
         ],
       );
 
-      for (final track in tracks) {
+      for (final trackRec in tracks) {
+        final canonicalKey = db.upsertTrack(
+          trackRec.track,
+          nowMs: trackRec.addedAt,
+        );
         _sql.execute(
           '''
           INSERT INTO download_collection_tracks (
-            collection_id, track_key, position, track_json, status, added_at
-          ) VALUES (?, ?, ?, ?, ?, ?)
+            collection_id, track_key, position, status, added_at
+          ) VALUES (?, ?, ?, ?, ?)
           ON CONFLICT(collection_id, track_key) DO UPDATE SET
             position = excluded.position,
-            track_json = excluded.track_json,
             status = excluded.status
           ''',
           [
             col.collectionId,
-            track.trackKey,
-            track.position,
-            track.trackJson,
-            track.status.value,
-            track.addedAt,
+            canonicalKey,
+            trackRec.position,
+            trackRec.status.value,
+            trackRec.addedAt,
           ],
         );
       }
@@ -610,7 +814,7 @@ class DownloadStore {
       }
     });
 
-    _deleteFilesBestEffort(const [], orphanCoverKeys);
+    _deleteFilesBestEffort(const {}, orphanCoverKeys);
   }
 
   DownloadCollectionRecord? getCollection(String collectionId) {
@@ -629,6 +833,7 @@ class DownloadStore {
     bool? autoSync,
     int? totalCount,
     String? coverFileKey,
+    int? coverSizeBytes,
     String? coverUrl,
   }) {
     final sets = <String>[];
@@ -651,8 +856,11 @@ class DownloadStore {
       args.add(totalCount);
     }
     if (coverFileKey != null) {
+      final sz = coverSizeBytes ?? coverFileSizeBytes(coverFileKey);
       sets.add('cover_file_key = ?');
       args.add(coverFileKey);
+      sets.add('cover_size_bytes = ?');
+      args.add(sz);
     }
     if (coverUrl != null) {
       sets.add('cover_url = ?');
@@ -686,7 +894,7 @@ class DownloadStore {
       }
     });
 
-    _deleteFilesBestEffort(const [], orphanCoverKeys);
+    _deleteFilesBestEffort(const {}, orphanCoverKeys);
   }
 
   List<DownloadCollectionTrackRecord> getCollectionTracks(String collectionId) {
@@ -696,17 +904,10 @@ class DownloadStore {
         dct.collection_id,
         dct.track_key,
         dct.position,
-        dct.track_json,
         dct.status,
         dct.added_at,
+        $_trackColumnsAliased,
         dt.track_key AS dt_track_key,
-        dt.music_id AS dt_music_id,
-        dt.source AS dt_source,
-        dt.name AS dt_name,
-        dt.singer AS dt_singer,
-        dt.album_name AS dt_album_name,
-        dt.interval AS dt_interval,
-        dt.track_json AS dt_track_json,
         dt.is_single AS dt_is_single,
         dt.requested_quality AS dt_requested_quality,
         dt.actual_quality AS dt_actual_quality,
@@ -714,12 +915,14 @@ class DownloadStore {
         dt.audio_ext AS dt_audio_ext,
         dt.audio_size_bytes AS dt_audio_size_bytes,
         dt.cover_file_key AS dt_cover_file_key,
+        dt.cover_size_bytes AS dt_cover_size_bytes,
         dt.cover_url AS dt_cover_url,
         dt.has_lyric AS dt_has_lyric,
         dt.single_added_at AS dt_single_added_at,
         dt.downloaded_at AS dt_downloaded_at,
         dt.updated_at AS dt_updated_at
       FROM download_collection_tracks dct
+      JOIN tracks t ON t.track_key = dct.track_key
       LEFT JOIN downloaded_tracks dt ON dt.track_key = dct.track_key
       WHERE dct.collection_id = ?
       ORDER BY dct.position ASC, dct.added_at ASC
@@ -728,33 +931,36 @@ class DownloadStore {
     );
 
     return rows.map((row) {
+      final track = _trackFromAliasedRow(row);
       DownloadedTrackRecord? downloaded;
       if (row['dt_track_key'] != null) {
-        downloaded = DownloadedTrackRecord.fromDbRow({
-          'track_key': row['dt_track_key'],
-          'music_id': row['dt_music_id'],
-          'source': row['dt_source'],
-          'name': row['dt_name'],
-          'singer': row['dt_singer'],
-          'album_name': row['dt_album_name'],
-          'interval': row['dt_interval'],
-          'track_json': row['dt_track_json'],
-          'is_single': row['dt_is_single'],
-          'requested_quality': row['dt_requested_quality'],
-          'actual_quality': row['dt_actual_quality'],
-          'audio_file_key': row['dt_audio_file_key'],
-          'audio_ext': row['dt_audio_ext'],
-          'audio_size_bytes': row['dt_audio_size_bytes'],
-          'cover_file_key': row['dt_cover_file_key'],
-          'cover_url': row['dt_cover_url'],
-          'has_lyric': row['dt_has_lyric'],
-          'single_added_at': row['dt_single_added_at'],
-          'downloaded_at': row['dt_downloaded_at'],
-          'updated_at': row['dt_updated_at'],
-        });
+        downloaded = DownloadedTrackRecord.fromJoinedRow(
+          <String, Object?>{
+            'track_key': row['dt_track_key'],
+            'is_single': row['dt_is_single'],
+            'requested_quality': row['dt_requested_quality'],
+            'actual_quality': row['dt_actual_quality'],
+            'audio_file_key': row['dt_audio_file_key'],
+            'audio_ext': row['dt_audio_ext'],
+            'audio_size_bytes': row['dt_audio_size_bytes'],
+            'cover_file_key': row['dt_cover_file_key'],
+            'cover_size_bytes': row['dt_cover_size_bytes'],
+            'cover_url': row['dt_cover_url'],
+            'has_lyric': row['dt_has_lyric'],
+            'single_added_at': row['dt_single_added_at'],
+            'downloaded_at': row['dt_downloaded_at'],
+            'updated_at': row['dt_updated_at'],
+          },
+          track: track,
+        );
       }
-      return DownloadCollectionTrackRecord.fromDbRow(
-        row,
+      return DownloadCollectionTrackRecord(
+        collectionId: row['collection_id'].toString(),
+        trackKey: row['track_key'].toString(),
+        position: (row['position'] as num?)?.toDouble() ?? 0.0,
+        track: track,
+        status: DownloadTaskStatus.fromValue(row['status']?.toString()),
+        addedAt: (row['added_at'] as num?)?.toInt() ?? 0,
         downloadedTrack: downloaded,
       );
     }).toList();
@@ -765,35 +971,14 @@ class DownloadStore {
     String trackKey,
     DownloadTaskStatus status,
   ) {
+    final canonical = db.resolveCanonicalTrackKey(trackKey);
     _sql.execute(
       '''
       UPDATE download_collection_tracks
       SET status = ?
       WHERE collection_id = ? AND track_key = ?
       ''',
-      [status.value, collectionId, trackKey],
-    );
-    if (_sql.updatedRows > 0) {
-      _sql.execute(
-        'UPDATE download_collections SET updated_at = ? WHERE collection_id = ?',
-        [DateTime.now().millisecondsSinceEpoch, collectionId],
-      );
-    }
-  }
-
-  void updateCollectionTrackJson(
-    String collectionId,
-    String trackKey,
-    String trackJson,
-  ) {
-    if (trackJson.isEmpty) return;
-    _sql.execute(
-      '''
-      UPDATE download_collection_tracks
-      SET track_json = ?
-      WHERE collection_id = ? AND track_key = ?
-      ''',
-      [trackJson, collectionId, trackKey],
+      [status.value, collectionId, canonical],
     );
     if (_sql.updatedRows > 0) {
       _sql.execute(
@@ -835,15 +1020,33 @@ class DownloadStore {
           .map((r) => r['track_key'].toString())
           .toList();
 
-      _stripCollectionFromTasks(collectionId);
-      _sql.execute(
-        'DELETE FROM download_collection_tracks WHERE collection_id = ?',
-        [collectionId],
-      );
+      final affectedTaskIds = _sql
+          .select(
+            'SELECT task_id FROM download_task_targets WHERE collection_id = ?',
+            [collectionId],
+          )
+          .map((r) => r['task_id'].toString())
+          .toSet();
+
+      // Deleting collection cascades `download_collection_tracks` and `download_task_targets`.
       _sql.execute(
         'DELETE FROM download_collections WHERE collection_id = ?',
         [collectionId],
       );
+      for (final taskId in affectedTaskIds) {
+        _sql.execute(
+          '''
+          DELETE FROM download_tasks
+          WHERE task_id = ?
+            AND target_single = 0
+            AND NOT EXISTS (
+              SELECT 1 FROM download_task_targets dtt
+              WHERE dtt.task_id = download_tasks.task_id
+            )
+          ''',
+          [taskId],
+        );
+      }
 
       for (final trackKey in affectedTracks) {
         if (_gcTrackIfOrphaned(trackKey, orphanAudioKeys, orphanCoverKeys)) {
@@ -862,6 +1065,7 @@ class DownloadStore {
   }
 
   int detachTrackFromCollection(String collectionId, String trackKey) {
+    final canonical = db.resolveCanonicalTrackKey(trackKey);
     final orphanAudioKeys = <String>{};
     final orphanCoverKeys = <String>{};
     var gcCount = 0;
@@ -869,7 +1073,7 @@ class DownloadStore {
     _runInTransaction(() {
       _sql.execute(
         'DELETE FROM download_collection_tracks WHERE collection_id = ? AND track_key = ?',
-        [collectionId, trackKey],
+        [collectionId, canonical],
       );
       if (_sql.updatedRows > 0) {
         _sql.execute(
@@ -884,8 +1088,8 @@ class DownloadStore {
           [collectionId, DateTime.now().millisecondsSinceEpoch, collectionId],
         );
       }
-      _stripCollectionFromTasks(collectionId, trackKey: trackKey);
-      if (_gcTrackIfOrphaned(trackKey, orphanAudioKeys, orphanCoverKeys)) {
+      _stripCollectionFromTasks(collectionId, trackKey: canonical);
+      if (_gcTrackIfOrphaned(canonical, orphanAudioKeys, orphanCoverKeys)) {
         gcCount++;
       }
     });
@@ -894,35 +1098,79 @@ class DownloadStore {
     return gcCount;
   }
 
-  // ---- Tasks ----
+  // ---- Tasks (`download_tasks` + `download_task_targets`) ----
+
+  List<String> _getTaskTargetCollections(String taskId) {
+    final rows = _sql.select(
+      'SELECT collection_id FROM download_task_targets WHERE task_id = ? ORDER BY rowid ASC',
+      [taskId],
+    );
+    return rows.map((r) => r['collection_id'].toString()).toList();
+  }
+
+  void _insertTaskTargetsInTx(String taskId, Iterable<String> collectionIds) {
+    for (final colId in collectionIds) {
+      if (colId.isEmpty) continue;
+      // Only attach targets whose collection row exists (FK guardrail).
+      final exists = _sql.select(
+        'SELECT 1 FROM download_collections WHERE collection_id = ? LIMIT 1',
+        [colId],
+      ).isNotEmpty;
+      if (!exists) continue;
+      _sql.execute(
+        'INSERT OR IGNORE INTO download_task_targets (task_id, collection_id) VALUES (?, ?)',
+        [taskId, colId],
+      );
+    }
+  }
+
+  DownloadTaskRecord _hydrateTaskRow(Map<String, Object?> row) {
+    final taskId = row['task_id'].toString();
+    return DownloadTaskRecord(
+      taskId: taskId,
+      trackKey: row['track_key'].toString(),
+      track: _trackFromAliasedRow(row),
+      requestedQuality: row['requested_quality'].toString(),
+      targetSingle: ((row['target_single'] as num?)?.toInt() ?? 0) != 0,
+      targetCollections: _getTaskTargetCollections(taskId),
+      status: DownloadTaskStatus.fromValue(row['status']?.toString()),
+      progressBytes: (row['progress_bytes'] as num?)?.toInt() ?? 0,
+      totalBytes: (row['total_bytes'] as num?)?.toInt() ?? 0,
+      errorMessage: row['error_message']?.toString(),
+      retryCount: (row['retry_count'] as num?)?.toInt() ?? 0,
+      allowCellular: ((row['allow_cellular'] as num?)?.toInt() ?? 0) != 0,
+      createdAt: (row['created_at'] as num?)?.toInt() ?? 0,
+      updatedAt: (row['updated_at'] as num?)?.toInt() ?? 0,
+    );
+  }
 
   void upsertTask(DownloadTaskRecord task) {
     _runInTransaction(() {
+      final canonicalKey = db.upsertTrack(task.track, nowMs: task.updatedAt);
       final existingRows = _sql.select(
-        'SELECT * FROM download_tasks WHERE track_key = ? LIMIT 1',
-        [task.trackKey],
+        '''
+        SELECT dt.*, $_trackColumnsAliased
+        FROM download_tasks dt
+        JOIN tracks t ON t.track_key = dt.track_key
+        WHERE dt.track_key = ?
+        LIMIT 1
+        ''',
+        [canonicalKey],
       );
       if (existingRows.isEmpty) {
         _sql.execute(
           '''
           INSERT INTO download_tasks (
-            task_id, track_key, music_id, source, name, singer, track_json,
-            requested_quality, target_single, target_collections, status,
+            task_id, track_key, requested_quality, target_single, status,
             progress_bytes, total_bytes, error_message, retry_count,
             allow_cellular, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           ''',
           [
             task.taskId,
-            task.trackKey,
-            task.musicId,
-            task.source,
-            task.name,
-            task.singer,
-            task.trackJson,
+            canonicalKey,
             task.requestedQuality,
             task.targetSingle ? 1 : 0,
-            jsonEncode(task.targetCollections.toSet().toList()),
             task.status.value,
             task.progressBytes,
             task.totalBytes,
@@ -933,34 +1181,24 @@ class DownloadStore {
             task.updatedAt,
           ],
         );
+        _insertTaskTargetsInTx(task.taskId, task.targetCollections);
         return;
       }
 
-      final existing = DownloadTaskRecord.fromDbRow(existingRows.first);
+      final existing = _hydrateTaskRow(existingRows.first);
       final mergedQuality = downloadQualityRank(task.requestedQuality) >
               downloadQualityRank(existing.requestedQuality)
           ? task.requestedQuality
           : existing.requestedQuality;
       final mergedSingle = existing.targetSingle || task.targetSingle;
-      final mergedCollections = <String>[
-        ...existing.targetCollections,
-        for (final id in task.targetCollections)
-          if (!existing.targetCollections.contains(id)) id,
-      ];
       final mergedAllowCellular = existing.allowCellular || task.allowCellular;
       final resetFailed = existing.status == DownloadTaskStatus.failed;
 
       _sql.execute(
         '''
         UPDATE download_tasks SET
-          music_id = ?,
-          source = ?,
-          name = ?,
-          singer = ?,
-          track_json = ?,
           requested_quality = ?,
           target_single = ?,
-          target_collections = ?,
           status = ?,
           progress_bytes = ?,
           total_bytes = ?,
@@ -968,17 +1206,11 @@ class DownloadStore {
           retry_count = ?,
           allow_cellular = ?,
           updated_at = ?
-        WHERE track_key = ?
+        WHERE task_id = ?
         ''',
         [
-          task.musicId,
-          task.source,
-          task.name,
-          task.singer,
-          task.trackJson,
           mergedQuality,
           mergedSingle ? 1 : 0,
-          jsonEncode(mergedCollections),
           resetFailed ? task.status.value : existing.status.value,
           resetFailed ? 0 : existing.progressBytes,
           resetFailed ? 0 : existing.totalBytes,
@@ -986,9 +1218,10 @@ class DownloadStore {
           resetFailed ? 0 : existing.retryCount,
           mergedAllowCellular ? 1 : 0,
           task.updatedAt,
-          task.trackKey,
+          existing.taskId,
         ],
       );
+      _insertTaskTargetsInTx(existing.taskId, task.targetCollections);
     });
   }
 
@@ -1057,19 +1290,31 @@ class DownloadStore {
   }
 
   DownloadTaskRecord? findTaskByTrackKey(String trackKey) {
+    final canonical = db.resolveCanonicalTrackKey(trackKey);
     final rows = _sql.select(
-      'SELECT * FROM download_tasks WHERE track_key = ? LIMIT 1',
-      [trackKey],
+      '''
+      SELECT dt.*, $_trackColumnsAliased
+      FROM download_tasks dt
+      JOIN tracks t ON t.track_key = dt.track_key
+      WHERE dt.track_key = ?
+      LIMIT 1
+      ''',
+      [canonical],
     );
     if (rows.isEmpty) return null;
-    return DownloadTaskRecord.fromDbRow(rows.first);
+    return _hydrateTaskRow(rows.first);
   }
 
   List<DownloadTaskRecord> listTasks() {
     final rows = _sql.select(
-      'SELECT * FROM download_tasks ORDER BY created_at ASC, rowid ASC',
+      '''
+      SELECT dt.*, $_trackColumnsAliased
+      FROM download_tasks dt
+      JOIN tracks t ON t.track_key = dt.track_key
+      ORDER BY dt.created_at ASC, dt.rowid ASC
+      ''',
     );
-    return rows.map(DownloadTaskRecord.fromDbRow).toList();
+    return rows.map(_hydrateTaskRow).toList();
   }
 
   int resetInterruptedTasks({bool wifiOnly = false, bool hasWifi = true}) {
@@ -1099,7 +1344,7 @@ class DownloadStore {
     });
   }
 
-  // ---- Storage Accounting ----
+  // ---- Pure-SQL Storage Accounting (Zero Synchronous Disk Stat!) ----
 
   int totalDownloadedTrackCount() {
     final rows = _sql.select('SELECT COUNT(*) AS cnt FROM downloaded_tracks');
@@ -1107,6 +1352,8 @@ class DownloadStore {
     return (rows.first['cnt'] as num?)?.toInt() ?? 0;
   }
 
+  /// Computes total deduplicated audio + cover bytes purely in SQL using stored
+  /// `audio_size_bytes` and `cover_size_bytes` (zero synchronous `File.existsSync`/`lengthSync`).
   int totalDownloadBytes() {
     final audioRows = _sql.select(
       '''
@@ -1117,25 +1364,26 @@ class DownloadStore {
       )
       ''',
     );
-    var total = (audioRows.first['total_bytes'] as num?)?.toInt() ?? 0;
+    final audioBytes = (audioRows.first['total_bytes'] as num?)?.toInt() ?? 0;
 
     final coverRows = _sql.select(
       '''
-      SELECT cover_file_key FROM downloaded_tracks WHERE cover_file_key IS NOT NULL
-      UNION
-      SELECT cover_file_key FROM download_collections WHERE cover_file_key IS NOT NULL
+      SELECT COALESCE(SUM(sz), 0) AS total_bytes FROM (
+        SELECT cover_file_key, MAX(cover_size_bytes) AS sz
+        FROM (
+          SELECT cover_file_key, cover_size_bytes
+            FROM downloaded_tracks
+            WHERE cover_file_key IS NOT NULL AND cover_file_key != ''
+          UNION ALL
+          SELECT cover_file_key, cover_size_bytes
+            FROM download_collections
+            WHERE cover_file_key IS NOT NULL AND cover_file_key != ''
+        )
+        GROUP BY cover_file_key
+      )
       ''',
     );
-    for (final row in coverRows) {
-      final key = row['cover_file_key']?.toString();
-      if (key == null || key.isEmpty) continue;
-      try {
-        final file = coverFileFor(key);
-        if (file.existsSync()) {
-          total += file.lengthSync();
-        }
-      } catch (_) {}
-    }
-    return total;
+    final coverBytes = (coverRows.first['total_bytes'] as num?)?.toInt() ?? 0;
+    return audioBytes + coverBytes;
   }
 }

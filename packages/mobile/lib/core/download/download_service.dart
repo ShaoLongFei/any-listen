@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 
 import '../cache/audio_cache_proxy.dart';
 import '../models/music_models.dart';
@@ -125,6 +124,13 @@ class DownloadService {
 
   Stream<DownloadOverviewSnapshot> get stream => _scheduler.stream;
   DownloadOverviewSnapshot get snapshot => _scheduler.snapshot;
+  Stream<Map<String, DownloadedTrackSummary>> get downloadedIndexStream =>
+      _scheduler.downloadedIndexStream;
+  Map<String, DownloadedTrackSummary> get downloadedIndex =>
+      _scheduler.downloadedIndex;
+  DownloadedTrackSummary? getDownloadedSummary(String trackKey) =>
+      _scheduler.downloadedIndex[db.resolveCanonicalTrackKey(trackKey)];
+  void refreshDownloadedIndex() => _scheduler.refreshDownloadedIndex();
   bool get wifiOnlyEnabled => _scheduler.wifiOnlyEnabled;
 
   Future<void> init() async {
@@ -192,7 +198,7 @@ class DownloadService {
     bool allowCellular = false,
   }) async {
     if (_scheduler.isDisposed) return;
-    if (colMeta.kind == 'user' &&
+    if (colMeta.kind == DownloadCollectionKind.user &&
         DownloadPlaylistSync.ignoredPlaylistIds.contains(colMeta.sourceListId)) {
       throw ArgumentError(
         'Collection download is not supported for playlist "${colMeta.sourceListId}"',
@@ -215,8 +221,8 @@ class DownloadService {
       colTracks.add(DownloadCollectionTrackRecord(
         collectionId: colMeta.collectionId,
         trackKey: trackKey,
-        position: colTracks.length,
-        trackJson: jsonEncode(track.toJson()),
+        position: (colTracks.length + 1) * MobileDatabase.sparsePositionStep,
+        track: track,
         status: satisfied
             ? DownloadTaskStatus.completed
             : _scheduler.initialTaskStatus(allowCellular: allowCellular),
@@ -437,11 +443,7 @@ class DownloadService {
     store.upsertTask(DownloadTaskRecord(
       taskId: 'dl_${DateTime.now().millisecondsSinceEpoch}_${_seq++}',
       trackKey: trackKey,
-      musicId: track.musicId.trim().isNotEmpty ? track.musicId.trim() : track.id.trim(),
-      source: track.source,
-      name: track.name,
-      singer: track.singer,
-      trackJson: jsonEncode(track.toJson()),
+      track: track,
       requestedQuality: requestedQuality,
       targetSingle: targetSingle,
       targetCollections: targetCollectionId == null ? const [] : <String>[targetCollectionId],

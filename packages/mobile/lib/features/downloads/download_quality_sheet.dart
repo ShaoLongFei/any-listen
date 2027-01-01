@@ -27,19 +27,32 @@ String formatDownloadQualityBadge(String quality) {
   }
 }
 
-/// Resolves the local downloaded cover file path when present, or `null` otherwise.
-String? localDownloadCoverPath(
+/// Resolves a local downloaded cover path from a [coverFileKey], or `null`.
+String? localDownloadCoverPathForKey(
   MobileAppServices services,
-  DownloadedTrackRecord? record,
+  String? coverFileKey,
 ) {
-  final key = record?.coverFileKey;
-  if (key == null || key.isEmpty) return null;
+  if (coverFileKey == null || coverFileKey.isEmpty) return null;
   try {
-    return services.downloadStore.coverFileFor(key).path;
+    return services.downloadStore.coverFileFor(coverFileKey).path;
   } catch (_) {
     return null;
   }
 }
+
+/// Resolves the local downloaded cover file path from a reactive [DownloadedTrackSummary].
+String? localDownloadCoverPathForSummary(
+  MobileAppServices services,
+  DownloadedTrackSummary? summary,
+) =>
+    localDownloadCoverPathForKey(services, summary?.coverFileKey);
+
+/// Resolves the local downloaded cover file path when present, or `null` otherwise.
+String? localDownloadCoverPath(
+  MobileAppServices services,
+  DownloadedTrackRecord? record,
+) =>
+    localDownloadCoverPathForKey(services, record?.coverFileKey);
 
 class _QualityOption {
   const _QualityOption({
@@ -426,7 +439,7 @@ class _DownloadQualitySheetState extends ConsumerState<DownloadQualitySheet> {
 
     final singleTrack = widget.track;
     final existingTrack = singleTrack != null
-        ? services.downloadStore.getDownloadedTrack(buildTrackKey(singleTrack))
+        ? ref.watch(downloadedTrackSummaryProvider(singleTrack.trackKey))
         : null;
     final existingTrackValid = existingTrack != null &&
         _audioFileExists(services, existingTrack.audioFileKey);
@@ -516,7 +529,7 @@ class _DownloadQualitySheetState extends ConsumerState<DownloadQualitySheet> {
                   CoverArtImage(
                     url: singleTrack!.picUrl,
                     localFilePath:
-                        localDownloadCoverPath(services, existingTrack),
+                        localDownloadCoverPathForSummary(services, existingTrack),
                     width: 48,
                     height: 48,
                     borderRadius: 12,

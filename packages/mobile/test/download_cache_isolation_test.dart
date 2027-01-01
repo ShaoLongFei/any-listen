@@ -97,6 +97,7 @@ class _NoNetworkSourcePool extends LxSourcePool {
 }
 
 File _seedAudioCacheEntrySync(
+  MobileDatabase db,
   String cacheDirPath,
   String cacheKey, {
   int sizeBytes = 2048,
@@ -105,17 +106,18 @@ File _seedAudioCacheEntrySync(
   final file = File('${dir.path}/$cacheKey.mp3');
   final bytes = Uint8List(sizeBytes)..setRange(0, 3, 'ID3'.codeUnits);
   file.writeAsBytesSync(bytes, flush: true);
-  File('${dir.path}/index.json').writeAsStringSync(
-    jsonEncode({
-      cacheKey: {
-        'key': cacheKey,
-        'filePath': file.path,
-        'contentType': 'audio/mpeg',
-        'sizeBytes': sizeBytes,
-        'lastAccessMs': DateTime.now().millisecondsSinceEpoch,
-      },
-    }),
-    flush: true,
+  final now = DateTime.now().millisecondsSinceEpoch;
+  db.upsertAudioCacheEntry(
+    AudioCacheEntryRow(
+      cacheKey: cacheKey,
+      ext: 'mp3',
+      contentType: 'audio/mpeg',
+      filePath: file.path,
+      sizeBytes: sizeBytes,
+      status: 'complete',
+      lastAccessAt: now,
+      createdAt: now,
+    ),
   );
   return file;
 }
@@ -158,13 +160,7 @@ File _seedAudioCacheEntrySync(
   store.upsertDownloadedTrack(
     DownloadedTrackRecord(
       trackKey: buildTrackKey(singleTrack),
-      musicId: singleTrack.musicId,
-      source: singleTrack.source,
-      name: singleTrack.name,
-      singer: singleTrack.singer,
-      albumName: singleTrack.albumName,
-      interval: singleTrack.interval,
-      trackJson: jsonEncode(singleTrack.toJson()),
+      track: singleTrack,
       isSingle: true,
       requestedQuality: '320k',
       actualQuality: '320k',
@@ -172,6 +168,7 @@ File _seedAudioCacheEntrySync(
       audioExt: 'mp3',
       audioSizeBytes: singleAudioBytes.length,
       coverFileKey: 'single_1001.png',
+      coverSizeBytes: _kTinyPng.length,
       coverUrl: 'https://example.com/single.png',
       hasLyric: true,
       singleAddedAt: now,
@@ -183,13 +180,7 @@ File _seedAudioCacheEntrySync(
   store.upsertDownloadedTrack(
     DownloadedTrackRecord(
       trackKey: buildTrackKey(playlistTrack),
-      musicId: playlistTrack.musicId,
-      source: playlistTrack.source,
-      name: playlistTrack.name,
-      singer: playlistTrack.singer,
-      albumName: playlistTrack.albumName,
-      interval: playlistTrack.interval,
-      trackJson: jsonEncode(playlistTrack.toJson()),
+      track: playlistTrack,
       isSingle: false,
       requestedQuality: 'flac',
       actualQuality: 'flac',
@@ -205,11 +196,12 @@ File _seedAudioCacheEntrySync(
   store.upsertCollection(
     DownloadCollectionRecord(
       collectionId: 'online:col_1',
-      kind: 'online',
+      kind: DownloadCollectionKind.online,
       sourceListId: 'col_1',
       sourcePlatform: 'wy',
       name: 'Offline Favorites',
       coverFileKey: 'col_cover.png',
+      coverSizeBytes: _kTinyPng.length,
       coverUrl: 'https://example.com/col.png',
       preferredQuality: 'flac',
       autoSync: false,
@@ -222,7 +214,7 @@ File _seedAudioCacheEntrySync(
         collectionId: 'online:col_1',
         trackKey: buildTrackKey(playlistTrack),
         position: 0,
-        trackJson: jsonEncode(playlistTrack.toJson()),
+        track: playlistTrack,
         status: DownloadTaskStatus.completed,
         addedAt: now,
       ),
@@ -230,7 +222,7 @@ File _seedAudioCacheEntrySync(
   );
 
   // Backdate downloaded lyrics by 60 days (well past the 30-day TTL) to prove
-  // pruneExpiredCache() always exempts type = 'downloaded'.
+  // pruneExpiredCache() always exempts user_lyrics in app.sqlite.
   final sixtyDaysAgo = now - 60 * 24 * 60 * 60 * 1000;
   db.saveDownloadedLyric(
     singleTrack.id,
@@ -246,12 +238,12 @@ File _seedAudioCacheEntrySync(
     interval: playlistTrack.interval,
     lyric: '[00:01.00]Permanent playlist offline lyric',
   );
-  db.rawDb.execute(
-    "UPDATE lyric SET time = ? WHERE type = 'downloaded'",
+  db.appDb.execute(
+    'UPDATE user_lyrics SET updated_at = ?',
     [sixtyDaysAgo],
   );
 
-  // Seed expired and fresh raw lyrics, expired music_url, and expired catalog_snapshot.
+  // Seed expired and fresh cached lyrics, expired music_url_cache, and expired catalog_snapshots.
   db.saveCachedLyric(
     singleTrack,
     LyricData(
@@ -259,13 +251,13 @@ File _seedAudioCacheEntrySync(
       lines: LyricData.parseLrc('[00:01.00]Expired raw lyric'),
     ),
   );
-  db.rawDb.execute(
-    "UPDATE lyric SET time = ? WHERE id = ? AND type = 'raw'",
-    [sixtyDaysAgo, singleTrack.id],
+  db.cacheDb.execute(
+    'UPDATE cached_lyrics SET updated_at = ?, last_access_at = ? WHERE track_key = ?',
+    [sixtyDaysAgo, sixtyDaysAgo, buildTrackKey(singleTrack)],
   );
 
   db.saveCachedLyric(
-    const MusicTrack(
+    MusicTrack(
       id: 'wy_fresh_raw',
       name: 'Fresh Track',
       singer: 'Artist',
@@ -278,16 +270,16 @@ File _seedAudioCacheEntrySync(
     ),
   );
 
-  db.saveCachedMusicUrl('expired_url_key', 'https://example.com/a.mp3', 'src');
-  db.rawDb.execute(
-    'UPDATE music_url SET time = ? WHERE id = ?',
-    [now - 60 * 60 * 1000, 'expired_url_key'],
+  db.saveCachedMusicUrl('wy:expired_url_key_320k', 'https://example.com/a.mp3', 'src');
+  db.cacheDb.execute(
+    'UPDATE music_url_cache SET updated_at = ? WHERE track_key = ?',
+    [now - 60 * 60 * 1000, 'wy:expired_url_key'],
   );
 
   db.saveCatalogSnapshot('expired_snap_key', '{"ok":true}');
-  db.rawDb.execute(
-    'UPDATE catalog_snapshot SET updated_at = ? WHERE snap_key = ?',
-    [now - 48 * 60 * 60 * 1000, 'expired_snap_key'],
+  db.cacheDb.execute(
+    'UPDATE catalog_snapshots SET expires_at = ?, updated_at = ? WHERE snapshot_key = ?',
+    [now - 1000, now - 48 * 60 * 60 * 1000, 'expired_snap_key'],
   );
 
   return (
@@ -301,7 +293,7 @@ File _seedAudioCacheEntrySync(
 }
 
 void main() {
-  const singleTrack = MusicTrack(
+  final singleTrack = MusicTrack(
     id: 'wy_1001',
     name: 'Offline Single',
     singer: 'Single Artist',
@@ -310,7 +302,7 @@ void main() {
     interval: '03:20',
     albumName: 'Single Album',
   );
-  const playlistTrack = MusicTrack(
+  final playlistTrack = MusicTrack(
     id: 'wy_2002',
     name: 'Playlist Only Offline',
     singer: 'Playlist Artist',
@@ -334,6 +326,7 @@ void main() {
       );
       final cacheProxy = AudioCacheProxy(
         cacheDirPath: '${tmpDir.path}/audio_cache',
+        db: db,
       );
       addTearDown(cacheProxy.dispose);
       final probe = NetworkProbeService(useNativeChannel: false);
@@ -404,28 +397,28 @@ void main() {
       expect(cachedFile.existsSync(), isFalse);
 
       expect(
-        db.rawDb.select(
-          "SELECT 1 FROM lyric WHERE id = ? AND type = 'raw'",
-          [singleTrack.id],
+        db.cacheDb.select(
+          'SELECT 1 FROM cached_lyrics WHERE track_key = ?',
+          [buildTrackKey(singleTrack)],
         ),
         isEmpty,
       );
       expect(
-        db.rawDb.select(
-          "SELECT 1 FROM lyric WHERE id = 'wy_fresh_raw' AND type = 'raw'",
+        db.cacheDb.select(
+          "SELECT 1 FROM cached_lyrics WHERE track_key = 'wy:fresh_raw'",
         ),
         hasLength(1),
       );
       expect(
-        db.rawDb.select(
-          'SELECT 1 FROM music_url WHERE id = ?',
-          ['expired_url_key'],
+        db.cacheDb.select(
+          'SELECT 1 FROM music_url_cache WHERE track_key = ?',
+          ['wy:expired_url_key'],
         ),
         isEmpty,
       );
       expect(
-        db.rawDb.select(
-          'SELECT 1 FROM catalog_snapshot WHERE snap_key = ?',
+        db.cacheDb.select(
+          'SELECT 1 FROM catalog_snapshots WHERE snapshot_key = ?',
           ['expired_snap_key'],
         ),
         isEmpty,
@@ -473,8 +466,17 @@ void main() {
         db: db,
         downloadsRootDir: Directory('${tmpDir.path}/downloads'),
       );
+      // Seed 2 KB LRU audio cache in cache.sqlite BEFORE creating AudioCacheProxy so it loads synchronously in FakeAsync.
+      final cacheKey = AudioCacheProxy.cacheKey('wy_cached_lru', '128k');
+      final cachedAudioFile = _seedAudioCacheEntrySync(
+        db,
+        '${tmpDir.path}/audio_cache',
+        cacheKey,
+        sizeBytes: 2048,
+      );
       final cacheProxy = AudioCacheProxy(
         cacheDirPath: '${tmpDir.path}/audio_cache',
+        db: db,
       );
       addTearDown(cacheProxy.dispose);
       final probe = NetworkProbeService(useNativeChannel: false);
@@ -495,13 +497,6 @@ void main() {
       );
       addTearDown(resolver.dispose);
 
-      // Seed 2 KB LRU audio cache + cover cache + 2 unique downloaded tracks (1 single + 1 playlist-only = ~1.5 MB).
-      final cacheKey = AudioCacheProxy.cacheKey('wy_cached_lru', '128k');
-      final cachedAudioFile = _seedAudioCacheEntrySync(
-        '${tmpDir.path}/audio_cache',
-        cacheKey,
-        sizeBytes: 2048,
-      );
       final coverCacheDir = Directory('${tmpDir.path}/libCachedImageData')
         ..createSync(recursive: true);
       final cachedCoverFile = File('${coverCacheDir.path}/cached_cover.bin')
@@ -548,7 +543,7 @@ void main() {
       );
 
       expect(services.downloadService.wifiOnlyEnabled, isFalse);
-      expect(db.getSetting(DownloadService.wifiOnlySettingKey), 'false');
+      expect(db.getBoolSetting(DownloadService.wifiOnlySettingKey), isFalse);
 
       await tester.pumpWidget(
         ProviderScope(
@@ -603,16 +598,16 @@ void main() {
       expect(cacheProxy.totalCacheBytes(), 0);
       expect(cachedAudioFile.existsSync(), isFalse);
       expect(
-        db.rawDb.select(
-          "SELECT 1 FROM lyric WHERE id = ? AND type = 'raw'",
-          [singleTrack.id],
+        db.cacheDb.select(
+          'SELECT 1 FROM cached_lyrics WHERE track_key = ?',
+          [buildTrackKey(singleTrack)],
         ),
         isEmpty,
       );
       expect(
-        db.rawDb.select(
-          'SELECT 1 FROM music_url WHERE id = ?',
-          ['expired_url_key'],
+        db.cacheDb.select(
+          'SELECT 1 FROM music_url_cache WHERE track_key = ?',
+          ['wy:expired_url_key'],
         ),
         isEmpty,
       );
@@ -644,13 +639,13 @@ void main() {
       await tester.tap(wifiSwitch);
       await tester.pumpAndSettle();
       expect(services.downloadService.wifiOnlyEnabled, isTrue);
-      expect(db.getSetting(DownloadService.wifiOnlySettingKey), 'true');
+      expect(db.getBoolSetting(DownloadService.wifiOnlySettingKey), isTrue);
       expect(tester.widget<SwitchListTile>(wifiSwitch).value, isTrue);
 
       await tester.tap(wifiSwitch);
       await tester.pumpAndSettle();
       expect(services.downloadService.wifiOnlyEnabled, isFalse);
-      expect(db.getSetting(DownloadService.wifiOnlySettingKey), 'false');
+      expect(db.getBoolSetting(DownloadService.wifiOnlySettingKey), isFalse);
       expect(tester.widget<SwitchListTile>(wifiSwitch).value, isFalse);
 
       // Tapping independent offline storage row opens DownloadsScreen.
@@ -676,6 +671,7 @@ void main() {
       );
       final cacheProxy = AudioCacheProxy(
         cacheDirPath: '${tmpDir.path}/audio_cache',
+        db: db,
       );
       addTearDown(cacheProxy.dispose);
       final probe = NetworkProbeService(useNativeChannel: false);
@@ -771,11 +767,13 @@ void main() {
             DownloadTaskRecord(
               taskId: 't1',
               trackKey: 'wy:9999',
-              musicId: '9999',
-              source: 'wy',
-              name: 'Downloading Track',
-              singer: 'Artist',
-              trackJson: '{}',
+              track: MusicTrack(
+                id: 'wy:9999',
+                name: 'Downloading Track',
+                singer: 'Artist',
+                source: 'wy',
+                musicId: '9999',
+              ),
               requestedQuality: '320k',
               targetSingle: true,
               targetCollections: const [],

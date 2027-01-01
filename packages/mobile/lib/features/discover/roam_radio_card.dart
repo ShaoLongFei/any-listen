@@ -21,7 +21,6 @@ class RoamRadioCard extends ConsumerWidget {
     final roam = ref.watch(roamControllerProvider);
     final controller = ref.read(roamControllerProvider.notifier);
     final services = ref.watch(mobileServicesProvider);
-    ref.watch(libraryRevisionProvider);
 
     final playerSnap = ref.watch(playerStateProvider).value ?? services.audioHandler.snapshot;
     final isRoamActive = playerSnap.isRoamActive;
@@ -29,7 +28,11 @@ class RoamRadioCard extends ConsumerWidget {
     final isPlaying = playerSnap.isPlaying;
     final currentReason =
         currentTrack != null ? roam.reasonByTrackId[currentTrack.id] : null;
-    final isLoved = currentTrack != null && services.db.isTrackInPlaylist('love', currentTrack.id);
+    final currentTrackKey = currentTrack?.trackKey;
+    final isLoved = currentTrackKey != null &&
+        ref.watch(
+          lovedTrackKeysProvider.select((keys) => keys.contains(currentTrackKey)),
+        );
 
     final upcoming = <({int queueIndex, MusicTrack track})>[];
     if (isRoamActive && playerSnap.currentIndex >= 0) {

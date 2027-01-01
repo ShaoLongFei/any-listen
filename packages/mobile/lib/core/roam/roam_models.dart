@@ -1,6 +1,7 @@
-import 'dart:math';
+import 'package:flutter/foundation.dart';
 
 import '../contracts/generated_constants.dart';
+import '../contracts/track_normalizer.dart';
 import '../models/music_models.dart';
 
 enum RoamMode {
@@ -31,6 +32,139 @@ const List<String> kStarterColdTags = [
   '古风',
   '电子',
 ];
+
+@immutable
+class WySongMapping {
+  const WySongMapping({
+    required this.wySongId,
+    this.wyArtistId,
+  });
+
+  final String wySongId;
+  final String? wyArtistId;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'wySongId': wySongId,
+        if (wyArtistId != null && wyArtistId!.isNotEmpty)
+          'wyArtistId': wyArtistId,
+      };
+
+  static WySongMapping? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final wySongId = raw['wySongId']?.toString() ?? '';
+    if (wySongId.isEmpty) return null;
+    final artistRaw = raw['wyArtistId']?.toString();
+    return WySongMapping(
+      wySongId: wySongId,
+      wyArtistId: (artistRaw != null && artistRaw.isNotEmpty) ? artistRaw : null,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is WySongMapping &&
+          wySongId == other.wySongId &&
+          wyArtistId == other.wyArtistId;
+
+  @override
+  int get hashCode => Object.hash(wySongId, wyArtistId);
+}
+
+@immutable
+class WySimiPlaylist {
+  const WySimiPlaylist({
+    required this.id,
+    required this.name,
+    required this.trackCount,
+  });
+
+  final String id;
+  final String name;
+  final int trackCount;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'id': id,
+        'name': name,
+        'trackCount': trackCount,
+      };
+
+  static WySimiPlaylist? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final id = raw['id']?.toString() ?? '';
+    if (id.isEmpty) return null;
+    final count = raw['trackCount'];
+    return WySimiPlaylist(
+      id: id,
+      name: raw['name']?.toString() ?? '',
+      trackCount: count is num ? count.toInt() : 0,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is WySimiPlaylist &&
+          id == other.id &&
+          name == other.name &&
+          trackCount == other.trackCount;
+
+  @override
+  int get hashCode => Object.hash(id, name, trackCount);
+}
+
+@immutable
+class WyPlaylistTrackIndex {
+  const WyPlaylistTrackIndex({
+    required this.id,
+    required this.name,
+    required this.trackIds,
+    required this.tags,
+  });
+
+  final String id;
+  final String name;
+  final List<String> trackIds;
+  final List<String> tags;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'id': id,
+        'name': name,
+        'trackIds': trackIds,
+        'tags': tags,
+      };
+
+  static WyPlaylistTrackIndex? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final id = raw['id']?.toString() ?? '';
+    final rawTrackIds = raw['trackIds'];
+    final rawTags = raw['tags'];
+    if (id.isEmpty || rawTrackIds is! List || rawTags is! List) return null;
+    return WyPlaylistTrackIndex(
+      id: id,
+      name: raw['name']?.toString() ?? '',
+      trackIds: List<String>.unmodifiable(rawTrackIds.map((e) => e.toString())),
+      tags: List<String>.unmodifiable(rawTags.map((e) => e.toString())),
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is WyPlaylistTrackIndex &&
+          id == other.id &&
+          name == other.name &&
+          listEquals(trackIds, other.trackIds) &&
+          listEquals(tags, other.tags);
+
+  @override
+  int get hashCode => Object.hash(
+        id,
+        name,
+        Object.hashAll(trackIds),
+        Object.hashAll(tags),
+      );
+}
 
 class RoamTrackReason {
   const RoamTrackReason({
@@ -108,100 +242,36 @@ class RoamProfileSummary {
   final List<String> starterTags;
 }
 
-/// Text normalization, fingerprinting, noise filtering, and decay math
-/// ported from `packages/shared/app/modules/roam/normalize.ts`.
+/// Thin facade delegating all normalization primitives to the unified
+/// [TrackNormalizer] contract.
 class RoamNormalize {
   const RoamNormalize._();
 
-  static final RegExp _bracketSuffix = RegExp(
-    r'[\s]*[\(\（\[\【](?:live|现场|伴奏|纯音乐|消音|完整版|正式版|remix|dj|cover|翻唱|女声版|男声版|吉他版|钢琴版|变速|降调|升调|电影.*|电视剧.*|插曲.*|主题曲.*|片尾曲.*|片头曲.*|feat\.?[^)\）\]\】]*)[\)\）\]\】]',
-    caseSensitive: false,
-  );
-  static final RegExp _dashSuffix = RegExp(
-    r'\s*-\s*(?:live|伴奏|dj|remix|cover|翻唱).*$',
-    caseSensitive: false,
-  );
-  static final RegExp _punct = RegExp(r'''[·•・'"`’‘“”\-—_.,!！?？:：;；/\\|&+~～\u2026\s]+''');
-  static final RegExp _artistSplit = RegExp(
-    r'[、/,&；;]+|\s+(?:feat\.?|ft\.?|&|x)\s+',
-    caseSensitive: false,
-  );
-  static final List<RegExp> _noisePatterns = [
-    RegExp(r'(?:^|[\s(\（\[\【\-_])(?:伴奏|纯伴奏|消音|karaoke|instrumental|off\s*vocal)', caseSensitive: false),
-    RegExp(r'(?:^|[\s(\（\[\【\-_])(?:dj版?|串烧|热播dj|车载dj|慢摇|电音dj)', caseSensitive: false),
-    RegExp(r'(?:0\.\d+x|1\.\d+x|倍速|变速|加速版|降速版|sped\s*up|slowed)', caseSensitive: false),
-    RegExp(r'(?:铃声|彩铃|闹铃|高潮版|片段)', caseSensitive: false),
-    RegExp(r'(?:翻唱|cover(?:\s*by)?|翻自|戏腔版)', caseSensitive: false),
-    RegExp(r'(?:吉他谱|教学|简谱|口琴谱|钢琴教学)', caseSensitive: false),
-  ];
+  static String normalizeText(String? input) =>
+      TrackNormalizer.normalizeText(input);
 
-  static String _foldFullwidth(String input) {
-    final buf = StringBuffer();
-    for (final rune in input.runes) {
-      if (rune >= 0xFF01 && rune <= 0xFF5E) {
-        buf.writeCharCode(rune - 0xFEE0);
-      } else if (rune == 0x3000) {
-        buf.writeCharCode(0x0020);
-      } else {
-        buf.writeCharCode(rune);
-      }
-    }
-    return buf.toString();
-  }
+  static String normalizeTitle(String? name) =>
+      TrackNormalizer.normalizeTitle(name);
 
-  static String normalizeText(String? input) {
-    if (input == null || input.isEmpty) return '';
-    return _foldFullwidth(input).toLowerCase().replaceAll(_punct, '').trim();
-  }
+  static List<String> splitArtists(String? singer) =>
+      TrackNormalizer.splitArtists(singer);
 
-  static String normalizeTitle(String? name) {
-    if (name == null || name.isEmpty) return '';
-    final stripped =
-        _foldFullwidth(name).replaceAll(_bracketSuffix, '').replaceAll(_dashSuffix, '');
-    final norm = normalizeText(stripped);
-    return norm.isNotEmpty ? norm : normalizeText(name);
-  }
-
-  static List<String> splitArtists(String? singer) {
-    if (singer == null || singer.isEmpty) return const [];
-    return singer.split(_artistSplit).map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
-  }
-
-  static String primaryArtist(String? singer) {
-    final parts = splitArtists(singer);
-    return normalizeText(parts.isNotEmpty ? parts.first : (singer ?? ''));
-  }
+  static String primaryArtist(String? singer) =>
+      TrackNormalizer.primaryArtist(singer);
 
   static String trackFingerprint(String? name, String? singer) =>
-      '${normalizeTitle(name)}|${primaryArtist(singer)}';
+      TrackNormalizer.trackFingerprint(name, singer);
 
-  static bool isNoiseTrack(String? name, [List<String> seedNames = const []]) {
-    if (name == null || name.isEmpty) return true;
-    final lower = _foldFullwidth(name).toLowerCase();
-    final seedsLower = seedNames.map((s) => _foldFullwidth(s).toLowerCase()).toList();
-    for (final re in _noisePatterns) {
-      if (!re.hasMatch(lower)) continue;
-      if (seedsLower.any(re.hasMatch)) continue;
-      return true;
-    }
-    return false;
-  }
+  static bool isNoiseTrack(String? name, [List<String> seedNames = const []]) =>
+      TrackNormalizer.isNoiseTrack(name, seedNames);
 
   static double decayWeight(
     int tsMs,
     int nowMs, {
     double halfLifeDays = ContractConstants.roamDecayDefaultHalfLifeDays + 0.0,
-  }) {
-    if (tsMs <= 0) return ContractConstants.roamDecayFallbackWeight;
-    final ageDays = max(0.0, (nowMs - tsMs) / (24 * 60 * 60 * 1000));
-    return exp((-ln2 * ageDays) / halfLifeDays);
-  }
+  }) =>
+      TrackNormalizer.decayWeight(tsMs, nowMs, halfLifeDays: halfLifeDays);
 
-  static String? formatDurationMs(num? ms) {
-    if (ms == null || ms <= 0) return null;
-    final totalSec = (ms / 1000).round();
-    final mins = totalSec ~/ 60;
-    final secs = totalSec % 60;
-    return '${mins.toString().padLeft(2, '0')}:${secs.toString().padLeft(2, '0')}';
-  }
+  static String? formatDurationMs(num? ms) =>
+      TrackNormalizer.formatDurationMs(ms);
 }
