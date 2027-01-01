@@ -1,22 +1,22 @@
 {
-  "updatedAt": "2027-01-01T04:16:54.182Z",
-  "commit": "b59003c8433bdecfd028fb07dffe42273ca8b7fb",
+  "updatedAt": "2027-01-01T08:01:58.108Z",
+  "commit": "4603a399fd604361410abf32a58e5ddc054306bd",
   "total": {
-    "files": 279,
+    "files": 284,
     "lines": {
-      "hit": 34538,
-      "found": 46917,
-      "pct": 73.62
+      "hit": 34832,
+      "found": 47249,
+      "pct": 73.72
     },
     "functions": {
-      "hit": 1489,
-      "found": 2663,
-      "pct": 55.91
+      "hit": 1523,
+      "found": 2709,
+      "pct": 56.22
     },
     "branches": {
-      "hit": 4437,
-      "found": 5736,
-      "pct": 77.35
+      "hit": 4511,
+      "found": 5836,
+      "pct": 77.3
     },
     "packages": {
       "packages/desktop": {
@@ -38,17 +38,17 @@
       "packages/shared/app": {
         "files": 93,
         "lines": {
-          "hit": 10851,
-          "found": 16208,
-          "pct": 66.95
+          "hit": 10867,
+          "found": 16180,
+          "pct": 67.16
         }
       },
       "packages/shared/common": {
         "files": 10,
         "lines": {
-          "hit": 1573,
+          "hit": 1575,
           "found": 1852,
-          "pct": 84.94
+          "pct": 85.04
         }
       },
       "packages/shared/contracts": {
@@ -68,11 +68,11 @@
         }
       },
       "packages/shared/nodejs": {
-        "files": 5,
+        "files": 6,
         "lines": {
-          "hit": 498,
-          "found": 888,
-          "pct": 56.08
+          "hit": 896,
+          "found": 1375,
+          "pct": 65.16
         }
       },
       "packages/shared/scripts": {
@@ -108,31 +108,31 @@
         }
       },
       "packages/web-server": {
-        "files": 10,
+        "files": 14,
         "lines": {
-          "hit": 2176,
-          "found": 2562,
-          "pct": 84.93
+          "hit": 2054,
+          "found": 2435,
+          "pct": 84.35
         }
       }
     }
   },
   "node": {
-    "files": 189,
+    "files": 194,
     "lines": {
-      "hit": 22102,
-      "found": 29763,
-      "pct": 74.26
+      "hit": 22396,
+      "found": 30095,
+      "pct": 74.42
     },
     "functions": {
-      "hit": 1489,
-      "found": 2663,
-      "pct": 55.91
+      "hit": 1523,
+      "found": 2709,
+      "pct": 56.22
     },
     "branches": {
-      "hit": 4437,
-      "found": 5736,
-      "pct": 77.35
+      "hit": 4511,
+      "found": 5836,
+      "pct": 77.3
     },
     "packages": {
       "packages/desktop": {
@@ -146,17 +146,17 @@
       "packages/shared/app": {
         "files": 93,
         "lines": {
-          "hit": 10851,
-          "found": 16208,
-          "pct": 66.95
+          "hit": 10867,
+          "found": 16180,
+          "pct": 67.16
         }
       },
       "packages/shared/common": {
         "files": 10,
         "lines": {
-          "hit": 1573,
+          "hit": 1575,
           "found": 1852,
-          "pct": 84.94
+          "pct": 85.04
         }
       },
       "packages/shared/contracts": {
@@ -176,11 +176,11 @@
         }
       },
       "packages/shared/nodejs": {
-        "files": 5,
+        "files": 6,
         "lines": {
-          "hit": 498,
-          "found": 888,
-          "pct": 56.08
+          "hit": 896,
+          "found": 1375,
+          "pct": 65.16
         }
       },
       "packages/shared/scripts": {
@@ -216,11 +216,11 @@
         }
       },
       "packages/web-server": {
-        "files": 10,
+        "files": 14,
         "lines": {
-          "hit": 2176,
-          "found": 2562,
-          "pct": 84.93
+          "hit": 2054,
+          "found": 2435,
+          "pct": 84.35
         }
       }
     }
