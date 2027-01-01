@@ -1,0 +1,5 @@
+# Fail fast on deadlocked FakeAsync / async tests instead of waiting 10 minutes.
+# Works together with `test/flutter_test_config.dart`, which sets
+# `TestWidgetsFlutterBinding.defaultTestTimeout = Timeout.factor(1)` so both
+# this default and CLI `flutter test --timeout=...` apply to `testWidgets`.
+timeout: 30s

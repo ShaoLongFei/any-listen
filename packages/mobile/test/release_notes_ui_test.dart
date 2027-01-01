@@ -19,6 +19,8 @@ import 'package:koda_mobile/theme/skin_registry.dart';
 import 'package:koda_mobile/theme/skin_theme_builder.dart';
 import 'package:path/path.dart' as p;
 
+import 'helpers/fake_dio_adapter.dart';
+
 class _TestInstaller implements AppUpdateInstaller {
   final List<String> installed = [];
 
@@ -39,22 +41,6 @@ class _TestInstaller implements AppUpdateInstaller {
 
   @override
   Future<int?> getFreeDiskBytes(String dirPath) async => 1024 * 1024 * 1024;
-}
-
-class _TestDioAdapter implements HttpClientAdapter {
-  _TestDioAdapter(this._onFetch);
-  final Future<ResponseBody> Function(RequestOptions options) _onFetch;
-
-  @override
-  Future<ResponseBody> fetch(
-    RequestOptions options,
-    Stream<Uint8List>? requestStream,
-    Future<void>? cancelFuture,
-  ) =>
-      _onFetch(options);
-
-  @override
-  void close({bool force = false}) {}
 }
 
 CrashBuildInfo _testBuildInfo() => const CrashBuildInfo(
@@ -129,30 +115,29 @@ void main() {
       (tester) async {
     final apk = Uint8List.fromList(List<int>.generate(1024, (i) => i & 0xff));
     final sha = crypto.sha256.convert(apk).toString();
-    final dio = Dio()
-      ..httpClientAdapter = _TestDioAdapter((options) async {
-        if (options.path.endsWith('/latest.json')) {
-          return ResponseBody.fromString(
-            jsonEncode({
-              'schemaVersion': 1,
-              'versionName': '1.4.0',
-              'versionCode': 140,
-              'releaseNotes': '极光皮肤与自动更新上线\n\n- **极光夜幕**：全新双极光主题\n- **自动更新**：后台静默下载',
-              'publishedAt': '2027-01-02T08:00:00Z',
-              'apk': {
-                'url':
-                    'https://shaolongfei.oss-cn-beijing.aliyuncs.com/koda-releases/android/koda-v1.4.0-b140-arm64.apk',
-                'sha256': sha,
-                'sizeBytes': apk.length,
-              },
-            }),
-            200,
-          );
-        }
-        return ResponseBody.fromBytes(apk, 200, headers: {
-          Headers.contentLengthHeader: ['${apk.length}'],
-        });
+    final dio = FakeTestDio((options) async {
+      if (options.path.endsWith('/latest.json')) {
+        return fakeJsonResponse(
+          {
+            'schemaVersion': 1,
+            'versionName': '1.4.0',
+            'versionCode': 140,
+            'releaseNotes': '极光皮肤与自动更新上线\n\n- **极光夜幕**：全新双极光主题\n- **自动更新**：后台静默下载',
+            'publishedAt': '2027-01-02T08:00:00Z',
+            'apk': {
+              'url':
+                  'https://shaolongfei.oss-cn-beijing.aliyuncs.com/koda-releases/android/koda-v1.4.0-b140-arm64.apk',
+              'sha256': sha,
+              'sizeBytes': apk.length,
+            },
+          },
+          200,
+        );
+      }
+      return fakeBytesResponse(apk, 200, headers: {
+        Headers.contentLengthHeader: ['${apk.length}'],
       });
+    });
 
     final svc = AppUpdateService(
       db: db,
@@ -190,8 +175,9 @@ void main() {
     expect(find.byKey(const Key('app_update_preview_notes_btn')), findsNothing);
     expect(find.byKey(const Key('app_update_version_history_tile')), findsOneWidget);
 
-    // Discover newer version silently (autoDownload is off -> stage.available)
-    await tester.runAsync(() => svc.runSilentCheckIfNeeded(force: true));
+    // Discover newer version silently (autoDownload is off -> stage.available).
+    // Safe to await directly inside FakeAsync thanks to FakeTestDio!
+    await svc.runSilentCheckIfNeeded(force: true);
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('app_update_preview_notes_btn')), findsOneWidget);
@@ -210,13 +196,12 @@ void main() {
       'VersionHistoryPage renders bundled timeline immediately, marks current version, and refreshes from OSS',
       (tester) async {
     final remoteCompleter = Completer<ResponseBody>();
-    final dio = Dio()
-      ..httpClientAdapter = _TestDioAdapter((options) {
-        if (options.path.endsWith('/changelog.json')) {
-          return remoteCompleter.future;
-        }
-        return Future.value(ResponseBody.fromString('{}', 404));
-      });
+    final dio = FakeTestDio((options) {
+      if (options.path.endsWith('/changelog.json')) {
+        return remoteCompleter.future;
+      }
+      return Future.value(fakeJsonResponse({}, 404));
+    });
 
     final svc = AppUpdateService(
       db: db,
@@ -264,8 +249,8 @@ void main() {
 
     // Remote OSS returns newer v1.4.0 entry
     remoteCompleter.complete(
-      ResponseBody.fromString(
-        jsonEncode({
+      fakeJsonResponse(
+        {
           'schemaVersion': 1,
           'entries': [
             {
@@ -281,12 +266,9 @@ void main() {
               'highlights': ['**离线下载**：断网也能听'],
             },
           ],
-        }),
+        },
         200,
       ),
-    );
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 20)),
     );
     await tester.pumpAndSettle();
 
@@ -304,10 +286,7 @@ void main() {
       tester.view.resetDevicePixelRatio();
     });
 
-    final dio = Dio()
-      ..httpClientAdapter = _TestDioAdapter(
-        (_) async => ResponseBody.fromString('{}', 404),
-      );
+    final dio = FakeTestDio((_) async => fakeJsonResponse({}, 404));
 
     final svc = AppUpdateService(
       db: db,
@@ -343,9 +322,6 @@ void main() {
           ),
         ),
       ),
-    );
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 20)),
     );
     await tester.pumpAndSettle();
 

@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -18,6 +17,8 @@ import 'package:koda_mobile/features/settings/app_update_dialogs.dart';
 import 'package:koda_mobile/theme/skin_registry.dart';
 import 'package:koda_mobile/theme/skin_theme_builder.dart';
 import 'package:path/path.dart' as p;
+
+import 'helpers/fake_dio_adapter.dart';
 
 class _UiFakeInstaller implements AppUpdateInstaller {
   bool canInstall = true;
@@ -47,23 +48,6 @@ class _UiFakeInstaller implements AppUpdateInstaller {
 
   @override
   Future<int?> getFreeDiskBytes(String dirPath) async => 1024 * 1024 * 1024;
-}
-
-class _MockDioAdapter implements HttpClientAdapter {
-  _MockDioAdapter(this._onFetch);
-
-  final Future<ResponseBody> Function(RequestOptions options) _onFetch;
-
-  @override
-  Future<ResponseBody> fetch(
-    RequestOptions options,
-    Stream<Uint8List>? requestStream,
-    Future<void>? cancelFuture,
-  ) =>
-      _onFetch(options);
-
-  @override
-  void close({bool force = false}) {}
 }
 
 CrashBuildInfo _uiBuildInfo() => const CrashBuildInfo(
@@ -105,7 +89,7 @@ void main() {
   AppUpdateService makeService(
     Future<ResponseBody> Function(RequestOptions options) onFetch,
   ) {
-    final dio = Dio()..httpClientAdapter = _MockDioAdapter(onFetch);
+    final dio = FakeTestDio(onFetch);
     return AppUpdateService(
       db: db,
       updatesDir: Directory(p.join(tempDir.path, 'updates')),
@@ -129,8 +113,8 @@ void main() {
 
     final svc = makeService((options) async {
       if (options.path.endsWith('/latest.json')) {
-        return ResponseBody.fromString(
-          jsonEncode({
+        return fakeJsonResponse(
+          {
             'schemaVersion': 1,
             'versionName': '1.4.0',
             'versionCode': 140,
@@ -142,11 +126,8 @@ void main() {
               'sha256': sha,
               'sizeBytes': apk.length,
             },
-          }),
-          200,
-          headers: {
-            Headers.contentTypeHeader: ['application/json'],
           },
+          200,
         );
       }
       return ResponseBody(
@@ -157,8 +138,8 @@ void main() {
         },
       );
     });
-    addTearDown(() async {
-      if (!streamController.isClosed) await streamController.close();
+    addTearDown(() {
+      if (!streamController.isClosed) unawaited(streamController.close());
       svc.dispose();
     });
 
@@ -192,14 +173,15 @@ void main() {
     expect(outsideTaps, 1);
 
     // Finish download and verify direct install without asking confirmation dialog!
+    // Never `await streamController.close()` inside FakeAsync before the OS file
+    // writer finishes draining the stream, or `close()` waits for `onDone`.
     streamController.add(apk.sublist(apk.length ~/ 2));
-    await streamController.close();
-    for (var i = 0; i < 25 && installer.installed.isEmpty; i++) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 25)),
-      );
-      await tester.pump(const Duration(milliseconds: 20));
-    }
+    unawaited(streamController.close());
+    await pumpUntil(
+      tester,
+      () => installer.installed.isNotEmpty,
+      reason: 'Expected manual download to finish SHA-256 verification and invoke installer',
+    );
 
     expect(find.byType(AlertDialog), findsNothing);
     expect(installer.installed.length, 1);
@@ -211,8 +193,8 @@ void main() {
     final sha = crypto.sha256.convert(apk).toString();
     final svc = makeService((options) async {
       if (options.path.endsWith('/latest.json')) {
-        return ResponseBody.fromString(
-          jsonEncode({
+        return fakeJsonResponse(
+          {
             'schemaVersion': 1,
             'versionName': '1.4.0',
             'versionCode': 140,
@@ -224,7 +206,7 @@ void main() {
               'sha256': sha,
               'sizeBytes': apk.length,
             },
-          }),
+          },
           200,
         );
       }
@@ -241,13 +223,11 @@ void main() {
     );
 
     await tester.tap(find.text('检查更新'));
-    for (var i = 0; i < 6; i++) {
-      await tester.pump(const Duration(milliseconds: 20));
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 10)),
-      );
-    }
-    await tester.pump();
+    await pumpUntil(
+      tester,
+      () => find.text('重试').evaluate().isNotEmpty,
+      reason: 'Expected inline retry button after terminal manual download failure',
+    );
 
     expect(find.byType(AlertDialog), findsNothing);
     expect(find.text('重试'), findsOneWidget);
@@ -259,7 +239,7 @@ void main() {
   });
 
   testWidgets('auto silent download toggle persists setting', (tester) async {
-    final svc = makeService((_) async => ResponseBody.fromString('{}', 200));
+    final svc = makeService((_) async => fakeJsonResponse({}, 200));
     addTearDown(svc.dispose);
 
     await tester.pumpWidget(
