@@ -21,10 +21,18 @@ export interface AccountKvStoreOptions {
   getDb: () => AccountKvDbBridge | null
 }
 
+type BoundMutation = { type: 'set'; value: unknown } | { type: 'delete' }
+
 /**
  * Synchronous-read, SQLite-backed `account_kv` store for a single `(accountId, namespace)` pair.
  * Hydrates from `app.db`'s `account_kv` table once `dbService` is online and persists every mutation
  * directly to `account_kv` inside the bound account context.
+ *
+ * Guarantees:
+ * - Concurrent `hydrate()` calls share a single in-flight promise (`hydratePromise`).
+ * - Persisted rows in `app.db` are never clobbered by unhydrated pre-bind default writes.
+ * - DB writes are serialized per store (`writeChain`) and tracked via `isBusy()` so LRU caches
+ *   never evict a store while hydration or persistence is in flight.
  */
 export class AccountKvStore implements KvStoreLike {
   private store: Record<string, unknown>
@@ -33,6 +41,10 @@ export class AccountKvStore implements KvStoreLike {
   private readonly getDb: () => AccountKvDbBridge | null
   private dirty = false
   private hydrated = false
+  private hydratePromise: Promise<void> | null = null
+  private writeChain: Promise<void> = Promise.resolve()
+  private pendingWrites = 0
+  private readonly boundMutations = new Map<string, BoundMutation>()
 
   constructor(options: AccountKvStoreOptions) {
     this.namespace = options.namespace
@@ -41,22 +53,89 @@ export class AccountKvStore implements KvStoreLike {
     this.store = options.initialData ? { ...options.initialData } : {}
   }
 
-  async hydrate(): Promise<void> {
+  private enqueueWrite(label: string, op: (db: AccountKvDbBridge) => Promise<void>): void {
     const db = this.getDb()
     if (!db) return
-    const rows = await this.runInAccount(() => db.kvGetNamespace(this.namespace))
-    if (Object.keys(rows).length > 0) {
-      // Merge DB state while preserving any writes made before hydration completed.
-      this.store = this.dirty ? { ...rows, ...this.store } : { ...rows }
-    } else if (this.dirty || Object.keys(this.store).length > 0) {
-      await this.runInAccount(() => db.kvReplaceNamespace(this.namespace, this.store))
-    }
-    this.hydrated = true
-    this.dirty = false
+    this.pendingWrites++
+    this.writeChain = this.writeChain
+      .then(async () => {
+        try {
+          await this.runInAccount(() => op(db))
+        } catch (err) {
+          console.error(`[account_kv] ${label} failed:`, err)
+        } finally {
+          this.pendingWrites--
+        }
+      })
+  }
+
+  async hydrate(force = false): Promise<void> {
+    if (this.hydrated && !force) return
+    if (this.hydratePromise) return this.hydratePromise
+    const db = this.getDb()
+    if (!db) return
+
+    this.hydratePromise = (async () => {
+      try {
+        const rows = await this.runInAccount(() => db.kvGetNamespace(this.namespace))
+        const hasPersistedRows = Object.keys(rows).length > 0
+        if (hasPersistedRows) {
+          // Persisted DB rows always win over unhydrated pre-bind defaults.
+          // Only explicit key-level mutations issued after DB bind are replayed on top.
+          const merged: Record<string, unknown> = { ...rows }
+          for (const [k, mut] of this.boundMutations) {
+            if (mut.type === 'set') {
+              merged[k] = mut.value
+            } else {
+              // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
+              delete merged[k]
+            }
+          }
+          this.store = merged
+          if (this.boundMutations.size > 0) {
+            const mutations = [...this.boundMutations.entries()]
+            for (const [k, mut] of mutations) {
+              if (mut.type === 'set') {
+                this.enqueueWrite(`set(${this.namespace}, ${k})`, (activeDb) =>
+                  activeDb.kvSet(this.namespace, k, mut.value)
+                )
+              } else {
+                this.enqueueWrite(`delete(${this.namespace}, ${k})`, (activeDb) =>
+                  activeDb.kvDelete(this.namespace, k)
+                )
+              }
+            }
+          }
+        } else if (this.dirty && Object.keys(this.store).length > 0) {
+          const snapshot = { ...this.store }
+          this.enqueueWrite(`replaceNamespace(${this.namespace})`, (activeDb) =>
+            activeDb.kvReplaceNamespace(this.namespace, snapshot)
+          )
+        }
+        this.hydrated = true
+        this.dirty = false
+        this.boundMutations.clear()
+      } finally {
+        this.hydratePromise = null
+      }
+    })()
+
+    return this.hydratePromise
   }
 
   isHydrated(): boolean {
     return this.hydrated
+  }
+
+  isBusy(): boolean {
+    return this.hydratePromise !== null || this.pendingWrites > 0
+  }
+
+  async flush(): Promise<void> {
+    if (this.hydratePromise) {
+      await this.hydratePromise
+    }
+    await this.writeChain
   }
 
   get<V>(key: string): V | null {
@@ -76,9 +155,16 @@ export class AccountKvStore implements KvStoreLike {
     this.dirty = true
     const db = this.getDb()
     if (!db) return
-    void this.runInAccount(() => db.kvSet(this.namespace, key, value)).catch((err) => {
-      console.error(`[account_kv] set(${this.namespace}, ${key}) failed:`, err)
-    })
+    if (!this.hydrated) {
+      this.boundMutations.set(key, { type: 'set', value })
+      void this.hydrate().catch((err) => {
+        console.error(`[account_kv] hydrate(${this.namespace}) failed:`, err)
+      })
+      return
+    }
+    this.enqueueWrite(`set(${this.namespace}, ${key})`, (activeDb) =>
+      activeDb.kvSet(this.namespace, key, value)
+    )
   }
 
   delete(key: string): void {
@@ -87,9 +173,16 @@ export class AccountKvStore implements KvStoreLike {
     this.dirty = true
     const db = this.getDb()
     if (!db) return
-    void this.runInAccount(() => db.kvDelete(this.namespace, key)).catch((err) => {
-      console.error(`[account_kv] delete(${this.namespace}, ${key}) failed:`, err)
-    })
+    if (!this.hydrated) {
+      this.boundMutations.set(key, { type: 'delete' })
+      void this.hydrate().catch((err) => {
+        console.error(`[account_kv] hydrate(${this.namespace}) failed:`, err)
+      })
+      return
+    }
+    this.enqueueWrite(`delete(${this.namespace}, ${key})`, (activeDb) =>
+      activeDb.kvDelete(this.namespace, key)
+    )
   }
 
   override(value: object): void {
@@ -97,9 +190,14 @@ export class AccountKvStore implements KvStoreLike {
     this.dirty = true
     const db = this.getDb()
     if (!db) return
+    if (!this.hydrated) {
+      // Do not clobber persisted rows before hydration completes; if the DB turns out to be
+      // empty when hydrate() runs, `this.dirty` will persist this snapshot cleanly.
+      return
+    }
     const snapshot = { ...this.store }
-    void this.runInAccount(() => db.kvReplaceNamespace(this.namespace, snapshot)).catch((err) => {
-      console.error(`[account_kv] replaceNamespace(${this.namespace}) failed:`, err)
-    })
+    this.enqueueWrite(`replaceNamespace(${this.namespace})`, (activeDb) =>
+      activeDb.kvReplaceNamespace(this.namespace, snapshot)
+    )
   }
 }

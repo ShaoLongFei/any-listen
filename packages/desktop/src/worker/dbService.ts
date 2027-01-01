@@ -18,7 +18,7 @@ const initServices = async (dataPath: string) => {
     dataPath,
     nativeBindingPath,
     appState.machineId,
-    appState.appSetting['backup.backupPath'],
+    undefined,
     appState.cacheDataPath
   )
   if (dbFileExists === null) {
@@ -36,7 +36,7 @@ const initServices = async (dataPath: string) => {
       dataPath,
       nativeBindingPath,
       appState.machineId,
-      appState.appSetting['backup.backupPath'],
+      undefined,
       appState.cacheDataPath
     )
   }

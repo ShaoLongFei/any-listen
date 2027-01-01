@@ -1,6 +1,6 @@
 import { app, dialog } from 'electron'
 
-import { appState, initAppEnv, sendInitedEvent } from '@/app'
+import { appState, initAppEnv, initAppSettings, sendInitedEvent } from '@/app'
 
 import './shared/error'
 import './shared/log'
@@ -20,8 +20,9 @@ const handleInited = () => {
 const init = async () => {
   console.log('init')
   await initAppEnv()
-  await initI18n()
   await startCommonWorkers(appState.dataPath)
+  await initAppSettings()
+  await initI18n()
   void startExtensionServiceWorker()
   void initModules()
     .then(handleInited)

@@ -61,7 +61,7 @@ export const runBackupOnce = async (db: Database.Database, trigger: BackupTrigge
         if (latestHash == tempHash) {
           await removeFileIfExists(tempPath)
           if (isDailyBackup) saveMetadataLastBackupTime(Date.now())
-          lastBackedUpToken = getAppDbChangeToken()
+          lastBackedUpToken = currentToken
           return false
         }
       }
@@ -74,7 +74,7 @@ export const runBackupOnce = async (db: Database.Database, trigger: BackupTrigge
       } else {
         await pruneEventBackups(info.dir, info.prefix)
       }
-      lastBackedUpToken = getAppDbChangeToken()
+      lastBackedUpToken = currentToken
       return true
     } catch (error) {
       console.error('[dbService] backup failed', trigger, error)

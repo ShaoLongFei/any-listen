@@ -3,6 +3,7 @@ import { createMessage2Call } from 'message2call'
 
 import { webHostAdapter } from '@/app/hostAdapter'
 import { runWithAccountContext } from '@/app/shared/accountContext'
+import { ensureAccountStoresHydrated, isAccountStoresHydrated } from '@/app/shared/store'
 import { sharedHostModules } from '@/app/sharedHostModules'
 import { socketEvent } from '@/modules/ipc/event'
 import type { ServerSocketWinMain } from '@/modules/ipc/websocket'
@@ -73,12 +74,58 @@ export const init = () => {
     socket.remoteQueueDownload = msg2call.createRemoteGroup('download', { queue: true, timeout: 0 })
     socket.remoteQueueExtension = msg2call.createRemoteGroup('extension_q', { queue: true, timeout: 0 })
     socket.remoteExtension = msg2call.createRemoteGroup('extension', { timeout: 60_000 })
-    socket.onMessage = (message) => {
+    let closed = false
+    let messageQueue: string[] = []
+    let draining = false
+
+    const dispatchMessage = (message: string) => {
+      if (closed) return
       runWithAccountContext(socket.keyInfo.accountId, () => {
         msg2call.message(message)
       })
     }
+
+    const drainQueue = () => {
+      if (draining || closed) return
+      draining = true
+      void ensureAccountStoresHydrated(socket.keyInfo.accountId)
+        .catch((err) => {
+          appLog.error('hydrateAccountStores error:', err)
+        })
+        .finally(() => {
+          draining = false
+          if (closed) {
+            messageQueue = []
+            return
+          }
+          while (messageQueue.length > 0) {
+            if (!isAccountStoresHydrated(socket.keyInfo.accountId)) {
+              drainQueue()
+              return
+            }
+            const next = messageQueue.shift()
+            if (next !== undefined) dispatchMessage(next)
+          }
+        })
+    }
+
+    // Begin hydrating all account-scoped KV stores immediately on socket connect.
+    void ensureAccountStoresHydrated(socket.keyInfo.accountId).catch((err) => {
+      appLog.error('prefetch hydrateAccountStores error:', err)
+    })
+
+    socket.onMessage = (message) => {
+      if (closed) return
+      if (messageQueue.length === 0 && !draining && isAccountStoresHydrated(socket.keyInfo.accountId)) {
+        dispatchMessage(message)
+        return
+      }
+      messageQueue.push(message)
+      drainQueue()
+    }
     socket.onClose(() => {
+      closed = true
+      messageQueue = []
       msg2call.destroy()
     })
   })

@@ -7,7 +7,7 @@ import { parseEnvParams } from '@koda/nodejs/env'
 
 import { setProxyByHost } from '@/app/shared/request'
 import { getCurrentAccountId, runWithAccountContext } from '@/app/shared/accountContext'
-import { hydrateAccountStores } from '@/app/shared/store'
+import { ensureAccountStoresHydrated } from '@/app/shared/store'
 import { socketEvent } from '@/modules/ipc/event'
 import { logger } from '@/shared/log4js'
 import { checkAndCreateDir, removePath } from '@/shared/utils'
@@ -79,7 +79,7 @@ const listenerAppEvent = () => {
   })
   socketEvent.on('new_socket_inited', (socket) => {
     setImmediate(() => {
-      void hydrateAccountStores(socket.keyInfo.accountId).finally(() => {
+      void ensureAccountStoresHydrated(socket.keyInfo.accountId).finally(() => {
         runWithAccountContext(socket.keyInfo.accountId, () => {
           appEvent.clientConnected(socket)
         })
@@ -100,10 +100,7 @@ export const initAppEnv = async () => {
   setDBAccountResolver(getCurrentAccountId)
   initState()
   await setUserDataPath()
-  ;[appState.machineId, appState.appSetting] = await Promise.all([
-    initDeviceId(appState.dataPath),
-    initAppSetting().then((res) => res.setting),
-  ])
+  appState.machineId = await initDeviceId(appState.dataPath)
   listenerAppEvent()
   initCommon({
     getSettings: () => getAppSetting(),
@@ -115,6 +112,10 @@ export const initAppEnv = async () => {
     translate: (key, val) => i18n.t(key, val),
     logger,
   })
+}
+
+export const initAppSettings = async () => {
+  appState.appSetting = (await initAppSetting()).setting
 }
 
 /**

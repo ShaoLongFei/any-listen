@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import fs from 'node:fs'
 import path from 'node:path'
 
-import { LIST_IDS } from '@koda/common/constants'
+import { LIST_IDS, STORE_NAMES } from '@koda/common/constants'
 import { getDefaultAutoBackupPath, removeDB } from '@koda/nodejs/tools'
 import Database from 'better-sqlite3'
 
@@ -409,6 +409,22 @@ export const backupDB = async (dataPath: string, nativeBindingPath: string, back
   await removeDB(dataPath)
 }
 
+const readPersistedBackupPath = (database: Database.Database): string => {
+  try {
+    const row = prepareCached<[string, string, string], { value_json: string }>(
+      database,
+      `SELECT "value_json" FROM "account_kv"
+       WHERE "account_id" = ? AND "namespace" = ? AND "key" = ?`
+    ).get(DEFAULT_ACCOUNT_ID, STORE_NAMES.APP_SETTINGS, 'setting')
+    if (!row) return ''
+    const parsed = JSON.parse(row.value_json) as Record<string, unknown> | null
+    const configured = parsed?.['backup.backupPath']
+    return typeof configured === 'string' ? configured.trim() : ''
+  } catch {
+    return ''
+  }
+}
+
 export const init = async (
   dataPath: string,
   nativeBindingPath: string,
@@ -430,7 +446,8 @@ export const init = async (
   cacheDb = openCacheDatabase(cacheDbPath, nativeBinding)
   appWriteGeneration = 0
 
-  initBackupPath(getDefaultAutoBackupPath(dataPath), backupPath || '')
+  const effectiveBackupPath = backupPath?.trim() || readPersistedBackupPath(appDb)
+  initBackupPath(getDefaultAutoBackupPath(dataPath), effectiveBackupPath)
   await initBackupTask(appDb)
   pruneExpiredCache(cacheDb)
 

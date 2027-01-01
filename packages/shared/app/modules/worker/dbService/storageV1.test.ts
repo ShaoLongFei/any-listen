@@ -92,6 +92,7 @@ const db = dbMod.exports as {
   removeUserLists: (ids: string[]) => void
   musicsAdd: (listId: string, musicInfos: Koda.Music.MusicInfo[], loc: Koda.AddMusicLocationType) => void
   musicsRemove: (listId: string, ids: string[]) => void
+  musicsMove: (fromId: string, toId: string, musicInfos: Koda.Music.MusicInfo[], loc: Koda.AddMusicLocationType) => void
   musicsPositionUpdate: (listId: string, pos: number, ids: string[]) => void
   getListMusics: (listId: string) => Koda.Music.MusicInfo[]
   getListMusicsByIds: (listId: string, ids: string[]) => Koda.Music.MusicInfo[]
@@ -562,7 +563,8 @@ test('Wave 2 v1 storage: P0 fixes (playListUpdate persistence, user_lyrics 4-col
   })
   assert.equal(reloadedRoamCache.getWyMapping('fp-test')?.wySongId, '9999')
 
-  // 9. BackupTask skips unchanged app.db backups via change token and backs up after mutation
+  // 9. BackupTask skips unchanged app.db backups via change token, backs up after mutation,
+  // and does NOT swallow concurrent writes occurring while db.backup() is running
   db.resetBackupTaskState()
   const firstBackup = await db.runBackupOnce(db.getDB(), 'event')
   assert.equal(firstBackup, true)
@@ -572,4 +574,197 @@ test('Wave 2 v1 storage: P0 fixes (playListUpdate persistence, user_lyrics 4-col
   db.kvSet('ui', 'lastBanner', 'hello-v1')
   const secondBackup = await db.runBackupOnce(db.getDB(), 'event')
   assert.equal(secondBackup, true)
+
+  // Concurrent write during async db.backup() must trigger a follow-up backup instead of being skipped
+  db.kvSet('ui', 'lastBanner', 'before-concurrent')
+  const realDb = db.getDB() as unknown as { name: string; backup: (dest: string) => Promise<unknown> }
+  const wrappedDb = {
+    name: realDb.name,
+    backup: async (dest: string) => {
+      const result = await realDb.backup(dest)
+      // Simulate a concurrent write landing after snapshot started
+      db.kvSet('ui', 'lastBanner', 'written-during-backup')
+      return result
+    },
+  }
+  const concurrentBackup = await db.runBackupOnce(wrappedDb, 'event')
+  assert.equal(concurrentBackup, true)
+  const followUpBackup = await db.runBackupOnce(realDb, 'event')
+  assert.equal(followUpBackup, true)
+  const afterFollowUpSkipped = await db.runBackupOnce(realDb, 'event')
+  assert.equal(afterFollowUpSkipped, false)
+})
+
+test('storage v1: Desktop & Web multi-account AccountKvStore restart persistence, pre-bind safety, and kg musicsMove', async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'any-listen-storage-v1-restart-'))
+  const cacheDir = path.join(dir, 'cache')
+  const customBackupDir = path.join(dir, 'custom-backups')
+  t.after(async () => {
+    db.closeAllDBs()
+    await fs.rm(dir, { recursive: true, force: true })
+  })
+
+  await db.init(dir, nativeBindingRel, 'machine-restart', undefined, cacheDir)
+
+  const makeBridge = () => ({
+    kvGetNamespace: async (ns: string) => db.kvGetNamespace(ns),
+    kvSet: async (ns: string, k: string, v: unknown) => db.kvSet(ns, k, v),
+    kvDelete: async (ns: string, k: string) => db.kvDelete(ns, k),
+    kvReplaceNamespace: async (ns: string, entries: Record<string, unknown>) => db.kvReplaceNamespace(ns, entries),
+  })
+
+  const createAccountStores = (accountId: string | null, getDb: () => ReturnType<typeof makeBridge> | null) => {
+    const run = <T>(fn: () => Promise<T>): Promise<T> =>
+      accountId ? db.runWithAccount(accountId, fn) : fn()
+    return {
+      setting: new AccountKvStore({ namespace: 'config', runInAccount: run, getDb }),
+      soundEffect: new AccountKvStore({ namespace: 'sound_effect', runInAccount: run, getDb }),
+      hotKey: new AccountKvStore({ namespace: 'hot_key', runInAccount: run, getDb }),
+    }
+  }
+
+  // 1. Write distinct custom settings + sound_effect + hot_key for Desktop (__default__) and Web accounts A & B
+  const desktopStores = createAccountStores(null, makeBridge)
+  const webAStores = createAccountStores('web_acct_a', makeBridge)
+  const webBStores = createAccountStores('web_acct_b', makeBridge)
+
+  await Promise.all([
+    desktopStores.setting.hydrate(),
+    desktopStores.soundEffect.hydrate(),
+    desktopStores.hotKey.hydrate(),
+    webAStores.setting.hydrate(),
+    webAStores.soundEffect.hydrate(),
+    webAStores.hotKey.hydrate(),
+    webBStores.setting.hydrate(),
+    webBStores.soundEffect.hydrate(),
+    webBStores.hotKey.hydrate(),
+  ])
+
+  desktopStores.setting.override({
+    version: '2.0.0',
+    setting: { 'common.langId': 'en-us', 'player.volume': 0.35, 'backup.backupPath': customBackupDir },
+  })
+  desktopStores.soundEffect.set('eqPreset', [{ id: 'desktop-eq', name: 'Desktop EQ' }])
+  desktopStores.hotKey.set('local', { enable: true, keys: { play: 'Space' } })
+
+  webAStores.setting.override({
+    version: '2.0.0',
+    setting: { 'common.langId': 'zh-tw', 'player.volume': 0.55 },
+  })
+  webAStores.soundEffect.set('eqPreset', [{ id: 'a-eq', name: 'Web A EQ' }])
+  webAStores.hotKey.set('local', { enable: true, keys: { play: 'KeyA' } })
+
+  webBStores.setting.override({
+    version: '2.0.0',
+    setting: { 'common.langId': 'ja', 'player.volume': 0.85 },
+  })
+  webBStores.soundEffect.set('eqPreset', [{ id: 'b-eq', name: 'Web B EQ' }])
+  webBStores.hotKey.set('local', { enable: false, keys: { play: 'KeyB' } })
+
+  await Promise.all([
+    desktopStores.setting.flush(),
+    desktopStores.soundEffect.flush(),
+    desktopStores.hotKey.flush(),
+    webAStores.setting.flush(),
+    webAStores.soundEffect.flush(),
+    webAStores.hotKey.flush(),
+    webBStores.setting.flush(),
+    webBStores.soundEffect.flush(),
+    webBStores.hotKey.flush(),
+  ])
+
+  // 2. Simulate full restart: close DB, reopen with backupPath omitted (should read persisted backup.backupPath)
+  db.closeAllDBs()
+  db.resetBackupTaskState()
+  const reopened = await db.init(dir, nativeBindingRel, 'machine-restart', undefined, cacheDir)
+  assert.equal(reopened, true)
+  // Verify Desktop db.init() auto-resolved persisted backup.backupPath from account_kv
+  const backupCreated = await db.runBackupOnce(db.getDB(), 'event')
+  assert.equal(backupCreated, true)
+  const customBackupEntries = await fs.readdir(path.join(customBackupDir, 'db_backups', 'event'))
+  assert.ok(customBackupEntries.some((name) => name.startsWith('app.db.') && name.endsWith('.bak')))
+
+  // 3. Pre-bind default override must NOT clobber persisted app.db rows when DB binds & hydrates
+  let boundBridge: ReturnType<typeof makeBridge> | null = null
+  const desktopRestarted = createAccountStores(null, () => boundBridge)
+  desktopRestarted.setting.override({
+    version: '2.0.0',
+    setting: { 'common.langId': 'zh-cn', 'player.volume': 1.0 },
+  })
+  boundBridge = makeBridge()
+  await Promise.all([
+    desktopRestarted.setting.hydrate(),
+    desktopRestarted.soundEffect.hydrate(),
+    desktopRestarted.hotKey.hydrate(),
+  ])
+  assert.deepEqual(desktopRestarted.setting.get<{ 'common.langId': string; 'player.volume': number; 'backup.backupPath': string }>('setting'), {
+    'common.langId': 'en-us',
+    'player.volume': 0.35,
+    'backup.backupPath': customBackupDir,
+  })
+  assert.deepEqual(desktopRestarted.soundEffect.get('eqPreset'), [{ id: 'desktop-eq', name: 'Desktop EQ' }])
+  assert.deepEqual(desktopRestarted.hotKey.get('local'), { enable: true, keys: { play: 'Space' } })
+
+  // 4. Web multi-account restart & concurrent hydrate deduplication + zero cross-account leakage
+  let hydrateCalls = 0
+  const countingBridge = () => ({
+    ...makeBridge(),
+    kvGetNamespace: async (ns: string) => {
+      hydrateCalls++
+      await new Promise((r) => setTimeout(r, 10))
+      return db.kvGetNamespace(ns)
+    },
+  })
+  const webARestarted = createAccountStores('web_acct_a', countingBridge)
+  const webBRestarted = createAccountStores('web_acct_b', countingBridge)
+
+  // Concurrent hydrate calls on the same store must deduplicate to a single DB read & mark isBusy() while in flight
+  const p1 = webARestarted.setting.hydrate()
+  assert.equal(webARestarted.setting.isBusy(), true)
+  const p2 = webARestarted.setting.hydrate()
+  await Promise.all([p1, p2])
+  assert.equal(hydrateCalls, 1)
+  assert.equal(webARestarted.setting.isBusy(), false)
+
+  await Promise.all([
+    webARestarted.soundEffect.hydrate(),
+    webARestarted.hotKey.hydrate(),
+    webBRestarted.setting.hydrate(),
+    webBRestarted.soundEffect.hydrate(),
+    webBRestarted.hotKey.hydrate(),
+  ])
+
+  assert.deepEqual(webARestarted.setting.get('setting'), { 'common.langId': 'zh-tw', 'player.volume': 0.55 })
+  assert.deepEqual(webARestarted.soundEffect.get('eqPreset'), [{ id: 'a-eq', name: 'Web A EQ' }])
+  assert.deepEqual(webARestarted.hotKey.get('local'), { enable: true, keys: { play: 'KeyA' } })
+
+  assert.deepEqual(webBRestarted.setting.get('setting'), { 'common.langId': 'ja', 'player.volume': 0.85 })
+  assert.deepEqual(webBRestarted.soundEffect.get('eqPreset'), [{ id: 'b-eq', name: 'Web B EQ' }])
+  assert.deepEqual(webBRestarted.hotKey.get('local'), { enable: false, keys: { play: 'KeyB' } })
+
+  // 5. P1 regression: musicsMove with kg track whose info.id omits FileHash but meta.hash is present
+  db.createUserLists(0, [
+    {
+      id: 'pl_move_from',
+      name: 'Move From',
+      type: 'general',
+      parentId: null,
+      meta: { songCount: 0, pic: '', playCount: 0, createTime: 1, updateTime: 1, posTime: 0, desc: '' },
+    },
+    {
+      id: 'pl_move_to',
+      name: 'Move To',
+      type: 'general',
+      parentId: null,
+      meta: { songCount: 0, pic: '', playCount: 0, createTime: 1, updateTime: 1, posTime: 0, desc: '' },
+    },
+  ])
+  const kgMoveSong = makeTrack('kg', '888999', 'Kugou Move Song', 'KG Artist', { hash: 'KG_HASH_MOVE_1' })
+  db.musicsAdd('pl_move_from', [kgMoveSong], 'bottom')
+  assert.equal(db.getListMusics('pl_move_from').length, 1)
+  db.musicsMove('pl_move_from', 'pl_move_to', [kgMoveSong], 'bottom')
+  assert.equal(db.getListMusics('pl_move_from').length, 0, 'source playlist must not retain moved kg track')
+  const movedTracks = db.getListMusics('pl_move_to')
+  assert.equal(movedTracks.length, 1)
+  assert.equal(movedTracks[0]?.id, 'kg:888999:KG_HASH_MOVE_1')
 })

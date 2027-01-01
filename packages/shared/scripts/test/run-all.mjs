@@ -8,6 +8,7 @@ export const tsxBin = path.join(rootDir, 'packages/shared/scripts/node_modules/.
 
 export const tsxTests = [
   'packages/desktop/src/app/userDataMigration.test.ts',
+  'packages/web-server/src/app/shared/store.test.ts',
   'packages/web-server/src/middleware/security.test.ts',
   'packages/web-server/src/middleware/shared/stream-file.test.ts',
   'packages/web-server/src/modules/ipc/auth.test.ts',

@@ -9,6 +9,7 @@ import {
   SPARSE_POSITION_STEP,
 } from '../../sparseOrder'
 import {
+  resolveMusicInfoTrackKey,
   rowToMusicInfo,
   tryResolveCanonicalTrackId,
   updateTrackCoverUrl,
@@ -619,7 +620,12 @@ export const musicsMove = (
   const now = Date.now()
   scoped.transaction(() => {
     for (const info of musicInfos) {
-      const trackKey = resolveTrackKeyInput(info.id)
+      let trackKey: string
+      try {
+        trackKey = resolveMusicInfoTrackKey(info)
+      } catch {
+        trackKey = resolveTrackKeyInput(info.id)
+      }
       scoped.run(
         `DELETE FROM "playlist_tracks"
          WHERE "account_id" = @account_id AND "playlist_id" = @playlist_id AND "track_key" = @track_key`,

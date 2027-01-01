@@ -1,5 +1,5 @@
 import './shared/error'
-import { appState, initAppEnv, sendInitedEvent } from '@/app/app'
+import { appState, initAppEnv, initAppSettings, sendInitedEvent } from '@/app/app'
 
 import { initI18n } from './i18n'
 import { initModules } from './modules'
@@ -10,8 +10,9 @@ import { startCommonWorkers, startExtensionServiceWorker } from './worker'
 // 初始化应用
 export const initApp = async () => {
   await initAppEnv()
-  initI18n()
   await startCommonWorkers(appState.dataPath)
+  await initAppSettings()
+  initI18n()
   void startExtensionServiceWorker()
   await initModules()
   await initRenderers()

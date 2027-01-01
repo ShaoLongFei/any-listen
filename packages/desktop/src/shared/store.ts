@@ -20,6 +20,15 @@ export const bindAccountKvDb = async (dbBridge: AccountKvDbBridge): Promise<void
   await Promise.all([...stores.values()].map((store) => store.hydrate().catch(() => {})))
 }
 
+export const flushAccountKvStores = async (): Promise<void> => {
+  await Promise.all([...stores.values()].map((store) => store.flush()))
+}
+
+export const resetAccountKvStores = (): void => {
+  stores.clear()
+  activeDbBridge = null
+}
+
 export const getStore = (name: string, _isIgnoredError = true, _isShowErrorAlert = true): KvStoreLike => {
   const existing = stores.get(name)
   if (existing) return existing

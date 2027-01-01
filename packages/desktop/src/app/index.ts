@@ -277,15 +277,7 @@ export const initAppEnv = async () => {
   registerDeeplink()
   listenerElectronEvent()
   await setUserDataPath()
-  ;[appState.machineId, appState.appSetting] = await Promise.all([
-    initDeviceId(appState.dataPath),
-    initAppSetting().then((res) => res.setting),
-  ])
-  if (import.meta.env.VITE_IS_MAC) {
-    appState.envParams.cmdParams.dt = true
-  } else {
-    appState.envParams.cmdParams.dt ??= !appState.appSetting['common.transparentWindow']
-  }
+  appState.machineId = await initDeviceId(appState.dataPath)
 
   listenerAppEvent()
   initCommon({
@@ -296,6 +288,15 @@ export const initAppEnv = async () => {
     translate: (key, val) => i18n.t(key, val),
     logger,
   })
+}
+
+export const initAppSettings = async () => {
+  appState.appSetting = (await initAppSetting()).setting
+  if (import.meta.env.VITE_IS_MAC) {
+    appState.envParams.cmdParams.dt = true
+  } else {
+    appState.envParams.cmdParams.dt ??= !appState.appSetting['common.transparentWindow']
+  }
 }
 
 /**
