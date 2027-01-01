@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 import '../cache/audio_cache_proxy.dart';
 import '../js_runtime/host_crypto.dart';
 import '../models/music_models.dart';
+import '../utils/cover_url_utils.dart';
 import 'download_enrichment_service.dart';
 import 'download_models.dart';
 import 'download_scheduler.dart';
@@ -415,8 +416,8 @@ class DownloadTaskExecutor {
     String? coverFileKey = existing?.coverFileKey;
     String? newlyCreatedCoverFileKey;
     String? coverUrl =
-        DownloadEnrichmentService.normalizeCoverUrl(track.picUrl) ??
-            DownloadEnrichmentService.normalizeCoverUrl(existing?.coverUrl);
+        CoverUrlUtils.normalizeUrl(track.picUrl) ??
+            CoverUrlUtils.normalizeUrl(existing?.coverUrl);
     if (coverFileKey == null || !store.coverFileExists(coverFileKey)) {
       final resolved = await enrichment.resolveAndPersistCover(
         track,

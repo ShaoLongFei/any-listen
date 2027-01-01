@@ -1,7 +1,5 @@
 import 'package:flutter/foundation.dart';
 
-import '../contracts/generated_constants.dart';
-import '../contracts/track_normalizer.dart';
 import '../models/music_models.dart';
 
 enum RoamMode {
@@ -240,38 +238,4 @@ class RoamProfileSummary {
   final List<String> topArtists;
   final List<String> preferredColdTags;
   final List<String> starterTags;
-}
-
-/// Thin facade delegating all normalization primitives to the unified
-/// [TrackNormalizer] contract.
-class RoamNormalize {
-  const RoamNormalize._();
-
-  static String normalizeText(String? input) =>
-      TrackNormalizer.normalizeText(input);
-
-  static String normalizeTitle(String? name) =>
-      TrackNormalizer.normalizeTitle(name);
-
-  static List<String> splitArtists(String? singer) =>
-      TrackNormalizer.splitArtists(singer);
-
-  static String primaryArtist(String? singer) =>
-      TrackNormalizer.primaryArtist(singer);
-
-  static String trackFingerprint(String? name, String? singer) =>
-      TrackNormalizer.trackFingerprint(name, singer);
-
-  static bool isNoiseTrack(String? name, [List<String> seedNames = const []]) =>
-      TrackNormalizer.isNoiseTrack(name, seedNames);
-
-  static double decayWeight(
-    int tsMs,
-    int nowMs, {
-    double halfLifeDays = ContractConstants.roamDecayDefaultHalfLifeDays + 0.0,
-  }) =>
-      TrackNormalizer.decayWeight(tsMs, nowMs, halfLifeDays: halfLifeDays);
-
-  static String? formatDurationMs(num? ms) =>
-      TrackNormalizer.formatDurationMs(ms);
 }

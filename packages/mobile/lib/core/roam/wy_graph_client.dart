@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 
 import '../catalog/catalog_engine.dart';
+import '../contracts/track_normalizer.dart';
 import '../js_runtime/host_crypto.dart';
 import '../models/music_models.dart';
 import '../storage/mobile_database.dart';
@@ -168,7 +169,7 @@ MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDgtQn2JZ34ZC28NWYpAUd98iZ37BUrX/aKzmFbt7cl
       return WySongMapping(wySongId: track.musicId, wyArtistId: artistId);
     }
 
-    final fp = RoamNormalize.trackFingerprint(track.name, track.singer);
+    final fp = TrackNormalizer.trackFingerprint(track.name, track.singer);
     final cached = cache.getWyMapping(fp);
     if (cached != null) return cached;
 
@@ -177,14 +178,14 @@ MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDgtQn2JZ34ZC28NWYpAUd98iZ37BUrX/aKzmFbt7cl
     try {
       final list = await catalog.searchMusic(source: 'wy', query: keyword, limit: 6);
       if (list.isEmpty) return null;
-      final targetTitle = RoamNormalize.normalizeTitle(track.name);
-      final targetArtist = RoamNormalize.primaryArtist(track.singer);
+      final targetTitle = TrackNormalizer.normalizeTitle(track.name);
+      final targetArtist = TrackNormalizer.primaryArtist(track.singer);
       final match = list.where(
             (i) =>
-                RoamNormalize.normalizeTitle(i.name) == targetTitle &&
-                RoamNormalize.primaryArtist(i.singer) == targetArtist,
+                TrackNormalizer.normalizeTitle(i.name) == targetTitle &&
+                TrackNormalizer.primaryArtist(i.singer) == targetArtist,
           ).firstOrNull ??
-          list.where((i) => RoamNormalize.normalizeTitle(i.name) == targetTitle).firstOrNull ??
+          list.where((i) => TrackNormalizer.normalizeTitle(i.name) == targetTitle).firstOrNull ??
           list.first;
       if (match.musicId.isEmpty) return null;
       final extra = match.platformExtra;

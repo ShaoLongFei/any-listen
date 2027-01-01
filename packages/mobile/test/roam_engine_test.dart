@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:koda_mobile/app/app_providers.dart';
 import 'package:koda_mobile/core/cache/audio_cache_proxy.dart';
 import 'package:koda_mobile/core/catalog/catalog_engine.dart';
+import 'package:koda_mobile/core/contracts/track_normalizer.dart';
 import 'package:koda_mobile/core/models/music_models.dart';
 import 'package:koda_mobile/core/player/any_listen_audio_handler.dart';
 import 'package:koda_mobile/core/player/track_resolver.dart';
@@ -128,21 +129,21 @@ class _FakeWyGraphClient extends WyGraphClient {
 }
 
 void main() {
-  test('RoamNormalize normalizes titles, fingerprints, noise tracks, and decay weights', () {
-    expect(RoamNormalize.normalizeTitle('晴天 (Live)'), '晴天');
+  test('TrackNormalizer normalizes titles, fingerprints, noise tracks, and decay weights', () {
+    expect(TrackNormalizer.normalizeTitle('晴天 (Live)'), '晴天');
     expect(
-      RoamNormalize.trackFingerprint('七里香 (正式版)', '周杰伦 / 方文山'),
+      TrackNormalizer.trackFingerprint('七里香 (正式版)', '周杰伦 / 方文山'),
       '七里香|周杰伦',
     );
-    expect(RoamNormalize.isNoiseTrack('晴天 (伴奏)'), isTrue);
-    expect(RoamNormalize.isNoiseTrack('晴天 (0.8x变速)'), isTrue);
-    expect(RoamNormalize.isNoiseTrack('晴天'), isFalse);
-    expect(RoamNormalize.isNoiseTrack('晴天 (伴奏)', ['晴天 (伴奏)']), isFalse);
+    expect(TrackNormalizer.isNoiseTrack('晴天 (伴奏)'), isTrue);
+    expect(TrackNormalizer.isNoiseTrack('晴天 (0.8x变速)'), isTrue);
+    expect(TrackNormalizer.isNoiseTrack('晴天'), isFalse);
+    expect(TrackNormalizer.isNoiseTrack('晴天 (伴奏)', ['晴天 (伴奏)']), isFalse);
 
     final now = DateTime.now().millisecondsSinceEpoch;
-    expect(RoamNormalize.decayWeight(now, now, halfLifeDays: 30), closeTo(1.0, 0.01));
+    expect(TrackNormalizer.decayWeight(now, now, halfLifeDays: 30), closeTo(1.0, 0.01));
     expect(
-      RoamNormalize.decayWeight(now - 30 * 24 * 60 * 60 * 1000, now, halfLifeDays: 30),
+      TrackNormalizer.decayWeight(now - 30 * 24 * 60 * 60 * 1000, now, halfLifeDays: 30),
       closeTo(0.5, 0.01),
     );
   });

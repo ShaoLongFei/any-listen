@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/app_providers.dart';
+import '../contracts/track_normalizer.dart';
 import '../errors/friendly_error.dart';
 import '../models/music_models.dart';
 import '../player/any_listen_audio_handler.dart';
@@ -366,7 +367,7 @@ class RoamController extends Notifier<RoamUiState> {
     try {
       final expectedContextId = snap.queueContextId;
       final excludeFps =
-          snap.queue.map((t) => RoamNormalize.trackFingerprint(t.name, t.singer)).toList();
+          snap.queue.map((t) => TrackNormalizer.trackFingerprint(t.name, t.singer)).toList();
       final resp = await services.roamEngine.nextBatch(
         sessionId: sid,
         excludeFingerprints: excludeFps,

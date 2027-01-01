@@ -12,6 +12,7 @@ import 'package:koda_mobile/core/download/download_task_executor.dart';
 import 'package:koda_mobile/core/models/music_models.dart';
 import 'package:koda_mobile/core/net/network_probe.dart';
 import 'package:koda_mobile/core/storage/mobile_database.dart';
+import 'package:koda_mobile/core/utils/cover_url_utils.dart';
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -306,41 +307,41 @@ void main() {
   });
 
   group('DownloadEnrichmentService', () {
-    test('normalizeCoverUrl filters invalid tokens, expands {size}, and fixes protocol-relative URLs', () {
-      expect(DownloadEnrichmentService.normalizeCoverUrl(null), isNull);
-      expect(DownloadEnrichmentService.normalizeCoverUrl('   '), isNull);
-      expect(DownloadEnrichmentService.normalizeCoverUrl('no_pic'), isNull);
-      expect(DownloadEnrichmentService.normalizeCoverUrl('NO_PIC'), isNull);
+    test('CoverUrlUtils.normalizeUrl filters invalid tokens, expands {size}, and fixes protocol-relative URLs', () {
+      expect(CoverUrlUtils.normalizeUrl(null), isNull);
+      expect(CoverUrlUtils.normalizeUrl('   '), isNull);
+      expect(CoverUrlUtils.normalizeUrl('no_pic'), isNull);
+      expect(CoverUrlUtils.normalizeUrl('NO_PIC'), isNull);
       expect(
-        DownloadEnrichmentService.normalizeCoverUrl(
+        CoverUrlUtils.normalizeUrl(
           'https://cdn.example.com/undefined/cover.jpg',
         ),
         isNull,
       );
       expect(
-        DownloadEnrichmentService.normalizeCoverUrl(
+        CoverUrlUtils.normalizeUrl(
           'https://cdn.example.com/undefined',
         ),
         isNull,
       );
       expect(
-        DownloadEnrichmentService.normalizeCoverUrl(
+        CoverUrlUtils.normalizeUrl(
           'https://cdn.example.com/null/cover.jpg',
         ),
         isNull,
       );
       expect(
-        DownloadEnrichmentService.normalizeCoverUrl('ftp://cdn.example.com/a.jpg'),
+        CoverUrlUtils.normalizeUrl('ftp://cdn.example.com/a.jpg'),
         isNull,
       );
       expect(
-        DownloadEnrichmentService.normalizeCoverUrl(
+        CoverUrlUtils.normalizeUrl(
           '//cdn.example.com/img/{size}/a.jpg',
         ),
         'https://cdn.example.com/img/400/a.jpg',
       );
       expect(
-        DownloadEnrichmentService.normalizeCoverUrl(
+        CoverUrlUtils.normalizeUrl(
           'http://cdn.example.com/img/a.jpg',
         ),
         'http://cdn.example.com/img/a.jpg',

@@ -126,24 +126,19 @@ List<MusicCommentItem> mergePlatformHotComments(
   return sorted.take(safeMaxTotal).map((e) => e.item).toList();
 }
 
-String _filterStr(String input) => TrackNormalizer.normalizeText(input);
-
-String _sortSingers(String singer) => TrackNormalizer.sortSingers(singer);
-
-int _intervalSeconds(String? interval) =>
-    TrackNormalizer.parseDurationSec(interval) ?? 0;
-
 /// Picks the best matching track from cross-platform search results,
 /// mirroring `packages/shared/app/modules/resources/search/music.ts`.
 MusicTrack? matchBestTrackCandidate(MusicTrack target, List<MusicTrack> candidates) {
   if (candidates.isEmpty) return null;
 
-  final fName = _filterStr(target.name);
-  final fSinger = _filterStr(_sortSingers(target.singer));
-  final fAlbum = _filterStr(target.albumName);
+  final fName = TrackNormalizer.normalizeText(target.name);
+  final fSinger = TrackNormalizer.normalizeText(
+    TrackNormalizer.sortSingers(target.singer),
+  );
+  final fAlbum = TrackNormalizer.normalizeText(target.albumName);
   final fInterval = target.durationMs != null
       ? (target.durationMs! / 1000).round()
-      : _intervalSeconds(target.interval);
+      : (TrackNormalizer.parseDurationSec(target.interval) ?? 0);
   final targetVersionTags = TrackNormalizer.extractVersionTags(target.name).toSet();
 
   bool intervalMatches(int candSec) {
@@ -189,11 +184,13 @@ MusicTrack? matchBestTrackCandidate(MusicTrack target, List<MusicTrack> candidat
   for (final cand in candidates) {
     final cSec = cand.durationMs != null
         ? (cand.durationMs! / 1000).round()
-        : _intervalSeconds(cand.interval);
+        : (TrackNormalizer.parseDurationSec(cand.interval) ?? 0);
     if (!intervalMatches(cSec)) continue;
-    final cName = _filterStr(cand.name);
-    final cSinger = _filterStr(_sortSingers(cand.singer));
-    final cAlbum = _filterStr(cand.albumName);
+    final cName = TrackNormalizer.normalizeText(cand.name);
+    final cSinger = TrackNormalizer.normalizeText(
+      TrackNormalizer.sortSingers(cand.singer),
+    );
+    final cAlbum = TrackNormalizer.normalizeText(cand.albumName);
     if (cName == fName && singerIncludes(cSinger)) {
       return cand;
     }

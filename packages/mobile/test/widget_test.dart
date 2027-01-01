@@ -12,24 +12,24 @@ import 'package:koda_mobile/core/sources/lx_source_sandbox.dart';
 import 'package:koda_mobile/core/sources/source_racer.dart';
 import 'package:koda_mobile/core/sources/source_scorer.dart';
 import 'package:koda_mobile/core/storage/mobile_database.dart';
+import 'package:koda_mobile/core/utils/cover_url_utils.dart';
 import 'package:koda_mobile/features/library/library_screen.dart';
 import 'package:koda_mobile/features/player_sheet/netease_lyrics_view.dart';
 import 'package:koda_mobile/features/settings/settings_screen.dart';
-import 'package:koda_mobile/features/widgets/cover_art_image.dart';
 import 'package:koda_mobile/theme/journal_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('CoverArtImage adds browser UA & NetEase Referer and normalizes CDN URLs', () {
-    final norm = CoverArtImage.normalizeUrl(
+  test('CoverUrlUtils adds browser UA & NetEase Referer and normalizes CDN URLs', () {
+    final norm = CoverUrlUtils.normalizeUrl(
       'http://p2.music.126.net/abc/123.jpg',
       thumbnailSize: 400,
     );
     expect(norm, 'https://p2.music.126.net/abc/123.jpg?param=400y400');
 
-    final headers = CoverArtImage.headersForUrl(norm!);
+    final headers = CoverUrlUtils.headersForUrl(norm!);
     expect(headers['User-Agent'], contains('Mozilla/5.0'));
     expect(headers['Referer'], 'https://music.163.com/');
   });

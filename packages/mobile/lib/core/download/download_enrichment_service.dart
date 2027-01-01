@@ -35,10 +35,6 @@ class DownloadEnrichmentService {
   bool _queuedBackfillForce = false;
   final Set<String> _coverBackfillAttemptedKeys = {};
 
-  /// Delegates cover URL normalization to unified [CoverUrlUtils.normalizeUrl].
-  static String? normalizeCoverUrl(String? raw) =>
-      CoverUrlUtils.normalizeUrl(raw);
-
   /// Detects image file extension from magic bytes, defaulting to `'jpg'`.
   static String detectImageExt(Uint8List bytes) {
     if (bytes.length >= 4 &&
@@ -181,7 +177,7 @@ class DownloadEnrichmentService {
               return false;
             }
 
-            final currentPicValid = normalizeCoverUrl(track.picUrl) != null;
+            final currentPicValid = CoverUrlUtils.normalizeUrl(track.picUrl) != null;
             final coverChanged = resolvedUrl != null &&
                 (!currentPicValid || track.picUrl != resolvedUrl);
             if (persistedKey == null &&
@@ -221,7 +217,7 @@ class DownloadEnrichmentService {
             if (_coverBackfillAttemptedKeys.contains('col:${ct.trackKey}')) {
               continue;
             }
-            if (normalizeCoverUrl(ct.toMusicTrack().picUrl) != null) continue;
+            if (CoverUrlUtils.normalizeUrl(ct.toMusicTrack().picUrl) != null) continue;
             pendingTargets.add((collectionId: col.collectionId, row: ct));
           }
         }
@@ -265,7 +261,7 @@ class DownloadEnrichmentService {
               store.coverFileExists(col.coverFileKey!);
           if (hasLocalCol) continue;
 
-          String? colCoverUrl = normalizeCoverUrl(col.coverUrl);
+          String? colCoverUrl = CoverUrlUtils.normalizeUrl(col.coverUrl);
           String? colCoverKey;
           if (colCoverUrl != null) {
             colCoverKey = await _fetchAndPersistCover(colCoverUrl);
@@ -279,11 +275,11 @@ class DownloadEnrichmentService {
                   dt.coverFileKey!.isNotEmpty &&
                   store.coverFileExists(dt.coverFileKey!)) {
                 colCoverKey = dt.coverFileKey;
-                colCoverUrl ??= normalizeCoverUrl(dt.coverUrl);
+                colCoverUrl ??= CoverUrlUtils.normalizeUrl(dt.coverUrl);
                 break;
               }
-              colCoverUrl ??= normalizeCoverUrl(dt?.coverUrl) ??
-                  normalizeCoverUrl(ct.toMusicTrack().picUrl);
+              colCoverUrl ??= CoverUrlUtils.normalizeUrl(dt?.coverUrl) ??
+                  CoverUrlUtils.normalizeUrl(ct.toMusicTrack().picUrl);
             }
           }
           if (isDisposed()) break;
@@ -328,8 +324,8 @@ class DownloadEnrichmentService {
     MusicTrack track, {
     String? existingCoverUrl,
   }) async {
-    final directUrl = normalizeCoverUrl(track.picUrl) ??
-        normalizeCoverUrl(existingCoverUrl);
+    final directUrl = CoverUrlUtils.normalizeUrl(track.picUrl) ??
+        CoverUrlUtils.normalizeUrl(existingCoverUrl);
     if (directUrl != null) {
       final fetched = await _fetchAndPersistCoverWithStatus(directUrl);
       if (fetched != null) {
@@ -422,8 +418,8 @@ class DownloadEnrichmentService {
     bool ignoreDirect = false,
   }) async {
     if (!ignoreDirect) {
-      final direct = normalizeCoverUrl(track.picUrl) ??
-          normalizeCoverUrl(existingCoverUrl);
+      final direct = CoverUrlUtils.normalizeUrl(track.picUrl) ??
+          CoverUrlUtils.normalizeUrl(existingCoverUrl);
       if (direct != null) return direct;
     }
     final resolver = resolveCoverUrl;
@@ -431,7 +427,7 @@ class DownloadEnrichmentService {
     try {
       final queryTrack = ignoreDirect ? track.copyWith(picUrl: '') : track;
       final resolved = await resolver(queryTrack);
-      return normalizeCoverUrl(resolved);
+      return CoverUrlUtils.normalizeUrl(resolved);
     } catch (_) {
       return null;
     }

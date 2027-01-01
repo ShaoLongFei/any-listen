@@ -4,7 +4,7 @@ import 'dart:math';
 import 'package:koda_mobile/core/catalog/catalog_engine.dart';
 import 'package:koda_mobile/core/models/music_models.dart';
 import 'package:koda_mobile/core/net/fast_http_client.dart';
-import 'package:koda_mobile/core/player/track_resolver.dart';
+import 'package:koda_mobile/core/player/cross_platform_track_matcher.dart';
 import 'package:koda_mobile/core/sources/source_scorer.dart';
 import 'package:koda_mobile/core/storage/mobile_database.dart';
 import 'package:dio/dio.dart';
@@ -184,9 +184,9 @@ void main() {
         interval: '01:30',
       );
 
-      expect(TrackResolver.isSameSongCandidate(orig, goodMatch), isTrue);
-      expect(TrackResolver.isSameSongCandidate(orig, wrongSinger), isFalse);
-      expect(TrackResolver.isSameSongCandidate(orig, wrongDuration), isFalse);
+      expect(CrossPlatformTrackMatcher.isSameSongCandidate(orig, goodMatch), isTrue);
+      expect(CrossPlatformTrackMatcher.isSameSongCandidate(orig, wrongSinger), isFalse);
+      expect(CrossPlatformTrackMatcher.isSameSongCandidate(orig, wrongDuration), isFalse);
     });
   });
 

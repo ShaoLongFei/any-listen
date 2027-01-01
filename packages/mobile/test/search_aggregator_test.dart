@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:koda_mobile/core/catalog/search_aggregator.dart';
+import 'package:koda_mobile/core/contracts/track_normalizer.dart';
 import 'package:koda_mobile/core/models/music_models.dart';
 
 MusicTrack _makeTrack({
@@ -11,13 +12,13 @@ MusicTrack _makeTrack({
   String? interval = '04:29',
   String albumName = '叶惠美',
   String? picUrl = 'https://example.com/cover.jpg',
-  Map<String, Map<String, dynamic>> qualitys = const {
+  Map<String, Map<String, dynamic>> qualities = const {
     '320k': {'sizeStr': '10.2MB'},
   },
   Map<String, dynamic> extraMeta = const {},
 }) {
   final parsedQualities = <AudioQuality, TrackQualityMeta>{
-    for (final e in qualitys.entries)
+    for (final e in qualities.entries)
       if (AudioQuality.fromWire(e.key) != null)
         AudioQuality.fromWire(e.key)!: TrackQualityMeta.fromJson(e.value),
   };
@@ -47,39 +48,39 @@ MusicTrack _makeTrack({
 
 void main() {
   test('normalization handles fullwidth, punctuation, featured artists, and version tags identically to TS', () {
-    expect(normalizeSearchText('  Jay Chou — 晴天！ '), 'jaychou晴天');
-    expect(normalizeSearchText('Ｊａｙ　Ｃｈｏｕ'), 'jaychou');
-    expect(primarySearchArtist('周杰伦 / 梁心颐'), '周杰伦');
-    expect(primarySearchArtist('周杰伦 feat. 费玉清'), '周杰伦');
-    expect(normalizeSearchTitle('晴天 (完整版)'), '晴天');
-    expect(normalizeSearchTitle('晴天 (电影《不能说的秘密》插曲)'), '晴天');
-    expect(normalizeSearchTitle('晴天 (Live)'), '晴天');
-    expect(normalizeSearchTitle('晴天 - Live版'), '晴天');
-    expect(normalizeSearchTitle('Stay Alive'), 'stayalive');
+    expect(TrackNormalizer.normalizeText('  Jay Chou — 晴天！ '), 'jaychou晴天');
+    expect(TrackNormalizer.normalizeText('Ｊａｙ　Ｃｈｏｕ'), 'jaychou');
+    expect(TrackNormalizer.primaryArtist('周杰伦 / 梁心颐'), '周杰伦');
+    expect(TrackNormalizer.primaryArtist('周杰伦 feat. 费玉清'), '周杰伦');
+    expect(TrackNormalizer.normalizeTitle('晴天 (完整版)'), '晴天');
+    expect(TrackNormalizer.normalizeTitle('晴天 (电影《不能说的秘密》插曲)'), '晴天');
+    expect(TrackNormalizer.normalizeTitle('晴天 (Live)'), '晴天');
+    expect(TrackNormalizer.normalizeTitle('晴天 - Live版'), '晴天');
+    expect(TrackNormalizer.normalizeTitle('Stay Alive'), 'stayalive');
 
-    expect(extractVersionTags('Stay Alive'), isEmpty);
-    expect(extractVersionTags('晴天 (Live)'), ['live']);
-    expect(extractVersionTags('晴天 - 现场版'), ['live']);
-    expect(extractVersionTags('晴天 (Acoustic)'), ['acoustic']);
-    expect(extractVersionTags('晴天 (不插电版)'), ['acoustic']);
-    expect(extractVersionTags('晴天 (电影原声带)'), isEmpty);
-    expect(extractVersionTags('晴天 (DJ阿远版)'), ['dj']);
-    expect(extractVersionTags('晴天 (Club Remix)'), ['remix']);
-    expect(extractVersionTags('晴天 (伴奏)'), ['instrumental']);
-    expect(extractVersionTags('晴天 (Instrumental)'), ['instrumental']);
+    expect(TrackNormalizer.extractVersionTags('Stay Alive'), isEmpty);
+    expect(TrackNormalizer.extractVersionTags('晴天 (Live)'), ['live']);
+    expect(TrackNormalizer.extractVersionTags('晴天 - 现场版'), ['live']);
+    expect(TrackNormalizer.extractVersionTags('晴天 (Acoustic)'), ['acoustic']);
+    expect(TrackNormalizer.extractVersionTags('晴天 (不插电版)'), ['acoustic']);
+    expect(TrackNormalizer.extractVersionTags('晴天 (电影原声带)'), isEmpty);
+    expect(TrackNormalizer.extractVersionTags('晴天 (DJ阿远版)'), ['dj']);
+    expect(TrackNormalizer.extractVersionTags('晴天 (Club Remix)'), ['remix']);
+    expect(TrackNormalizer.extractVersionTags('晴天 (伴奏)'), ['instrumental']);
+    expect(TrackNormalizer.extractVersionTags('晴天 (Instrumental)'), ['instrumental']);
   });
 
   test('duration parsing and ±5s compatibility window work deterministically', () {
-    expect(parseDurationSec('04:29'), 269);
-    expect(parseDurationSec('1:02:03'), 3723);
-    expect(parseDurationSec('invalid'), isNull);
-    expect(parseDurationSec(null), isNull);
+    expect(TrackNormalizer.parseDurationSec('04:29'), 269);
+    expect(TrackNormalizer.parseDurationSec('1:02:03'), 3723);
+    expect(TrackNormalizer.parseDurationSec('invalid'), isNull);
+    expect(TrackNormalizer.parseDurationSec(null), isNull);
 
-    expect(isDurationCompatible(269, 274), isTrue);
-    expect(isDurationCompatible(269, 275), isFalse);
-    expect(isDurationCompatible(269, null), isTrue);
-    expect(isDurationCompatible(null, 269), isTrue);
-    expect(isDurationCompatible(null, null), isTrue);
+    expect(TrackNormalizer.isDurationCompatible(269, 274), isTrue);
+    expect(TrackNormalizer.isDurationCompatible(269, 275), isFalse);
+    expect(TrackNormalizer.isDurationCompatible(269, null), isTrue);
+    expect(TrackNormalizer.isDurationCompatible(null, 269), isTrue);
+    expect(TrackNormalizer.isDurationCompatible(null, null), isTrue);
   });
 
   test('merges same song across platforms within ±5s and picks best lossless non-preview canonical', () {
@@ -89,7 +90,7 @@ void main() {
       singer: '周杰伦',
       source: 'wy',
       interval: '04:29',
-      qualitys: const {
+      qualities: const {
         '320k': {'sizeStr': '10MB'},
         '128k': {'sizeStr': '4MB'},
       },
@@ -100,7 +101,7 @@ void main() {
       singer: '周杰伦',
       source: 'tx',
       interval: '04:31',
-      qualitys: const {
+      qualities: const {
         'flac24bit': {'sizeStr': '68MB'},
         'flac': {'sizeStr': '32MB'},
         '320k': {'sizeStr': '10MB'},
@@ -112,7 +113,7 @@ void main() {
       singer: '周杰伦',
       source: 'kg',
       interval: null,
-      qualitys: const {
+      qualities: const {
         'flac': {'sizeStr': '30MB'},
       },
     );
@@ -169,7 +170,7 @@ void main() {
       singer: '周杰伦',
       source: 'wy',
       interval: '04:59',
-      qualitys: const {
+      qualities: const {
         'flac24bit': {'sizeStr': '70MB'},
       },
       extraMeta: const {'isPreview': true},
@@ -182,7 +183,7 @@ void main() {
       interval: '04:59',
       albumName: '',
       picUrl: null,
-      qualitys: const {
+      qualities: const {
         '320k': {'sizeStr': '11MB'},
       },
     );
@@ -194,7 +195,7 @@ void main() {
       interval: '04:59',
       albumName: '七里香',
       picUrl: 'https://example.com/qlx.jpg',
-      qualitys: const {
+      qualities: const {
         '320k': {'sizeStr': '11MB'},
         '128k': {'sizeStr': '4.5MB'},
       },
@@ -261,7 +262,7 @@ void main() {
       name: 'E2E Horizon Signal',
       singer: 'E2E Artist',
       source: 'e2e',
-      qualitys: const {},
+      qualities: const {},
       extraMeta: const {'ext': 'flac', 'bitrateLabel': '24bit'},
     );
     expect(getTrackBestQuality(fallback), 'flac24bit');

@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 
 import '../contracts/generated_constants.dart';
+import '../contracts/track_normalizer.dart';
 import '../net/fast_http_client.dart';
 
 /// Audio stream signature & minimum expected byte validation ported from
@@ -31,14 +32,8 @@ class AudioStreamValidator {
     return null;
   }
 
-  static int parseIntervalSeconds(String? interval) {
-    if (interval == null || interval.trim().isEmpty) return 0;
-    final parts = interval.trim().split(':').map(int.tryParse).toList();
-    if (parts.any((n) => n == null || n < 0)) return 0;
-    if (parts.length == 2) return parts[0]! * 60 + parts[1]!;
-    if (parts.length == 3) return parts[0]! * 3600 + parts[1]! * 60 + parts[2]!;
-    return 0;
-  }
+  static int parseIntervalSeconds(String? interval) =>
+      TrackNormalizer.parseDurationSec(interval) ?? 0;
 
   static const Map<String, int> _platformMinBytesPerSec =
       ContractConstants.platformMinBytesPerSec;

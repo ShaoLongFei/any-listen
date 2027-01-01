@@ -482,11 +482,6 @@ void main() {
           c['expected'],
           reason: 'TrackNormalizer.normalizeText: ${c['name']}',
         );
-        expect(
-          RoamNormalize.normalizeText(c['input'] as String?),
-          c['expected'],
-          reason: 'normalizeText: ${c['name']}',
-        );
       }
 
       final titleSection = fixture['normalizeTitle'] as Map<String, dynamic>;
@@ -496,11 +491,6 @@ void main() {
           TrackNormalizer.normalizeTitle(c['input'] as String?),
           c['expected'],
           reason: 'TrackNormalizer.normalizeTitle: ${c['name']}',
-        );
-        expect(
-          RoamNormalize.normalizeTitle(c['input'] as String?),
-          c['expected'],
-          reason: 'normalizeTitle: ${c['name']}',
         );
       }
 
@@ -512,11 +502,6 @@ void main() {
           List<String>.from(c['expected'] as List<dynamic>),
           reason: 'TrackNormalizer.splitArtists: ${c['name']}',
         );
-        expect(
-          RoamNormalize.splitArtists(c['input'] as String?),
-          List<String>.from(c['expected'] as List<dynamic>),
-          reason: 'splitArtists: ${c['name']}',
-        );
       }
 
       final primarySection = fixture['primaryArtist'] as Map<String, dynamic>;
@@ -526,11 +511,6 @@ void main() {
           TrackNormalizer.primaryArtist(c['input'] as String?),
           c['expected'],
           reason: 'TrackNormalizer.primaryArtist: ${c['name']}',
-        );
-        expect(
-          RoamNormalize.primaryArtist(c['input'] as String?),
-          c['expected'],
-          reason: 'primaryArtist: ${c['name']}',
         );
       }
 
@@ -545,14 +525,6 @@ void main() {
           c['expected'],
           reason: 'TrackNormalizer.trackFingerprint: ${c['name']}',
         );
-        expect(
-          RoamNormalize.trackFingerprint(
-            c['trackName'] as String?,
-            c['singer'] as String?,
-          ),
-          c['expected'],
-          reason: 'trackFingerprint: ${c['name']}',
-        );
       }
 
       final noiseSection = fixture['isNoiseTrack'] as Map<String, dynamic>;
@@ -564,11 +536,6 @@ void main() {
           c['expected'],
           reason: 'TrackNormalizer.isNoiseTrack: ${c['name']}',
         );
-        expect(
-          RoamNormalize.isNoiseTrack(c['input'] as String?, seedNames),
-          c['expected'],
-          reason: 'isNoiseTrack: ${c['name']}',
-        );
       }
 
       final decaySection = fixture['decayWeight'] as Map<String, dynamic>;
@@ -579,8 +546,8 @@ void main() {
         final nowMs = (c['nowMs'] as num).toInt();
         final halfLifeDays = (c['halfLifeDays'] as num?)?.toDouble();
         final actual = halfLifeDays == null
-            ? RoamNormalize.decayWeight(tsMs, nowMs)
-            : RoamNormalize.decayWeight(
+            ? TrackNormalizer.decayWeight(tsMs, nowMs)
+            : TrackNormalizer.decayWeight(
                 tsMs,
                 nowMs,
                 halfLifeDays: halfLifeDays,
@@ -787,14 +754,14 @@ void main() {
     });
 
     test(
-      'Drift #3: RoamNormalize folds fullwidth ASCII/space and ellipsis',
+      'Drift #3: TrackNormalizer folds fullwidth ASCII/space and ellipsis',
       () {
-        expect(RoamNormalize.normalizeText('ＡＢＣ　１２３…'), 'abc123');
-        expect(RoamNormalize.normalizeTitle('晴天（Ｌｉｖｅ）…'), '晴天');
-        expect(RoamNormalize.isNoiseTrack('晴天 ＤＪ版'), isTrue);
-        expect(RoamNormalize.isNoiseTrack('晴天 ＤＪ版', ['晴天 DJ版']), isFalse);
+        expect(TrackNormalizer.normalizeText('ＡＢＣ　１２３…'), 'abc123');
+        expect(TrackNormalizer.normalizeTitle('晴天（Ｌｉｖｅ）…'), '晴天');
+        expect(TrackNormalizer.isNoiseTrack('晴天 ＤＪ版'), isTrue);
+        expect(TrackNormalizer.isNoiseTrack('晴天 ＤＪ版', ['晴天 DJ版']), isFalse);
         expect(
-          RoamNormalize.decayWeight(0, 1000),
+          TrackNormalizer.decayWeight(0, 1000),
           ContractConstants.roamDecayFallbackWeight,
         );
       },

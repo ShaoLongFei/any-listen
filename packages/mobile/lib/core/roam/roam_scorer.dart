@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import '../contracts/generated_constants.dart';
+import '../contracts/track_normalizer.dart';
 import '../models/music_models.dart';
 import 'roam_models.dart';
 
@@ -331,20 +332,20 @@ class RoamScorer {
     List<RoamDislikeRule> rules,
   ) {
     if (rules.isEmpty) return false;
-    final fp = RoamNormalize.trackFingerprint(name, singer);
-    final normName = RoamNormalize.normalizeTitle(name);
-    final rawName = RoamNormalize.normalizeText(name);
-    final artists = RoamNormalize.splitArtists(singer).map(RoamNormalize.normalizeText).toList();
-    final normSinger = RoamNormalize.normalizeText(singer);
+    final fp = TrackNormalizer.trackFingerprint(name, singer);
+    final normName = TrackNormalizer.normalizeTitle(name);
+    final rawName = TrackNormalizer.normalizeText(name);
+    final artists = TrackNormalizer.splitArtists(singer).map(TrackNormalizer.normalizeText).toList();
+    final normSinger = TrackNormalizer.normalizeText(singer);
 
     for (final rule in rules) {
       if (rule.fingerprint.isNotEmpty && rule.fingerprint == fp) return true;
       final rName =
-          rule.name != null && rule.name!.isNotEmpty ? RoamNormalize.normalizeTitle(rule.name) : '';
+          rule.name != null && rule.name!.isNotEmpty ? TrackNormalizer.normalizeTitle(rule.name) : '';
       final rRawName =
-          rule.name != null && rule.name!.isNotEmpty ? RoamNormalize.normalizeText(rule.name) : '';
+          rule.name != null && rule.name!.isNotEmpty ? TrackNormalizer.normalizeText(rule.name) : '';
       final rSinger = rule.singer != null && rule.singer!.isNotEmpty
-          ? RoamNormalize.normalizeText(rule.singer)
+          ? TrackNormalizer.normalizeText(rule.singer)
           : '';
 
       if (rName.isNotEmpty && rSinger.isNotEmpty) {
@@ -374,7 +375,7 @@ class RoamScorer {
     void addSeed(MusicTrack track, double weight) {
       if (track.name.isEmpty) return;
       if (matchesDislike(track.name, track.singer, dislikeRules)) return;
-      final fp = RoamNormalize.trackFingerprint(track.name, track.singer);
+      final fp = TrackNormalizer.trackFingerprint(track.name, track.singer);
       final prev = map[fp];
       if (prev == null) {
         map[fp] = (track: track, weight: weight);
@@ -402,7 +403,7 @@ class RoamScorer {
     // Apply decayed Roam feedback events to adjust seed weights
     final fpDelta = <String, double>{};
     for (final ev in profile.events) {
-      final decay = RoamNormalize.decayWeight(ev.ts, nowMs, halfLifeDays: 30);
+      final decay = TrackNormalizer.decayWeight(ev.ts, nowMs, halfLifeDays: 30);
       final delta = switch (ev.event) {
         RoamFeedbackType.like => 2.5,
         RoamFeedbackType.complete => 1.4,
@@ -422,7 +423,7 @@ class RoamScorer {
         WeightedSeed(
           track: entry.value.track,
           fingerprint: entry.key,
-          artist: RoamNormalize.primaryArtist(entry.value.track.singer),
+          artist: TrackNormalizer.primaryArtist(entry.value.track.singer),
           weight: adjusted,
         ),
       );
@@ -450,7 +451,7 @@ class RoamScorer {
           (e) => (
             tag: e.key,
             score: e.value.score *
-                RoamNormalize.decayWeight(e.value.updatedAt, nowMs, halfLifeDays: 30),
+                TrackNormalizer.decayWeight(e.value.updatedAt, nowMs, halfLifeDays: 30),
           ),
         )
         .where((e) => e.score > 0.2)
@@ -459,7 +460,7 @@ class RoamScorer {
 
     final artistMap = <String, double>{};
     for (final s in seeds.take(30)) {
-      final raw = RoamNormalize.splitArtists(s.track.singer).firstOrNull ?? s.track.singer;
+      final raw = TrackNormalizer.splitArtists(s.track.singer).firstOrNull ?? s.track.singer;
       if (raw.isEmpty) continue;
       artistMap[raw] = (artistMap[raw] ?? 0) + s.weight;
     }
@@ -614,7 +615,7 @@ class RoamScorer {
       if (cand.track.id.isEmpty || cand.track.name.isEmpty) continue;
       if (session.sessionPlayedFingerprints.contains(cand.fingerprint)) continue;
       if (matchesDislike(cand.track.name, cand.track.singer, dislikeRules)) continue;
-      if (RoamNormalize.isNoiseTrack(cand.track.name, seedNames)) continue;
+      if (TrackNormalizer.isNoiseTrack(cand.track.name, seedNames)) continue;
       if (mode == RoamMode.explore && libraryFingerprints.contains(cand.fingerprint)) continue;
 
       final recentTs = recentPlayedMap[cand.fingerprint];
@@ -636,7 +637,7 @@ class RoamScorer {
       final profArtist = profile.artistAffinity[cand.artist];
       if (profArtist != null) {
         score += profArtist.score *
-            RoamNormalize.decayWeight(profArtist.updatedAt, nowMs, halfLifeDays: 30) *
+            TrackNormalizer.decayWeight(profArtist.updatedAt, nowMs, halfLifeDays: 30) *
             0.4;
       }
       score += (session.artistBoosts[cand.artist] ?? 0) * 1.2;
@@ -647,7 +648,7 @@ class RoamScorer {
           final pt = profile.tagWeights[tag];
           if (pt != null) {
             tagDelta += pt.score *
-                RoamNormalize.decayWeight(pt.updatedAt, nowMs, halfLifeDays: 30) *
+                TrackNormalizer.decayWeight(pt.updatedAt, nowMs, halfLifeDays: 30) *
                 0.15;
           }
           tagDelta += (session.tagBoosts[tag] ?? 0) * 0.6;
@@ -794,7 +795,7 @@ class RoamScorer {
     const broadTags = {'流行', '华语', '榜单', '网络歌曲', '影视原声'};
     final scores = <String, double>{};
     profile.tagWeights.forEach((tag, entry) {
-      final s = entry.score * RoamNormalize.decayWeight(entry.updatedAt, nowMs, halfLifeDays: 30);
+      final s = entry.score * TrackNormalizer.decayWeight(entry.updatedAt, nowMs, halfLifeDays: 30);
       if (s > 0.1) scores[tag] = (scores[tag] ?? 0) + s;
     });
     batchTags.forEach((tag, count) {

@@ -11,31 +11,6 @@ const int kPreviewDurationThresholdSec = ContractConstants.minTrackDurationSec;
 const Map<String, String> kPlatformShortLabels =
     ContractConstants.platformLabels;
 
-String normalizeSearchText(String? input) =>
-    TrackNormalizer.normalizeText(input);
-
-List<String> extractVersionTags(String? name) =>
-    TrackNormalizer.extractVersionTags(name);
-
-String normalizeSearchTitle(String? name) =>
-    TrackNormalizer.normalizeTitle(name);
-
-List<String> splitSearchArtists(String? singer) =>
-    TrackNormalizer.splitArtists(singer);
-
-String primarySearchArtist(String? singer) =>
-    TrackNormalizer.primaryArtist(singer);
-
-int? parseDurationSec(String? interval) =>
-    TrackNormalizer.parseDurationSec(interval);
-
-bool isDurationCompatible(
-  int? a,
-  int? b, {
-  int toleranceSec = kDefaultDurationToleranceSec,
-}) =>
-    TrackNormalizer.isDurationCompatible(a, b, toleranceSec: toleranceSec);
-
 int getQualityRank(String? quality) =>
     AudioQuality.fromWire(quality)?.rank ?? 0;
 
@@ -252,16 +227,16 @@ List<AggregatedTrackGroup> aggregateSearchResults(
               ? track.source
               : (batchSource.isNotEmpty ? batchSource : 'unknown'))
           .trim();
-      final normTitle = normalizeSearchTitle(track.name);
-      final normArtist = primarySearchArtist(track.singer);
-      final versionTags = extractVersionTags(track.name);
+      final normTitle = TrackNormalizer.normalizeTitle(track.name);
+      final normArtist = TrackNormalizer.primaryArtist(track.singer);
+      final versionTags = TrackNormalizer.extractVersionTags(track.name);
       final versionSig = versionTags.join('+');
       final safeTitle = normTitle.isNotEmpty ? normTitle : 'id:${track.id}';
       final baseKey = '$safeTitle|$normArtist|$versionSig';
 
       final durationSec = track.durationMs != null && track.durationMs! > 0
           ? (track.durationMs! / 1000).round()
-          : parseDurationSec(track.interval);
+          : TrackNormalizer.parseDurationSec(track.interval);
       final bestQuality = getTrackBestQuality(track);
       final qualityRank = getQualityRank(bestQuality);
       final isPreview = isLikelyPreviewTrack(track, durationSec: durationSec);
@@ -293,8 +268,11 @@ List<AggregatedTrackGroup> aggregateSearchResults(
       _InternalCluster? matched;
       for (final cluster in bucket) {
         final compatible = cluster.knownDurations.every(
-          (d) =>
-              isDurationCompatible(d, durationSec, toleranceSec: safeTolerance),
+          (d) => TrackNormalizer.isDurationCompatible(
+            d,
+            durationSec,
+            toleranceSec: safeTolerance,
+          ),
         );
         if (compatible) {
           matched = cluster;

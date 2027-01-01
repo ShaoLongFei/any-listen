@@ -34,14 +34,6 @@ class CoverArtImage extends StatefulWidget {
   final double iconSize;
   final int thumbnailSize;
 
-  static const String browserUserAgent = CoverUrlUtils.browserUserAgent;
-
-  static String? normalizeUrl(String? raw, {int thumbnailSize = 400}) =>
-      CoverUrlUtils.normalizeUrl(raw, thumbnailSize: thumbnailSize);
-
-  static Map<String, String> headersForUrl(String url) =>
-      CoverUrlUtils.headersForUrl(url);
-
   static File? _existingLocalFile(String? rawPath) {
     final trimmed = rawPath?.trim();
     if (trimmed == null || trimmed.isEmpty) return null;

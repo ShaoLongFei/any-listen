@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import '../contracts/track_normalizer.dart';
 import '../models/music_models.dart';
 import 'roam_models.dart';
 import 'roam_scorer.dart';
@@ -182,8 +183,8 @@ class RoamCandidateFetcher {
           candidates.add(
             ScoredCandidate(
               track: track,
-              fingerprint: RoamNormalize.trackFingerprint(track.name, track.singer),
-              artist: RoamNormalize.primaryArtist(track.singer),
+              fingerprint: TrackNormalizer.trackFingerprint(track.name, track.singer),
+              artist: TrackNormalizer.primaryArtist(track.singer),
               baseScore: 4.5 + min(4.0, entry.score * 0.65),
               reason: RoamTrackReason(
                 route: RoamRouteKind.cooccur,
@@ -209,8 +210,8 @@ class RoamCandidateFetcher {
         candidates.add(
           ScoredCandidate(
             track: track,
-            fingerprint: RoamNormalize.trackFingerprint(track.name, track.singer),
-            artist: RoamNormalize.primaryArtist(track.singer),
+            fingerprint: TrackNormalizer.trackFingerprint(track.name, track.singer),
+            artist: TrackNormalizer.primaryArtist(track.singer),
             baseScore: 4.2,
             reason: RoamTrackReason(
               route: RoamRouteKind.simiSong,
@@ -232,15 +233,15 @@ class RoamCandidateFetcher {
       );
       for (var i = 0; i < artistLists.length; i++) {
         final artistDisplay =
-            RoamNormalize.splitArtists(artistTargets[i].seed.track.singer).firstOrNull ?? '常听歌手';
+            TrackNormalizer.splitArtists(artistTargets[i].seed.track.singer).firstOrNull ?? '常听歌手';
         for (final track in artistLists[i].take(25)) {
-          final fp = RoamNormalize.trackFingerprint(track.name, track.singer);
+          final fp = TrackNormalizer.trackFingerprint(track.name, track.singer);
           if (libraryFingerprints.contains(fp) && mode == RoamMode.explore) continue;
           candidates.add(
             ScoredCandidate(
               track: track,
               fingerprint: fp,
-              artist: RoamNormalize.primaryArtist(track.singer),
+              artist: TrackNormalizer.primaryArtist(track.singer),
               baseScore: 3.8,
               reason: RoamTrackReason(
                 route: RoamRouteKind.artistDeep,
@@ -301,8 +302,8 @@ class RoamCandidateFetcher {
         candidates.add(
           ScoredCandidate(
             track: track,
-            fingerprint: RoamNormalize.trackFingerprint(track.name, track.singer),
-            artist: RoamNormalize.primaryArtist(track.singer),
+            fingerprint: TrackNormalizer.trackFingerprint(track.name, track.singer),
+            artist: TrackNormalizer.primaryArtist(track.singer),
             baseScore: isCold ? 4.4 : 3.6,
             reason: RoamTrackReason(
               route: isCold ? RoamRouteKind.coldStart : RoamRouteKind.tagExplore,
@@ -327,8 +328,8 @@ class RoamCandidateFetcher {
         candidates.add(
           ScoredCandidate(
             track: track,
-            fingerprint: RoamNormalize.trackFingerprint(track.name, track.singer),
-            artist: RoamNormalize.primaryArtist(track.singer),
+            fingerprint: TrackNormalizer.trackFingerprint(track.name, track.singer),
+            artist: TrackNormalizer.primaryArtist(track.singer),
             baseScore: 3.0,
             reason: const RoamTrackReason(
               route: RoamRouteKind.coldStart,

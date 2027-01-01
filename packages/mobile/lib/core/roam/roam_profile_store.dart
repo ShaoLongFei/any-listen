@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math';
 
+import '../contracts/track_normalizer.dart';
 import '../models/music_models.dart';
 import '../storage/mobile_database.dart';
 import 'roam_models.dart';
@@ -193,7 +194,7 @@ class RoamProfileStore {
       final prev = db.getRoamWeight('artist', artist);
       final decayed = prev != null
           ? prev.score *
-              RoamNormalize.decayWeight(prev.updatedAt, nowMs, halfLifeDays: 30)
+              TrackNormalizer.decayWeight(prev.updatedAt, nowMs, halfLifeDays: 30)
           : 0.0;
       db.upsertRoamWeight(
         kind: 'artist',
@@ -216,7 +217,7 @@ class RoamProfileStore {
         final prev = db.getRoamWeight('tag', tag);
         final decayed = prev != null
             ? prev.score *
-                RoamNormalize.decayWeight(prev.updatedAt, nowMs, halfLifeDays: 30)
+                TrackNormalizer.decayWeight(prev.updatedAt, nowMs, halfLifeDays: 30)
             : 0.0;
         db.upsertRoamWeight(
           kind: 'tag',
@@ -242,7 +243,7 @@ class RoamProfileStore {
       final prev = db.getRoamWeight('tag', tag);
       final decayed = prev != null
           ? prev.score *
-              RoamNormalize.decayWeight(prev.updatedAt, nowMs, halfLifeDays: 30)
+              TrackNormalizer.decayWeight(prev.updatedAt, nowMs, halfLifeDays: 30)
           : 0.0;
       db.upsertRoamWeight(
         kind: 'tag',

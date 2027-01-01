@@ -929,7 +929,7 @@ class AudioCacheProxy {
       }
     }
 
-    // Remove orphaned .part files, stale .tmp/index.json files, and unindexed audio files left by crashes.
+    // Remove orphaned .part/.tmp files and unindexed files left by crashes.
     if (_cacheDir.existsSync()) {
       final standaloneBase = p.normalize(
         p.join(_cacheDir.path, 'audio_cache_index.sqlite'),
@@ -945,7 +945,6 @@ class AudioCacheProxy {
           }
           if (norm.endsWith('.part') ||
               norm.endsWith('.tmp') ||
-              norm.endsWith('index.json') ||
               !indexedPaths.contains(norm)) {
             try {
               entity.deleteSync();

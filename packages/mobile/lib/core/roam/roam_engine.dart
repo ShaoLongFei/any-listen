@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
+import '../contracts/track_normalizer.dart';
 import '../models/music_models.dart';
 import '../storage/mobile_database.dart';
 import 'roam_candidate_fetcher.dart';
@@ -80,7 +81,7 @@ class RoamEngine {
     );
     if (seedTrack != null) {
       session.affinity.sessionPlayedFingerprints
-          .add(RoamNormalize.trackFingerprint(seedTrack.name, seedTrack.singer));
+          .add(TrackNormalizer.trackFingerprint(seedTrack.name, seedTrack.singer));
     }
     return _generateBatch(session, batchSize: _kBatchSize);
   }
@@ -110,8 +111,8 @@ class RoamEngine {
     List<String>? tags,
   }) {
     final now = _nowMs();
-    final fp = RoamNormalize.trackFingerprint(track.name, track.singer);
-    final artist = RoamNormalize.primaryArtist(track.singer);
+    final fp = TrackNormalizer.trackFingerprint(track.name, track.singer);
+    final artist = TrackNormalizer.primaryArtist(track.singer);
     final session = _sessions[sessionId];
     final effectiveTags =
         (tags != null && tags.isNotEmpty) ? tags : (session?.lastBatchTags[fp] ?? const <String>[]);
@@ -159,8 +160,8 @@ class RoamEngine {
         ? [
             WeightedSeed(
               track: seedTrack,
-              fingerprint: RoamNormalize.trackFingerprint(seedTrack.name, seedTrack.singer),
-              artist: RoamNormalize.primaryArtist(seedTrack.singer),
+              fingerprint: TrackNormalizer.trackFingerprint(seedTrack.name, seedTrack.singer),
+              artist: TrackNormalizer.primaryArtist(seedTrack.singer),
               weight: 10.0,
             ),
           ]
@@ -194,8 +195,8 @@ class RoamEngine {
     );
 
     for (final item in picked) {
-      final fp = RoamNormalize.trackFingerprint(item.track.name, item.track.singer);
-      final artist = RoamNormalize.primaryArtist(item.track.singer);
+      final fp = TrackNormalizer.trackFingerprint(item.track.name, item.track.singer);
+      final artist = TrackNormalizer.primaryArtist(item.track.singer);
       session.affinity.sessionPlayedFingerprints.add(fp);
       if (artist.isNotEmpty) session.affinity.recentArtists.add(artist);
       final sourcePlId = item.reason.sourcePlaylistId;

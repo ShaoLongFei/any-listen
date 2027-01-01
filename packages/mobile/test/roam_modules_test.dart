@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:koda_mobile/app/app_providers.dart';
 import 'package:koda_mobile/core/cache/audio_cache_proxy.dart';
 import 'package:koda_mobile/core/catalog/catalog_engine.dart';
+import 'package:koda_mobile/core/contracts/track_normalizer.dart';
 import 'package:koda_mobile/core/models/music_models.dart';
 import 'package:koda_mobile/core/player/any_listen_audio_handler.dart';
 import 'package:koda_mobile/core/player/sound_effect_controller.dart';
@@ -49,7 +50,7 @@ void main() {
 
     group('matchesDislike', () {
       test('matches exact fingerprint rule', () {
-        final fp = RoamNormalize.trackFingerprint('晴天', '周杰伦');
+        final fp = TrackNormalizer.trackFingerprint('晴天', '周杰伦');
         final rules = <RoamDislikeRule>[
           (fingerprint: fp, name: null, singer: null),
         ];
@@ -129,22 +130,22 @@ void main() {
           for (var i = 0; i < 6; i++)
             WeightedSeed(
               track: _track('a_$i', '歌曲A$i', '歌手A'),
-              fingerprint: RoamNormalize.trackFingerprint('歌曲A$i', '歌手A'),
-              artist: RoamNormalize.primaryArtist('歌手A'),
+              fingerprint: TrackNormalizer.trackFingerprint('歌曲A$i', '歌手A'),
+              artist: TrackNormalizer.primaryArtist('歌手A'),
               weight: 10.0 - i * 0.1,
             ),
           for (var i = 0; i < 6; i++)
             WeightedSeed(
               track: _track('b_$i', '歌曲B$i', '歌手B'),
-              fingerprint: RoamNormalize.trackFingerprint('歌曲B$i', '歌手B'),
-              artist: RoamNormalize.primaryArtist('歌手B'),
+              fingerprint: TrackNormalizer.trackFingerprint('歌曲B$i', '歌手B'),
+              artist: TrackNormalizer.primaryArtist('歌手B'),
               weight: 9.8 - i * 0.1,
             ),
           for (var i = 0; i < 8; i++)
             WeightedSeed(
               track: _track('c_$i', '歌曲C$i', '歌手${i + 3}'),
-              fingerprint: RoamNormalize.trackFingerprint('歌曲C$i', '歌手${i + 3}'),
-              artist: RoamNormalize.primaryArtist('歌手${i + 3}'),
+              fingerprint: TrackNormalizer.trackFingerprint('歌曲C$i', '歌手${i + 3}'),
+              artist: TrackNormalizer.primaryArtist('歌手${i + 3}'),
               weight: 4.0 - i * 0.1,
             ),
         ];
@@ -165,20 +166,20 @@ void main() {
         final seeds = [
           WeightedSeed(
             track: _track('1', '歌1', '唯一歌手'),
-            fingerprint: RoamNormalize.trackFingerprint('歌1', '唯一歌手'),
-            artist: RoamNormalize.primaryArtist('唯一歌手'),
+            fingerprint: TrackNormalizer.trackFingerprint('歌1', '唯一歌手'),
+            artist: TrackNormalizer.primaryArtist('唯一歌手'),
             weight: 5.0,
           ),
           WeightedSeed(
             track: _track('2', '歌2', '唯一歌手'),
-            fingerprint: RoamNormalize.trackFingerprint('歌2', '唯一歌手'),
-            artist: RoamNormalize.primaryArtist('唯一歌手'),
+            fingerprint: TrackNormalizer.trackFingerprint('歌2', '唯一歌手'),
+            artist: TrackNormalizer.primaryArtist('唯一歌手'),
             weight: 4.0,
           ),
           WeightedSeed(
             track: _track('3', '歌3', '唯一歌手'),
-            fingerprint: RoamNormalize.trackFingerprint('歌3', '唯一歌手'),
-            artist: RoamNormalize.primaryArtist('唯一歌手'),
+            fingerprint: TrackNormalizer.trackFingerprint('歌3', '唯一歌手'),
+            artist: TrackNormalizer.primaryArtist('唯一歌手'),
             weight: 3.0,
           ),
         ];
@@ -223,8 +224,8 @@ void main() {
         final t = _track(id, name, singer);
         return ScoredCandidate(
           track: t,
-          fingerprint: RoamNormalize.trackFingerprint(name, singer),
-          artist: RoamNormalize.primaryArtist(singer),
+          fingerprint: TrackNormalizer.trackFingerprint(name, singer),
+          artist: TrackNormalizer.primaryArtist(singer),
           baseScore: baseScore,
           reason: RoamTrackReason(
             route: route,
@@ -239,9 +240,9 @@ void main() {
         const twoDaysMs = 2 * 24 * 60 * 60 * 1000;
         const tenDaysMs = 10 * 24 * 60 * 60 * 1000;
 
-        final libFp = RoamNormalize.trackFingerprint('曲库旧歌', '歌手Lib');
-        final recent7dFp = RoamNormalize.trackFingerprint('近期听过', '歌手Recent7');
-        final recent10dFp = RoamNormalize.trackFingerprint('十天前听过', '歌手Recent10');
+        final libFp = TrackNormalizer.trackFingerprint('曲库旧歌', '歌手Lib');
+        final recent7dFp = TrackNormalizer.trackFingerprint('近期听过', '歌手Recent7');
+        final recent10dFp = TrackNormalizer.trackFingerprint('十天前听过', '歌手Recent10');
 
         final candidates = [
           candidate(
@@ -410,7 +411,7 @@ void main() {
         expect(picked.length, 10);
 
         // Verify 5-track artist window: no artist repeats within 4 preceding tracks
-        final artists = picked.map((e) => RoamNormalize.primaryArtist(e.track.singer)).toList();
+        final artists = picked.map((e) => TrackNormalizer.primaryArtist(e.track.singer)).toList();
         expect(artists.where((a) => a == '热门歌手').length, greaterThanOrEqualTo(2));
         for (var i = 0; i < artists.length; i++) {
           final start = max(0, i - 4);
@@ -507,14 +508,14 @@ void main() {
           events: [
             RoamEventRecord(
               ts: nowMs,
-              fingerprint: RoamNormalize.trackFingerprint('被踩歌', '歌手X'),
-              artist: RoamNormalize.primaryArtist('歌手X'),
+              fingerprint: TrackNormalizer.trackFingerprint('被踩歌', '歌手X'),
+              artist: TrackNormalizer.primaryArtist('歌手X'),
               event: RoamFeedbackType.dislike,
             ),
             RoamEventRecord(
               ts: nowMs,
-              fingerprint: RoamNormalize.trackFingerprint('晴天', '周杰伦'),
-              artist: RoamNormalize.primaryArtist('周杰伦'),
+              fingerprint: TrackNormalizer.trackFingerprint('晴天', '周杰伦'),
+              artist: TrackNormalizer.primaryArtist('周杰伦'),
               event: RoamFeedbackType.like,
             ),
           ],
@@ -903,8 +904,8 @@ void main() {
       final track = _track('wy_err', '无法播放的歌', '歌手E');
       store.recordFeedback(
         track: track,
-        fingerprint: RoamNormalize.trackFingerprint(track.name, track.singer),
-        artist: RoamNormalize.primaryArtist(track.singer),
+        fingerprint: TrackNormalizer.trackFingerprint(track.name, track.singer),
+        artist: TrackNormalizer.primaryArtist(track.singer),
         event: RoamFeedbackType.playError,
         tags: const ['民谣'],
         nowMs: nowMs,
@@ -925,8 +926,8 @@ void main() {
       final beforeRaw = db.getSetting('roam_profile_v1');
       store.recordFeedback(
         track: track,
-        fingerprint: RoamNormalize.trackFingerprint(track.name, track.singer),
-        artist: RoamNormalize.primaryArtist(track.singer),
+        fingerprint: TrackNormalizer.trackFingerprint(track.name, track.singer),
+        artist: TrackNormalizer.primaryArtist(track.singer),
         event: RoamFeedbackType.playError,
         tags: const ['民谣'],
         nowMs: nowMs + 5000,
@@ -940,8 +941,8 @@ void main() {
       final store = RoamProfileStore(db: db);
 
       final track = _track('wy_dis', '不喜欢的歌', '屏蔽歌手');
-      final fp = RoamNormalize.trackFingerprint(track.name, track.singer);
-      final artist = RoamNormalize.primaryArtist(track.singer);
+      final fp = TrackNormalizer.trackFingerprint(track.name, track.singer);
+      final artist = TrackNormalizer.primaryArtist(track.singer);
 
       store.recordFeedback(
         track: track,
@@ -982,7 +983,7 @@ void main() {
 
       // Verify other event deltas (like, complete, skipMid, skipEarly) & upper clamps
       final likeTrack = _track('wy_like', '心头好', '宝藏歌手');
-      final likeArtist = RoamNormalize.primaryArtist(likeTrack.singer);
+      final likeArtist = TrackNormalizer.primaryArtist(likeTrack.singer);
       store.recordFeedback(
         track: likeTrack,
         fingerprint: '心头好|$likeArtist',
@@ -1100,8 +1101,8 @@ void main() {
 
       // 2. Concurrent feedback arrives while batch fetch is in flight
       final likedTrack = _track('wy_liked', '心动曲', '喜欢的歌手');
-      final likedFp = RoamNormalize.trackFingerprint(likedTrack.name, likedTrack.singer);
-      final likedArtist = RoamNormalize.primaryArtist(likedTrack.singer);
+      final likedFp = TrackNormalizer.trackFingerprint(likedTrack.name, likedTrack.singer);
+      final likedArtist = TrackNormalizer.primaryArtist(likedTrack.singer);
       store.recordFeedback(
         track: likedTrack,
         fingerprint: likedFp,
@@ -1145,8 +1146,8 @@ void main() {
       final store = RoamProfileStore(db: db);
 
       final track = _track('wy_1', '晴天', '周杰伦');
-      final fp = RoamNormalize.trackFingerprint(track.name, track.singer);
-      final artist = RoamNormalize.primaryArtist(track.singer);
+      final fp = TrackNormalizer.trackFingerprint(track.name, track.singer);
+      final artist = TrackNormalizer.primaryArtist(track.singer);
       store.recordFeedback(
         track: track,
         fingerprint: fp,
@@ -1181,24 +1182,24 @@ void main() {
       store.savePreferredColdTags(const ['民谣', '电子']);
       store.recordFeedback(
         track: _track('wy_love_1', '收藏曲1', '常听歌手1'),
-        fingerprint: RoamNormalize.trackFingerprint('收藏曲1', '常听歌手1'),
-        artist: RoamNormalize.primaryArtist('常听歌手1'),
+        fingerprint: TrackNormalizer.trackFingerprint('收藏曲1', '常听歌手1'),
+        artist: TrackNormalizer.primaryArtist('常听歌手1'),
         event: RoamFeedbackType.like,
         tags: const ['民谣'],
         nowMs: nowMs,
       );
       store.recordFeedback(
         track: _track('wy_love_2', '收藏曲2', '常听歌手2'),
-        fingerprint: RoamNormalize.trackFingerprint('收藏曲2', '常听歌手2'),
-        artist: RoamNormalize.primaryArtist('常听歌手2'),
+        fingerprint: TrackNormalizer.trackFingerprint('收藏曲2', '常听歌手2'),
+        artist: TrackNormalizer.primaryArtist('常听歌手2'),
         event: RoamFeedbackType.complete,
         tags: const ['摇滚'],
         nowMs: nowMs,
       );
       store.recordFeedback(
         track: _track('wy_love_3', '收藏曲3', '常听歌手3'),
-        fingerprint: RoamNormalize.trackFingerprint('收藏曲3', '常听歌手3'),
-        artist: RoamNormalize.primaryArtist('常听歌手3'),
+        fingerprint: TrackNormalizer.trackFingerprint('收藏曲3', '常听歌手3'),
+        artist: TrackNormalizer.primaryArtist('常听歌手3'),
         event: RoamFeedbackType.skipEarly,
         tags: const ['摇滚'],
         nowMs: nowMs,
@@ -1250,7 +1251,7 @@ void main() {
       var now = baseNowMs;
       final cache1 = RoamGraphCache(db: db, nowMs: () => now);
 
-      final fp = RoamNormalize.trackFingerprint('晴天', '周杰伦');
+      final fp = TrackNormalizer.trackFingerprint('晴天', '周杰伦');
       const simiPlaylists = [
         WySimiPlaylist(id: 'pl_1', name: '华语精选', trackCount: 50),
         WySimiPlaylist(id: 'pl_2', name: '深夜民谣', trackCount: 32),
@@ -1486,7 +1487,7 @@ void main() {
 
       final preCache = RoamGraphCache(db: db);
       final txTrack = _track('tx_99', '晴天', '周杰伦', source: 'tx', musicId: 'tx_99');
-      final fp = RoamNormalize.trackFingerprint(txTrack.name, txTrack.singer);
+      final fp = TrackNormalizer.trackFingerprint(txTrack.name, txTrack.singer);
 
       preCache.setWyMapping(fp, const WySongMapping(wySongId: '186016', wyArtistId: '6452'));
       preCache.setSimiPlaylists(
@@ -1557,8 +1558,8 @@ void main() {
         anchorSeeds: [
           WeightedSeed(
             track: _track('wy_1', '锚点曲', '锚点歌手', musicId: '1'),
-            fingerprint: RoamNormalize.trackFingerprint('锚点曲', '锚点歌手'),
-            artist: RoamNormalize.primaryArtist('锚点歌手'),
+            fingerprint: TrackNormalizer.trackFingerprint('锚点曲', '锚点歌手'),
+            artist: TrackNormalizer.primaryArtist('锚点歌手'),
             weight: 4.0,
           ),
         ],
@@ -1663,7 +1664,7 @@ void main() {
         persisted.events.any(
           (e) =>
               e.event == RoamFeedbackType.like &&
-              e.fingerprint == RoamNormalize.trackFingerprint('并发喜欢曲', '喜欢歌手A'),
+              e.fingerprint == TrackNormalizer.trackFingerprint('并发喜欢曲', '喜欢歌手A'),
         ),
         isTrue,
       );
@@ -1671,13 +1672,13 @@ void main() {
         persisted.events.any(
           (e) =>
               e.event == RoamFeedbackType.dislike &&
-              e.fingerprint == RoamNormalize.trackFingerprint('并发屏蔽曲', '屏蔽歌手B'),
+              e.fingerprint == TrackNormalizer.trackFingerprint('并发屏蔽曲', '屏蔽歌手B'),
         ),
         isTrue,
       );
       expect(
         db.getDislikeList().any(
-          (r) => r.fingerprint == RoamNormalize.trackFingerprint('并发屏蔽曲', '屏蔽歌手B'),
+          (r) => r.fingerprint == TrackNormalizer.trackFingerprint('并发屏蔽曲', '屏蔽歌手B'),
         ),
         isTrue,
       );
@@ -1719,7 +1720,7 @@ void main() {
       expect(recovered.tracks.length, 5);
       expect(
         recovered.tracks.any(
-          (item) => RoamNormalize.trackFingerprint(item.track.name, item.track.singer) == '排除曲|排除歌手',
+          (item) => TrackNormalizer.trackFingerprint(item.track.name, item.track.singer) == '排除曲|排除歌手',
         ),
         isFalse,
       );
@@ -2953,8 +2954,8 @@ class _CountingCandidateFetcher extends RoamCandidateFetcher {
       candidates.add(
         ScoredCandidate(
           track: t,
-          fingerprint: RoamNormalize.trackFingerprint(t.name, t.singer),
-          artist: RoamNormalize.primaryArtist(t.singer),
+          fingerprint: TrackNormalizer.trackFingerprint(t.name, t.singer),
+          artist: TrackNormalizer.primaryArtist(t.singer),
           baseScore: 6.0 - i * 0.01,
           reason: RoamTrackReason(
             route: RoamRouteKind.cooccur,

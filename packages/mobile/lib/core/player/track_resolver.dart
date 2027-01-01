@@ -145,9 +145,6 @@ class TrackResolver {
 
   bool isRecentlyUnplayable(String trackId) => _urlCache.isRecentlyUnplayable(trackId);
 
-  static bool isSameSongCandidate(MusicTrack orig, MusicTrack cand) =>
-      CrossPlatformTrackMatcher.isSameSongCandidate(orig, cand);
-
   /// 4-tier waterfall: DownloadStore -> AudioCacheProxy -> in-flight join (700ms)
   /// / Tier-2 URL cache fast-open -> multi-wave hedged racing + cross-platform fallback.
   Future<ResolvedPlayableMedia> resolveForPlayback(

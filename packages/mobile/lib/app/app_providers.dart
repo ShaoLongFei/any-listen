@@ -33,7 +33,7 @@ import '../core/sources/source_scorer.dart';
 import '../core/storage/mobile_database.dart';
 import '../core/update/app_update_installer.dart';
 import '../core/update/app_update_service.dart';
-import '../features/widgets/cover_art_image.dart';
+import '../core/utils/cover_url_utils.dart';
 import '../theme/app_skin.dart';
 import '../theme/skin_registry.dart';
 
@@ -280,12 +280,12 @@ class MobileAppServices {
           resolver.resolveCoverUrl(track, ignoreExistingPicUrl: true),
       fetchCoverBytes: (url) async {
         const maxCoverBytes = 10 * 1024 * 1024;
-        final normalized = CoverArtImage.normalizeUrl(url);
+        final normalized = CoverUrlUtils.normalizeUrl(url);
         if (normalized == null) return null;
         final resp = await coverDio.get<ResponseBody>(
           normalized,
           options: Options(
-            headers: CoverArtImage.headersForUrl(normalized),
+            headers: CoverUrlUtils.headersForUrl(normalized),
             responseType: ResponseType.stream,
           ),
         );

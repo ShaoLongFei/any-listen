@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 
 import '../catalog/catalog_engine.dart';
+import '../contracts/generated_constants.dart';
 import '../contracts/track_normalizer.dart';
 import '../models/music_models.dart';
 import '../net/network_probe.dart';
@@ -18,9 +19,6 @@ class CrossPlatformTrackMatcher {
   final NetworkProbeService? networkProbe;
 
   static const List<String> _allPlatforms = ['wy', 'kw', 'tx', 'kg'];
-
-  static String stripBracketTags(String input) =>
-      TrackNormalizer.stripBracketTags(input);
 
   static String _normalizeToken(String input) =>
       TrackNormalizer.normalizeText(TrackNormalizer.stripBracketTags(input));
@@ -92,7 +90,8 @@ class CrossPlatformTrackMatcher {
 
     final artists = TrackNormalizer.splitArtists(track.singer);
     final primarySinger = artists.isNotEmpty ? artists.first : track.singer;
-    final cleanQuery = '${stripBracketTags(track.name)} $primarySinger'.trim();
+    final cleanQuery =
+        '${TrackNormalizer.stripBracketTags(track.name)} $primarySinger'.trim();
     if (cleanQuery.isEmpty) return const [];
 
     final searchResults = await Future.wait(
@@ -126,11 +125,12 @@ class CrossPlatformTrackMatcher {
     final artists = TrackNormalizer.splitArtists(track.singer);
     final primarySinger =
         (artists.isNotEmpty ? artists.first : track.singer).trim();
-    final cleanQuery = '${stripBracketTags(track.name)} $primarySinger'.trim();
+    final cleanQuery =
+        '${TrackNormalizer.stripBracketTags(track.name)} $primarySinger'.trim();
     if (cleanQuery.isEmpty) return null;
 
     // Search alternative platforms in priority order, skipping known-broken CDN placeholders.
-    const platforms = ['wy', 'tx', 'kg', 'kw', 'mg'];
+    const platforms = ContractConstants.platforms;
     final ordered = [
       ...platforms.where((p) => p != track.source),
       if (platforms.contains(track.source)) track.source,
