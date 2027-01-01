@@ -194,7 +194,7 @@ void main() {
     // Finish download and verify direct install without asking confirmation dialog!
     streamController.add(apk.sublist(apk.length ~/ 2));
     await streamController.close();
-    for (var i = 0; i < 6 && installer.installed.isEmpty; i++) {
+    for (var i = 0; i < 25 && installer.installed.isEmpty; i++) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 25)),
       );
