@@ -1,22 +1,22 @@
 {
-  "updatedAt": "2027-01-01T04:10:54.636Z",
-  "commit": "899b9cff6351245af7cf46195074c63828baf2d9",
+  "updatedAt": "2027-01-01T04:16:54.182Z",
+  "commit": "b59003c8433bdecfd028fb07dffe42273ca8b7fb",
   "total": {
     "files": 279,
     "lines": {
-      "hit": 34558,
+      "hit": 34538,
       "found": 46917,
-      "pct": 73.66
+      "pct": 73.62
     },
     "functions": {
-      "hit": 1486,
+      "hit": 1489,
       "found": 2663,
-      "pct": 55.8
+      "pct": 55.91
     },
     "branches": {
-      "hit": 4428,
-      "found": 5724,
-      "pct": 77.36
+      "hit": 4437,
+      "found": 5736,
+      "pct": 77.35
     },
     "packages": {
       "packages/desktop": {
@@ -38,9 +38,9 @@
       "packages/shared/app": {
         "files": 93,
         "lines": {
-          "hit": 10857,
+          "hit": 10851,
           "found": 16208,
-          "pct": 66.99
+          "pct": 66.95
         }
       },
       "packages/shared/common": {
@@ -62,9 +62,9 @@
       "packages/shared/host-core": {
         "files": 42,
         "lines": {
-          "hit": 2665,
+          "hit": 2651,
           "found": 3307,
-          "pct": 80.59
+          "pct": 80.16
         }
       },
       "packages/shared/nodejs": {
@@ -120,19 +120,19 @@
   "node": {
     "files": 189,
     "lines": {
-      "hit": 22122,
+      "hit": 22102,
       "found": 29763,
-      "pct": 74.33
+      "pct": 74.26
     },
     "functions": {
-      "hit": 1486,
+      "hit": 1489,
       "found": 2663,
-      "pct": 55.8
+      "pct": 55.91
     },
     "branches": {
-      "hit": 4428,
-      "found": 5724,
-      "pct": 77.36
+      "hit": 4437,
+      "found": 5736,
+      "pct": 77.35
     },
     "packages": {
       "packages/desktop": {
@@ -146,9 +146,9 @@
       "packages/shared/app": {
         "files": 93,
         "lines": {
-          "hit": 10857,
+          "hit": 10851,
           "found": 16208,
-          "pct": 66.99
+          "pct": 66.95
         }
       },
       "packages/shared/common": {
@@ -170,9 +170,9 @@
       "packages/shared/host-core": {
         "files": 42,
         "lines": {
-          "hit": 2665,
+          "hit": 2651,
           "found": 3307,
-          "pct": 80.59
+          "pct": 80.16
         }
       },
       "packages/shared/nodejs": {
