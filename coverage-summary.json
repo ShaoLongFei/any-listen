@@ -1,22 +1,22 @@
 {
-  "updatedAt": "2027-01-01T09:22:50.217Z",
-  "commit": "795ab93c8115e38df52adf838828c70325057de6",
+  "updatedAt": "2027-01-01T10:06:55.836Z",
+  "commit": "52a0ea35b9cbf7de13855a732781f047b1c5c0e8",
   "total": {
-    "files": 290,
+    "files": 293,
     "lines": {
-      "hit": 35758,
-      "found": 48296,
-      "pct": 74.04
+      "hit": 36228,
+      "found": 48812,
+      "pct": 74.22
     },
     "functions": {
-      "hit": 1546,
+      "hit": 1545,
       "found": 2729,
-      "pct": 56.65
+      "pct": 56.61
     },
     "branches": {
-      "hit": 4553,
+      "hit": 4556,
       "found": 5888,
-      "pct": 77.33
+      "pct": 77.38
     },
     "packages": {
       "packages/desktop": {
@@ -28,27 +28,27 @@
         }
       },
       "packages/mobile": {
-        "files": 95,
+        "files": 98,
         "lines": {
-          "hit": 13113,
-          "found": 18010,
-          "pct": 72.81
+          "hit": 13590,
+          "found": 18526,
+          "pct": 73.36
         }
       },
       "packages/shared/app": {
         "files": 93,
         "lines": {
-          "hit": 10881,
+          "hit": 10876,
           "found": 16180,
-          "pct": 67.25
+          "pct": 67.22
         }
       },
       "packages/shared/common": {
         "files": 10,
         "lines": {
-          "hit": 1620,
+          "hit": 1618,
           "found": 1852,
-          "pct": 87.47
+          "pct": 87.37
         }
       },
       "packages/shared/contracts": {
@@ -70,9 +70,9 @@
       "packages/shared/nodejs": {
         "files": 6,
         "lines": {
-          "hit": 897,
+          "hit": 896,
           "found": 1375,
-          "pct": 65.24
+          "pct": 65.16
         }
       },
       "packages/shared/scripts": {
@@ -110,9 +110,9 @@
       "packages/web-server": {
         "files": 14,
         "lines": {
-          "hit": 2054,
+          "hit": 2055,
           "found": 2435,
-          "pct": 84.35
+          "pct": 84.39
         }
       }
     }
@@ -120,19 +120,19 @@
   "node": {
     "files": 195,
     "lines": {
-      "hit": 22645,
+      "hit": 22638,
       "found": 30286,
-      "pct": 74.77
+      "pct": 74.75
     },
     "functions": {
-      "hit": 1546,
+      "hit": 1545,
       "found": 2729,
-      "pct": 56.65
+      "pct": 56.61
     },
     "branches": {
-      "hit": 4553,
+      "hit": 4556,
       "found": 5888,
-      "pct": 77.33
+      "pct": 77.38
     },
     "packages": {
       "packages/desktop": {
@@ -146,17 +146,17 @@
       "packages/shared/app": {
         "files": 93,
         "lines": {
-          "hit": 10881,
+          "hit": 10876,
           "found": 16180,
-          "pct": 67.25
+          "pct": 67.22
         }
       },
       "packages/shared/common": {
         "files": 10,
         "lines": {
-          "hit": 1620,
+          "hit": 1618,
           "found": 1852,
-          "pct": 87.47
+          "pct": 87.37
         }
       },
       "packages/shared/contracts": {
@@ -178,9 +178,9 @@
       "packages/shared/nodejs": {
         "files": 6,
         "lines": {
-          "hit": 897,
+          "hit": 896,
           "found": 1375,
-          "pct": 65.24
+          "pct": 65.16
         }
       },
       "packages/shared/scripts": {
@@ -218,19 +218,19 @@
       "packages/web-server": {
         "files": 14,
         "lines": {
-          "hit": 2054,
+          "hit": 2055,
           "found": 2435,
-          "pct": 84.35
+          "pct": 84.39
         }
       }
     }
   },
   "mobile": {
-    "files": 95,
+    "files": 98,
     "lines": {
-      "hit": 13113,
-      "found": 18010,
-      "pct": 72.81
+      "hit": 13590,
+      "found": 18526,
+      "pct": 73.36
     },
     "functions": {
       "hit": 0,
@@ -244,11 +244,11 @@
     },
     "packages": {
       "packages/mobile": {
-        "files": 95,
+        "files": 98,
         "lines": {
-          "hit": 13113,
-          "found": 18010,
-          "pct": 72.81
+          "hit": 13590,
+          "found": 18526,
+          "pct": 73.36
         }
       }
     }
