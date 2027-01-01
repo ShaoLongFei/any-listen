@@ -49,7 +49,7 @@ class CoverUrlUtils {
     caseSensitive: false,
   );
   static final RegExp _kuwoSizeSegmentRe = RegExp(
-    r'/albumcover/\d+/',
+    r'/(albumcover|starheads)/\d+/',
     caseSensitive: false,
   );
 
@@ -166,10 +166,15 @@ class CoverUrlUtils {
       pushUnique(primary.replaceFirst(_kugouSizeSegmentRe, '/stdmusic/'));
     }
 
-    // Kuwo: /albumcover/{size}/ -> 300 -> 120
+    // Kuwo: /albumcover/{size}/ or /starheads/{size}/ -> 300 -> 120
     if (host.contains('kuwo.cn') && _kuwoSizeSegmentRe.hasMatch(uri.path)) {
       for (final size in const [300, 120]) {
-        pushUnique(primary.replaceFirst(_kuwoSizeSegmentRe, '/albumcover/$size/'));
+        pushUnique(
+          primary.replaceFirstMapped(
+            _kuwoSizeSegmentRe,
+            (m) => '/${m.group(1)}/$size/',
+          ),
+        );
       }
     }
 

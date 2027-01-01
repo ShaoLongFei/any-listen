@@ -162,10 +162,10 @@ export const buildCoverUrlVariants = (
       pushUnique(primary.replace(/\/stdmusic\/\d+\//i, '/stdmusic/'))
     }
 
-    // Kuwo: /albumcover/500/... -> /albumcover/300/... -> /albumcover/120/...
-    if (host.includes('kuwo.cn') && /\/albumcover\/\d+\//i.test(parsed.pathname)) {
+    // Kuwo: /albumcover/500/... or /starheads/300/... -> 300 -> 120
+    if (host.includes('kuwo.cn') && /\/(albumcover|starheads)\/\d+\//i.test(parsed.pathname)) {
       for (const fallbackSize of [300, 120]) {
-        pushUnique(primary.replace(/\/albumcover\/\d+\//i, `/albumcover/${fallbackSize}/`))
+        pushUnique(primary.replace(/\/(albumcover|starheads)\/\d+\//i, `/$1/${fallbackSize}/`))
       }
     }
 

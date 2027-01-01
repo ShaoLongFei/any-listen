@@ -4390,6 +4390,8 @@ export function initOnlineMetadataProvider(api) {
 			sizeStr: sizeFormate(rawData.ResFileSize),
 			hash: rawData.ResFileHash
 		};
+		const rawPic = rawData.Image || rawData.trans_param?.union_cover || rawData.AlbumImage || "";
+		const picUrl = typeof rawPic === "string" && rawPic.trim() ? rawPic.trim().replace(/\{size\}/gi, "400").replace(/^http:\/\//i, "https://") : null;
 		return {
 			id: `kg_${String(rawData.Audioid)}_${rawData.FileHash}`,
 			name: decodeName(`${rawData.OriSongName}${rawData.Suffix ? ` ${rawData.Suffix}` : ""}`),
@@ -4407,7 +4409,8 @@ export function initOnlineMetadataProvider(api) {
 				albumId: rawData.AlbumID,
 				albumAudioId: rawData.MixSongID,
 				hash: rawData.FileHash,
-				_interval: rawData.Duration
+				_interval: rawData.Duration,
+				picUrl
 			}
 		};
 	};
@@ -5499,6 +5502,8 @@ export function initOnlineMetadataProvider(api) {
 			if (qualityFlac) qualitys.flac = qualityFlac;
 			const qualityHiRes = createQuality(item.filesize_high, item.hash_high);
 			if (qualityHiRes) qualitys.flac24bit = qualityHiRes;
+			const rawRankPic = item.trans_param?.union_cover || item.album_sizable_cover || item.img || "";
+			const rankPicUrl = typeof rawRankPic === "string" && rawRankPic.trim() ? rawRankPic.trim().replace(/\{size\}/gi, "400").replace(/^http:\/\//i, "https://") : null;
 			return {
 				id: `kg_${String(item.audio_id)}_${item.hash}`,
 				name: decodeName(item.songname),
@@ -5517,7 +5522,7 @@ export function initOnlineMetadataProvider(api) {
 					updateTime: 0,
 					hash: item.hash,
 					_interval: item.duration,
-					picUrl: null
+					picUrl: rankPicUrl
 				}
 			};
 		});
@@ -5952,6 +5957,23 @@ export function initOnlineMetadataProvider(api) {
 		const { body } = await request(`http://search.kuwo.cn/r.s?client=kt&all=${encodeURIComponent(str)}&pn=${page - 1}&rn=${limit}&uid=794762570&ver=kwplayer_ar_9.2.2.1&vipver=1&show_copyright_off=1&newver=1&ft=music&cluster=0&strategy=2012&encoding=utf8&rformat=json&vermerge=1&mobi=1&issubtitle=1`);
 		return body;
 	};
+	var buildKwSearchPicUrl = (info) => {
+		const normalizePath = (raw, base) => {
+			if (typeof raw !== "string") return null;
+			const trimmed = raw.trim();
+			if (!trimmed) return null;
+			if (/^https?:\/\//i.test(trimmed)) {
+				return trimmed.replace(/\.kwcdn\.kuwo\.cn/i, ".kuwo.cn").replace(/^http:\/\//i, "https://");
+			}
+			const clean = trimmed.replace(/^\/+/, "");
+			if (!clean || /^(?:no_?pic|undefined|null)(?:\.[a-z0-9]+)?$/i.test(clean)) return null;
+			const sized = /^120\//.test(clean) ? clean.replace(/^120\//, "300/") : /^\d+\//.test(clean) ? clean : `300/${clean}`;
+			return `${base}${sized}`;
+		};
+		return normalizePath(info.web_albumpic_short, "https://img4.kuwo.cn/star/albumcover/")
+			|| normalizePath(info.web_artistpic_short, "https://img1.kuwo.cn/star/starheads/")
+			|| (typeof info.hts_MVPIC === "string" && /^https?:\/\//i.test(info.hts_MVPIC.trim()) ? info.hts_MVPIC.trim().replace(/^http:\/\//i, "https://") : null);
+	};
 	var handleResult$1 = (rawData) => {
 		const result = [];
 		if (!rawData) return result;
@@ -5998,7 +6020,8 @@ export function initOnlineMetadataProvider(api) {
 					posTime: 0,
 					updateTime: 0,
 					songId,
-					albumId: decodeName(info.ALBUMID || "")
+					albumId: decodeName(info.ALBUMID || ""),
+					picUrl: buildKwSearchPicUrl(info)
 				}
 			});
 		}

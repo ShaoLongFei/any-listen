@@ -103,7 +103,19 @@ test('BuiltInCatalog v0.4.13 parses kw master quality from search results', asyn
             ALBUM: '叶惠美',
             ALBUMID: '789',
             DURATION: '269',
+            web_albumpic_short: '120/s3s94/93/211513640.jpg',
             N_MINFO: 'level:ff,bitrate:20900,format:flac,size:120.5MB;level:ff,bitrate:2000,format:flac,size:32.1MB;level:p,bitrate:320,format:mp3,size:10.2MB',
+          },
+          {
+            MUSICRID: 'MUSIC_654321',
+            SONGNAME: '晴天 (翻唱)',
+            ARTIST: '歌手B',
+            ALBUM: '',
+            ALBUMID: '0',
+            DURATION: '240',
+            web_albumpic_short: '',
+            web_artistpic_short: '120/s4s88/11/575776886.jpg',
+            N_MINFO: 'level:p,bitrate:128,format:mp3,size:3.8MB',
           },
         ],
       },
@@ -117,7 +129,53 @@ test('BuiltInCatalog v0.4.13 parses kw master quality from search results', asyn
     page: 1,
     limit: 10,
   })
-  assert.equal(res.list.length, 1)
+  assert.equal(res.list.length, 2)
   assert.deepEqual(res.list[0].meta.qualitys?.master, { sizeStr: '120.5MB' })
   assert.deepEqual(res.list[0].meta.qualitys?.flac, { sizeStr: '32.1MB' })
+  assert.equal(res.list[0].meta.picUrl, 'https://img4.kuwo.cn/star/albumcover/300/s3s94/93/211513640.jpg')
+  assert.equal(res.list[1].meta.picUrl, 'https://img1.kuwo.cn/star/starheads/300/s4s88/11/575776886.jpg')
+})
+
+test('BuiltInCatalog extracts kg search & rank cover URLs with https and 400 size', async () => {
+  const catalog = createBuiltInCatalog({
+    getLocale: () => 'zh-cn',
+    logcat: { info: () => {}, warn: () => {}, error: () => {} },
+    requestFn: (async () => ({
+      statusCode: 200,
+      headers: {},
+      body: {
+        data: {
+          total: 1,
+          lists: [
+            {
+              Audioid: 998877,
+              OriSongName: '稻香',
+              Suffix: '',
+              Singers: [{ name: '周杰伦' }],
+              Duration: 223,
+              AlbumName: '魔杰座',
+              AlbumID: '555',
+              MixSongID: '666',
+              FileHash: 'ABCDEF123456',
+              FileSize: 3560000,
+              HQFileSize: 0,
+              SQFileSize: 0,
+              ResFileSize: 0,
+              Image: 'http://imge.kugou.com/stdmusic/{size}/20261229/20261229234842542718.jpg',
+            },
+          ],
+        },
+      },
+    })) as any,
+  })
+
+  const res = await catalog.resourceAction('musicSearch', {
+    extensionId: CATALOG_EXTENSION_ID,
+    source: 'kg',
+    name: '稻香',
+    page: 1,
+    limit: 10,
+  })
+  assert.equal(res.list.length, 1)
+  assert.equal(res.list[0].meta.picUrl, 'https://imge.kugou.com/stdmusic/400/20261229/20261229234842542718.jpg')
 })
