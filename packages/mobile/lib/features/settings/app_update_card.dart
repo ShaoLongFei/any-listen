@@ -8,6 +8,8 @@ import '../../core/update/app_update_service.dart';
 import '../../theme/app_skin.dart';
 import '../../theme/journal_theme.dart';
 import 'app_update_dialogs.dart';
+import 'release_notes_sheet.dart';
+import 'version_history_page.dart';
 
 /// Non-blocking inline update card in Settings.
 /// Manual checks render download progress inline here so users can freely keep
@@ -40,6 +42,9 @@ class AppUpdateCard extends StatelessWidget {
         final showReadyAction = snap.stage == AppUpdateStage.readyToInstall &&
             snap.manifest != null &&
             snap.readyApkPath != null;
+
+        final hasNextVersionNotes = snap.manifest != null &&
+            snap.stage != AppUpdateStage.upToDate;
 
         final currentVer = buildInfo != null
             ? '当前版本 v${buildInfo!.versionName} (${buildInfo!.versionCode})'
@@ -118,6 +123,56 @@ class AppUpdateCard extends StatelessWidget {
                         unawaited(service.checkAndDownloadManually());
                       },
               ),
+              if (hasNextVersionNotes)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: InkWell(
+                      key: const Key('app_update_preview_notes_btn'),
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () {
+                        unawaited(
+                          showNextVersionPreviewSheet(
+                            context,
+                            service: service,
+                          ),
+                        );
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 4,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.article_outlined,
+                              size: 14,
+                              color: tokens.accent,
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              '查看 v${snap.manifest!.versionName} 更新日志',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: tokens.accent,
+                              ),
+                            ),
+                            const SizedBox(width: 2),
+                            Icon(
+                              Icons.chevron_right_rounded,
+                              size: 15,
+                              color: tokens.accent,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               if (isManualActive && snap.stage != AppUpdateStage.checking)
                 _buildInlineProgressSection(context, snap),
               if (showManualError) _buildInlineErrorSection(context, snap),
@@ -134,6 +189,32 @@ class AppUpdateCard extends StatelessWidget {
                 ),
                 value: snap.autoDownloadEnabled,
                 onChanged: service.setAutoDownloadEnabled,
+              ),
+              const Divider(height: 1),
+              ListTile(
+                key: const Key('app_update_version_history_tile'),
+                leading: Icon(
+                  Icons.history_rounded,
+                  color: tokens.muted,
+                ),
+                title: const Text('版本历程'),
+                subtitle: const Text(
+                  '查看 Koda 的版本成长记录',
+                  style: TextStyle(fontSize: 12),
+                ),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () {
+                  unawaited(
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => VersionHistoryPage(
+                          service: service,
+                          currentVersionName: buildInfo?.versionName,
+                        ),
+                      ),
+                    ),
+                  );
+                },
               ),
             ],
           ),
@@ -200,16 +281,6 @@ class AppUpdateCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (snap.manifest != null &&
-              snap.manifest!.releaseNotes.trim().isNotEmpty) ...[
-            Text(
-              snap.manifest!.releaseNotes.trim(),
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 12, color: tokens.muted, height: 1.4),
-            ),
-            const SizedBox(height: 8),
-          ],
           ClipRRect(
             borderRadius: BorderRadius.circular(4),
             child: LinearProgressIndicator(

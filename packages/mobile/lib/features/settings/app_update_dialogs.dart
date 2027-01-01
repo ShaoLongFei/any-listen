@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/update/app_update_models.dart';
 import '../../theme/app_skin.dart';
 import '../../theme/journal_theme.dart';
+import 'release_notes_markdown.dart';
 
 String formatUpdateSize(int bytes) {
   if (bytes >= 1024 * 1024 * 1024) {
@@ -66,13 +67,9 @@ Future<void> showSilentUpdateReadyDialog(
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(color: tokens.line),
                 ),
-                child: Text(
-                  notes,
-                  style: TextStyle(
-                    fontSize: 13,
-                    height: 1.5,
-                    color: tokens.ink,
-                  ),
+                child: ReleaseNotesMarkdown(
+                  markdown: notes,
+                  compact: true,
                 ),
               ),
             ],
