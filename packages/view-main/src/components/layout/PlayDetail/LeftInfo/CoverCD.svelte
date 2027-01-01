@@ -170,24 +170,6 @@
     }
   }
 
-  @media (max-width: 720px) {
-    .turntable {
-      width: 84px;
-      height: 84px;
-      max-width: 84px;
-    }
-
-    .platter-rim {
-      width: 100%;
-      height: 100%;
-      padding: 3px;
-    }
-
-    .tonearm {
-      display: none;
-    }
-  }
-
   @media (prefers-reduced-motion: reduce) {
     .vinyl-disc {
       animation: none;

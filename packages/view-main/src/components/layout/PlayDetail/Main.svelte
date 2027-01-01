@@ -35,13 +35,4 @@
     width: 100%;
     margin: 0 auto;
   }
-
-  @media (max-width: 720px) {
-    .player-detail-main {
-      grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: auto minmax(180px, 1fr);
-      gap: 14px;
-      padding: 14px 16px;
-    }
-  }
 </style>

@@ -5,12 +5,10 @@
   import MiddlePlayProgress from './components/MiddlePlayProgress.svelte'
   import PlayBtns from './components/PlayBtns.svelte'
   import Container from './components/Container.svelte'
-
-  let { compact = false }: { compact?: boolean } = $props()
 </script>
 
 <Container>
-  <div class="journal-bar" class:compact>
+  <div class="journal-bar">
     <div class="track">
       <Pic />
       <PlayInfo />
@@ -70,49 +68,5 @@
     grid-column: 3;
     grid-row: 1 / 3;
     justify-self: end;
-  }
-
-  .compact {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-rows: minmax(44px, 1fr) 24px 42px;
-    gap: 0 8px;
-    padding: 4px 12px 4px;
-    overflow: hidden;
-  }
-
-  .compact .track {
-    grid-row: 1;
-    gap: 10px;
-    min-width: 0;
-  }
-
-  .compact .transport {
-    grid-column: 2;
-    grid-row: 1;
-  }
-
-  .compact .seek {
-    grid-column: 1 / -1;
-    grid-row: 2;
-  }
-
-  .compact .tools {
-    grid-row: 3;
-    grid-column: 1 / -1;
-    justify-self: stretch;
-    border-top: 1px solid var(--journal-line);
-    padding-top: 2px;
-  }
-
-  .compact .tools > :global(.container) {
-    justify-content: space-around;
-    width: 100%;
-    padding: 0;
-    gap: 4px;
-  }
-
-  .compact .tools > :global(.container) :global(button) {
-    min-width: 40px;
-    min-height: 40px;
   }
 </style>

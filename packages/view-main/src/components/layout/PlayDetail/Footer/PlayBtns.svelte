@@ -99,20 +99,4 @@
       outline-offset: 2px;
     }
   }
-
-  @media (max-width: 650px) {
-    .play-btns {
-      gap: 24px;
-    }
-
-    .nav-btn {
-      width: 40px;
-      height: 40px;
-    }
-
-    .primary-btn {
-      width: 46px;
-      height: 46px;
-    }
-  }
 </style>

@@ -101,20 +101,6 @@
     }
   }
 
-  @media (max-width: 768px) {
-    .container {
-      gap: 4px;
-    }
-    .step {
-      width: 36px;
-      height: 36px;
-    }
-    .toggle {
-      width: 40px;
-      height: 40px;
-    }
-  }
-
   @media (forced-colors: active) {
     .toggle {
       background: Highlight;

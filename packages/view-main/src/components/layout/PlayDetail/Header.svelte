@@ -1,6 +1,5 @@
 <script lang="ts">
   import { t } from '@/plugins/i18n'
-  import { setShowPlayDetail } from '@/modules/playDetail/store/action'
   import { useIsFullscreen } from '@/modules/app/reactive.svelte'
   import { setFullScreen } from '@/modules/app/store/action'
 
@@ -14,38 +13,23 @@
       <span class="sep" aria-hidden="true">·</span>
       <span class="kicker-label">{$t('journal.title')}</span>
     </div>
-    <div class="control-btn no-drag">
-      {#if import.meta.env.VITE_IS_DESKTOP}
-        {#if fullscreenState.isFullscreen}
-          <button
-            type="button"
-            class="icon-btn"
-            data-click-hide
-            aria-label={$t('fullscreen_exit')}
-            onclick={() => {
-              setFullScreen(false)
-            }}
-          >
-            <svg version="1.1" width="16" height="16" viewBox="0 0 24 24">
-              <use xlink:href="#icon-window-fullscreen-exit" />
-            </svg>
-          </button>
-        {/if}
-      {/if}
-      <button
-        type="button"
-        class="icon-btn hide-btn"
-        data-click-hide
-        aria-label={$t('play_detail.hide_tip')}
-        onclick={() => {
-          setShowPlayDetail(false)
-        }}
-      >
-        <svg version="1.1" width="18" height="18" viewBox="0 0 24 24">
-          <use xlink:href="#icon-window-hide" />
-        </svg>
-      </button>
-    </div>
+    {#if import.meta.env.VITE_IS_DESKTOP && fullscreenState.isFullscreen}
+      <div class="control-btn no-drag">
+        <button
+          type="button"
+          class="icon-btn"
+          data-click-hide
+          aria-label={$t('fullscreen_exit')}
+          onclick={() => {
+            setFullScreen(false)
+          }}
+        >
+          <svg version="1.1" width="16" height="16" viewBox="0 0 24 24">
+            <use xlink:href="#icon-window-fullscreen-exit" />
+          </svg>
+        </button>
+      </div>
+    {/if}
   </div>
 {/snippet}
 

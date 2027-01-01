@@ -38,11 +38,6 @@
       pointer-events: none;
       opacity: 0.92;
     }
-
-    @media (max-width: 768px) {
-      height: calc(118px + env(safe-area-inset-bottom, 0px));
-      padding-bottom: env(safe-area-inset-bottom, 0px);
-    }
   }
 
   .player-inner {

@@ -105,22 +105,6 @@
     );
   }
 
-  @media (max-width: 720px) {
-    .sleeve-stage {
-      width: 84px;
-      height: 84px;
-      max-width: 84px;
-    }
-
-    .peeking-disc {
-      display: none;
-    }
-
-    .cover {
-      box-shadow: var(--journal-shadow-sm);
-    }
-  }
-
   @media (prefers-reduced-motion: reduce) {
     .peeking-disc {
       transition: none;

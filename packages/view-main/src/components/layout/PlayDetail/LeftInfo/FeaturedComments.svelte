@@ -214,20 +214,4 @@
     color: var(--journal-accent);
     opacity: 0.85;
   }
-
-  @media (max-width: 720px) {
-    .featured-comments {
-      padding: 8px 10px;
-      gap: 4px;
-    }
-
-    .dots {
-      display: none;
-    }
-
-    .quote-text {
-      -webkit-line-clamp: 1;
-      font-size: 12px;
-    }
-  }
 </style>

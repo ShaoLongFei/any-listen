@@ -1,4 +1,7 @@
 <script lang="ts">
+  import CoverDetailToggle from '@/components/common/CoverDetailToggle.svelte'
+  import { setShowPlayDetail } from '@/modules/playDetail/store/action'
+  import { t } from '@/plugins/i18n'
   import RightControlBtns from './RightControlBtns.svelte'
   import LeftControlBtns from './LeftControlBtns.svelte'
   import MiddlePlayProgress from './MiddlePlayProgress.svelte'
@@ -14,6 +17,13 @@
       <MiddlePlayProgress />
       <div class="control">
         <div class="side left">
+          <CoverDetailToggle
+            direction="down"
+            ariaLabel={$t('play_detail.hide_tip')}
+            onclick={() => {
+              setShowPlayDetail(false)
+            }}
+          />
           <LeftControlBtns />
         </div>
         <PlayBtns />
@@ -40,16 +50,15 @@
     display: flex;
     flex-flow: column nowrap;
     gap: 6px;
-    max-width: 1280px;
     width: 100%;
-    margin: 0 auto;
-    padding: 10px clamp(14px, 3vw, 32px) 16px;
+    padding: 8px clamp(12px, 2.2vw, 28px) 17.5px;
   }
 
   .control {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     align-items: center;
+    min-height: 48px;
     gap: 12px;
   }
 
@@ -61,56 +70,11 @@
 
     &.left {
       justify-content: flex-start;
+      gap: 14px;
     }
 
     &.right {
       justify-content: flex-end;
-    }
-  }
-
-  @media (max-width: 650px) {
-    .footer-content {
-      padding: 8px 14px 10px;
-      gap: 6px;
-    }
-
-    .control {
-      display: flex;
-      flex-flow: row wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px 4px;
-    }
-
-    .side {
-      flex: 1 1 0;
-    }
-
-    .side.left {
-      order: 2;
-      justify-content: flex-start;
-    }
-
-    .side.right {
-      order: 3;
-      justify-content: flex-end;
-    }
-
-    .side > :global(.container) {
-      width: 100%;
-      justify-content: space-around;
-      gap: 2px;
-    }
-
-    .side > :global(.container) :global(button) {
-      min-width: 34px;
-      min-height: 34px;
-    }
-
-    .control > :global(.play-btns) {
-      order: 1;
-      width: 100%;
-      justify-content: center;
     }
   }
 </style>

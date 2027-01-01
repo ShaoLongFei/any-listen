@@ -42,17 +42,4 @@
     gap: 12px;
     pointer-events: auto;
   }
-
-  @media (max-width: 720px) {
-    .left-info {
-      justify-content: flex-start;
-      --content-width: 100%;
-    }
-
-    .sleeve-block {
-      flex-flow: row wrap;
-      align-items: center;
-      gap: 10px 14px;
-    }
-  }
 </style>
