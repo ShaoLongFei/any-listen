@@ -1,12 +1,12 @@
 {
-  "updatedAt": "2027-01-01T03:30:54.446Z",
-  "commit": "6e9178e3a82b9a434fd431a210deb413814b56b7",
+  "updatedAt": "2027-01-01T03:50:53.900Z",
+  "commit": "1ab2d1bae36223c4d1589388a364da50b0a5fdec",
   "total": {
     "files": 278,
     "lines": {
-      "hit": 34121,
+      "hit": 34139,
       "found": 46770,
-      "pct": 72.95
+      "pct": 72.99
     },
     "functions": {
       "hit": 1476,
@@ -14,9 +14,9 @@
       "pct": 55.55
     },
     "branches": {
-      "hit": 4395,
-      "found": 5669,
-      "pct": 77.53
+      "hit": 4393,
+      "found": 5667,
+      "pct": 77.52
     },
     "packages": {
       "packages/desktop": {
@@ -38,17 +38,17 @@
       "packages/shared/app": {
         "files": 93,
         "lines": {
-          "hit": 10767,
+          "hit": 10783,
           "found": 16208,
-          "pct": 66.43
+          "pct": 66.53
         }
       },
       "packages/shared/common": {
         "files": 10,
         "lines": {
-          "hit": 1573,
+          "hit": 1574,
           "found": 1852,
-          "pct": 84.94
+          "pct": 84.99
         }
       },
       "packages/shared/contracts": {
@@ -70,9 +70,9 @@
       "packages/shared/nodejs": {
         "files": 5,
         "lines": {
-          "hit": 498,
+          "hit": 499,
           "found": 888,
-          "pct": 56.08
+          "pct": 56.19
         }
       },
       "packages/shared/scripts": {
@@ -120,9 +120,9 @@
   "node": {
     "files": 188,
     "lines": {
-      "hit": 21947,
+      "hit": 21965,
       "found": 29686,
-      "pct": 73.93
+      "pct": 73.99
     },
     "functions": {
       "hit": 1476,
@@ -130,9 +130,9 @@
       "pct": 55.55
     },
     "branches": {
-      "hit": 4395,
-      "found": 5669,
-      "pct": 77.53
+      "hit": 4393,
+      "found": 5667,
+      "pct": 77.52
     },
     "packages": {
       "packages/desktop": {
@@ -146,17 +146,17 @@
       "packages/shared/app": {
         "files": 93,
         "lines": {
-          "hit": 10767,
+          "hit": 10783,
           "found": 16208,
-          "pct": 66.43
+          "pct": 66.53
         }
       },
       "packages/shared/common": {
         "files": 10,
         "lines": {
-          "hit": 1573,
+          "hit": 1574,
           "found": 1852,
-          "pct": 84.94
+          "pct": 84.99
         }
       },
       "packages/shared/contracts": {
@@ -178,9 +178,9 @@
       "packages/shared/nodejs": {
         "files": 5,
         "lines": {
-          "hit": 498,
+          "hit": 499,
           "found": 888,
-          "pct": 56.08
+          "pct": 56.19
         }
       },
       "packages/shared/scripts": {
