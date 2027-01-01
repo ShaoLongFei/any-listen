@@ -1,5 +1,4 @@
 import { setSystemMode } from '@/app/app'
-import { fileSystemAction } from '@/app/modules/fileSystem'
 import { socketEvent } from '@/modules/ipc/event'
 import { getClientInfos } from '@/shared/data'
 
@@ -11,8 +10,8 @@ export const createExposeApp = () => {
     async setSystemThemeMode(event, isDark) {
       setSystemMode(isDark)
     },
-    async fileSystemAction(event, action) {
-      return fileSystemAction(action)
+    async fileSystemAction() {
+      throw new Error('Forbidden: fileSystemAction is disabled on web-server')
     },
     async getLoginDevices(event) {
       const accountId = event.keyInfo.accountId

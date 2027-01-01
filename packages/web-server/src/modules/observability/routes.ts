@@ -1,4 +1,5 @@
 import { sourceDiagnostics } from '@koda/app/modules/resources/sourceDiagnostics'
+import { isPrivateOrLocalClientIp } from '@koda/nodejs/ssrf'
 import type Koa from 'koa'
 
 import { runHealthChecks, type HealthCheckDeps, type HealthCheckResult } from './healthCheck'
@@ -95,6 +96,17 @@ export const registerObservabilityRoutes = (app: Koa, deps: ObservabilityRouteDe
       ctx.type = 'application/json; charset=utf-8'
       ctx.body = health
       return
+    }
+
+    if (ctx.path === '/metrics' || ctx.path === '/api/diagnostics/slo') {
+      const clientIp = (ctx as { userIp?: string }).userIp || ctx.ip || ctx.req.socket?.remoteAddress
+      if (!isPrivateOrLocalClientIp(clientIp)) {
+        ctx.set('Cache-Control', 'no-store')
+        ctx.status = 403
+        ctx.type = 'text/plain; charset=utf-8'
+        ctx.body = 'Forbidden'
+        return
+      }
     }
 
     if (ctx.path === '/metrics') {

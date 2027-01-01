@@ -1,4 +1,4 @@
-import { createDBServiceWorker, createExtensionServiceWorker, createUtilServiceWorker } from './utils'
+import { createDBServiceWorker, createExtensionServiceWorker, createUtilServiceWorker, terminateAllWorkers } from './utils'
 
 let dbService: ReturnType<typeof createDBServiceWorker>
 let utilService: ReturnType<typeof createUtilServiceWorker>
@@ -48,4 +48,17 @@ export const startExtensionServiceWorker = async (
       console.error(err)
     })
   }
+}
+
+export const shutdownWorkers = async (dbCloseTimeoutMs = 1500): Promise<void> => {
+  if (dbService) {
+    await Promise.race([
+      dbService.close().catch(() => {}),
+      new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, dbCloseTimeoutMs)
+        timer.unref?.()
+      }),
+    ])
+  }
+  await terminateAllWorkers()
 }

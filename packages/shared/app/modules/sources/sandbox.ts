@@ -170,6 +170,7 @@ export const createLXScriptSandbox = async (options: {
           formdata: cloned.formdata,
           text: cloned.text,
           xml: cloned.xml,
+          ssrfGuard: true,
         })
         return {
           body: resp.body,

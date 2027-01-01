@@ -10,7 +10,21 @@ export declare type UtilSeriveTypes = WarpPromiseRecord<Koda.WorkerUtilSeriveTyp
 export declare type ExtensionSeriveTypes = WarpPromiseRecord<Koda.WorkerExtensionSeriveTypes>
 
 let dbAccountResolver: (() => string | undefined) | null = null
-const ACCOUNT_BYPASS_METHODS = new Set<string | symbol>(['init', 'backupDB', 'setBackupPath', '__withAccount', 'then'])
+const ACCOUNT_BYPASS_METHODS = new Set<string | symbol>(['init', 'backupDB', 'close', 'setBackupPath', '__withAccount', 'then'])
+const activeWorkers = new Set<Worker>()
+
+const trackWorker = (worker: Worker) => {
+  activeWorkers.add(worker)
+  worker.once('exit', () => {
+    activeWorkers.delete(worker)
+  })
+}
+
+export const terminateAllWorkers = async (): Promise<void> => {
+  const list = [...activeWorkers]
+  activeWorkers.clear()
+  await Promise.allSettled(list.map((w) => w.terminate()))
+}
 
 export const setDBAccountResolver = (resolver: (() => string | undefined) | null) => {
   dbAccountResolver = resolver
@@ -18,6 +32,7 @@ export const setDBAccountResolver = (resolver: (() => string | undefined) | null
 
 export const createDBServiceWorker = (onInited: () => void): DBSeriveTypes => {
   const worker: Worker = new Worker(path.join(__dirname, './db-service.worker'))
+  trackWorker(worker)
   const subChannel = new MessageChannel()
 
   const msg2call = createMessage2Call<DBSeriveTypes>({
@@ -69,6 +84,7 @@ export const createUtilServiceWorker = (
   exposedFuncs: Omit<Koda.WorkerUtilSeriveExposedTypes, 'inited'>
 ): UtilSeriveTypes => {
   const worker: Worker = new Worker(path.join(__dirname, './util-service.worker'))
+  trackWorker(worker)
   const subChannel = new MessageChannel()
 
   const msg2call = createMessage2Call<UtilSeriveTypes>({
@@ -106,6 +122,7 @@ export const createExtensionServiceWorker = (
   service: ExtensionSeriveTypes
 } => {
   const worker: Worker = new Worker(path.join(__dirname, './extension-service.worker'))
+  trackWorker(worker)
   const subChannel = new MessageChannel()
 
   const msg2call = createMessage2Call<ExtensionSeriveTypes>({

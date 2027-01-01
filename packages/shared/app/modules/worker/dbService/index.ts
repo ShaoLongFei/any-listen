@@ -1,6 +1,6 @@
 import { exposeWorker } from '../utils/worker'
 import { breakChangeBackup, setBackupPath } from './backupTask'
-import { init, backupDB, getDB, ping, runWithAccount } from './db'
+import { init, backupDB, closeAllDBs, getDB, ping, runWithAccount } from './db'
 import {
   dislike_list,
   download,
@@ -17,6 +17,9 @@ import {
 const common = {
   init,
   backupDB,
+  close: async (): Promise<void> => {
+    closeAllDBs()
+  },
   ping: async (): Promise<boolean> => ping(),
   breakChangeBackup: async () => {
     await breakChangeBackup(getDB())

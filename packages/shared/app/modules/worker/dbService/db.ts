@@ -21,7 +21,9 @@ const pruneExpiredCache = (database: Database.Database) => {
   database.prepare<[number]>('DELETE FROM "main"."lyric" WHERE "type"=\'raw\' AND "time" < ?').run(cutoff)
 }
 
-let db: Database.Database
+let db: Database.Database | null = null
+let pruneTimer: ReturnType<typeof setInterval> | null = null
+let exitHookRegistered = false
 let initDataPath = ''
 let initNativeBinding = ''
 let initMachineId = ''
@@ -158,30 +160,52 @@ export const init = async (
   initBackupPath(getDefaultAutoBackupPath(dataPath), backupPath || '')
   await initBackupTask(db)
   pruneExpiredCache(db)
-  const pruneTimer = setInterval(() => {
+  if (pruneTimer) {
+    clearInterval(pruneTimer)
+  }
+  pruneTimer = setInterval(() => {
     try {
-      pruneExpiredCache(db)
+      if (db) pruneExpiredCache(db)
     } catch {
       // Best-effort periodic cache prune
     }
   }, PRUNE_INTERVAL_MS)
   pruneTimer.unref()
 
-  process.on('exit', () => {
-    clearInterval(pruneTimer)
-    for (const accountDb of accountDbMap.values()) {
-      try {
-        accountDb.close()
-      } catch {}
-    }
-    accountDbMap.clear()
-    db.close()
-  })
+  if (!exitHookRegistered) {
+    exitHookRegistered = true
+    process.on('exit', () => {
+      closeAllDBs()
+    })
+  }
   return dbFileExists
 }
 
+export const closeAllDBs = (): void => {
+  if (pruneTimer) {
+    clearInterval(pruneTimer)
+    pruneTimer = null
+  }
+  for (const accountDb of accountDbMap.values()) {
+    try {
+      accountDb.close()
+    } catch {}
+  }
+  accountDbMap.clear()
+  if (db) {
+    try {
+      db.close()
+    } catch {}
+    db = null
+  }
+}
+
 // 获取当前上下文数据库实例（桌面端或未绑定账号时回退共享库）
-export const getDB = (): Database.Database => dbContext.getStore() ?? db
+export const getDB = (): Database.Database => {
+  const active = dbContext.getStore() ?? db
+  if (!active) throw new Error('Database not initialized')
+  return active
+}
 
 export const ping = (): boolean => {
   if (!db) throw new Error('Database not initialized')
@@ -204,12 +228,15 @@ export const getDbScopedState = <T>(key: symbol, initState: () => T): T => {
   return store.get(key) as T
 }
 // 获取共享缓存数据库实例（歌曲 URL、原始歌词等跨设备缓存）
-export const getSharedDB = (): Database.Database => db
+export const getSharedDB = (): Database.Database => {
+  if (!db) throw new Error('Database not initialized')
+  return db
+}
 // eslint-disable-next-line @typescript-eslint/no-empty-object-type
 export const dbPrepare = <T extends {} | unknown[] = [], R = undefined>(sql: string) => {
   return getDB().prepare<T, R>(sql)
 }
 // eslint-disable-next-line @typescript-eslint/no-empty-object-type
 export const dbPrepareShared = <T extends {} | unknown[] = [], R = undefined>(sql: string) => {
-  return db.prepare<T, R>(sql)
+  return getSharedDB().prepare<T, R>(sql)
 }

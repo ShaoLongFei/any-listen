@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
+import fs from 'node:fs/promises'
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
+import os from 'node:os'
 import path from 'node:path'
 import { PassThrough } from 'node:stream'
 import test from 'node:test'
@@ -12,6 +14,11 @@ import { IPC_CODE, PROXY_URL_PATH } from '@koda/common/constants'
 import Router from '@koa/router'
 import Koa from 'koa'
 
+import { checkAllowPathReal } from '../app/modules/fileSystem/pathGuard'
+import { createWebDisabledHandlers, WEB_DISABLED_IPC_METHODS } from '../app/renderer/winMain/rendererEvent/disabledHandlers'
+import { registerObservabilityRoutes } from '../modules/observability/routes'
+import { writeJsonAtomic, writeJsonAtomicSync } from '../shared/atomicJson'
+import { createCorsOriginHandler } from './cors'
 import { SlidingWindowRateLimiter } from './rateLimiter'
 import { registerSecurityMiddleware } from './security'
 import {
@@ -20,6 +27,7 @@ import {
   fetchSafeProxyStream,
   handleSafeProxyUrlRequest,
   isBlockedIp,
+  isPrivateOrLocalClientIp,
   ProxyConcurrencyLimiter,
   type SafeProxyTransport,
   SsrfBlockedError,
@@ -699,4 +707,106 @@ test('image proxy injects CDN Referer, retries transient 502/network failures, a
   assert.equal(seenHeaders[0].referer, 'https://music.163.com/')
   assert.equal(res.headers.get('cache-control'), 'public, max-age=86400')
   assert.equal(limiter.activeCount, 0)
+})
+
+test('createCorsOriginHandler never reflects arbitrary Origin when whitelist is empty', () => {
+  const emptyHandler = createCorsOriginHandler([])
+  const fakeCtx = { header: { origin: 'https://evil.example' } } as unknown as Koa.Context
+  assert.equal(emptyHandler(fakeCtx), '')
+
+  const allowHandler = createCorsOriginHandler(['https://trusted.local'])
+  assert.equal(allowHandler(fakeCtx), '')
+  assert.equal(allowHandler({ header: { origin: 'https://trusted.local' } } as unknown as Koa.Context), 'https://trusted.local')
+})
+
+test('web-server disables remote extension management and fileSystemAction IPC handlers', async () => {
+  const disabled = createWebDisabledHandlers()
+  for (const method of WEB_DISABLED_IPC_METHODS) {
+    assert.equal(typeof disabled[method], 'function')
+    await assert.rejects(
+      () => (disabled[method] as () => Promise<unknown>)(),
+      /Forbidden/
+    )
+  }
+})
+
+test('observability /metrics and /api/diagnostics/slo allow LAN/Tailscale/loopback IPs and block public IPs', async (t) => {
+  assert.equal(isPrivateOrLocalClientIp('127.0.0.1'), true)
+  assert.equal(isPrivateOrLocalClientIp('::ffff:127.0.0.1'), true)
+  assert.equal(isPrivateOrLocalClientIp('::1'), true)
+  assert.equal(isPrivateOrLocalClientIp('192.168.1.25'), true)
+  assert.equal(isPrivateOrLocalClientIp('10.0.0.8'), true)
+  assert.equal(isPrivateOrLocalClientIp('172.16.4.2'), true)
+  assert.equal(isPrivateOrLocalClientIp('100.100.100.100'), true)
+  assert.equal(isPrivateOrLocalClientIp('fd7a:115c:a1e0::1'), true)
+  assert.equal(isPrivateOrLocalClientIp('203.0.113.10'), false)
+  assert.equal(isPrivateOrLocalClientIp('8.8.8.8'), false)
+  assert.equal(isPrivateOrLocalClientIp('2001:4860:4860::8888'), false)
+
+  let simulatedIp = '203.0.113.10'
+  const app = new Koa()
+  app.use(async (ctx, next) => {
+    ;(ctx as { userIp?: string }).userIp = simulatedIp
+    await next()
+  })
+  const detach = registerObservabilityRoutes(app, {
+    attachDiagnosticsBridge: false,
+    runHealthCheck: async () => ({
+      status: 'ok',
+      timestamp: new Date().toISOString(),
+      uptimeSec: 1,
+      checks: {
+        sqlite: { status: 'ok', latencyMs: 1 },
+        workers: { status: 'ok', latencyMs: 0 },
+        audioCache: { status: 'ok', latencyMs: 0 },
+      },
+    }),
+  })
+  const server = app.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => {
+    detach()
+    return new Promise<void>((resolve) => server.close(() => resolve()))
+  })
+  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+
+  assert.equal((await fetch(`${origin}/healthz`)).status, 200)
+  assert.equal((await fetch(`${origin}/metrics`)).status, 403)
+  assert.equal((await fetch(`${origin}/api/diagnostics/slo`)).status, 403)
+
+  simulatedIp = '100.64.12.34'
+  assert.equal((await fetch(`${origin}/metrics`)).status, 200)
+  assert.equal((await fetch(`${origin}/api/diagnostics/slo`)).status, 200)
+})
+
+test('checkAllowPathReal rejects symlinks escaping allowed directories', async (t) => {
+  const baseDir = await fs.mkdtemp(path.join(os.tmpdir(), 'koda-fs-symlink-'))
+  t.after(() => fs.rm(baseDir, { recursive: true, force: true }))
+
+  const allowedDir = path.join(baseDir, 'allowed')
+  const outsideDir = path.join(baseDir, 'outside')
+  await fs.mkdir(allowedDir, { recursive: true })
+  await fs.mkdir(outsideDir, { recursive: true })
+  await fs.writeFile(path.join(allowedDir, 'safe.txt'), 'ok', 'utf8')
+  await fs.writeFile(path.join(outsideDir, 'secret.txt'), 'nope', 'utf8')
+  await fs.symlink(outsideDir, path.join(allowedDir, 'escape-link'))
+
+  assert.equal(await checkAllowPathReal(path.join(allowedDir, 'safe.txt'), [allowedDir]), true)
+  assert.equal(await checkAllowPathReal(path.join(allowedDir, 'escape-link', 'secret.txt'), [allowedDir]), false)
+})
+
+test('writeJsonAtomic and writeJsonAtomicSync persist JSON cleanly without leaving tmp files', async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'koda-atomic-json-'))
+  t.after(() => fs.rm(dir, { recursive: true, force: true }))
+
+  const filePath = path.join(dir, 'state.json')
+  await Promise.all([
+    writeJsonAtomic(filePath, { v: 1 }),
+    writeJsonAtomic(filePath, { v: 2 }),
+  ])
+  assert.deepEqual(JSON.parse(await fs.readFile(filePath, 'utf8')), { v: 2 })
+
+  writeJsonAtomicSync(filePath, { v: 3 })
+  assert.deepEqual(JSON.parse(await fs.readFile(filePath, 'utf8')), { v: 3 })
+  assert.deepEqual(await fs.readdir(dir), ['state.json'])
 })

@@ -28,7 +28,7 @@ export const generateStaticName = (url: string) => {
 
 export const createProxy = async (url: string, reqOptions: Options = {}, enabledCache?: boolean) => {
   // logs.ProxyService.logcat.info('createProxy', url, reqOptions, enabledCache)
-  await verifyResource(url, reqOptions)
+  await verifyResource(url, { ...reqOptions, ssrfGuard: true })
 
   const name = generateName(url)
   proxyServerState.proxyMap.set(name, {
@@ -86,7 +86,7 @@ export const getProxyUrlKey = async () => {
   return key
 }
 
-export { proxyDownloadAsset, proxyRequest, proxyRequestByUrl } from './proxy'
+export { proxyDownloadAsset, proxyRequest } from './proxy'
 export { SharedDownloadCache } from './cache'
 export type { CacheStatus, SharedCacheEntry, CacheOptions } from './cache'
 export { proxyServerState } from './state'

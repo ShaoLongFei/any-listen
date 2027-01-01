@@ -9,6 +9,7 @@ import type { ServerSocketWinMain } from '@/modules/ipc/websocket'
 import { appLog } from '@/shared/log4js'
 
 import { createExposeApp } from './app'
+import { createWebDisabledHandlers } from './disabledHandlers'
 
 export type ExposeClientFunctions = Omit<
   Koda.IPC.ServerIPCActions<ServerSocketWinMain>,
@@ -39,6 +40,7 @@ export const init = () => {
   const exposeObj: ExposeClientFunctions = {
     ...createSharedMainHandlers(webHostAdapter, sharedHostModules),
     ...createExposeApp(),
+    ...createWebDisabledHandlers(),
   }
 
   socketEvent.on('new_socket', (socket) => {

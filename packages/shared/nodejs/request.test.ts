@@ -53,3 +53,35 @@ test('request() handles JSON, redirects, and verifyResource while keeping global
   assert.equal(nativeResp.status, 200)
   assert.deepEqual(await nativeResp.json(), { ok: true, range: null })
 })
+
+test('request() with ssrfGuard blocks loopback, private, metadata, and DNS-rebound targets', async () => {
+  const { request } = await import('./request.ts')
+  const { SsrfBlockedError } = await import('./ssrf.ts')
+
+  for (const blockedUrl of [
+    'http://127.0.0.1:9500/healthz',
+    'http://localhost:9500/metrics',
+    'http://169.254.169.254/latest/meta-data/',
+    'http://10.0.0.1/admin',
+    'http://192.168.1.1/',
+    'http://[::1]:9500/',
+    'file:///etc/passwd',
+  ]) {
+    await assert.rejects(
+      () => request(blockedUrl, { ssrfGuard: true, retryNum: 0 }),
+      (err: unknown) => err instanceof SsrfBlockedError,
+      `Expected SSRF block for ${blockedUrl}`
+    )
+  }
+
+  // Hostname resolving to a private IP must also be blocked
+  await assert.rejects(
+    () =>
+      request('http://evil.example.com/secret', {
+        ssrfGuard: true,
+        retryNum: 0,
+        dnsResolver: async () => [{ address: '169.254.169.254', family: 4 }],
+      }),
+    (err: unknown) => err instanceof SsrfBlockedError && err.code === 'SSRF_BLOCKED_RESOLVED_IP'
+  )
+})

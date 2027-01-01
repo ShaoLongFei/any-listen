@@ -3,7 +3,6 @@ import type { IncomingHttpHeaders } from 'node:http'
 import { PassThrough, type Readable } from 'node:stream'
 
 import { getMimeType } from '@koda/common/mime'
-import { isUrl } from '@koda/common/utils'
 import { extname, getFileStats, joinPath, removeFileIgnoreError } from '@koda/nodejs'
 import { request, type Response } from '@koda/nodejs/request'
 
@@ -120,37 +119,6 @@ const cloneFilteredHeaders = (
   return result
 }
 
-const isPrivateOrLocalHostname = (rawHost: string): boolean => {
-  const host = rawHost.replace(/^\[|\]$/g, '').toLowerCase()
-  if (!host || host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local')) {
-    return true
-  }
-  if (host === '::1' || host === '::' || host.startsWith('fe80:') || host.startsWith('fc') || host.startsWith('fd')) {
-    return true
-  }
-  const ipv4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host)
-  if (ipv4) {
-    const [a, b] = [Number(ipv4[1]), Number(ipv4[2])]
-    if (a === 0 || a === 10 || a === 127) return true
-    if (a === 169 && b === 254) return true
-    if (a === 172 && b >= 16 && b <= 31) return true
-    if (a === 192 && b === 168) return true
-    if (a === 100 && b >= 64 && b <= 127) return true
-  }
-  return false
-}
-
-const isSafeExternalProxyUrl = (rawUrl: string): boolean => {
-  try {
-    const parsed = new URL(rawUrl)
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false
-    if (isPrivateOrLocalHostname(parsed.hostname)) return false
-    return true
-  } catch {
-    return false
-  }
-}
-
 const filterResponseHeaders = (headers: Record<string, string | string[]>) => {
   const newHeaders = cloneFilteredHeaders(headers, excludeResponseHeaders)
   if (newHeaders['content-disposition']) {
@@ -213,6 +181,7 @@ export const proxyRequest = async (name: string, rawHeaders?: IncomingHttpHeader
       ...(proxyInfo.requestOptions.headers ?? {}),
     },
     needBody: true,
+    ssrfGuard: true,
   })
 
   if (!resp.statusCode || resp.statusCode < 200 || (resp.statusCode >= 300 && resp.statusCode !== 304)) {
@@ -268,37 +237,3 @@ export const proxyRequest = async (name: string, rawHeaders?: IncomingHttpHeader
 }
 
 export { proxyDownloadAsset }
-
-export const proxyRequestByUrl = async (url: string, rawHeaders?: IncomingHttpHeaders): Promise<Result | null> => {
-  if (url.length > 4096 || !isUrl(url) || !isSafeExternalProxyUrl(url)) {
-    logs.ProxyService.logcat.warn(`Blocked or invalid proxy URL: ${url}`)
-    return null
-  }
-
-  const ext = extname(url)
-  if (ext && !checkAllowedExt(ext)) {
-    logs.ProxyService.logcat.warn(`Not allowed file type: ${ext}, url: ${url}`)
-    return null
-  }
-
-  const forwardHeaders = cloneFilteredHeaders(rawHeaders)
-
-  const resp = await request<ReadStream>(url, {
-    headers: forwardHeaders,
-    needBody: true,
-  })
-
-  if (!resp.statusCode || resp.statusCode < 200 || (resp.statusCode >= 300 && resp.statusCode !== 304)) {
-    resp.body?.on?.('error', () => {})
-    resp.body?.destroy?.()
-    logs.ProxyService.logcat.warn(`Proxy request failed: ${resp.statusCode}, url: ${url}, headers: ${JSON.stringify(forwardHeaders)}`)
-    console.log(`Proxy request failed: ${resp.statusCode}`)
-    return null
-  }
-
-  return {
-    statusCode: resp.statusCode,
-    headers: filterResponseHeaders(resp.headers),
-    body: resp.body,
-  }
-}

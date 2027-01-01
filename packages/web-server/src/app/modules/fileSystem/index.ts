@@ -1,33 +1,31 @@
 import fs from 'node:fs/promises'
-import path from 'node:path'
 
 import { PIC_FILE_TYPES } from '@koda/common/constants'
 import { buildVirtualPublicPath } from '@koda/common/tools'
-import { extname, fileSha256, joinPath, normalizePath } from '@koda/nodejs'
+import { extname, fileSha256, joinPath } from '@koda/nodejs'
 
-import { filterFileName } from '@/app/shared/utils'
-import { PUBLIC_RESOURCE_PATH } from '@/shared/constants'
+import { filterFileName } from '../../shared/utils'
+import { PUBLIC_RESOURCE_PATH } from '../../../shared/constants'
+import { checkAllowPath as checkAllowPathWithDirs, checkAllowPathReal as checkAllowPathRealWithDirs } from './pathGuard'
 
 // const devHost = 'http://localhost:9500'
 
 export const checkAllowPath = (filePath: string, allowedDirs = global.anylisten.config.allowPublicDir) => {
-  if (!filePath.length || filePath.length > 1024) return false
-  filePath = normalizePath(filePath)
-  if (!filePath.endsWith(path.sep)) filePath += path.sep
-  return allowedDirs.some((rawDir) => {
-    if (!rawDir) return false
-    let dir = normalizePath(rawDir)
-    if (!dir.endsWith(path.sep)) dir += path.sep
-    return filePath.startsWith(dir)
-  })
+  return checkAllowPathWithDirs(filePath, allowedDirs)
 }
-export const checkAllowPathError = (filePath: string) => {
-  if (checkAllowPath(filePath)) return
+export const checkAllowPathReal = async (
+  filePath: string,
+  allowedDirs = global.anylisten.config.allowPublicDir
+): Promise<boolean> => {
+  return checkAllowPathRealWithDirs(filePath, allowedDirs)
+}
+export const checkAllowPathError = async (filePath: string) => {
+  if (await checkAllowPathReal(filePath)) return
   throw new Error(`Not allow path: ${filePath}`)
 }
 
 export const createExtensionIconPublicPath = async (extDir: string, filePath: string) => {
-  if (!checkAllowPath(filePath, [extDir])) {
+  if (!(await checkAllowPathReal(filePath, [extDir]))) {
     throw new Error(`Not allow path: ${filePath}`)
   }
   const extName = extname(filePath).substring(1)
@@ -52,7 +50,7 @@ const readRootDir = async () => {
   }))
 }
 const readDir = async (filePath: string, isDirOnly = false, fileFilter: string[] = []): Promise<Koda.FileSystem.File[]> => {
-  checkAllowPathError(filePath)
+  await checkAllowPathError(filePath)
   return fs.readdir(filePath, { withFileTypes: true }).then((files) => {
     let result = files.map((file) => {
       return {
@@ -70,8 +68,8 @@ const readDir = async (filePath: string, isDirOnly = false, fileFilter: string[]
 }
 
 const rename = async (filePath: string, newPath: string) => {
-  checkAllowPathError(filePath)
-  checkAllowPathError(newPath)
+  await checkAllowPathError(filePath)
+  await checkAllowPathError(newPath)
   await fs.rename(filePath, newPath)
 }
 
@@ -79,7 +77,7 @@ const createDir = async (filePath: string, name: string) => {
   name = filterFileName(name)
   if (!name) throw new Error('Invalid folder name')
   const newPath = joinPath(filePath, name)
-  checkAllowPathError(newPath)
+  await checkAllowPathError(newPath)
   await fs.mkdir(newPath)
   return newPath
 }
@@ -96,7 +94,7 @@ export const fileSystemAction = async <T extends keyof Koda.FileSystem.Actions>(
       await rename(action.data.path, action.data.newPath)
       break
     case 'create_dir':
-      checkAllowPathError(action.data.path)
+      await checkAllowPathError(action.data.path)
       return createDir(action.data.path, action.data.name)
     // default:
     //   break

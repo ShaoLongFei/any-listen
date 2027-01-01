@@ -28,6 +28,7 @@ const request = async <Resp = unknown>(url: string, options: RequestOptions = {}
     xml: options.xml,
     timeout: options.timeout,
     maxRedirect: options.maxRedirect,
+    ssrfGuard: true,
   })
     .then((resp) => {
       // console.log(resp.body)

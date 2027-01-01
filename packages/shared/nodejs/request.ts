@@ -9,6 +9,10 @@ import {
   type Dispatcher,
 } from 'undici'
 
+import { assertSafeProxyUrl, SsrfBlockedError, type DnsResolver } from './ssrf'
+
+const REDIRECT_STATUS_CODES = new Set([301, 302, 303, 307, 308])
+
 const defaultOptions: Options = {
   timeout: 15000,
   headers: {
@@ -110,6 +114,9 @@ export interface Options {
   needBody?: boolean
   needRaw?: boolean
   retryNum?: number
+  /** Validate initial URL and every redirect hop against private/loopback/metadata SSRF targets. */
+  ssrfGuard?: boolean
+  dnsResolver?: DnsResolver
 }
 export interface Response<Res> {
   headers: {
@@ -245,20 +252,114 @@ const buildRequestDispatcher = (options: Options) => {
 
 export type NeedBodyType = Dispatcher.ResponseData['body']
 
+const executeSsrfGuardedRequest = async <T = unknown>(
+  url: string,
+  options: Options,
+  initialMethod: string,
+  timeout: number,
+  initialHeaders: NonNullable<Options['headers']>,
+  initialBody: string | Buffer | Uint8Array | FormData | undefined
+): Promise<Response<T>> => {
+  const maxRedirects = options.maxRedirect ?? defaultOptions.maxRedirect ?? 5
+  const dispatcher = buildDispatcher(null, options.retryNum)
+  const history: string[] = []
+  let currentUrl = url
+  let currentMethod = initialMethod
+  let currentBody = initialBody
+  let currentQuery = options.query
+  let currentHeaders: NonNullable<Options['headers']> = { ...initialHeaders }
+
+  for (let hop = 0; hop <= maxRedirects; hop++) {
+    const validated = await assertSafeProxyUrl(currentUrl, { dnsResolver: options.dnsResolver })
+    history.push(validated.url.href)
+
+    const response = await nodeRrequest(validated.url.href, {
+      method: currentMethod,
+      bodyTimeout: timeout,
+      headersTimeout: timeout,
+      headers: currentHeaders,
+      query: currentQuery,
+      body: currentBody,
+      signal: options.signal,
+      dispatcher,
+    })
+
+    const locationHeader = response.headers.location
+    const rawLocation = Array.isArray(locationHeader) ? locationHeader[0] : locationHeader
+    if (REDIRECT_STATUS_CODES.has(response.statusCode) && rawLocation) {
+      response.body.on('error', () => {})
+      response.body.destroy()
+      if (hop >= maxRedirects) {
+        throw new SsrfBlockedError(`Too many redirects (max ${maxRedirects})`, 'SSRF_TOO_MANY_REDIRECTS')
+      }
+      let nextUrl: URL
+      try {
+        nextUrl = new URL(rawLocation, validated.url)
+      } catch {
+        throw new SsrfBlockedError('Malformed redirect location header', 'SSRF_INVALID_REDIRECT')
+      }
+      // Strip sensitive headers on cross-origin redirect and follow RFC 9110 method semantics
+      if (nextUrl.origin !== validated.url.origin) {
+        const nextHeaders: NonNullable<Options['headers']> = {}
+        for (const [k, v] of Object.entries(currentHeaders)) {
+          const lower = k.toLowerCase()
+          if (lower === 'authorization' || lower === 'cookie' || lower === 'host') continue
+          nextHeaders[k] = v
+        }
+        currentHeaders = nextHeaders
+      }
+      if (
+        response.statusCode === 303 ||
+        ((response.statusCode === 301 || response.statusCode === 302) && currentMethod === 'POST')
+      ) {
+        currentMethod = 'GET'
+        currentBody = undefined
+      }
+      currentQuery = undefined
+      currentUrl = nextUrl.href
+      continue
+    }
+
+    if (options.needBody) {
+      return {
+        headers: response.headers,
+        statusCode: response.statusCode,
+        body: response.body as unknown as T,
+        history,
+      } satisfies Omit<Response<T>, 'raw'> as Response<T>
+    }
+    if (options.needRaw) {
+      return {
+        headers: response.headers,
+        statusCode: response.statusCode,
+        raw: await response.body.bytes(),
+        history,
+      } satisfies Omit<Response<T>, 'body'> as Response<T>
+    }
+    let body = (await response.body.text()) as T
+    if (!currentHeaders['content-type'] || currentHeaders['content-type'].includes(CONTENT_TYPE.json)) {
+      try {
+        body = JSON.parse(body as string) as T
+      } catch {}
+    }
+    return {
+      body,
+      headers: response.headers,
+      statusCode: response.statusCode,
+      history,
+    } satisfies Omit<Response<T>, 'raw'> as Response<T>
+  }
+
+  throw new SsrfBlockedError(`Too many redirects (max ${maxRedirects})`, 'SSRF_TOO_MANY_REDIRECTS')
+}
+
 export const request = async <T = unknown>(url: string, options: Options = {}): Promise<Response<T>> => {
   const method = options.method?.toUpperCase() ?? 'GET'
-  const timeout = options.timeout ?? defaultOptions.timeout
+  const timeout = options.timeout ?? defaultOptions.timeout ?? 15000
   const [headers, body] = buildRequestBody(options)
-  // console.log(url, {
-  //   method,
-  //   bodyTimeout: timeout,
-  //   headersTimeout: timeout,
-  //   headers,
-  //   query: options.query,
-  //   body,
-  //   signal: options.signal,
-  //   dispatcher: buildRequestDispatcher(options),
-  // })
+  if (options.ssrfGuard) {
+    return executeSsrfGuardedRequest<T>(url, options, method, timeout, headers, body)
+  }
   return nodeRrequest(url, {
     method,
     bodyTimeout: timeout,

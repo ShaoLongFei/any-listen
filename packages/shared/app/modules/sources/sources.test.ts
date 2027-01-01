@@ -112,3 +112,56 @@ test('BuiltInSourceEngine verifies SHA-256 integrity, enumerates valid scripts, 
     await fs.rm(tmpDir, { recursive: true, force: true })
   }
 })
+
+test('createLXScriptSandbox blocks SSRF requests to loopback and cloud metadata endpoints', async () => {
+  const root = resolveLxSourceRoot()
+  const preloadCode = await fs.readFile(path.join(root, 'isolate-preload.js'), 'utf8')
+
+  const scriptCode = `
+    globalThis.lx.on(globalThis.lx.EVENT_NAMES.request, async ({ info }) => {
+      return await new Promise((resolve, reject) => {
+        globalThis.lx.request(info.musicInfo.songmid, { method: 'get' }, (err, resp) => {
+          if (err) return reject(err)
+          resolve(String(resp && resp.body))
+        })
+      })
+    })
+    globalThis.lx.send(globalThis.lx.EVENT_NAMES.inited, {
+      sources: { kw: { type: 'music', actions: ['musicUrl'], qualitys: ['128k'] } }
+    })
+  `
+
+  const sandbox = await createLXScriptSandbox({
+    scriptInfo: {
+      id: 'ssrf-test',
+      name: 'SSRF Test',
+      fileName: 'ssrf-test.js',
+      fileDesc: 'test',
+      version: '1.0.0',
+      author: 'test',
+      description: '',
+      homepage: '',
+      allowShowUpdateAlert: false,
+    },
+    preloadCode,
+    scriptCode,
+  })
+
+  try {
+    await sandbox.waitForInit(2000)
+    await assert.rejects(
+      () => sandbox.getMusicUrl({ source: 'kw', songmid: 'http://127.0.0.1:9500/healthz', name: 'x', singer: 'y' }, '128k'),
+      /Blocked IP address/i
+    )
+    await assert.rejects(
+      () =>
+        sandbox.getMusicUrl(
+          { source: 'kw', songmid: 'http://169.254.169.254/latest/meta-data/', name: 'x', singer: 'y' },
+          '128k'
+        ),
+      /Blocked IP address/i
+    )
+  } finally {
+    sandbox.destroy()
+  }
+})

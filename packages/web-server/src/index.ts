@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
 
+import { shutdownWorkers } from '@koda/app/modules/worker'
 import { createCache } from '@koda/common/cache'
 import { DEV_SERVER_PORTS } from '@koda/common/constants'
 import { formatExtensionGHMirrorHosts } from '@koda/common/tools'
@@ -14,7 +15,7 @@ import { registerSecurityMiddleware } from './middleware/security'
 import { destroySockets, onUpgrade } from './modules/ipc/websocket'
 import { registerObservabilityRoutes } from './modules/observability/routes'
 import { createServerApp } from './server'
-import { initServerData } from './shared/data'
+import { flushServerDataSync, initServerData } from './shared/data'
 import defaultConfig from './shared/defaultConfig'
 import { initLogger, startupLog } from './shared/log4js'
 import { checkAndCreateDir, exit, nodeProcess } from './shared/utils'
@@ -171,8 +172,8 @@ const bindIP = envParams.BIND_IP ?? global.anylisten.config.bindIp
 startupLog.info(`starting web server in ${process.env.NODE_ENV == 'production' ? 'production' : 'development'}`)
 
 const koaApp = createServerApp(global.anylisten.config)
-registerSecurityMiddleware(koaApp)
-registerObservabilityRoutes(koaApp)
+const securityMiddleware = registerSecurityMiddleware(koaApp)
+const detachObservability = registerObservabilityRoutes(koaApp)
 const server = http.createServer(koaApp.callback())
 
 /**
@@ -236,19 +237,33 @@ server.on('listening', async () => {
  */
 server.listen(port, bindIP)
 
+let shuttingDown = false
 const gracefulShutdown = (signal: string) => {
+  if (shuttingDown) return
+  shuttingDown = true
   startupLog.info(`Received ${signal}. Shutting down gracefully...`)
+  securityMiddleware.dispose()
+  detachObservability()
+  flushServerDataSync()
   destroySockets()
-  server.close(() => {
+  const finish = async () => {
+    await shutdownWorkers().catch((err) => {
+      startupLog.warn('Worker shutdown error:', err)
+    })
+    flushServerDataSync()
     startupLog.info('Server shut down successfully.')
     process.exit(0)
+  }
+  server.close(() => {
+    void finish()
   })
   server.closeIdleConnections?.()
   server.closeAllConnections?.()
   setTimeout(() => {
+    flushServerDataSync()
     startupLog.warn('Server shutdown timed out. Forcing exit...')
     process.exit(0)
-  }, 2000).unref()
+  }, 3000).unref()
 }
 
 process.on('SIGINT', () => gracefulShutdown('SIGINT'))
