@@ -21,7 +21,6 @@
   class:downloaded={isDownloaded}
   disabled={!currentTrack}
   aria-label={label}
-  title={label}
   onclick={() => {
     if (!currentTrack) return
     openSingleDownloadModal([currentTrack])

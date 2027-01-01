@@ -4,6 +4,7 @@ import { appEvent } from '@/modules/app/store/event'
 import { debounce } from '@/shared'
 
 import App from './App.svelte'
+import { resolveTipInfo, type TipInfo } from './tipTarget'
 let instance: ComponentExports<typeof App> | null
 let prevTips: TipInfo | null = null
 let prevX = 0
@@ -18,36 +19,13 @@ const isTouchContext = () => {
   return typeof window !== 'undefined' && window.matchMedia?.('(hover: none)').matches
 }
 
-interface TipInfo {
-  text: string
-  clickHide: boolean
-  el: HTMLElement
-}
-const getTipTextInfo = (el: HTMLElement) => {
-  return el.getAttribute('aria-label') && el.getAttribute('data-ignore-tip') == null
-    ? ({
-        text: el.getAttribute('aria-label')!.trim(),
-        clickHide: el.hasAttribute('data-click-hide'),
-        el,
-      } as const)
-    : null
-}
-
 const equalTips = (a: TipInfo | null, b: TipInfo | null) => {
   if (a === b) return true
   if (!a || !b) return false
   return a.text === b.text && a.clickHide === b.clickHide && a.el === b.el
 }
 
-const getTips = (el: HTMLElement | null): TipInfo | null => {
-  if (el) {
-    const info = getTipTextInfo(el)
-    if (info) return info
-    else if (el.parentNode === document.documentElement) return null
-    return getTips(el.parentNode as HTMLElement | null)
-  }
-  return null
-}
+const getTips = (el: HTMLElement | null): TipInfo | null => resolveTipInfo(el)
 
 const debounceShowTips = debounce((event: MouseEvent) => {
   if (isDraging || !visible) return

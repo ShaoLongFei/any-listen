@@ -6,7 +6,7 @@
   import LyricOptionsBtn from './LyricOptionsBtn.svelte'
 </script>
 
-<div class="container">
+<div class="container" data-tip-scope="bar">
   <LyricOptionsBtn />
   <PlayerMusicHeartBtn />
   <PlaylistBtn />

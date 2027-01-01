@@ -3,7 +3,7 @@
   import { showMusicComment } from '@/modules/player/store/actions'
 </script>
 
-<button type="button" class="footer-icon-btn" onclick={showMusicComment} aria-label={$t('music_comment_btn')} title={$t('music_comment_btn')}>
+<button type="button" class="footer-icon-btn" onclick={showMusicComment} aria-label={$t('music_comment_btn')}>
   <svg version="1.1" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24">
     <use xlink:href="#icon-chat" />
   </svg>

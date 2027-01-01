@@ -9,7 +9,6 @@
   type="button"
   class="footer-icon-btn"
   aria-label={$t('play_detail.postcard_btn')}
-  title={$t('play_detail.postcard_btn')}
   onclick={() => {
     visible = true
   }}

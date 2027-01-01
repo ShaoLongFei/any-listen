@@ -4,7 +4,7 @@
   import { t } from '@/plugins/i18n'
 </script>
 
-<div class="container">
+<div class="container" data-tip-scope="bar">
   <button type="button" class="btn step" aria-label={$t('player__prev')} onclick={async () => skipPrev()}>
     <svg version="1.1" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24">
       <use xlink:href="#icon-skip-prev" />

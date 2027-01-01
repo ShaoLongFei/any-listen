@@ -7,7 +7,7 @@
   import DownloadTrackBtn from './DownloadTrackBtn.svelte'
 </script>
 
-<div class="container">
+<div class="container" data-tip-scope="bar">
   <SoundEffectBtn />
   <PlaybackRateBtn />
   <DownloadTrackBtn />

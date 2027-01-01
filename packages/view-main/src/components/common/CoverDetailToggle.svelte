@@ -22,6 +22,7 @@
   <button
     type="button"
     aria-label={ariaLabel}
+    data-ignore-tip
     class="btn"
     {onclick}
     {oncontextmenu}

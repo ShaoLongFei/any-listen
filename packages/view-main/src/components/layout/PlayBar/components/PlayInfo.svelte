@@ -27,6 +27,7 @@
     type="button"
     class="track-trigger"
     aria-label={$t('settings.play_detail')}
+    data-ignore-tip
     onclick={() => {
       setShowPlayDetail(true)
     }}

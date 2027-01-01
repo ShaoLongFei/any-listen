@@ -65,6 +65,7 @@ export const nodeTests = [
   'packages/shared/scripts/test/playback-fixture.test.mjs',
   'packages/shared/scripts/test/prefetch-integration.test.mjs',
   'packages/shared/scripts/test/resource-cache-paths.test.mjs',
+  'packages/view-main/src/components/apis/tooltips/tipTarget.test.mjs',
   'packages/view-main/src/components/common/PreparationBadge.test.mjs',
   'packages/view-main/src/components/layout/PlayDetail/ambientWallMotion.test.mjs',
   'packages/view-main/src/components/layout/PlayDetail/coverToggle.test.mjs',

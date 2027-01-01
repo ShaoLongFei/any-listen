@@ -48,7 +48,6 @@
   class="btn"
   class:active={masterEnabled.val}
   aria-label={$t('player__sound_effect')}
-  title={$t('player__sound_effect')}
   onclick={() => {
     visible = true
   }}

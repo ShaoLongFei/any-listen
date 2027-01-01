@@ -6,7 +6,7 @@
   import DesktopLyricBtn from '@/components/common/DesktopLyricBtn/index.svelte'
 </script>
 
-<div class="container">
+<div class="container" data-tip-scope="bar">
   <PlayerMusicHeartBtn />
   <PlaylistBtn />
   <VolumeBtn />
