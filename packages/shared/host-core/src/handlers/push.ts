@@ -94,7 +94,7 @@ export function bindSharedServerPush<TSession>(
     })
   }
   hotKeyEvent.on('config_updated', handleHotKeyConfigUpdated)
-  hotKeyEvent.on('enable_chenged', handleHotKeyEnabled)
+  hotKeyEvent.on('enable_changed', handleHotKeyEnabled)
 
   const handleCollectStatus = (status: boolean) => {
     host.transport.broadcastToAccount('player', (client) => {
@@ -134,7 +134,7 @@ export function bindSharedServerPush<TSession>(
       ;(maybeUnsubConfig as () => void)()
     }
     hotKeyEvent.off('config_updated', handleHotKeyConfigUpdated)
-    hotKeyEvent.off('enable_chenged', handleHotKeyEnabled)
+    hotKeyEvent.off('enable_changed', handleHotKeyEnabled)
     playerEvent.off('collectStatus', handleCollectStatus)
     unsubDownloadEvent()
     extensionEvent.off('extensionEvent', handleExtensionEvent)

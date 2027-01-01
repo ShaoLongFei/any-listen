@@ -32,7 +32,7 @@ export const handleHotkeyConfigAction = async (action: Koda.HotKey.HotKeyActions
     case 'enable':
       hotKeyState.config[action.data.type].enable = action.data.enable
       saveHotKeyConfig(hotKeyState.config)
-      hotKeyEvent.enable_chenged(action.data)
+      hotKeyEvent.enable_changed(action.data)
       if (action.data.type === 'global') action.data.enable ? init() : unRegisterHotkeyAll()
       break
     case 'tempDisable':

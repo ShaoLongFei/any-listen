@@ -1,6 +1,6 @@
 declare namespace Koda {
   namespace IPCDownload {
-    type ServerActions = WarpPromiseRecord<{
+    type ServerActions = WrapPromiseRecord<{
       downloadEnqueueTracks: (req: DownloadV2.EnqueueTracksRequest) => void
       downloadEnqueueCollection: (req: DownloadV2.EnqueueCollectionRequest) => void
       downloadUpgradeCollectionQuality: (collectionId: string, newQuality: DownloadV2.DownloadQuality) => void
@@ -15,11 +15,11 @@ declare namespace Koda {
       downloadRemoveCollection: (collectionId: string) => void
       downloadDetachTrackFromCollection: (collectionId: string, trackKey: string) => void
     }>
-    type ServerIPCActions<Socket = undefined> = IPC.WarpIPCHandlerActions<Socket, ServerActions>
+    type ServerIPCActions<Socket = undefined> = IPC.WrapIPCHandlerActions<Socket, ServerActions>
 
-    type ClientActions = WarpPromiseRecord<{
+    type ClientActions = WrapPromiseRecord<{
       downloadEvent: (event: DownloadV2.DownloadEvent) => void
     }>
-    type ClientIPCActions<Socket = undefined> = IPC.WarpIPCHandlerActions<Socket, ClientActions>
+    type ClientIPCActions<Socket = undefined> = IPC.WrapIPCHandlerActions<Socket, ClientActions>
   }
 }

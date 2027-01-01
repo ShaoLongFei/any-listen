@@ -1,6 +1,6 @@
 import _Event, { type EventType } from '@koda/nodejs/Event'
 
-import type { ExtensionSeriveTypes } from '../worker/utils'
+import type { ExtensionServiceTypes } from '../worker/utils'
 import { extensionState } from './state'
 
 export class Event extends _Event {
@@ -8,7 +8,7 @@ export class Event extends _Event {
     this.emit(eventName, ...args)
   }
 
-  setup(service: ExtensionSeriveTypes) {
+  setup(service: ExtensionServiceTypes) {
     this.emitEvent('setup', service)
   }
 

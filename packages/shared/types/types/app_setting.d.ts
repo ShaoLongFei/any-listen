@@ -91,7 +91,7 @@ declare global {
       /**
        * 是否显示任务栏进度条
        */
-      'player.isShowTaskProgess': boolean
+      'player.isShowTaskProgress': boolean
 
       /**
        * 音量大小

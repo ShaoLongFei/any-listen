@@ -1,7 +1,7 @@
-import type { DBSeriveTypes } from '../worker/utils'
+import type { DBServiceTypes } from '../worker/utils'
 import { initPlayerEvent, playerEvent } from './event'
 
-export const initPlayer = (_dbService: DBSeriveTypes, _dataPath?: string) => {
+export const initPlayer = (_dbService: DBServiceTypes, _dataPath?: string) => {
   initPlayerEvent(_dbService)
 }
 

@@ -26,7 +26,7 @@ export const getMusicUrlByExtensionSource = async ({
   quality?: string
   type?: Koda.Music.FileType
 }): Promise<Koda.IPCExtension.MusicUrlInfo> => {
-  return services.extensionSerive
+  return services.extensionService
     .resourceAction('musicUrl', {
       extensionId,
       source,
@@ -126,7 +126,7 @@ const raceTrackPlatform = async ({
   signal?: AbortSignal
   traceId?: string
   requestKey: string
-  allCandidates: Awaited<ReturnType<typeof services.extensionSerive.getEnabledMusicUrlCandidates>>
+  allCandidates: Awaited<ReturnType<typeof services.extensionService.getEnabledMusicUrlCandidates>>
   store: Awaited<ReturnType<typeof getSourceScores>>
   urgent?: boolean
   hedgeDelayMs?: number
@@ -213,7 +213,7 @@ const raceTrackPlatform = async ({
         delayMs,
         meta: { qualityTier: tier, scriptId: candidate.id },
         run: () =>
-          services.extensionSerive.resolveMusicUrlByScriptId({
+          services.extensionService.resolveMusicUrlByScriptId({
             scriptId: candidate.id,
             musicInfo,
             quality: tier,
@@ -330,7 +330,7 @@ export const prepareMusicUrl = async ({
   throttle?: (bytes: number) => Promise<void>
 }) => {
   const racing = getSettings()['player.sourceRacing']
-  const allCandidates = racing ? await services.extensionSerive.getEnabledMusicUrlCandidates() : []
+  const allCandidates = racing ? await services.extensionService.getEnabledMusicUrlCandidates() : []
   const sourceList = allCandidates.filter(source => source.sourceId === musicInfo.meta.source)
   const requested = quality ?? '128k'
   const trackKey = `${musicInfo.meta.source}:${musicInfo.meta.musicId || musicInfo.id}`

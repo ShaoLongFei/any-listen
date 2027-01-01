@@ -13,7 +13,7 @@ export type ExposeServerFunctions = Omit<Koda.IPC_Lyric.ServerIPC, 'setWinBounds
 // let host = `${location.origin}${location.pathname}`
 // if (import.meta.env.DEV) host = 'http://localhost:9500'
 
-const connectIPCService: Koda.IPC_Lyric.ConnectIPCSrivice = ({ onConnected, onDisconnected, onFailed }) => {
+const connectIPCService: Koda.IPC_Lyric.ConnectIPCService = ({ onConnected, onDisconnected, onFailed }) => {
   // const exposeObj: ExposeFunctions = {
   //   ...createExposeApp(clientCall),
   //   ...createExposePlayer(clientCall),

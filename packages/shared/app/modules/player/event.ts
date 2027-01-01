@@ -1,8 +1,8 @@
 import _Event, { type EventType } from '@koda/nodejs/Event'
 
-import type { DBSeriveTypes } from '../worker/utils'
+import type { DBServiceTypes } from '../worker/utils'
 
-let dbService: DBSeriveTypes
+let dbService: DBServiceTypes
 
 export class Event extends _Event {
   emitEvent<K extends keyof EventMethods>(eventName: K, ...args: unknown[]) {
@@ -125,6 +125,6 @@ type EventMethods = Omit<Event, keyof _Event | 'emitEvent'>
 
 export const playerEvent = new Event() as EventType<Event>
 
-export const initPlayerEvent = (_dbService: DBSeriveTypes) => {
+export const initPlayerEvent = (_dbService: DBServiceTypes) => {
   dbService = _dbService
 }

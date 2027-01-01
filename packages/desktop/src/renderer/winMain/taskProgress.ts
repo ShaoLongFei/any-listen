@@ -65,12 +65,12 @@ const updateProgressShow = (isShow: boolean) => {
 }
 
 export const initTaskProgress = () => {
-  if (appState.appSetting['player.isShowTaskProgess']) {
+  if (appState.appSetting['player.isShowTaskProgress']) {
     updateProgressShow(true)
   }
   appEvent.on('updated_config', (keys, setting) => {
-    if (keys.includes('player.isShowTaskProgess')) {
-      updateProgressShow(setting['player.isShowTaskProgess']!)
+    if (keys.includes('player.isShowTaskProgress')) {
+      updateProgressShow(setting['player.isShowTaskProgress']!)
     }
   })
   playerEvent.on('progress', (info) => {

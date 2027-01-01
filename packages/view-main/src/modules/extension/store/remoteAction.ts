@@ -69,7 +69,7 @@ export const registerRemoteExtensionEvent = () => {
       case 'enabled':
         commit.setExtensionEnabled(action.data.id, action.data.enabled)
         break
-      case 'stoping':
+      case 'stopping':
         stopExt(action.data)
         break
       case 'stopped':
@@ -95,10 +95,10 @@ export const registerRemoteExtensionEvent = () => {
       case 'resourceUpdated':
         commit.setResourceList(action.data)
         break
-      case 'extenstionSettingUpdated':
+      case 'extensionSettingUpdated':
         // commit.setResourceList(action.data)
         // console.log('[ExtensionHost]', action.data)
-        extensionEvent.extenstionSettingUpdated(action.data)
+        extensionEvent.extensionSettingUpdated(action.data)
         break
       case 'newVersionInfoUpdated':
         commit.setNewVersionInfo(action.data)

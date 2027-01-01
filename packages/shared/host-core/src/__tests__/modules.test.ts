@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import test from 'node:test'
 
-import type { DBSeriveTypes, ExtensionSeriveTypes } from '@koda/app/modules/worker/utils'
+import type { DBServiceTypes, ExtensionServiceTypes } from '@koda/app/modules/worker/utils'
 import { LIST_IDS, STORE_NAMES } from '@koda/common/constants'
 
 import { createMockHostAdapter } from '../adapter/mockAdapter'
@@ -63,7 +63,7 @@ test('Drift #1: getMusicUrl preserves traceId on cache miss and getMusicPic writ
         },
         getPlayerLyric: async () => ({ lyric: '' }),
         rawLyricSave: async () => {},
-      } as unknown as DBSeriveTypes,
+      } as unknown as DBServiceTypes,
     },
   })
 
@@ -124,7 +124,7 @@ test('music module getCachedLyricInfo, saveLyricInfo, and getLyricInfo handle ca
         rawLyricSave: async (id: string, info: Koda.Music.LyricInfo) => {
           lyricDb.set(id, info)
         },
-      } as unknown as DBSeriveTypes,
+      } as unknown as DBServiceTypes,
     },
   })
 
@@ -204,7 +204,7 @@ test('Drift #3: player module skips setPlayTime when player.isSavePlayTime is fa
         },
         queryMetadataPlayListInfo: async () => ({ listId: LIST_IDS.DEFAULT, source: null }),
         queryMetadataPlayHistoryList: async () => [],
-      } as unknown as DBSeriveTypes,
+      } as unknown as DBServiceTypes,
     },
   })
 
@@ -289,7 +289,7 @@ test('musicList module binds scroll store, delegates getListsCover, and clears c
   const harness = createMockHostAdapter({
     accountId: 'acct-list',
     workers: {
-      dbService: {} as DBSeriveTypes,
+      dbService: {} as DBServiceTypes,
     },
   })
 
@@ -350,7 +350,7 @@ test('resources module initializes source scores, roam engine, and extension res
   let capturedRoamCallbacks:
     | { getSeedSnapshot: () => Promise<unknown>; saveProfile: (profile: unknown) => Promise<void> }
     | undefined
-  const fakeExtService = { marker: 'ext' } as unknown as ExtensionSeriveTypes
+  const fakeExtService = { marker: 'ext' } as unknown as ExtensionServiceTypes
 
   const harness = createMockHostAdapter({
     dataPath: '/custom/data',
@@ -363,7 +363,7 @@ test('resources module initializes source scores, roam engine, and extension res
         saveRoamProfile: async () => {
           calls.push('saveRoamProfile')
         },
-      } as unknown as DBSeriveTypes,
+      } as unknown as DBServiceTypes,
       extensionService: fakeExtService,
     },
   })
@@ -647,7 +647,7 @@ test('createExtensionModule forwards config/locale/proxy/player/list events to e
     getOnlineExtensionDetail: async (id: string) => id,
     getOnlineCategories: async () => ['music'],
     getOnlineTags: async () => ['tag'],
-  } as unknown as ExtensionSeriveTypes
+  } as unknown as ExtensionServiceTypes
 
   const harness = createMockHostAdapter({
     kind: 'web',
@@ -812,7 +812,7 @@ test('createExtensionModule.restartExtensionHost delegates to host.extension.res
         startExtensions: async () => {
           sequence.push('startExtensions')
         },
-      } as unknown as ExtensionSeriveTypes,
+      } as unknown as ExtensionServiceTypes,
     },
     extension: {
       getSetupConfig: () => ({
@@ -1036,10 +1036,10 @@ test('createSharedHostModules composes all seven shared host modules', async () 
         getPlayList: async () => [],
         queryMetadataPlayListInfo: async () => ({ listId: LIST_IDS.DEFAULT, source: null }),
         queryMetadataPlayHistoryList: async () => [],
-      } as unknown as DBSeriveTypes,
+      } as unknown as DBServiceTypes,
       extensionService: {
         executeCommand: async (command: string, args: unknown[]) => ({ command, args }),
-      } as unknown as ExtensionSeriveTypes,
+      } as unknown as ExtensionServiceTypes,
     },
   })
 

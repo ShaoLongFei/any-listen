@@ -34,7 +34,7 @@ declare interface Window {
 
   testData: any
 
-  __anylisten_ipc_init__?: Koda.IPC.ConnectIPCSrivice
+  __anylisten_ipc_init__?: Koda.IPC.ConnectIPCService
   __anylisten_node_env__?: Koda.IPC.NodeEnv
 
   applySkin?: (skinId?: string | null) => string

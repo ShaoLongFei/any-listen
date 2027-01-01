@@ -63,9 +63,9 @@ export class Event extends _Event {
     this.extensionEvent({ action: 'loaded', data: { id, loadTimestamp } })
   }
 
-  stoping(id: string) {
-    this.emitEvent('stoping', id)
-    this.extensionEvent({ action: 'stoping', data: id })
+  stopping(id: string) {
+    this.emitEvent('stopping', id)
+    this.extensionEvent({ action: 'stopping', data: id })
   }
 
   stopped(id: string) {
@@ -111,9 +111,9 @@ export class Event extends _Event {
     this.extensionEvent({ action: 'resourceUpdated', data: list })
   }
 
-  extenstionSettingUpdated(extId: string, keys: string[], setting: Record<string, any>) {
-    this.emitEvent('extenstionSettingUpdated', extId, keys, setting)
-    this.extensionEvent({ action: 'extenstionSettingUpdated', data: { id: extId, keys, setting } })
+  extensionSettingUpdated(extId: string, keys: string[], setting: Record<string, any>) {
+    this.emitEvent('extensionSettingUpdated', extId, keys, setting)
+    this.extensionEvent({ action: 'extensionSettingUpdated', data: { id: extId, keys, setting } })
   }
 
   musicListAction(action: Koda.IPCList.ActionList) {

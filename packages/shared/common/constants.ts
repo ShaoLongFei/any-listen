@@ -25,15 +25,9 @@ export const STORE_NAMES = {
   APP_SETTINGS: 'settings',
   DATA: 'data',
   LIST_SCROLL_POSITION: 'list_scroll_position',
-  SYNC: 'sync',
   HOTKEY: 'hot_key',
-  USER_API: 'user_api',
-  LRC_RAW: 'lyrics',
-  LRC_EDITED: 'lyrics_edited',
-  THEME: 'theme',
   SOUND_EFFECT: 'sound_effect',
   EXTENSION: 'extension',
-  PLAY_TIME: 'play_time',
 } as const
 
 export const APP_EVENT_NAMES = {
@@ -56,42 +50,11 @@ export const LIST_IDS = {
 } as const
 
 export const DATA_KEYS = {
-  // viewPrevState: 'viewPrevState',
   searchHistoryList: 'searchHistoryList',
   listPrevSelectId: 'listPrevSelectId',
-  // listUpdateInfo: 'listUpdateInfo',
   ignoreVersion: 'ignoreVersion',
-
-  // topSongsSetting: 'topSongsSetting',
-  // songlistSetting: 'songlistSetting',
-  // searchSetting: 'searchSetting',
-
   lastStartInfo: 'lastStartInfo',
 } as const
-
-// export const DEFAULT_SETTING = {
-//   topSongs: {
-//     source: 'kw',
-//     boardId: 'kw__16',
-//   },
-
-//   songList: {
-//     source: 'kw',
-//     sortId: 'new',
-//     tagId: '',
-//   },
-
-//   search: {
-//     temp_source: 'kw',
-//     source: 'all',
-//     type: 'music',
-//   },
-
-//   viewPrevState: {
-//     url: '/search',
-//     query: {},
-//   },
-// }
 
 export const WS_IPC_PROTOCOL = 'koda-ipc.v1'
 export const WS_AUTH_PROTOCOL_PREFIX = 'koda-auth.'

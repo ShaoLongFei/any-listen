@@ -38,7 +38,7 @@ interface ServerSocketBase extends WS.WebSocket {
 }
 export interface ServerSocketWinMain extends ServerSocketBase {
   winType: 'main' | 'desktopLyric'
-  remote: Koda.IPC.ClientICPCommonActions
+  remote: Koda.IPC.ClientIPCCommonActions
   remoteQueuePlayer: Koda.IPCPlayer.ClientIPCActions
   remoteQueueList: Koda.IPCList.ClientIPCActions
   remoteQueueDislike: Koda.IPCDislikeList.ClientIPCActions

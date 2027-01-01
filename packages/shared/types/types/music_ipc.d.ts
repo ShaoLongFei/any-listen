@@ -37,7 +37,7 @@ declare namespace Koda {
       isFromCache: boolean
     }
 
-    type ServerActions = WarpPromiseRecord<{
+    type ServerActions = WrapPromiseRecord<{
       /** 获取歌曲链接 */
       getMusicUrl: (info: GetMusicUrlInfo) => MusicUrlInfo
       /** 获取歌曲链接缓存数量 */
@@ -65,6 +65,6 @@ declare namespace Koda {
       /** 清理歌词缓存 */
       clearMusicLyric: () => void
     }>
-    type ServerIPCActions<Socket = undefined> = IPC.WarpIPCHandlerActions<Socket, ServerActions>
+    type ServerIPCActions<Socket = undefined> = IPC.WrapIPCHandlerActions<Socket, ServerActions>
   }
 }

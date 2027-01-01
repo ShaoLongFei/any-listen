@@ -1,8 +1,8 @@
-import type { ExtensionSeriveTypes } from '../worker/utils'
+import type { ExtensionServiceTypes } from '../worker/utils'
 import { initService } from './shared'
 
-export const initResources = (_extensionSerive: ExtensionSeriveTypes) => {
-  void initService(_extensionSerive)
+export const initResources = (_extensionService: ExtensionServiceTypes) => {
+  void initService(_extensionService)
 }
 
 export { hotSearch, tipSearch } from './searchMeta'

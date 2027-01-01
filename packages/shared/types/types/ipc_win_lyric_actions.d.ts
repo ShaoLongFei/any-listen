@@ -2,7 +2,7 @@
 
 declare namespace Koda {
   namespace IPCWinLyricActions {
-    type IPCWinLyricActions = WarpPromiseRecord<{
+    type IPCWinLyricActions = WrapPromiseRecord<{
       ping: () => void
       /** 设置更新 */
       settingChanged: (keys: Array<keyof AppSetting>, setting: Partial<AppSetting>) => void

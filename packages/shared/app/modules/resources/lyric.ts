@@ -19,7 +19,7 @@ export const lyricSearch = async ({
   interval?: number
 }): Promise<Koda.IPCExtension.LyricSearchResult[]> => {
   if (!name.trim().length) return []
-  return services.extensionSerive.resourceAction('lyricSearch', {
+  return services.extensionService.resourceAction('lyricSearch', {
     extensionId,
     source,
     name,
@@ -37,7 +37,7 @@ export const getLyric = async ({
   source: string
   id: string
 }): Promise<Koda.Music.LyricInfo> => {
-  return services.extensionSerive.resourceAction('lyricDetail', {
+  return services.extensionService.resourceAction('lyricDetail', {
     extensionId,
     source,
     id,
@@ -53,7 +53,7 @@ export const getMusicLyricByExtensionSource = async ({
   source: string
   musicInfo: Koda.Music.MusicInfoOnline
 }): Promise<Koda.Music.LyricInfo> => {
-  const result = await services.extensionSerive.resourceAction('musicLyric', {
+  const result = await services.extensionService.resourceAction('musicLyric', {
     extensionId,
     source,
     musicInfo,

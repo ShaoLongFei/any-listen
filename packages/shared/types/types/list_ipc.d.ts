@@ -111,17 +111,9 @@ declare namespace Koda {
       | IPCAction<'list_music_clear', ListActionMusicClear>
 
     type ListData = List.ListDataFull
-    type SyncMode =
-      | 'merge_local_remote'
-      | 'merge_remote_local'
-      | 'overwrite_local_remote'
-      | 'overwrite_remote_local'
-      | 'overwrite_local_remote_full'
-      | 'overwrite_remote_local_full'
-      // | 'none'
-      | 'cancel'
+    type SyncMode = List.MergeMode
 
-    type ServerActions = WarpPromiseRecord<{
+    type ServerActions = WrapPromiseRecord<{
       // importLocalFile: (listId: string) => void
       getAllUserLists: () => List.MyAllList
       getListCover: (listId: string) => string | undefined | null
@@ -135,11 +127,11 @@ declare namespace Koda {
       saveListScrollPosition: (id: string, position: number) => void
       syncUserList: (id: string) => Promise<void>
     }>
-    type ServerIPCActions<Socket = undefined> = IPC.WarpIPCHandlerActions<Socket, ServerActions>
+    type ServerIPCActions<Socket = undefined> = IPC.WrapIPCHandlerActions<Socket, ServerActions>
 
-    type ClientActions = WarpPromiseRecord<{
+    type ClientActions = WrapPromiseRecord<{
       listAction: (action: ActionList) => void
     }>
-    type ClientIPCActions<Socket = undefined> = IPC.WarpIPCHandlerActions<Socket, ClientActions>
+    type ClientIPCActions<Socket = undefined> = IPC.WrapIPCHandlerActions<Socket, ClientActions>
   }
 }

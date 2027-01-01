@@ -1,3 +1,5 @@
+import { parseDurationSec } from '@koda/common/trackNormalizer'
+
 import { CONTRACT_CONSTANTS } from '../../contracts/generatedConstants'
 import { detectAudioType, detectTailMoovRange, getId3v2Size, probeAudioBuffer, probeMoovFromTailSlice, validateProbedAudio } from './audioProbe'
 
@@ -18,14 +20,7 @@ export interface AudioFloorOptions {
   quality?: string | null
 }
 
-export const parseIntervalSeconds = (interval?: string | null): number => {
-  if (!interval || typeof interval !== 'string') return 0
-  const parts = interval.trim().split(':').map((part) => Number(part))
-  if (!parts.length || parts.some((n) => !Number.isFinite(n) || n < 0)) return 0
-  if (parts.length === 2) return parts[0] * 60 + parts[1]
-  if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2]
-  return 0
-}
+export const parseIntervalSeconds = (interval?: string | null): number => parseDurationSec(interval) ?? 0
 
 /**
  * Per-platform minimum effective bytes/sec floor for tracks >= 45s.

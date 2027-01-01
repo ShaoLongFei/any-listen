@@ -1,11 +1,11 @@
 import { extensionEvent } from '../extension'
-import type { ExtensionSeriveTypes } from '../worker/utils'
+import type { ExtensionServiceTypes } from '../worker/utils'
 
-let extensionSerive: ExtensionSeriveTypes
+let extensionService: ExtensionServiceTypes
 
-export const initService = async (_extensionSerive: ExtensionSeriveTypes) => {
-  extensionSerive = _extensionSerive
-  resourceState.resources = (await extensionSerive.getResourceList()).resources
+export const initService = async (_extensionService: ExtensionServiceTypes) => {
+  extensionService = _extensionService
+  resourceState.resources = (await extensionService.getResourceList()).resources
   extensionEvent.on('extensionEvent', (event) => {
     if (event.action != 'resourceUpdated') return
     resourceState.resources = event.data.resources
@@ -13,8 +13,8 @@ export const initService = async (_extensionSerive: ExtensionSeriveTypes) => {
 }
 
 export const services = {
-  get extensionSerive() {
-    return extensionSerive
+  get extensionService() {
+    return extensionService
   },
 }
 

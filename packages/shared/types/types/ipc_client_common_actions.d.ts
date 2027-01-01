@@ -1,6 +1,6 @@
 // 可调用的客户端通用方法
 
-export declare type ClientCommonActions = WarpPromiseRecord<{
+export declare type ClientCommonActions = WrapPromiseRecord<{
   /** 深链接 */
   deeplink: (deeplink: string) => void
   /** 设置更新 */

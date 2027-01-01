@@ -47,7 +47,7 @@ const fetchMultiPlatformHotComments = async (
         }).catch(() => null)
       },
       fetchPlatformHotComments: async (platform, targetMusic, perLimit) => {
-        const res = await services.extensionSerive.resourceAction('musicComment', {
+        const res = await services.extensionService.resourceAction('musicComment', {
           extensionId: platform.extensionId,
           source: platform.id,
           musicInfo: targetMusic,
@@ -92,7 +92,7 @@ export const musicComment = async ({
     return fetchMultiPlatformHotComments(musicInfo, limit)
   }
 
-  const result = await services.extensionSerive.resourceAction('musicComment', {
+  const result = await services.extensionService.resourceAction('musicComment', {
     extensionId,
     source,
     musicInfo,

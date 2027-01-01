@@ -44,10 +44,10 @@ declare global {
       interface FormConfigCheckbox extends FormBase {
         type: 'configCheckbox'
         default?: string
-        enumConfigFiled: string
-        enumFiled: string
-        enumNameFiled: string
-        enumDescriptionFiled?: string
+        enumConfigField: string
+        enumField: string
+        enumNameField: string
+        enumDescriptionField?: string
         removeable?: boolean
         actionCommands?: string[]
         actionCommandNames?: string[]
@@ -55,16 +55,16 @@ declare global {
       interface FormConfigCheckboxMultiple extends FormBase {
         type: 'configCheckboxMultiple'
         default?: string[]
-        enumConfigFiled: string
-        enumFiled: string
-        enumNameFiled: string
-        enumDescriptionFiled?: string
+        enumConfigField: string
+        enumField: string
+        enumNameField: string
+        enumDescriptionField?: string
         max?: number
         removeable?: boolean
         actionCommands?: string[]
         actionCommandNames?: string[]
       }
-      interface FormLazzyParseMeta {
+      interface FormLazyParseMeta {
         type: 'lazzyParseMeta'
         default?: boolean
       }
@@ -86,8 +86,8 @@ declare global {
         | FormConfigValue<FormConfigCheckbox>
         | FormConfigValue<FormConfigCheckboxMultiple>
       type FormItems = FormInput | FormBoolean | FormSelection | FormConfigCheckbox | FormConfigCheckboxMultiple
-      type ListProviderFormValueItem = FormValueItem | (FormLazzyParseMeta & { value?: boolean })
-      type ListProviderFormItems = FormItems | FormLazzyParseMeta
+      type ListProviderFormValueItem = FormValueItem | (FormLazyParseMeta & { value?: boolean })
+      type ListProviderFormItems = FormItems | FormLazyParseMeta
       interface ListProvider {
         id: string
         name: string

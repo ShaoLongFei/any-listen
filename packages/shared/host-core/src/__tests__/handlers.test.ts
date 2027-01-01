@@ -3,7 +3,7 @@ import { EventEmitter } from 'node:events'
 import test from 'node:test'
 
 import { hotKeyEvent } from '@koda/app/modules/hotkey'
-import type { DBSeriveTypes } from '@koda/app/modules/worker/utils'
+import type { DBServiceTypes } from '@koda/app/modules/worker/utils'
 import { DATA_KEYS, STORE_NAMES } from '@koda/common/constants'
 
 import { createMockHostAdapter } from '../adapter/mockAdapter'
@@ -157,7 +157,7 @@ test('Drift #2: clearMusicUrl invokes clearPreparedAudio and broadcasts typed ca
         rawLyricClear: async () => {
           dbLyricCleared += 1
         },
-      } as unknown as DBSeriveTypes,
+      } as unknown as DBServiceTypes,
     },
     client: {
       cacheUpdated: async (kind) => {
@@ -508,12 +508,12 @@ test('default hotkeyConfigAction persists config/enable changes and emits hotKey
   }
 
   const onConfig = (data: unknown) => emitted.push({ event: 'config_updated', data })
-  const onEnable = (data: unknown) => emitted.push({ event: 'enable_chenged', data })
+  const onEnable = (data: unknown) => emitted.push({ event: 'enable_changed', data })
   hotKeyEvent.on('config_updated', onConfig)
-  hotKeyEvent.on('enable_chenged', onEnable)
+  hotKeyEvent.on('enable_changed', onEnable)
   t.after(() => {
     hotKeyEvent.off('config_updated', onConfig)
-    hotKeyEvent.off('enable_chenged', onEnable)
+    hotKeyEvent.off('enable_changed', onEnable)
   })
 
   const harness = createMockHostAdapter<TestSession>()
@@ -538,7 +538,7 @@ test('default hotkeyConfigAction persists config/enable changes and emits hotKey
   assert.equal(currentConfig.global.enable, true)
   assert.deepEqual(emitted, [
     { event: 'config_updated', data: { type: 'local', config: { f1: 'play' } } },
-    { event: 'enable_chenged', data: { type: 'global', enable: true } },
+    { event: 'enable_changed', data: { type: 'global', enable: true } },
   ])
 })
 
@@ -772,7 +772,7 @@ test('bindSharedServerPush routes all 11 events to exact scope/channel, drops un
   dislikeEmitter.emit('event', { action: 'dislike_music_clear' })
   harness.emitConfigUpdated(['common.langId'], { 'common.langId': 'en-us' })
   hotKeyEmitter.emit('config_updated', { type: 'local', config: {} })
-  hotKeyEmitter.emit('enable_chenged', { type: 'local', enable: true })
+  hotKeyEmitter.emit('enable_changed', { type: 'local', enable: true })
   playerEmitter.emit('collectStatus', true)
   downloadEmitter.emit('event', null, { collections: [], singleTracks: [], tasks: [] })
 
@@ -800,7 +800,7 @@ test('bindSharedServerPush routes all 11 events to exact scope/channel, drops un
   dislikeEmitter.emit('event', { action: 'dislike_music_clear' })
   harness.emitConfigUpdated(['common.langId'], { 'common.langId': 'en-us' })
   hotKeyEmitter.emit('config_updated', { type: 'local', config: {} })
-  hotKeyEmitter.emit('enable_chenged', { type: 'local', enable: true })
+  hotKeyEmitter.emit('enable_changed', { type: 'local', enable: true })
   playerEmitter.emit('collectStatus', true)
   downloadEmitter.emit('event', 'acct-1', { collections: [], singleTracks: [], tasks: [] })
 
@@ -846,7 +846,7 @@ test('bindSharedServerPush routes all 11 events to exact scope/channel, drops un
   dislikeEmitter.emit('event', { action: 'dislike_music_clear' })
   harness.emitConfigUpdated(['common.langId'], { 'common.langId': 'zh-cn' })
   hotKeyEmitter.emit('config_updated', { type: 'local', config: {} })
-  hotKeyEmitter.emit('enable_chenged', { type: 'local', enable: false })
+  hotKeyEmitter.emit('enable_changed', { type: 'local', enable: false })
   playerEmitter.emit('collectStatus', false)
   downloadEmitter.emit('event', 'acct-1', { collections: [], singleTracks: [], tasks: [] })
   extensionEmitter.emit('extensionEvent', { action: 'loadListStart' })

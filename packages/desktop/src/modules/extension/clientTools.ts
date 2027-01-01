@@ -14,7 +14,7 @@ export const boxTools = {
     if (this.inited) return
     this.inited = true
     extensionEvent.on('extensionEvent', (event) => {
-      if (event.action !== 'stoping') return
+      if (event.action !== 'stopping') return
       if (this.currentExtensionId === event.data && this.currentKey) {
         this.closeBox(this.currentKey, 'Extension is stopping')
         return

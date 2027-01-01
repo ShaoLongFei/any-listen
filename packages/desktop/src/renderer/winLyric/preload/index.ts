@@ -17,7 +17,7 @@ export type ClientCall = Koda.IPC_Lyric.ClientIPC
 
 console.log('preload')
 
-const connectIPCService: Koda.IPC_Lyric.ConnectIPCSrivice = ({ onConnected, clientCall }) => {
+const connectIPCService: Koda.IPC_Lyric.ConnectIPCService = ({ onConnected, clientCall }) => {
   const exposeObj: ExposeFunctions = {
     ...createExposeApp(clientCall),
   }

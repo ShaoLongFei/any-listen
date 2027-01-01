@@ -72,7 +72,7 @@ const heartbeatTools = {
   connectTimeout: null as number | null,
   pingTimeout: null as number | null,
   delayRetryTimeout: null as number | null,
-  exposeObj: null as Koda.IPC.ClientICPCommonActions<IPCSocket> | null,
+  exposeObj: null as Koda.IPC.ClientIPCCommonActions<IPCSocket> | null,
   socket: null as IPCSocket | null,
   isError: false,
   heartbeat() {
@@ -160,7 +160,7 @@ const heartbeatTools = {
   handleError() {
     heartbeatTools.isError = true
   },
-  connect(socket: IPCSocket, exposeObj: Koda.IPC.ClientICPCommonActions<IPCSocket>) {
+  connect(socket: IPCSocket, exposeObj: Koda.IPC.ClientIPCCommonActions<IPCSocket>) {
     console.log('heartbeatTools connect')
     this.disconnect()
     this.exposeObj = exposeObj
@@ -214,7 +214,7 @@ const heartbeatTools = {
 }
 
 export const connect = async (
-  exposeObj: Koda.IPC.ClientICPCommonActions<IPCSocket>,
+  exposeObj: Koda.IPC.ClientIPCCommonActions<IPCSocket>,
   urlInfo: UrlInfo,
   keyInfo: KeyInfo,
   winType: Koda.IPC.WinType

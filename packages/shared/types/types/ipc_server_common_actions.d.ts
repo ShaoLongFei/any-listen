@@ -3,7 +3,7 @@
 /**
  * Core common actions implemented identically across both Desktop and Web hosts.
  */
-export declare type CoreCommonActions = WarpPromiseRecord<{
+export declare type CoreCommonActions = WrapPromiseRecord<{
   /** UI 初始完成 */
   inited: () => void
   /** 获取应用信息 */
@@ -51,7 +51,7 @@ export declare type CoreCommonActions = WarpPromiseRecord<{
 /**
  * Desktop-only host actions (Electron main process). Never exposed on Web server.
  */
-export declare type DesktopCommonActions = WarpPromiseRecord<{
+export declare type DesktopCommonActions = WrapPromiseRecord<{
   /** 最小化窗口 */
   minWindow: () => void
   /** 关闭窗口 */
@@ -76,7 +76,7 @@ export declare type DesktopCommonActions = WarpPromiseRecord<{
 /**
  * Web-only server actions (Koa/WS host). Never exposed on Desktop main process.
  */
-export declare type WebCommonActions = WarpPromiseRecord<{
+export declare type WebCommonActions = WrapPromiseRecord<{
   setSystemThemeMode: (isDark: boolean) => void
   /** 获取 web 登录的设备 */
   getLoginDevices: () => Promise<{ list: Koda.LoginDevice[]; currentId: string }>
@@ -87,7 +87,7 @@ export declare type WebCommonActions = WarpPromiseRecord<{
 /**
  * Browser-side preload helpers exposed locally on Web preload without hitting web-server.
  */
-export declare type WebPreloadBrowserActions = WarpPromiseRecord<{
+export declare type WebPreloadBrowserActions = WrapPromiseRecord<{
   closeWindow: (isForce?: boolean) => void
   openDirInExplorer: (path: string) => void
   clipboardReadText: () => string

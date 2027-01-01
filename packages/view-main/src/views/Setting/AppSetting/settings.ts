@@ -248,7 +248,7 @@ export const settings: SettingListSection[] = [
         type: 'boolean',
       },
       {
-        field: 'player.isShowTaskProgess',
+        field: 'player.isShowTaskProgress',
         name: 'settings.player.show_task_progress',
         type: 'boolean',
       },

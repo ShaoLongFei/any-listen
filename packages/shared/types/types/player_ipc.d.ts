@@ -81,14 +81,7 @@ declare namespace Koda {
       | IPCAction<'lyricUpdated', Music.LyricInfo>
       | IPCAction<'lyricOffsetUpdated', number>
 
-    interface SavedPlayInfo {
-      time: number
-      maxTime: number
-      index: number
-      historyIndex: number
-      lastTrackId: string | null
-      isLinkedList: boolean
-    }
+    type SavedPlayInfo = Player.SavedPlayInfo
     interface PlayInfo {
       info: SavedPlayInfo
       list: Player.PlayMusicInfo[]
@@ -176,7 +169,7 @@ declare namespace Koda {
       starterTags: string[]
     }
 
-    type ServerActions = WarpPromiseRecord<{
+    type ServerActions = WrapPromiseRecord<{
       /** 获取播放信息 */
       getPlayInfo: () => PlayInfo
       /** 歌曲播放事件 */
@@ -196,14 +189,14 @@ declare namespace Koda {
       /** 获取漫游用户画像摘要 */
       roamGetProfile: () => RoamProfileSummary
     }>
-    type ServerIPCActions<Socket = undefined> = IPC.WarpIPCHandlerActions<Socket, ServerActions>
+    type ServerIPCActions<Socket = undefined> = IPC.WrapIPCHandlerActions<Socket, ServerActions>
 
-    type ClientActions = WarpPromiseRecord<{
+    type ClientActions = WrapPromiseRecord<{
       /** 播放器操作 */
       playerAction: (action: ActionPlayer) => void
       playListAction: (action: PlayListAction) => void
       playHistoryListAction: (action: PlayHistoryListAction) => void
     }>
-    type ClientIPCActions<Socket = undefined> = IPC.WarpIPCHandlerActions<Socket, ClientActions>
+    type ClientIPCActions<Socket = undefined> = IPC.WrapIPCHandlerActions<Socket, ClientActions>
   }
 }

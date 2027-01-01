@@ -1,6 +1,6 @@
 declare namespace Koda {
   namespace IPCSoundEffect {
-    type ServerActions = WarpPromiseRecord<{
+    type ServerActions = WrapPromiseRecord<{
       /** 获取均衡器预设 */
       getUserSoundEffectEQPresetList: () => SoundEffect.EQPreset[]
       /** 保存均衡器预设 */
@@ -10,6 +10,6 @@ declare namespace Koda {
       /** 保存环境音效预设 */
       saveUserSoundEffectConvolutionPresetList: (list: SoundEffect.ConvolutionPreset[]) => void
     }>
-    type ServerIPCActions<Socket = undefined> = IPC.WarpIPCHandlerActions<Socket, ServerActions>
+    type ServerIPCActions<Socket = undefined> = IPC.WrapIPCHandlerActions<Socket, ServerActions>
   }
 }

@@ -20,7 +20,7 @@ export const createDefaultFlatSetting = (): Koda.AppSetting => ({
   'player.startupAutoPlay': false,
   'player.togglePlayMethod': 'listLoop',
   'player.playQuality': '128k',
-  'player.isShowTaskProgess': true,
+  'player.isShowTaskProgress': true,
   'player.volume': 1,
   'player.isMute': false,
   'player.playbackRate': 1,

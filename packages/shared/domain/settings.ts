@@ -615,7 +615,7 @@ const FLAT_KEY_TO_SECTION: Readonly<Record<keyof Koda.AppSetting, SettingsSectio
   'common.windowSizeId': 'desktop',
   'common.startInFullscreen': 'desktop',
   'common.transparentWindow': 'desktop',
-  'player.isShowTaskProgess': 'desktop',
+  'player.isShowTaskProgress': 'desktop',
   'common.tryAutoUpdate': 'desktop',
   'common.allowPreRelease': 'desktop',
   'tray.enable': 'desktop',
@@ -1031,7 +1031,7 @@ export const layeredToFlatSettings = (
     'player.playQuality': (PLAY_QUALITIES.has(playback.preferredQuality)
       ? playback.preferredQuality
       : '128k') as Koda.AppSetting['player.playQuality'],
-    'player.isShowTaskProgess': desktop.isShowTaskProgress,
+    'player.isShowTaskProgress': desktop.isShowTaskProgress,
     'player.volume': playback.volume,
     'player.isMute': playback.muted,
     'player.playbackRate': playback.playbackRate,
@@ -1604,7 +1604,7 @@ const assignFlatKeyToLayered = (
     case 'common.windowSizeId':
     case 'common.startInFullscreen':
     case 'common.transparentWindow':
-    case 'player.isShowTaskProgess':
+    case 'player.isShowTaskProgress':
     case 'common.tryAutoUpdate':
     case 'common.allowPreRelease':
     case 'tray.enable':
@@ -1691,7 +1691,7 @@ const assignDesktopFlatKey = (
       if (typeof value !== 'boolean') return false
       desktop.transparentWindow = value
       return true
-    case 'player.isShowTaskProgess':
+    case 'player.isShowTaskProgress':
       if (typeof value !== 'boolean') return false
       desktop.isShowTaskProgress = value
       return true

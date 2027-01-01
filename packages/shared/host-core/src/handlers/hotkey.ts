@@ -31,7 +31,7 @@ export function createExposeHotkey<TSession>(
           const config = await services.hotKeyData.getHotKeyConfig()
           config[action.data.type].enable = action.data.enable
           services.hotKeyData.saveHotKeyConfig(config)
-          hotKeyEvent.enable_chenged(action.data)
+          hotKeyEvent.enable_changed(action.data)
           break
         }
         default:

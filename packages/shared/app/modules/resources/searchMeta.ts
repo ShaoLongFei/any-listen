@@ -11,7 +11,7 @@ export const tipSearch = async ({
   source: string
   keyword: string
 }): Promise<string[]> => {
-  return services.extensionSerive
+  return services.extensionService
     .resourceAction('tipSearch', {
       extensionId,
       source,
@@ -24,7 +24,7 @@ export const tipSearch = async ({
 }
 
 export const hotSearch = async ({ extensionId, source }: { extensionId: string; source: string }): Promise<string[]> => {
-  return services.extensionSerive
+  return services.extensionService
     .resourceAction('hotSearch', {
       extensionId,
       source,

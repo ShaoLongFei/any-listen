@@ -168,14 +168,6 @@ declare namespace Koda {
       userList: UserListInfoFull[]
     }
 
-    type MergeMode =
-      | 'merge_local_remote'
-      | 'merge_remote_local'
-      | 'overwrite_local_remote'
-      | 'overwrite_remote_local'
-      | 'overwrite_local_remote_full'
-      | 'overwrite_remote_local_full'
-      // | 'none'
-      | 'cancel'
+    type MergeMode = ListMergeMode
   }
 }

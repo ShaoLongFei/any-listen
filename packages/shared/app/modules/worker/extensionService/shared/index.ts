@@ -186,7 +186,7 @@ const loadExtensionInner = async (extension: Koda.Extension.Extension) => {
 
 export const stopRunExtension = async (extension: Koda.Extension.Extension) => {
   if (extension.internal) throw new Error('Internal extensions cannot be stopped')
-  extensionEvent.stoping(extension.id)
+  extensionEvent.stopping(extension.id)
   await destroyContext(extension.id)
   extension.loaded = false
   extensionEvent.stopped(extension.id)
@@ -439,13 +439,13 @@ export const buildExtensionSettings = async () => {
       switch (item.type) {
         case 'configCheckbox':
         case 'configCheckboxMultiple': {
-          const enumConfig = configs[item.enumConfigFiled] ?? []
+          const enumConfig = configs[item.enumConfigField] ?? []
           const enums: Koda.Extension.ConfigEnum[] = Array.isArray(enumConfig)
             ? enumConfig.map((v: Record<string, any>) => {
                 return {
-                  name: v[item.enumNameFiled],
-                  value: v[item.enumFiled],
-                  description: item.enumDescriptionFiled ? v[item.enumDescriptionFiled] : undefined,
+                  name: v[item.enumNameField],
+                  value: v[item.enumField],
+                  description: item.enumDescriptionField ? v[item.enumDescriptionField] : undefined,
                   raw: v,
                 }
               })
@@ -486,7 +486,7 @@ export const updateExtensionSettings = async (id: string, config: Record<string,
   const configs = await getConfig(targetExt)
   const newConfig = { ...configs, ...config }
   await saveConfig(targetExt, newConfig)
-  extensionEvent.extenstionSettingUpdated(id, Object.keys(config), config)
+  extensionEvent.extensionSettingUpdated(id, Object.keys(config), config)
   if (targetExt.loaded && !targetExt.internal) sendConfigUpdatedEvent(id, Object.keys(config), config)
 
   const targetSetting = extensionState.extensionSettings?.find((s) => s.id == targetExt.id)
@@ -495,15 +495,15 @@ export const updateExtensionSettings = async (id: string, config: Record<string,
     for (const item of targetSetting.settingItems) {
       if (keys.includes(item.field)) item.value = config[item.field]
       if (item.type == 'configCheckbox' || item.type == 'configCheckboxMultiple') {
-        if (keys.includes(item.enumConfigFiled)) {
-          const enumConfig = newConfig[item.enumConfigFiled] ?? []
+        if (keys.includes(item.enumConfigField)) {
+          const enumConfig = newConfig[item.enumConfigField] ?? []
           const enums: Koda.Extension.ConfigEnum[] = Array.isArray(enumConfig)
             ? enumConfig.map((v: Record<string, any>) => {
                 return {
                   ...item,
-                  name: v[item.enumNameFiled],
-                  value: v[item.enumFiled],
-                  description: item.enumDescriptionFiled ? v[item.enumDescriptionFiled] : undefined,
+                  name: v[item.enumNameField],
+                  value: v[item.enumField],
+                  description: item.enumDescriptionField ? v[item.enumDescriptionField] : undefined,
                   raw: v,
                 }
               })

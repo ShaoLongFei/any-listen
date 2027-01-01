@@ -31,7 +31,7 @@ declare namespace Koda {
       strict?: boolean
     }
 
-    type ServerActions = WarpPromiseRecord<{
+    type ServerActions = WrapPromiseRecord<{
       tipSearch: (params: IPCExtension.TipSearchParams) => Promise<string[]>
       hotSearch: (params: IPCExtension.CommonParams) => Promise<string[]>
       musicSearch: (params: IPCExtension.MusicSearchParams) => Promise<MusicListResult>
@@ -49,6 +49,6 @@ declare namespace Koda {
       findMusic: (params: FindMusicParams) => Promise<Music.MusicInfoOnline | null>
       musicComment: (params: IPCExtension.MusicCommentParams) => Promise<MusicCommentResult>
     }>
-    type ServerIPCActions<Socket = undefined> = IPC.WarpIPCHandlerActions<Socket, ServerActions>
+    type ServerIPCActions<Socket = undefined> = IPC.WrapIPCHandlerActions<Socket, ServerActions>
   }
 }

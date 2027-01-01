@@ -11,7 +11,7 @@ import { proxyServerState } from '../proxyServer'
 import { getMusicLyric } from '../resources/lyric'
 import { getMusicPic } from '../resources/musicPic'
 import { getMusicUrl } from '../resources/musicUrl'
-import type { DBSeriveTypes } from '../worker/utils'
+import type { DBServiceTypes } from '../worker/utils'
 import { GlobalDownloadFilePool } from './filePool'
 import { DownloadManager } from './manager'
 import { setDownloadAssetRuntime } from './playbackAsset'
@@ -28,7 +28,7 @@ import type {
 
 export interface InitDownloadModuleOptions {
   downloadsRootDir: string
-  dbService: DBSeriveTypes
+  dbService: DBServiceTypes
   listEvents?: PlaylistListEventsLike
   resolveAudioStream?: DownloadDependencies['resolveAudioStream']
   resolveCoverUrl?: DownloadDependencies['resolveCoverUrl']
@@ -251,7 +251,7 @@ const defaultFindSharedCacheAudio = async (
   return best?.match ?? null
 }
 
-const createDbServiceAdapter = (dbService: DBSeriveTypes): DownloadDbAdapter => ({
+const createDbServiceAdapter = (dbService: DBServiceTypes): DownloadDbAdapter => ({
   dlGetOverview: () => dbService.dlGetOverview(),
   dlTotalTrackCount: () => dbService.dlTotalTrackCount(),
   dlGetTrack: (trackKey) => dbService.dlGetTrack(trackKey),

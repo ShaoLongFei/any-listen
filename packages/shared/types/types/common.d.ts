@@ -170,6 +170,14 @@ declare global {
       songlist: SongListBackupData
       settings: SettingsBackupData
     }
+    type MergeMode =
+      | 'merge_local_remote'
+      | 'merge_remote_local'
+      | 'overwrite_local_remote'
+      | 'overwrite_remote_local'
+      | 'cancel'
+    type ListMergeMode = MergeMode | 'overwrite_local_remote_full' | 'overwrite_remote_local_full'
+
     type LogType = 'App' | 'ExtensionService' | 'ProxyService'
     interface LogItem {
       log: string

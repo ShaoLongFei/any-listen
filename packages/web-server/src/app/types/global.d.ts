@@ -42,22 +42,9 @@ declare namespace Koda {
     odt?: boolean
   }
 
-  // type QualityList = Partial<Record<Koda.Source, Koda.Quality[]>>
-
   interface EnvParams {
     cmdParams: CmdParams
   }
-
-  interface TaskBarButtonFlags {
-    empty: boolean
-    collect: boolean
-    play: boolean
-    next: boolean
-    prev: boolean
-  }
-  type TaskBarButtonActions = 'unCollect' | 'collect' | 'prev' | 'pause' | 'play' | 'next'
 }
-declare const __STATIC_PATH__: string
-declare const __USER_API_PATH__: string
 declare const __GIT_COMMIT__: string
 declare const __GIT_COMMIT_DATE__: string

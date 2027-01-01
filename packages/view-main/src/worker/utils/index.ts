@@ -1,6 +1,6 @@
 import { createMessage2Call, createProxyCallback } from 'message2call'
 
-export declare type WorkerMainTypes = WarpPromiseRecord<Koda.WorkerMainTypes>
+export declare type WorkerMainTypes = WrapPromiseRecord<Koda.WorkerMainTypes>
 
 export const createMainWorker = (): WorkerMainTypes => {
   const worker: Worker = new Worker(new URL('../main/main.worker', import.meta.url), {

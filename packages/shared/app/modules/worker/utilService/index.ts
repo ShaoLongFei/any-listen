@@ -7,7 +7,7 @@ void exposeWorker<ExposedWorkerUtilService>({
   remote.inited()
 })
 
-export type workerUtilSeriveTypes = typeof common
+export type workerUtilServiceTypes = typeof common
 
 export interface ExposedWorkerUtilService {
   inited: () => void

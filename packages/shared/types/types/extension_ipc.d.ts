@@ -33,7 +33,7 @@ declare namespace Koda {
       | IPCAction<'enabled', EventExtensionEnabled>
       | IPCAction<'loadError', EventExtensionLoadError>
       | IPCAction<'loaded', EventExtensionLoaded>
-      | IPCAction<'stoping', string>
+      | IPCAction<'stopping', string>
       | IPCAction<'stopped', string>
       | IPCAction<'listAdd', Extension.Extension>
       | IPCAction<'listRemove', string>
@@ -42,7 +42,7 @@ declare namespace Koda {
       | IPCAction<'newVersionInfoUpdated', EventVersionInfoUpdated>
       | IPCAction<'logOutput', Extension.LogInfo>
       | IPCAction<'resourceUpdated', Extension.ResourceList>
-      | IPCAction<'extenstionSettingUpdated', EventExtensionSettingUpdated>
+      | IPCAction<'extensionSettingUpdated', EventExtensionSettingUpdated>
 
     interface CommonParams {
       extensionId: string
@@ -222,19 +222,19 @@ declare namespace Koda {
       }
     }
     type OnlineTagResult = Array<{ id: string; name: string }>
-    type OnlineCategorieResult = Array<{ id: string; name: string }>
+    type OnlineCategoryResult = Array<{ id: string; name: string }>
     interface LastLog {
       id: string
       name: string
       logs: string
     }
-    type CoreServerActions = WarpPromiseRecord<{
+    type CoreServerActions = WrapPromiseRecord<{
       getExtensionErrorMessage: () => string | null
       getExtensionList: () => Extension.Extension[]
       getOnlineExtensionList: (options: OnlineListFilterOptions) => OnlineListResult
       getOnlineExtensionDetail: (id: string) => RemoteOnlineDetail | null
       getOnlineTags: () => OnlineTagResult
-      getOnlineCategories: () => OnlineCategorieResult
+      getOnlineCategories: () => OnlineCategoryResult
       getResourceList: () => Extension.ResourceList
       getNewVersionInfo: () => EventVersionInfoUpdated
       getExtensionLastLogs: (id?: string) => LastLog[]
@@ -242,7 +242,7 @@ declare namespace Koda {
       getAllExtensionSettings: () => Promise<Extension.ExtensionSetting[]>
       getExtensionConfigValues: (extId: string, fields: string[]) => Promise<Record<string, unknown>>
     }>
-    type DesktopManagementActions = WarpPromiseRecord<{
+    type DesktopManagementActions = WrapPromiseRecord<{
       downloadAndParseExtension: (url: string, manifest?: RemoteOnlineListItem | RemoteOnlineDetail) => Extension.Extension
       installExtension: (tempExtension: Extension.Extension) => Extension.Extension
       updateExtension: (tempExtension: Extension.Extension) => Extension.Extension
@@ -255,14 +255,14 @@ declare namespace Koda {
       updateExtensionSettings: (extId: string, config: Record<string, unknown>) => Promise<void>
     }>
     type ServerActions = CoreServerActions & DesktopManagementActions
-    type CoreServerIPCActions<Socket = undefined> = IPC.WarpIPCHandlerActions<Socket, CoreServerActions>
-    type DesktopManagementIPCActions<Socket = undefined> = IPC.WarpIPCHandlerActions<Socket, DesktopManagementActions>
-    type ServerIPCActions<Socket = undefined> = IPC.WarpIPCHandlerActions<Socket, ServerActions>
+    type CoreServerIPCActions<Socket = undefined> = IPC.WrapIPCHandlerActions<Socket, CoreServerActions>
+    type DesktopManagementIPCActions<Socket = undefined> = IPC.WrapIPCHandlerActions<Socket, DesktopManagementActions>
+    type ServerIPCActions<Socket = undefined> = IPC.WrapIPCHandlerActions<Socket, ServerActions>
 
-    type ClientActions = WarpPromiseRecord<{
+    type ClientActions = WrapPromiseRecord<{
       extensionEvent: (action: EventExtension) => void
     }>
-    type ClientIPCActions<Socket = undefined> = IPC.WarpIPCHandlerActions<Socket, ClientActions>
+    type ClientIPCActions<Socket = undefined> = IPC.WrapIPCHandlerActions<Socket, ClientActions>
 
     // main process funcs, exposed to extension worker
     interface MainIPCActions {

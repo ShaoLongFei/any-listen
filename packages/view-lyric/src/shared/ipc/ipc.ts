@@ -1,6 +1,6 @@
 import app from './app/remote'
 
-let connectIPCService: Koda.IPC_Lyric.ConnectIPCSrivice | null
+let connectIPCService: Koda.IPC_Lyric.ConnectIPCService | null
 let ipc: Koda.IPC_Lyric.ServerIPC
 
 export const connectIPC = (onConnected: () => void, onDisconnected: () => void, onFailed: (message: string) => void) => {

@@ -19,7 +19,7 @@ type ServerAllActions = Koda.IPC_Lyric.ServerCommonActions
 declare global {
   namespace Koda {
     namespace IPC_Lyric {
-      type WarpIPCHandlerActions<
+      type WrapIPCHandlerActions<
         Socket,
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         Actions extends Record<string, ((...args: any[]) => Promise<any>) | undefined>,
@@ -31,21 +31,21 @@ declare global {
           : never
       }
 
-      type ConnectIPCSrivice = (options: {
+      type ConnectIPCService = (options: {
         onConnected: (ipc: ServerIPC) => void
         onDisconnected: () => void
         onFailed: (message: string) => void
         clientCall: ClientIPC
       }) => void
       type WinType = 'main' | 'desktopLyric'
-      type ServerCommonActions = WarpPromiseRecord<_ServerCommonActions>
-      type ClientCommonActions = WarpPromiseRecord<_ClientCommonActions>
+      type ServerCommonActions = WrapPromiseRecord<_ServerCommonActions>
+      type ClientCommonActions = WrapPromiseRecord<_ClientCommonActions>
 
-      type ClientICPCommonActions<Socket = undefined> = WarpIPCHandlerActions<Socket, ClientCommonActions>
-      type ClientIPCActions<Socket = undefined> = WarpIPCHandlerActions<Socket, ClientAllActions>
+      type ClientIPCCommonActions<Socket = undefined> = WrapIPCHandlerActions<Socket, ClientCommonActions>
+      type ClientIPCActions<Socket = undefined> = WrapIPCHandlerActions<Socket, ClientAllActions>
 
-      type ServerICPCommonActions<Socket = undefined> = WarpIPCHandlerActions<Socket, ServerCommonActions>
-      type ServerIPCActions<Socket = undefined> = WarpIPCHandlerActions<Socket, ServerAllActions>
+      type ServerIPCCommonActions<Socket = undefined> = WrapIPCHandlerActions<Socket, ServerCommonActions>
+      type ServerIPCActions<Socket = undefined> = WrapIPCHandlerActions<Socket, ServerAllActions>
 
       type ClientIPC = ClientAllActions
       type ServerIPC = ServerAllActions

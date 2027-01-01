@@ -7,17 +7,17 @@ import {
   syncAllOnlineUserList,
 } from '../../modules/extension'
 import { workers } from '../worker'
-import { type DBSeriveTypes } from '../worker/utils'
+import { type DBServiceTypes } from '../worker/utils'
 import { initMusicListEvent, musicListEvent } from './event'
 
-let dbService: DBSeriveTypes
+let dbService: DBServiceTypes
 const scrollInfos = new Map<string, Map<string, number>>()
 const saveScrollInfoThrottles = new Map<string, () => void>()
 let getScrollInfo: () => Promise<Koda.List.ListPositionInfo>
 let saveScrollInfo: (scrollInfo: Koda.List.ListPositionInfo) => Promise<void>
 
 export const initMusicList = async (
-  _dbService: DBSeriveTypes,
+  _dbService: DBServiceTypes,
   _getScrollInfo: typeof getScrollInfo,
   _saveScrollInfo: typeof saveScrollInfo
 ) => {

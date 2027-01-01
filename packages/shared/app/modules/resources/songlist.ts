@@ -11,7 +11,7 @@ export const songlistSorts = async ({
   extensionId: string
   source: string
 }): Promise<Koda.Resource.TagItem[]> => {
-  return services.extensionSerive
+  return services.extensionService
     .resourceAction('songlistSorts', {
       extensionId,
       source,
@@ -29,7 +29,7 @@ export const songlistTags = async ({
   extensionId: string
   source: string
 }): Promise<Koda.IPCExtension.SonglistTagResult> => {
-  return services.extensionSerive
+  return services.extensionService
     .resourceAction('songlistTags', {
       extensionId,
       source,
@@ -58,7 +58,7 @@ export const songlist = async ({
   page: number
   limit?: number
 }): Promise<Koda.IPCResource.SonglistListResult> => {
-  return services.extensionSerive
+  return services.extensionService
     .resourceAction('songlist', {
       extensionId,
       source,
@@ -100,7 +100,7 @@ export const songlistSearch = async ({
       page: page ?? 1,
     }
   }
-  return services.extensionSerive
+  return services.extensionService
     .resourceAction('songlistSearch', {
       extensionId,
       source,
@@ -132,7 +132,7 @@ export const songlistDetail = async ({
   page: number
   limit?: number
 }): Promise<Koda.IPCResource.SonglistDetailResult> => {
-  return services.extensionSerive
+  return services.extensionService
     .resourceAction('songlistDetail', {
       extensionId,
       source,

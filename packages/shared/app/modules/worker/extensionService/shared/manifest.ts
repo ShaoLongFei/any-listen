@@ -55,10 +55,10 @@ const MANIFEST_STRING_LIMIT = {
   formDefault: 1024,
   formEnumItem: 128,
   formEnumNameItem: 128,
-  formEnumConfigFiled: 64,
-  formEnumFiled: 64,
-  formEnumNameFiled: 64,
-  formEnumDescriptionFiled: 256,
+  formEnumConfigField: 64,
+  formEnumField: 64,
+  formEnumNameField: 64,
+  formEnumDescriptionField: 256,
   formActionCommand: 128,
   formActionCommandName: 128,
 } as const
@@ -99,10 +99,10 @@ const trimFormStringFields = (form: Koda.Extension.FormItems | Koda.Extension.Li
       form.name = trimStringLength(form.name, MANIFEST_STRING_LIMIT.formName)
       form.description = trimStringLength(form.description, MANIFEST_STRING_LIMIT.formDescription)
       form.default = trimOptionalString(form.default, MANIFEST_STRING_LIMIT.formDefault)
-      form.enumConfigFiled = trimStringLength(form.enumConfigFiled, MANIFEST_STRING_LIMIT.formEnumConfigFiled)
-      form.enumFiled = trimStringLength(form.enumFiled, MANIFEST_STRING_LIMIT.formEnumFiled)
-      form.enumNameFiled = trimStringLength(form.enumNameFiled, MANIFEST_STRING_LIMIT.formEnumNameFiled)
-      form.enumDescriptionFiled = trimOptionalString(form.enumDescriptionFiled, MANIFEST_STRING_LIMIT.formEnumDescriptionFiled)
+      form.enumConfigField = trimStringLength(form.enumConfigField, MANIFEST_STRING_LIMIT.formEnumConfigField)
+      form.enumField = trimStringLength(form.enumField, MANIFEST_STRING_LIMIT.formEnumField)
+      form.enumNameField = trimStringLength(form.enumNameField, MANIFEST_STRING_LIMIT.formEnumNameField)
+      form.enumDescriptionField = trimOptionalString(form.enumDescriptionField, MANIFEST_STRING_LIMIT.formEnumDescriptionField)
       if (Array.isArray(form.actionCommands)) {
         form.actionCommands = form.actionCommands.map((item) => trimStringLength(item, MANIFEST_STRING_LIMIT.formActionCommand))
       }
@@ -117,10 +117,10 @@ const trimFormStringFields = (form: Koda.Extension.FormItems | Koda.Extension.Li
       form.name = trimStringLength(form.name, MANIFEST_STRING_LIMIT.formName)
       form.description = trimStringLength(form.description, MANIFEST_STRING_LIMIT.formDescription)
       form.default = form.default?.map((item) => trimStringLength(item, MANIFEST_STRING_LIMIT.formDefault))
-      form.enumConfigFiled = trimStringLength(form.enumConfigFiled, MANIFEST_STRING_LIMIT.formEnumConfigFiled)
-      form.enumFiled = trimStringLength(form.enumFiled, MANIFEST_STRING_LIMIT.formEnumFiled)
-      form.enumNameFiled = trimStringLength(form.enumNameFiled, MANIFEST_STRING_LIMIT.formEnumNameFiled)
-      form.enumDescriptionFiled = trimOptionalString(form.enumDescriptionFiled, MANIFEST_STRING_LIMIT.formEnumDescriptionFiled)
+      form.enumConfigField = trimStringLength(form.enumConfigField, MANIFEST_STRING_LIMIT.formEnumConfigField)
+      form.enumField = trimStringLength(form.enumField, MANIFEST_STRING_LIMIT.formEnumField)
+      form.enumNameField = trimStringLength(form.enumNameField, MANIFEST_STRING_LIMIT.formEnumNameField)
+      form.enumDescriptionField = trimOptionalString(form.enumDescriptionField, MANIFEST_STRING_LIMIT.formEnumDescriptionField)
       if (Array.isArray(form.actionCommands)) {
         form.actionCommands = form.actionCommands.map((item) => trimStringLength(item, MANIFEST_STRING_LIMIT.formActionCommand))
       }
@@ -245,10 +245,10 @@ const parseSettings = (settings: NonNullable<Contributes['settings']>): NonNulla
             name: String(s.name),
             description: String(s.description),
             default: s.default == null ? undefined : String(s.default),
-            enumConfigFiled: String(s.enumConfigFiled),
-            enumFiled: String(s.enumFiled),
-            enumNameFiled: String(s.enumNameFiled),
-            enumDescriptionFiled: s.enumDescriptionFiled ? String(s.enumDescriptionFiled) : undefined,
+            enumConfigField: String(s.enumConfigField),
+            enumField: String(s.enumField),
+            enumNameField: String(s.enumNameField),
+            enumDescriptionField: s.enumDescriptionField ? String(s.enumDescriptionField) : undefined,
             removeable: s.removeable ? Boolean(s.removeable) : undefined,
             actionCommands: Array.isArray(s.actionCommands) ? s.actionCommands.map((c) => String(c)) : undefined,
             actionCommandNames: Array.isArray(s.actionCommandNames) ? s.actionCommandNames.map((c) => String(c)) : undefined,
@@ -261,10 +261,10 @@ const parseSettings = (settings: NonNullable<Contributes['settings']>): NonNulla
             description: String(s.description),
             default: s.default == null ? undefined : s.default.map((d) => String(d)),
             max: typeof s.max === 'number' ? Math.max(s.max, 0) : undefined,
-            enumConfigFiled: String(s.enumConfigFiled),
-            enumFiled: String(s.enumFiled),
-            enumNameFiled: String(s.enumNameFiled),
-            enumDescriptionFiled: s.enumDescriptionFiled ? String(s.enumDescriptionFiled) : undefined,
+            enumConfigField: String(s.enumConfigField),
+            enumField: String(s.enumField),
+            enumNameField: String(s.enumNameField),
+            enumDescriptionField: s.enumDescriptionField ? String(s.enumDescriptionField) : undefined,
             removeable: s.removeable ? Boolean(s.removeable) : undefined,
             actionCommands: s.actionCommands == null ? undefined : s.actionCommands.map((c) => String(c)),
             actionCommandNames: s.actionCommandNames == null ? undefined : s.actionCommandNames.map((c) => String(c)),
@@ -327,10 +327,10 @@ const parseListProviders = (
               name: String(s.name),
               description: String(s.description),
               default: s.default == null ? undefined : String(s.default),
-              enumConfigFiled: String(s.enumConfigFiled),
-              enumFiled: String(s.enumFiled),
-              enumNameFiled: String(s.enumNameFiled),
-              enumDescriptionFiled: s.enumDescriptionFiled ? String(s.enumDescriptionFiled) : undefined,
+              enumConfigField: String(s.enumConfigField),
+              enumField: String(s.enumField),
+              enumNameField: String(s.enumNameField),
+              enumDescriptionField: s.enumDescriptionField ? String(s.enumDescriptionField) : undefined,
               removeable: s.removeable ? Boolean(s.removeable) : undefined,
               actionCommands: Array.isArray(s.actionCommands) ? s.actionCommands.map((c) => String(c)) : undefined,
               actionCommandNames: Array.isArray(s.actionCommandNames) ? s.actionCommandNames.map((c) => String(c)) : undefined,
@@ -343,10 +343,10 @@ const parseListProviders = (
               description: String(s.description),
               default: s.default == null ? undefined : s.default.map((d) => String(d)),
               max: typeof s.max === 'number' ? Math.max(s.max, 0) : undefined,
-              enumConfigFiled: String(s.enumConfigFiled),
-              enumFiled: String(s.enumFiled),
-              enumNameFiled: String(s.enumNameFiled),
-              enumDescriptionFiled: s.enumDescriptionFiled ? String(s.enumDescriptionFiled) : undefined,
+              enumConfigField: String(s.enumConfigField),
+              enumField: String(s.enumField),
+              enumNameField: String(s.enumNameField),
+              enumDescriptionField: s.enumDescriptionField ? String(s.enumDescriptionField) : undefined,
               removeable: s.removeable ? Boolean(s.removeable) : undefined,
               actionCommands: Array.isArray(s.actionCommands) ? s.actionCommands.map((c) => String(c)) : undefined,
               actionCommandNames: Array.isArray(s.actionCommandNames) ? s.actionCommandNames.map((c) => String(c)) : undefined,
@@ -355,7 +355,7 @@ const parseListProviders = (
             return {
               type: s.type,
               default: s.default == null ? undefined : Boolean(s.default),
-            } satisfies Koda.Extension.FormLazzyParseMeta
+            } satisfies Koda.Extension.FormLazyParseMeta
           // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check
           default:
             // eslint-disable-next-line @typescript-eslint/no-unused-vars, no-case-declarations

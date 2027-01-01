@@ -1,23 +1,12 @@
-export type RoamMode = 'default' | 'familiar' | 'explore' | 'seed'
+export type RoamMode = Koda.IPCPlayer.RoamMode
 
-export type RoamFeedbackType = 'complete' | 'skip_early' | 'skip_mid' | 'like' | 'dislike' | 'play_error'
+export type RoamFeedbackType = Koda.IPCPlayer.RoamFeedbackType
 
-export type RoamRouteKind = 'cooccur' | 'simi_song' | 'familiar' | 'artist_deep' | 'tag_explore' | 'cold_start'
+export type RoamRouteKind = Koda.IPCPlayer.RoamRouteKind
 
-export interface RoamTrackReason {
-  route: RoamRouteKind
-  label: string
-  detail?: string
-  sourcePlaylistId?: string
-  tags?: string[]
-  cooccurCount?: number
-}
+export type RoamTrackReason = Koda.IPCPlayer.RoamTrackReason
 
-export interface RoamTrackItem {
-  musicInfo: Koda.Music.MusicInfo
-  reason: RoamTrackReason
-  score: number
-}
+export type RoamTrackItem = Koda.IPCPlayer.RoamTrackItem
 
 export interface RoamFeedbackEvent {
   fingerprint: string
@@ -78,51 +67,17 @@ export interface RoamSeedSnapshot {
   profile: RoamProfileData
 }
 
-export interface RoamProfileSummary {
-  hasTasteHistory: boolean
-  libraryCount: number
-  playCountTotal: number
-  roamListenCount: number
-  topTags: string[]
-  topArtists: string[]
-  preferredColdTags: string[]
-  starterTags: string[]
-}
+export type RoamProfileSummary = Koda.IPCPlayer.RoamProfileSummary
 
-export interface RoamStartRequest {
-  mode?: RoamMode
-  seedTrack?: Koda.Music.MusicInfo | null
-  coldStartTags?: string[]
-}
+export type RoamStartRequest = Koda.IPCPlayer.RoamStartRequest
 
-export interface RoamBatchResponse {
-  sessionId: string
-  mode: RoamMode
-  tracks: RoamTrackItem[]
-  seedSummary: string
-  pivoted?: boolean
-  degraded?: boolean
-}
+export type RoamBatchResponse = Koda.IPCPlayer.RoamBatchResponse
 
-export interface RoamNextBatchRequest {
-  sessionId: string
-  excludeFingerprints?: string[]
-  batchSize?: number
-}
+export type RoamNextBatchRequest = Koda.IPCPlayer.RoamNextBatchRequest
 
-export interface RoamFeedbackRequest {
-  sessionId?: string
-  musicInfo: Koda.Music.MusicInfo
-  event: RoamFeedbackType
-  listenedSeconds?: number
-  durationSeconds?: number
-  tags?: string[]
-}
+export type RoamFeedbackRequest = Koda.IPCPlayer.RoamFeedbackRequest
 
-export interface RoamFeedbackResponse {
-  shouldRefreshUpcoming: boolean
-  consecutiveEarlySkips: number
-}
+export type RoamFeedbackResponse = Koda.IPCPlayer.RoamFeedbackResponse
 
 export const STARTER_COLD_TAGS = [
   '华语',

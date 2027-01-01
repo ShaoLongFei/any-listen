@@ -32,7 +32,7 @@ export const handleHotkeyConfigAction = async (action: Koda.HotKey.HotKeyActions
       const config = await getStoredHotKeyConfig()
       config[action.data.type].enable = action.data.enable
       saveHotKeyConfig(config)
-      hotKeyEvent.enable_chenged(action.data)
+      hotKeyEvent.enable_changed(action.data)
       break
     }
     default:

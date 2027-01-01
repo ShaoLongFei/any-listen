@@ -9,9 +9,3 @@ export const langT2S = (rawText: string): string => {
   const text = simplify(rawText)
   return text
 }
-
-// export {
-//   saveAnyListenConfigFile,
-//   readAnyListenConfigFile,
-//   saveStrToFile,
-// } from '@common/utils/nodejs'

@@ -13,7 +13,7 @@ export const topSongsDate = async ({
   source: string
   id: string
 }): Promise<Koda.Resource.TagItem[]> => {
-  return services.extensionSerive
+  return services.extensionService
     .resourceAction('topSongsDate', {
       extensionId,
       source,
@@ -32,7 +32,7 @@ export const topSongs = async ({
   extensionId: string
   source: string
 }): Promise<Koda.Resource.TopSongsItem[]> => {
-  return services.extensionSerive
+  return services.extensionService
     .resourceAction('topSongs', {
       extensionId,
       source,
@@ -58,7 +58,7 @@ export const topSongsDetail = async ({
   page: number
   limit?: number
 }): Promise<Koda.IPCResource.TopSongsDetailResult> => {
-  return services.extensionSerive
+  return services.extensionService
     .resourceAction('topSongsDetail', {
       extensionId,
       source,

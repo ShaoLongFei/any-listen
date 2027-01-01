@@ -99,7 +99,7 @@ export const musicPicSearch = async ({
   name: string
   artist?: string
 }): Promise<string[]> => {
-  return services.extensionSerive
+  return services.extensionService
     .resourceAction('musicPicSearch', {
       extensionId,
       source,
@@ -120,7 +120,7 @@ export const getMusicPicByExtensionSource = async ({
   source: string
   musicInfo: Koda.Music.MusicInfoOnline
 }): Promise<string> => {
-  return services.extensionSerive
+  return services.extensionService
     .resourceAction('musicPic', {
       extensionId,
       source,

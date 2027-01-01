@@ -27,8 +27,8 @@ class Event extends WebEvent {
     this.emitEvent('onlineExtensionListUpdated', list)
   }
 
-  extenstionSettingUpdated(setting: Koda.IPCExtension.EventExtensionSettingUpdated) {
-    this.emitEvent('extenstionSettingUpdated', setting)
+  extensionSettingUpdated(setting: Koda.IPCExtension.EventExtensionSettingUpdated) {
+    this.emitEvent('extensionSettingUpdated', setting)
   }
 
   newVersionInfoUpdated(info: Koda.IPCExtension.EventVersionInfoUpdated) {

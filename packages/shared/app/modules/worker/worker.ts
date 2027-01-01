@@ -27,7 +27,7 @@ export const startDBServiceWorker = async (onWorkerInited: () => void) => {
 
 export const startUtilServiceWorker = async (
   onWorkerInited: () => void,
-  exposedFuncs: Omit<Koda.WorkerUtilSeriveExposedTypes, 'inited'>
+  exposedFuncs: Omit<Koda.WorkerUtilServiceExposedTypes, 'inited'>
 ) => {
   utilService = createUtilServiceWorker(onWorkerInited, exposedFuncs)
 }

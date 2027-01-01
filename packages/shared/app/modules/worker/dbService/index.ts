@@ -65,7 +65,7 @@ void exposeWorker<{
   remote.inited()
 })
 
-export type workerDBSeriveTypes = typeof common &
+export type workerDBServiceTypes = typeof common &
   typeof tracks &
   typeof metadata &
   typeof play_list &

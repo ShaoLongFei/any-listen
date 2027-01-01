@@ -1,14 +1,14 @@
 declare namespace Koda {
   namespace IPCDesktopLyric {
-    type ServerActions = WarpPromiseRecord<{
+    type ServerActions = WrapPromiseRecord<{
       showDesktopLyric: () => void
       hideDesktopLyric: () => void
     }>
-    type ServerIPCActions<Socket = undefined> = IPC.WarpIPCHandlerActions<Socket, ServerActions>
+    type ServerIPCActions<Socket = undefined> = IPC.WrapIPCHandlerActions<Socket, ServerActions>
 
-    // type ClientActions = WarpPromiseRecord<{
+    // type ClientActions = WrapPromiseRecord<{
     //   dislikeAction: (action: IPCDislikeList.ActionList) => void
     // }>
-    // type ClientIPCActions<Socket = undefined> = IPC.WarpIPCHandlerActions<Socket, ClientActions>
+    // type ClientIPCActions<Socket = undefined> = IPC.WrapIPCHandlerActions<Socket, ClientActions>
   }
 }

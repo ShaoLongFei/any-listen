@@ -5,9 +5,9 @@ import { createMessage2Call, createProxyCallback } from 'message2call'
 
 // import dbService from '../dbService/index'
 
-export declare type DBSeriveTypes = WarpPromiseRecord<Koda.WorkerDBSeriveListTypes>
-export declare type UtilSeriveTypes = WarpPromiseRecord<Koda.WorkerUtilSeriveTypes>
-export declare type ExtensionSeriveTypes = WarpPromiseRecord<Koda.WorkerExtensionSeriveTypes>
+export declare type DBServiceTypes = WrapPromiseRecord<Koda.WorkerDBServiceListTypes>
+export declare type UtilServiceTypes = WrapPromiseRecord<Koda.WorkerUtilServiceTypes>
+export declare type ExtensionServiceTypes = WrapPromiseRecord<Koda.WorkerExtensionServiceTypes>
 
 let dbAccountResolver: (() => string | undefined) | null = null
 const ACCOUNT_BYPASS_METHODS = new Set<string | symbol>([
@@ -78,12 +78,12 @@ export const setDBAccountResolver = (resolver: (() => string | undefined) | null
   dbAccountResolver = resolver
 }
 
-export const createDBServiceWorker = (onInited: () => void): DBSeriveTypes => {
+export const createDBServiceWorker = (onInited: () => void): DBServiceTypes => {
   const worker: Worker = new Worker(path.join(__dirname, './db-service.worker'))
   trackWorker(worker)
   const subChannel = new MessageChannel()
 
-  const msg2call = createMessage2Call<DBSeriveTypes>({
+  const msg2call = createMessage2Call<DBServiceTypes>({
     exposeObj: {
       inited() {
         onInited()
@@ -129,13 +129,13 @@ export const createDBServiceWorker = (onInited: () => void): DBSeriveTypes => {
 
 export const createUtilServiceWorker = (
   onInited: () => void,
-  exposedFuncs: Omit<Koda.WorkerUtilSeriveExposedTypes, 'inited'>
-): UtilSeriveTypes => {
+  exposedFuncs: Omit<Koda.WorkerUtilServiceExposedTypes, 'inited'>
+): UtilServiceTypes => {
   const worker: Worker = new Worker(path.join(__dirname, './util-service.worker'))
   trackWorker(worker)
   const subChannel = new MessageChannel()
 
-  const msg2call = createMessage2Call<UtilSeriveTypes>({
+  const msg2call = createMessage2Call<UtilServiceTypes>({
     exposeObj: {
       inited() {
         onInited()
@@ -167,13 +167,13 @@ export const createExtensionServiceWorker = (
   exposedFuncs: Koda.IPCExtension.MainIPCActions
 ): {
   worker: Worker
-  service: ExtensionSeriveTypes
+  service: ExtensionServiceTypes
 } => {
   const worker: Worker = new Worker(path.join(__dirname, './extension-service.worker'))
   trackWorker(worker)
   const subChannel = new MessageChannel()
 
-  const msg2call = createMessage2Call<ExtensionSeriveTypes>({
+  const msg2call = createMessage2Call<ExtensionServiceTypes>({
     exposeObj: {
       inited() {
         onInited()

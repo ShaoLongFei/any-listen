@@ -10,23 +10,17 @@ declare namespace Koda {
       | IPCAction<'dislike_music_add', Dislike.DislikeMusicInfo[]>
       | IPCAction<'dislike_music_clear'>
 
-    type SyncMode =
-      | 'merge_local_remote'
-      | 'merge_remote_local'
-      | 'overwrite_local_remote'
-      | 'overwrite_remote_local'
-      // | 'none'
-      | 'cancel'
+    type SyncMode = Dislike.MergeMode
 
-    type ServerActions = WarpPromiseRecord<{
+    type ServerActions = WrapPromiseRecord<{
       getDislikeInfo: () => Dislike.DislikeInfo
       dislikeAction: (action: ActionList) => void
     }>
-    type ServerIPCActions<Socket = undefined> = IPC.WarpIPCHandlerActions<Socket, ServerActions>
+    type ServerIPCActions<Socket = undefined> = IPC.WrapIPCHandlerActions<Socket, ServerActions>
 
-    type ClientActions = WarpPromiseRecord<{
+    type ClientActions = WrapPromiseRecord<{
       dislikeAction: (action: ActionList) => void
     }>
-    type ClientIPCActions<Socket = undefined> = IPC.WarpIPCHandlerActions<Socket, ClientActions>
+    type ClientIPCActions<Socket = undefined> = IPC.WrapIPCHandlerActions<Socket, ClientActions>
   }
 }

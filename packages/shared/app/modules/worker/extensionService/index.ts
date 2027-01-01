@@ -222,4 +222,4 @@ void exposeWorker<
 })
 
 // console.log('extension host running')
-export type workerExtensionSeriveTypes = typeof extension
+export type workerExtensionServiceTypes = typeof extension

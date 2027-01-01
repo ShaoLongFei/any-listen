@@ -1,15 +1,12 @@
-import type { workerDBSeriveTypes } from '../modules/worker/dbService'
-import type { workerExtensionSeriveTypes } from '../modules/worker/extensionService'
-import type { workerUtilSeriveTypes, ExposedWorkerUtilService } from '../modules/worker/utilService'
+import type { workerDBServiceTypes } from '../modules/worker/dbService'
+import type { workerExtensionServiceTypes } from '../modules/worker/extensionService'
+import type { workerUtilServiceTypes, ExposedWorkerUtilService } from '../modules/worker/utilService'
 
 declare global {
-  // interface WorkerDBSeriveTypes {
-  //   list: typeof list
-  // }
   namespace Koda {
-    type WorkerDBSeriveListTypes = workerDBSeriveTypes
-    type WorkerUtilSeriveTypes = workerUtilSeriveTypes
-    type WorkerUtilSeriveExposedTypes = ExposedWorkerUtilService
-    type WorkerExtensionSeriveTypes = workerExtensionSeriveTypes
+    type WorkerDBServiceListTypes = workerDBServiceTypes
+    type WorkerUtilServiceTypes = workerUtilServiceTypes
+    type WorkerUtilServiceExposedTypes = ExposedWorkerUtilService
+    type WorkerExtensionServiceTypes = workerExtensionServiceTypes
   }
 }

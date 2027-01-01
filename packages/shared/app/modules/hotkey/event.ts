@@ -13,8 +13,8 @@ export class Event extends _Event {
     this.emitEvent('config_updated', config)
   }
 
-  enable_chenged(config: Koda.HotKey.Enable) {
-    this.emitEvent('enable_chenged', config)
+  enable_changed(config: Koda.HotKey.Enable) {
+    this.emitEvent('enable_changed', config)
   }
 }
 

@@ -1,9 +1,9 @@
-import type { DBSeriveTypes } from '../worker/utils'
+import type { DBServiceTypes } from '../worker/utils'
 import { dislikeListEvent, initDislikeListEvent } from './event'
 
-let dbService: DBSeriveTypes
+let dbService: DBServiceTypes
 
-export const initDislikeList = async (_dbService: DBSeriveTypes) => {
+export const initDislikeList = async (_dbService: DBServiceTypes) => {
   dbService = _dbService
   initDislikeListEvent(_dbService)
 }

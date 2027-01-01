@@ -45,7 +45,7 @@ declare global {
     [U in T as U['action']]: 'data' extends keyof U ? U['data'] : undefined
   }
 
-  type WarpPromiseValue<T> = T extends (...args: any[]) => Promise<any>
+  type WrapPromiseValue<T> = T extends (...args: any[]) => Promise<any>
     ? T
     : T extends (...args: infer P) => infer R
       ? (...args: P) => Promise<R>
@@ -53,9 +53,12 @@ declare global {
         ? undefined
         : Promise<T>
 
-  type WarpPromiseRecord<T extends Record<string, any>> = {
-    [K in keyof T]: WarpPromiseValue<T[K]>
+  type WrapPromiseRecord<T extends Record<string, any>> = {
+    [K in keyof T]: WrapPromiseValue<T[K]>
   }
+
+  /** @deprecated Temporary Wave-2 bridge for @shared/extension-preload; remove once extension-preload migrates to WrapPromiseRecord */
+  type WarpPromiseRecord<T extends Record<string, any>> = WrapPromiseRecord<T>
 
   type EntriesObject<T> = Array<
     {

@@ -1,5 +1,11 @@
 /* eslint-disable @typescript-eslint/no-unnecessary-condition */
-import { SINGERS_RXP } from '@koda/common/constants'
+import {
+  DEFAULT_DURATION_TOLERANCE_SEC,
+  isDurationCompatible,
+  normalizeText,
+  parseDurationSec,
+  splitArtists,
+} from '@koda/common/trackNormalizer'
 
 import { services } from '../resources/shared'
 
@@ -27,7 +33,7 @@ export const musicSearch = async ({
       page: page ?? 1,
     }
   }
-  return services.extensionSerive
+  return services.extensionService
     .resourceAction('musicSearch', {
       extensionId,
       source,
@@ -52,7 +58,7 @@ type FindMusicType = Omit<Koda.Music.MusicInfoOnline, 'name'> & {
   fSinger?: string
   fMusicName?: string
   fAlbumName?: string
-  fInterval?: number
+  fInterval?: number | null
 }
 export const findMusic = async ({
   extensionId,
@@ -87,14 +93,11 @@ export const findMusic = async ({
   if (!list) return null
 
   const sortSingle = (singer?: string) =>
-    typeof singer == 'string' && SINGERS_RXP.test(singer)
-      ? singer
-          .split(SINGERS_RXP)
-          .map((s) => s.trim())
-          .filter((s) => s)
-          .sort((a, b) => a.localeCompare(b))
-          .join('、')
-      : singer || ''
+    splitArtists(singer)
+      .map(normalizeText)
+      .filter(Boolean)
+      .sort((a, b) => a.localeCompare(b))
+      .join('')
   const sortMusic = (arr: FindMusicType[], callback: (item: FindMusicType) => boolean) => {
     const tempResult = []
     for (let i = arr.length - 1; i > -1; i--) {
@@ -111,27 +114,13 @@ export const findMusic = async ({
     tempResult.reverse()
     return tempResult
   }
-  const getIntv = (interval?: string | number | null) => {
-    if (!interval) return 0
-    if (typeof interval === 'number') return interval
-    // if (musicInfo._interval) return musicInfo._interval
-    const intvArr = interval.split(':')
-    let intv = 0
-    let unit = 1
-    while (intvArr.length) {
-      intv += parseInt(intvArr.pop()!) * unit
-      unit *= 60
-    }
-    return intv
-  }
   const trimStr = (str?: string) => (typeof str == 'string' ? str.trim() : str || '')
-  const filterStr = (str?: string) =>
-    typeof str == 'string' ? str.replace(/\s|'|\.|,|，|&|"|、|\(|\)|（|）|`|~|-|<|>|\||\/|\]|\[|!|！/g, '') : String(str || '')
-  const fMusicName = filterStr(name).toLowerCase()
-  const fSinger = filterStr(sortSingle(singer)).toLowerCase()
-  const fAlbumName = filterStr(albumName).toLowerCase()
-  const fInterval = getIntv(interval)
-  const isEqualsInterval = (intv: number) => Math.abs((fInterval || intv) - (intv || fInterval)) < (strict ? 5 : 30)
+  const fMusicName = normalizeText(name)
+  const fSinger = sortSingle(singer)
+  const fAlbumName = normalizeText(albumName)
+  const fInterval = parseDurationSec(interval)
+  const isEqualsInterval = (intv: number | null) =>
+    isDurationCompatible(fInterval, intv, strict ? DEFAULT_DURATION_TOLERANCE_SEC : 30)
   const isIncludesName = (name: string) => fMusicName.includes(name) || name.includes(fMusicName)
   const isIncludesSinger = (singer: string) => (fSinger ? fSinger.includes(singer) || singer.includes(fSinger) : true)
   const isEqualsAlbum = (album: string) => (fAlbumName ? fAlbumName == album : true)
@@ -141,10 +130,10 @@ export const findMusic = async ({
       const item = _item as FindMusicType
       item.name = trimStr(item.name!)
       item.singer = trimStr(item.singer)
-      item.fSinger = filterStr(sortSingle(item.singer).toLowerCase())
-      item.fMusicName = filterStr(String(item.name ?? '').toLowerCase())
-      item.fAlbumName = filterStr(String(item.meta.albumName ?? '').toLowerCase())
-      item.fInterval = getIntv(item.interval)
+      item.fSinger = sortSingle(item.singer)
+      item.fMusicName = normalizeText(item.name)
+      item.fAlbumName = normalizeText(item.meta.albumName)
+      item.fInterval = parseDurationSec(item.interval)
       // console.log(fMusicName, item.fMusicName, item.source)
       if (!isEqualsInterval(item.fInterval)) {
         item.name = null

@@ -1,5 +1,5 @@
 import type { KvStoreLike } from '@koda/app/modules/storage/accountKvStore'
-import type { DBSeriveTypes, ExtensionSeriveTypes, UtilSeriveTypes } from '@koda/app/modules/worker/utils'
+import type { DBServiceTypes, ExtensionServiceTypes, UtilServiceTypes } from '@koda/app/modules/worker/utils'
 
 export type HostBroadcastChannel = 'default' | 'player' | 'list' | 'dislike' | 'download' | 'extension_q'
 
@@ -15,9 +15,9 @@ export interface HostAppInfo {
 }
 
 export interface HostWorkers {
-  dbService: DBSeriveTypes
-  extensionService: ExtensionSeriveTypes
-  utilService: UtilSeriveTypes
+  dbService: DBServiceTypes
+  extensionService: ExtensionServiceTypes
+  utilService: UtilServiceTypes
 }
 
 export interface HostStoreAccess {

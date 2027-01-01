@@ -3,6 +3,6 @@ import '@koda/types/types/extension_vm'
 
 declare global {
   namespace Koda {
-    type PreloadFuncs = WarpPromiseRecord<IPCExtension.ExtensionIPCActions>
+    type PreloadFuncs = WrapPromiseRecord<IPCExtension.ExtensionIPCActions>
   }
 }

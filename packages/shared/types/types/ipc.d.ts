@@ -46,7 +46,7 @@ declare global {
   namespace Koda {
     namespace IPC {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      type WarpIPCHandlerActions<Socket, Actions extends Record<string, (...args: any[]) => Promise<any>>> = {
+      type WrapIPCHandlerActions<Socket, Actions extends Record<string, (...args: any[]) => Promise<any>>> = {
         [K in keyof Actions]: Socket extends undefined
           ? Actions[K]
           : (...args: [Socket, ...Parameters<Actions[K]>]) => ReturnType<Actions[K]>
@@ -63,11 +63,11 @@ declare global {
       type WebPreloadRpc = WebServerRpc & WebPreloadExtraRpc
       type HostServerRpc = DesktopServerRpc | WebPreloadRpc
 
-      type CoreRpcActions<Socket = undefined> = WarpIPCHandlerActions<Socket, CoreRpc>
-      type DesktopHostRpcActions<Socket = undefined> = WarpIPCHandlerActions<Socket, DesktopHostRpc>
-      type WebHostRpcActions<Socket = undefined> = WarpIPCHandlerActions<Socket, WebHostRpc>
-      type DesktopServerRpcActions<Socket = undefined> = WarpIPCHandlerActions<Socket, DesktopServerRpc>
-      type WebServerRpcActions<Socket = undefined> = WarpIPCHandlerActions<Socket, WebServerRpc>
+      type CoreRpcActions<Socket = undefined> = WrapIPCHandlerActions<Socket, CoreRpc>
+      type DesktopHostRpcActions<Socket = undefined> = WrapIPCHandlerActions<Socket, DesktopHostRpc>
+      type WebHostRpcActions<Socket = undefined> = WrapIPCHandlerActions<Socket, WebHostRpc>
+      type DesktopServerRpcActions<Socket = undefined> = WrapIPCHandlerActions<Socket, DesktopServerRpc>
+      type WebServerRpcActions<Socket = undefined> = WrapIPCHandlerActions<Socket, WebServerRpc>
 
       type ConnectIPCService = (options: {
         onConnected: (ipc: HostServerRpc) => void
@@ -77,8 +77,6 @@ declare global {
         pwd: string
         clientCall: ClientIPC
       }) => void
-      /** Alias preserved for existing preload/view-main global hook signature */
-      type ConnectIPCSrivice = ConnectIPCService
 
       type WinType = 'main' | 'desktopLyric'
       type ServerCommonActions = _ServerCommonActions &
@@ -89,11 +87,11 @@ declare global {
         IPCTheme.ServerActions
       type ClientCommonActions = _ClientCommonActions
 
-      type ClientICPCommonActions<Socket = undefined> = WarpIPCHandlerActions<Socket, ClientCommonActions>
-      type ClientIPCActions<Socket = undefined> = WarpIPCHandlerActions<Socket, ClientAllActions>
+      type ClientIPCCommonActions<Socket = undefined> = WrapIPCHandlerActions<Socket, ClientCommonActions>
+      type ClientIPCActions<Socket = undefined> = WrapIPCHandlerActions<Socket, ClientAllActions>
 
-      type ServerICPCommonActions<Socket = undefined> = WarpIPCHandlerActions<Socket, ServerCommonActions>
-      type ServerIPCActions<Socket = undefined> = WarpIPCHandlerActions<Socket, ServerAllActions>
+      type ServerIPCCommonActions<Socket = undefined> = WrapIPCHandlerActions<Socket, ServerCommonActions>
+      type ServerIPCActions<Socket = undefined> = WrapIPCHandlerActions<Socket, ServerAllActions>
 
       type ClientIPC = ClientAllActions
       type ServerIPC = ServerAllActions

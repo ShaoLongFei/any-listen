@@ -1,11 +1,8 @@
 /* eslint-disable @typescript-eslint/no-unnecessary-condition */
-// import { throttle } from '@common/utils'
-
 import { SPLIT_CHAR } from '@koda/common/constants'
+import { parseDurationSec } from '@koda/common/trackNormalizer'
 
 import { arrPushByPosition, arrShuffle, escapeRegExp, similar, sortInsert } from '@/shared'
-// import { joinPath, saveStrToFile } from '@common/utils/nodejs'
-// import { createLocalMusicInfo } from '@/shared/music'
 
 export interface DislikeTrackProjection {
   readonly itemId: string
@@ -44,107 +41,7 @@ export const getDislikeIds = (
   return disableIds
 }
 
-/**
- * 过滤列表中已播放的歌曲
- */
-// export const filterMusicList = async({ list, playerMusicInfo, dislikeIds }: {
-//   /**
-//    * 播放列表
-//    */
-//   list: Koda.Player.PlayMusicInfo[]
-//   /**
-//    * 播放器内当前歌曲
-//    */
-//   playerMusicInfo: Koda.Player.PlayMusicInfo | null
-//   /**
-//    * 不喜欢的歌曲名字列表
-//    */
-//   dislikeIds: Set<string>
-// }) => {
-//   const playLaterList: Koda.Player.PlayMusicInfo[] = []
-//   const playList: Koda.Player.PlayMusicInfo[] = []
-
-//   for (const m of list) {
-//     if (m.playLater) playLaterList.push(m)
-//     else if (!dislikeIds.has(m.itemId) || playerMusicInfo?.itemId == m.itemId) {
-//       playList.push(m)
-//     }
-//   }
-//   return [playLaterList, playList] as const
-
-//   // let playerIndex = -1
-
-//   // let canPlayList: Array<Koda.Music.MusicInfo | Koda.Download.ListItem> = []
-//   // const filteredPlayedList = playedList.filter(pmInfo => pmInfo.listId == listId && !pmInfo.isTempPlay).map(({ musicInfo }) => musicInfo)
-
-//   // let isDislike = false
-//   // const filteredList: Array<Koda.Music.MusicInfo | Koda.Download.ListItem> = list.filter(s => {
-//   //   // if (!assertApiSupport(s.source)) return false
-//   //   if ('progress' in s) {
-//   //     if (!s.isComplate) return false
-//   //   } else if (hasDislike(s)) {
-//   //     if (s.id != playerMusicInfo?.id) return false
-//   //     isDislike = true
-//   //   }
-
-//   //   canPlayList.push(s)
-
-//   //   let index = filteredPlayedList.findIndex(m => m.id == s.id)
-//   //   if (index > -1) {
-//   //     filteredPlayedList.splice(index, 1)
-//   //     return false
-//   //   }
-//   //   return true
-//   // })
-//   // if (playerMusicInfo) {
-//   //   if (isDislike) {
-//   //     if (filteredList.length <= 1) {
-//   //       filteredList.splice(0, 1)
-//   //       if (canPlayList.length > 1) {
-//   //         let currentMusicIndex = canPlayList.findIndex(m => m.id == playerMusicInfo.id)
-//   //         if (isNext) {
-//   //           playerIndex = currentMusicIndex - 1
-//   //           if (playerIndex < 0 && canPlayList.length > 1) playerIndex = canPlayList.length - 2
-//   //         } else {
-//   //           playerIndex = currentMusicIndex
-//   //           if (canPlayList.length <= 1) playerIndex = -1
-//   //         }
-//   //         canPlayList.splice(currentMusicIndex, 1)
-//   //       } else canPlayList.splice(0, 1)
-//   //     } else {
-//   //       let currentMusicIndex = filteredList.findIndex(m => m.id == playerMusicInfo.id)
-//   //       if (isNext) {
-//   //         playerIndex = currentMusicIndex - 1
-//   //         if (playerIndex < 0 && filteredList.length > 1) playerIndex = filteredList.length - 2
-//   //       } else {
-//   //         playerIndex = currentMusicIndex
-//   //         if (filteredList.length <= 1) playerIndex = -1
-//   //       }
-//   //       filteredList.splice(currentMusicIndex, 1)
-//   //     }
-//   //   } else {
-//   //     playerIndex = (filteredList.length ? filteredList : canPlayList).findIndex(m => m.id == playerMusicInfo.id)
-//   //   }
-//   // }
-//   // return {
-//   //   filteredList,
-//   //   canPlayList,
-//   //   playerIndex,
-//   // }
-// }
-
-const getIntv = (musicInfo: Koda.Music.MusicInfo) => {
-  if (!musicInfo.interval) return 0
-  // if (musicInfo._interval) return musicInfo._interval
-  let intvArr = musicInfo.interval.split(':')
-  let intv = 0
-  let unit = 1
-  while (intvArr.length) {
-    intv += parseInt(intvArr.pop()!) * unit
-    unit *= 60
-  }
-  return intv
-}
+const getIntv = (musicInfo: Koda.Music.MusicInfo) => parseDurationSec(musicInfo.interval) ?? 0
 
 export type SortFieldName = 'name' | 'singer' | 'albumName' | 'interval' | 'createTime' | 'updateTime' | 'trackNo'
 
@@ -453,67 +350,3 @@ export const createSortedList = (list: Koda.Music.MusicInfo[], position: number,
   arrPushByPosition(list, infos, Math.min(position, list.length))
   return list
 }
-
-/**
- * 创建本地列表音乐信息
- * @param filePaths 文件路径
- */
-// export const createLocalMusicInfos = async(filePaths: string[]): Promise<Koda.Music.MusicInfoLocal[]> => {
-//   const list: Koda.Music.MusicInfoLocal[] = []
-//   for await (const path of filePaths) {
-//     const musicInfo = await createLocalMusicInfo(path)
-//     if (!musicInfo) continue
-//     list.push(musicInfo)
-//   }
-
-//   return list
-// }
-
-/**
- * 导出列表到txt文件
- * @param savePath 保存路径
- * @param lists 列表数据
- * @param isMerge 是否合并
- */
-// export const exportPlayListToText = async(savePath: string, lists: Array<Koda.List.MyDefaultListInfoFull | Koda.List.MyLoveListInfoFull | Koda.List.UserListInfoFull>, isMerge: boolean) => {
-//   const iconv = await import('iconv-lite')
-
-//   if (isMerge) {
-//     await saveStrToFile(savePath,
-//       iconv.encode(lists.map(l => l.list.map(m => `${m.name}  ${m.singer}  ${m.meta.albumName ?? ''}`).join('\n')).join('\n\n'), 'utf8', { addBOM: true }))
-//   } else {
-//     for await (const list of lists) {
-//       await saveStrToFile(joinPath(savePath, `lx_list_${filterFileName(list.name)}.txt`),
-//         iconv.encode(list.list.map(m => `${m.name}  ${m.singer}  ${m.meta.albumName ?? ''}`).join('\n'), 'utf8', { addBOM: true }))
-//     }
-//   }
-// }
-
-/**
- * 导出列表到csv文件
- * @param savePath 保存路径
- * @param lists 列表数据
- * @param isMerge 是否合并
- * @param header 表头名称
- */
-// export const exportPlayListToCSV = async(savePath: string,
-//   lists: Array<Koda.List.MyDefaultListInfoFull | Koda.List.MyLoveListInfoFull | Koda.List.UserListInfoFull>,
-//   isMerge: boolean,
-//   header: string) => {
-//   const iconv = await import('iconv-lite')
-
-//   const filterStr = (str: string) => {
-//     if (!str) return ''
-//     str = str.replace(/"/g, '""')
-//     if (str.includes(',')) str = `"${str}"`
-//     return str
-//   }
-
-//   if (isMerge) {
-//     await saveStrToFile(savePath, iconv.encode(header + lists.map(l => l.list.map(m => `${filterStr(m.name)},${filterStr(m.singer)},${filterStr(m.meta.albumName ?? '')}`).join('\n')).join('\n'), 'utf8', { addBOM: true }))
-//   } else {
-//     for await (const list of lists) {
-//       await saveStrToFile(joinPath(savePath, `lx_list_${filterFileName(list.name)}.csv`), iconv.encode(header + list.list.map(m => `${filterStr(m.name)},${filterStr(m.singer)},${filterStr(m.meta.albumName ?? '')}`).join('\n'), 'utf8', { addBOM: true }))
-//     }
-//   }
-// }

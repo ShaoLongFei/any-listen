@@ -2,7 +2,7 @@
 
 declare namespace Koda {
   namespace IPCWinMainActions {
-    type IPCWinMainActions = WarpPromiseRecord<{
+    type IPCWinMainActions = WrapPromiseRecord<{
       /** 获取配置 */
       getSetting: () => AppSetting
       /** 更新配置 */
