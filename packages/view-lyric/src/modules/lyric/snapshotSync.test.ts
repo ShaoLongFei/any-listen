@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
+import { LyricWindowSnapshotEmitter } from '../../../../view-main/src/modules/lyric/windowSnapshotCore.ts'
 import {
   LyricSnapshotConsumer,
   interpolateSnapshotTimeMs,
@@ -102,4 +103,58 @@ test('interpolateSnapshotTimeMs scales by playbackRate when playing, clamps to d
   consumer.reset()
   assert.equal(consumer.rev, 0)
   assert.equal(consumer.apply(makeSnapshot(1)).accepted, true)
+})
+
+test('rebuilding view-main LyricWindowSnapshotEmitter after reload is immediately accepted by unreset view-lyric consumer', () => {
+  const consumer = new LyricSnapshotConsumer()
+  let wallClockMs = 1_770_000_000_000
+
+  const makeEmitter = (trackId: string, timeSec: number) =>
+    new LyricWindowSnapshotEmitter({
+      getPlayerState: () => ({
+        musicInfo: {
+          id: trackId,
+          pic: null,
+          lrc: `[00:00.00]${trackId}`,
+          tlrc: null,
+          rlrc: null,
+          awlrc: null,
+          rawlrc: null,
+          name: trackId,
+          singer: 'Artist',
+          album: 'Album',
+          collect: false,
+        },
+        progress: { nowPlayTime: timeSec, maxPlayTime: 180 },
+        playbackRate: 1,
+      }),
+      getLyricOffsetMs: () => 0,
+      getCurrentTimeSec: () => timeSec,
+      now: () => wallClockMs,
+      dispatch: () => {},
+    })
+
+  // Session 1 emits several snapshots (including rapid same-ms updates)
+  const session1 = makeEmitter('wy:before-reload', 12)
+  session1.setPlaybackStatus('playing')
+  const s1a = session1.emit()
+  const s1b = session1.emit()
+  assert.equal(consumer.apply(s1a, wallClockMs).accepted, true)
+  assert.equal(consumer.apply(s1b, wallClockMs).accepted, true)
+
+  // view-main reloads 5ms later (brand-new emitter instance), while view-lyric consumer was NOT reset
+  wallClockMs += 5
+  const session2 = makeEmitter('wy:after-reload', 25)
+  session2.setPlaybackStatus('playing')
+  const s2a = session2.emit()
+
+  const accepted = consumer.apply(s2a, wallClockMs)
+  assert.equal(accepted.accepted, true)
+  assert.equal(accepted.trackChanged, true)
+  assert.equal(accepted.snapshot.trackSummary?.id, 'wy:after-reload')
+
+  // Late/out-of-order packet from session 1 is still strictly dropped
+  const lateS1 = consumer.apply(s1a, wallClockMs)
+  assert.equal(lateS1.accepted, false)
+  assert.equal(lateS1.reason, 'stale_rev')
 })

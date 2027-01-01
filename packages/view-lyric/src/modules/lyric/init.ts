@@ -6,7 +6,7 @@ import { settingState } from '@/modules/setting/store/state'
 import { createUnsubscriptionSet } from '@/shared'
 import { lyricWindowSnapshotEvent } from '@/shared/ipc/app/event'
 
-import { onWinMainIPCDisconnected } from '../app/shared'
+import { onWinMainIPCConnected, onWinMainIPCDisconnected } from '../app/shared'
 import * as lyric from './lyric'
 import { buildLyricConfig, setOptions } from './lyric'
 import { lyricSnapshotConsumer } from './snapshotSync'
@@ -104,7 +104,12 @@ export const initLyric = () => {
     lyricSnapshotConsumer.reset()
     unregistered.clear()
   })
+  onWinMainIPCConnected(() => {
+    // Reset consumer rev floor on fresh IPC handshake (covers Desktop/Web view-main reload within heartbeat window).
+    lyricSnapshotConsumer.reset()
+  })
   settingEvent.on('inited', () => {
+    lyricSnapshotConsumer.reset()
     unregistered.register((subscriptions) => {
       subscriptions.add(lyric.initLyric())
 

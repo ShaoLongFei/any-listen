@@ -95,18 +95,49 @@ test('LyricWindowSnapshotEmitter emits strictly monotonic rev snapshots with tra
 
   emitter.setPlaybackStatus('playing')
   const s1 = emitter.emit()
+  const s1SameMs = emitter.emit()
   nowMs += 500
   currentTimeSec = 30
   const s2 = emitter.emit(30)
 
-  assert.equal(s1.rev, 1)
-  assert.equal(s2.rev, 2)
+  assert.equal(s1.rev, 10_000 * 1000)
+  assert.equal(s1SameMs.rev, s1.rev + 1)
+  assert.equal(s2.rev, 10_500 * 1000)
+  assert.ok(s2.rev > s1SameMs.rev && s1SameMs.rev > s1.rev)
   assert.equal(s1.anchorTimeMs, 12345)
   assert.equal(s2.anchorTimeMs, 30000)
   assert.equal(s1.playbackRate, 1.25)
   assert.equal(s1.offsetMs, -150)
   assert.equal(s1.trackSummary?.durationMs, 180_000)
-  assert.equal(emitted.length, 2)
+  assert.equal(emitted.length, 3)
+
+  // Reload simulation: brand-new emitter created after 10ms without resetting consumer rev floor
+  nowMs += 10
+  const reloadedEmitter = new LyricWindowSnapshotEmitter({
+    getPlayerState: () => ({
+      musicInfo: {
+        id: 'wy:42',
+        pic: 'https://img/42.jpg',
+        lrc: '[00:00.00]Line 1',
+        tlrc: null,
+        rlrc: null,
+        awlrc: null,
+        rawlrc: null,
+        name: 'Song 42',
+        singer: 'Artist 42',
+        album: 'Album 42',
+        collect: false,
+      },
+      progress: { nowPlayTime: 31, maxPlayTime: 180 },
+      playbackRate: 1,
+    }),
+    getLyricOffsetMs: () => 0,
+    getCurrentTimeSec: () => 31,
+    now: () => nowMs,
+    dispatch: (snap) => emitted.push(snap),
+  })
+  const afterReload = reloadedEmitter.emit()
+  assert.ok(afterReload.rev > s2.rev, 'reloaded emitter rev must exceed previous session rev')
 })
 
 test('7-variant QueueOrigin isolates roam and download from library and routes search scrollListTo cleanly', () => {
@@ -224,9 +255,57 @@ test('deterministic shuffleOrder matches planSuccessors (preparation / Up Next) 
   assert.ok(reconciled.includes('t6'))
   assert.deepEqual(reconciled.filter((id) => id !== 't6'), order)
 
-  // Next shuffle cycle avoids repeating the last track at index 0
-  const nextCycle = buildNextShuffleCycle(items, 't5', () => 0)
-  assert.notEqual(nextCycle[0], 't5')
+  // Cross-cycle wraparound: anchor wrapped track at index 0, never place just-finished track at index 1 (len > 2),
+  // and traverse ALL tracks in the new cycle with zero skips or premature re-wrap!
+  const cycle1 = ['t1', 't2', 't3', 't4', 't5']
+  const endOfCycleState = {
+    ...state,
+    shuffleOrder: cycle1,
+    playMusicInfo: items[4], // 't5' at end of cycle1
+    lastMainItemId: 't5',
+  }
+  const wrapDecision = resolveNextTrack(endOfCycleState, { mode: 'random', isAutoSkip: true })
+  assert.equal(wrapDecision.kind, 'play')
+  assert.equal(wrapDecision.info.itemId, 't1')
+  assert.equal(wrapDecision.wrappedCycle, true)
+
+  // Test across multiple RNG seeds including edge values (0 and 0.999)
+  for (const fixedRng of [() => 0, () => 0.25, () => 0.5, () => 0.999]) {
+    const nextCycle = buildNextShuffleCycle(
+      items,
+      { anchorFirstItemId: wrapDecision.info.itemId, avoidSecondItemId: 't5' },
+      fixedRng
+    )
+    assert.equal(nextCycle.length, 5)
+    assert.equal(nextCycle[0], 't1', 'wrapped next track must be anchored at index 0')
+    assert.notEqual(nextCycle[1], 't5', 'just-finished track must not land at index 1 when len > 2')
+    assert.deepEqual([...nextCycle].sort(), ['t1', 't2', 't3', 't4', 't5'])
+
+    // Walk the remaining 4 tracks of the new cycle: zero skipped tracks, zero premature wrappedCycle!
+    let walkState = {
+      ...endOfCycleState,
+      shuffleOrder: nextCycle,
+      playMusicInfo: items[0],
+      lastMainItemId: 't1',
+    }
+    const visitedInNewCycle = ['t1']
+    for (let step = 0; step < 4; step++) {
+      const next = resolveNextTrack(walkState, { mode: 'random', isAutoSkip: true })
+      assert.equal(next.kind, 'play')
+      assert.equal(next.wrappedCycle, false, `step ${step} must not wrap early`)
+      visitedInNewCycle.push(next.info.itemId)
+      walkState = {
+        ...walkState,
+        playMusicInfo: next.info,
+        lastMainItemId: next.info.itemId,
+      }
+    }
+    assert.deepEqual([...visitedInNewCycle].sort(), ['t1', 't2', 't3', 't4', 't5'])
+    // Only the 5th skip (after all 5 tracks played) wraps to the following cycle
+    const nextWrap = resolveNextTrack(walkState, { mode: 'random', isAutoSkip: true })
+    assert.equal(nextWrap.kind, 'play')
+    assert.equal(nextWrap.wrappedCycle, true)
+  }
 
   const byId = new Map(items.map((item) => [item.itemId, item]))
   const successors = getShuffleSuccessors(order, byId, 't1', new Set([order[1]]), 2)

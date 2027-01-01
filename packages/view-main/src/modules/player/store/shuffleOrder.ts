@@ -37,20 +37,44 @@ export const buildShuffleOrder = (
   return fisherYatesShuffle(ids, rng)
 }
 
+export interface NextShuffleCycleOptions {
+  /** Pin the already-chosen wrapped next track at index 0 so the entire new cycle plays without skipping tracks. */
+  readonly anchorFirstItemId?: string | null
+  /** Avoid placing the just-finished track at index 1 when `items.length > 2` (prevents `D -> A -> D` adjacent repeat). */
+  readonly avoidSecondItemId?: string | null
+}
+
 /**
  * Build a fresh shuffle cycle after exhausting the previous cycle.
- * Avoids starting the new cycle with `avoidFirstItemId` when more than one track exists.
+ * - Anchors `anchorFirstItemId` at index `0` so the new cycle matches the already-selected/prewarmed track
+ *   and visits every remaining track without skipping or triggering an immediate second wrap.
+ * - When `items.length > 2`, prevents `avoidSecondItemId` (the track that just finished) from landing at index `1`.
  */
 export const buildNextShuffleCycle = (
   items: readonly ItemLike[],
-  avoidFirstItemId: string | null = null,
+  options: NextShuffleCycleOptions = {},
   rng: RandomFloat = defaultRng
 ): string[] => {
-  const shuffled = fisherYatesShuffle(
-    items.map((item) => item.itemId),
-    rng
-  )
-  if (shuffled.length > 1 && avoidFirstItemId && shuffled[0] === avoidFirstItemId) {
+  if (!items.length) return []
+  const ids = items.map((item) => item.itemId)
+  const { anchorFirstItemId = null, avoidSecondItemId = null } = options
+
+  if (anchorFirstItemId && ids.includes(anchorFirstItemId)) {
+    const rest = fisherYatesShuffle(
+      ids.filter((id) => id !== anchorFirstItemId),
+      rng
+    )
+    if (rest.length > 1 && avoidSecondItemId && rest[0] === avoidSecondItemId) {
+      const swapIdx = 1 + Math.floor(rng() * (rest.length - 1))
+      const tmp = rest[0]
+      rest[0] = rest[swapIdx]
+      rest[swapIdx] = tmp
+    }
+    return [anchorFirstItemId, ...rest]
+  }
+
+  const shuffled = fisherYatesShuffle(ids, rng)
+  if (shuffled.length > 1 && avoidSecondItemId && shuffled[0] === avoidSecondItemId) {
     const swapIdx = 1 + Math.floor(rng() * (shuffled.length - 1))
     const tmp = shuffled[0]
     shuffled[0] = shuffled[swapIdx]

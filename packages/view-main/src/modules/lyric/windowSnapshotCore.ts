@@ -68,14 +68,16 @@ export class LyricWindowSnapshotEmitter {
           }
         : null
 
-    this.rev += 1
+    const updatedAtMs = this.now()
+    const wallFloor = Number.isFinite(updatedAtMs) && updatedAtMs > 0 ? Math.floor(updatedAtMs) * 1000 : 0
+    this.rev = Math.max(this.rev + 1, wallFloor)
     return {
       rev: this.rev,
       trackSummary,
       lyric,
       playbackStatus: this.playbackStatus,
       anchorTimeMs,
-      updatedAtMs: this.now(),
+      updatedAtMs,
       playbackRate: pState.playbackRate > 0 ? pState.playbackRate : 1,
       offsetMs: this.deps.getLyricOffsetMs(),
     }

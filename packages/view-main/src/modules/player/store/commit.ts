@@ -269,8 +269,14 @@ export const resetShuffleOrder = (anchorItemId?: string | null): string[] => {
   return playerState.shuffleOrder
 }
 
-export const advanceShuffleCycle = (avoidFirstItemId?: string | null): string[] => {
-  playerState.shuffleOrder = buildNextShuffleCycle(playerState.items, avoidFirstItemId ?? null)
+export const advanceShuffleCycle = (
+  anchorFirstItemId?: string | null,
+  avoidSecondItemId?: string | null
+): string[] => {
+  playerState.shuffleOrder = buildNextShuffleCycle(playerState.items, {
+    anchorFirstItemId: anchorFirstItemId ?? null,
+    avoidSecondItemId: avoidSecondItemId ?? null,
+  })
   playerEvent.preparationChanged()
   return playerState.shuffleOrder
 }

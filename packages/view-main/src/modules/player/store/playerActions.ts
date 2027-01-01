@@ -145,7 +145,7 @@ const applyNavDecision = (decision: QueueNavDecision) => {
   switch (decision.kind) {
     case 'play':
       if (decision.wrappedCycle && settingState.setting['player.togglePlayMethod'] === 'random') {
-        commit.advanceShuffleCycle(playerState.currentItemId)
+        commit.advanceShuffleCycle(decision.info.itemId, playerState.currentItemId)
       }
       handlePlayMusicInfo(decision.info, decision.historyIndex)
       break
