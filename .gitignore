@@ -84,6 +84,7 @@ test-results/
 .worktrees/
 docs/superpowers/
 **/key.properties
+.env.oss.local
 *.jks
 *.keystore
 packages/mobile/assets/engine/
