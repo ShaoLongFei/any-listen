@@ -42,6 +42,7 @@ class MainActivity : AudioServiceActivity() {
         private const val NETWORK_CHANNEL = "app.koda.android/network"
         private const val NETWORK_EVENTS = "app.koda.android/network_events"
         private const val DOWNLOAD_FG_CHANNEL = "app.koda.android/download_fg"
+        private const val APP_UPDATER_CHANNEL = "app.koda.android/app_updater"
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -103,6 +104,11 @@ class MainActivity : AudioServiceActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, KEEPALIVE_CHANNEL)
             .setMethodCallHandler { call, result ->
                 BackgroundKeepAliveManager.handleMethodCall(applicationContext, call, result)
+            }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, APP_UPDATER_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                AppUpdateInstaller.handleMethodCall(applicationContext, call, result)
             }
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, NETWORK_CHANNEL)

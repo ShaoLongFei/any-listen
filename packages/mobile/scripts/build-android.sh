@@ -22,13 +22,18 @@ echo "==> 2. Building Flutter Android Release APK (arm64-v8a, v${VERSION}+${BUIL
 (
   cd "$MOBILE_DIR"
   flutter pub get
+  EXTRA_DEFINES=()
+  if [[ -n "${APP_UPDATE_MANIFEST_URL:-}" ]]; then
+    EXTRA_DEFINES+=(--dart-define="APP_UPDATE_MANIFEST_URL=${APP_UPDATE_MANIFEST_URL}")
+  fi
   GIT_COMMIT="$GIT_SHA" BUILD_TIME="$BUILD_TIME" flutter build apk --release --target-platform android-arm64 \
     --build-name="${VERSION}" \
     --build-number="${BUILD_CODE}" \
     --dart-define="APP_VERSION=${VERSION}" \
     --dart-define="APP_BUILD_CODE=${BUILD_CODE}" \
     --dart-define="GIT_COMMIT=${GIT_SHA}" \
-    --dart-define="BUILD_TIME=${BUILD_TIME}"
+    --dart-define="BUILD_TIME=${BUILD_TIME}" \
+    "${EXTRA_DEFINES[@]}"
 )
 
 mkdir -p "$ROOT_DIR/build"
