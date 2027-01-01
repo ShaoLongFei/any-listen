@@ -353,30 +353,25 @@ class PlaybackQueueController {
         insertAt < _entries.length ? _entries[insertAt].position : null;
 
     final itemId = _allocateItemId(track);
+    final willRebalance =
+        MobileDatabase.computeSparsePosition(prevPos, nextPos) == null;
     final newPos = db.insertQueueItemIncremental(
       itemId: itemId,
       track: track,
       bucket: QueueBucket.main,
+      targetIndex: insertAt,
       prevPosition: prevPos,
       nextPosition: nextPos,
       originKind: QueueOriginKind.manual,
     );
 
-    // If rebalance happened inside SQLite, sync local positions.
-    if (prevPos != null &&
-        nextPos != null &&
-        (nextPos - prevPos).abs() <
-            MobileDatabase.sparsePositionRebalanceThreshold) {
-      _entries.insert(
-        insertAt,
-        _QueueEntry(itemId: itemId, position: newPos, track: track),
-      );
+    _entries.insert(
+      insertAt,
+      _QueueEntry(itemId: itemId, position: newPos, track: track),
+    );
+    // If rebalance happened inside SQLite, sync all local positions from DB.
+    if (willRebalance) {
       _refreshPositionsFromDb();
-    } else {
-      _entries.insert(
-        insertAt,
-        _QueueEntry(itemId: itemId, position: newPos, track: track),
-      );
     }
 
     final nextIndex = curIdx < 0 ? 0 : curIdx;

@@ -30,6 +30,7 @@ import 'package:koda_mobile/core/storage/mobile_database.dart';
 import 'package:koda_mobile/features/widgets/track_tile.dart';
 import 'package:koda_mobile/theme/journal_theme.dart';
 import 'package:path/path.dart' as p;
+import 'package:sqlite3/sqlite3.dart' as raw_sqlite;
 
 final Uint8List _kTinyPng = base64Decode(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
@@ -488,6 +489,111 @@ void main() {
       // Deduplicated shared_cover.png counted once: 1000 + 2000 + 250 = 3250.
       expect(store.totalDownloadBytes(), 3250);
     });
+
+    test('cache.sqlite self-heals on corrupt bytes and wrong user_version without harming app.sqlite', () {
+      final appPath = p.join(tmpDir.path, 'heal_app.sqlite');
+      final cachePath = p.join(tmpDir.path, 'heal_cache.sqlite');
+
+      // 1. Seed durable playlist data in app.sqlite.
+      final db1 = MobileDatabase.open(appPath, cachePath: cachePath);
+      final pl = db1.createPlaylist('Keep Me');
+      final track = _mkTrack(801);
+      db1.addTrackToPlaylist(pl.id, track);
+      db1.saveCatalogSnapshot('snap_1', '{"v":1}');
+      db1.close();
+
+      // 2. Corrupt cache.sqlite with invalid garbage bytes.
+      File(cachePath).writeAsStringSync('NOT A VALID SQLITE FILE CORRUPT DATA!!!', flush: true);
+
+      final db2 = MobileDatabase.open(appPath, cachePath: cachePath);
+      expect(db2.cacheUserVersion, MobileDatabase.schemaVersion);
+      expect(db2.appUserVersion, MobileDatabase.schemaVersion);
+      expect(db2.getPlaylistTracks(pl.id).map((t) => t.trackKey).toList(), [track.trackKey]);
+      expect(db2.getCatalogSnapshot('snap_1'), isNull);
+      db2.close();
+
+      // 3. Inject future/wrong user_version = 99 and a bogus table into cache.sqlite.
+      final rawCache = raw_sqlite.sqlite3.open(cachePath);
+      rawCache.execute('CREATE TABLE legacy_bogus (id INTEGER PRIMARY KEY);');
+      rawCache.execute('PRAGMA user_version = 99;');
+      rawCache.close();
+
+      final db3 = MobileDatabase.open(appPath, cachePath: cachePath);
+      addTearDown(db3.close);
+      expect(db3.cacheUserVersion, MobileDatabase.schemaVersion);
+      expect(
+        db3.cacheDb.select("SELECT 1 FROM sqlite_master WHERE name = 'legacy_bogus'"),
+        isEmpty,
+      );
+      expect(db3.getPlaylistTracks(pl.id).map((t) => t.trackKey).toList(), [track.trackKey]);
+    });
+
+    test('app.sqlite backs up to .bak and rebuilds cleanly on corrupt bytes or incompatible user_version', () {
+      final appPath = p.join(tmpDir.path, 'corrupt_app.sqlite');
+      final cachePath = p.join(tmpDir.path, 'corrupt_cache.sqlite');
+
+      // 1. Corrupt app.sqlite bytes -> backs up to .bak and opens clean v1.
+      const garbage = 'CORRUPT_APP_DB_HEADER_BYTES';
+      File(appPath).writeAsStringSync(garbage, flush: true);
+      final db1 = MobileDatabase.open(appPath, cachePath: cachePath);
+      expect(db1.appUserVersion, MobileDatabase.schemaVersion);
+      expect(File('$appPath.bak').existsSync(), isTrue);
+      expect(File('$appPath.bak').readAsStringSync(), garbage);
+      db1.close();
+
+      // 2. Incompatible user_version = 99 on app.sqlite -> backs up and rebuilds v1.
+      final rawApp = raw_sqlite.sqlite3.open(appPath);
+      rawApp.execute('CREATE TABLE old_v99_table (x INTEGER);');
+      rawApp.execute('PRAGMA user_version = 99;');
+      rawApp.close();
+
+      final db2 = MobileDatabase.open(appPath, cachePath: cachePath);
+      addTearDown(db2.close);
+      expect(db2.appUserVersion, MobileDatabase.schemaVersion);
+      expect(
+        db2.appDb.select("SELECT 1 FROM sqlite_master WHERE name = 'old_v99_table'"),
+        isEmpty,
+      );
+      expect(File('$appPath.bak').existsSync(), isTrue);
+    });
+
+    test('sparse REAL rebalance preserves exact middle target slot in playlists (not hardcoded index 1)', () {
+      final tracks = [for (var i = 0; i < 5; i++) _mkTrack(900 + i)];
+      final pl = db.createPlaylist('Middle Rebalance');
+      for (final t in tracks) {
+        db.addTrackToPlaylist(pl.id, t);
+      }
+      // Force dense gap (< 1e-6) between index 2 and index 3 (NOT index 0 and 1).
+      db.appDb.execute(
+        'UPDATE playlist_tracks SET position = 3072.0 WHERE playlist_id = ? AND track_key = ?',
+        [pl.id, tracks[2].trackKey],
+      );
+      db.appDb.execute(
+        'UPDATE playlist_tracks SET position = 3072.0000004 WHERE playlist_id = ? AND track_key = ?',
+        [pl.id, tracks[3].trackKey],
+      );
+
+      final tMid = _mkTrack(999);
+      db.insertOrMovePlaylistTrackBetween(
+        pl.id,
+        tMid,
+        prevPosition: 3072.0,
+        nextPosition: 3072.0000004,
+      );
+
+      final ordered = db.getPlaylistTracks(pl.id);
+      expect(
+        ordered.map((t) => t.trackKey).toList(),
+        [
+          tracks[0].trackKey,
+          tracks[1].trackKey,
+          tracks[2].trackKey,
+          tMid.trackKey,
+          tracks[3].trackKey,
+          tracks[4].trackKey,
+        ],
+      );
+    });
   });
 
   group('Immutable PlaybackQueueController & OS Windowed Media Sync', () {
@@ -550,6 +656,35 @@ void main() {
       expect(restored.queueContextId, 'playlist:love');
       expect(restored.loopMode, PlaybackLoopMode.shuffle);
       expect(restored.shuffleOrder, savedShuffle);
+    });
+
+    test('55 consecutive addToQueueNext calls trigger multiple sparse-order rebalances and match restoreFromDb 100%', () {
+      final ctrl = PlaybackQueueController(db: db);
+      final initial = [_mkTrack(1), _mkTrack(2), _mkTrack(3), _mkTrack(4)];
+      ctrl.playTracks(initial, startIndex: 1, queueContextId: 'playlist:rebalance');
+
+      // 55 consecutive insertions right after index 1 (current = wy:2) halve 1024.0
+      // well past 1e-6 (30+ halvings) and trigger multiple SQLite rebalances.
+      for (var i = 0; i < 55; i++) {
+        ctrl.addToQueueNext(_mkTrack(1000 + i));
+      }
+
+      final memIds = ctrl.queue.map((t) => t.id).toList();
+      expect(memIds.length, 59);
+      expect(memIds[0], 'wy:1');
+      expect(memIds[1], 'wy:2');
+      // Last inserted track (1054) must be immediately after current (wy:2),
+      // followed in reverse order down to 1000, then wy:3, wy:4.
+      expect(memIds[2], 'wy:1054');
+      expect(memIds[56], 'wy:1000');
+      expect(memIds[57], 'wy:3');
+      expect(memIds[58], 'wy:4');
+
+      final restored = PlaybackQueueController(db: db);
+      restored.restoreFromDb();
+      expect(restored.queue.map((t) => t.id).toList(), memIds);
+      expect(restored.currentIndex, 1);
+      expect(restored.queueContextId, 'playlist:rebalance');
     });
 
     test('AnyListenAudioHandler syncs windowed OS queue (max 50) and uses local Uri.file for downloaded track artUri', () async {
@@ -725,6 +860,75 @@ void main() {
       dlService.refreshDownloadedIndex();
       await tester.pumpAndSettle();
       expect(find.byIcon(Icons.download_done_rounded), findsOneWidget);
+    });
+
+    test('searchHistoryProvider caches, deduplicates, caps at 12, and clears reactively', () {
+      final db = MobileDatabase.open(':memory:');
+      addTearDown(db.close);
+      final tmpDir = Directory.systemTemp.createTempSync('al_v1_search_hist_');
+      addTearDown(() => tmpDir.deleteSync(recursive: true));
+      final store = DownloadStore(
+        db: db,
+        downloadsRootDir: Directory(p.join(tmpDir.path, 'downloads')),
+      );
+      final cacheProxy = AudioCacheProxy(
+        cacheDirPath: p.join(tmpDir.path, 'cache'),
+        db: db,
+      );
+      addTearDown(cacheProxy.dispose);
+      final probe = NetworkProbeService(useNativeChannel: false);
+      addTearDown(probe.dispose);
+      final catalog = CatalogEngine(bundleCode: '');
+      final sourcePool = LxSourcePool(loadAsset: (_) async => '');
+      final scorer = SourceScorer(db: db);
+      final racer = SourceRacer();
+      final resolver = TrackResolver(
+        db: db,
+        catalog: catalog,
+        sourcePool: sourcePool,
+        scorer: scorer,
+        racer: racer,
+        cacheProxy: cacheProxy,
+        downloadStore: store,
+        networkProbe: probe,
+      );
+      addTearDown(resolver.dispose);
+      final services = MobileAppServices(
+        db: db,
+        catalog: catalog,
+        sourcePool: sourcePool,
+        scorer: scorer,
+        racer: racer,
+        cacheProxy: cacheProxy,
+        resolver: resolver,
+        audioHandler: AnyListenAudioHandler(db: db, resolver: resolver),
+        roamEngine: RoamEngine(db: db, graphClient: WyGraphClient(catalog: catalog)),
+        downloadStore: store,
+        networkProbe: probe,
+      );
+      addTearDown(services.downloadService.dispose);
+
+      db.addSearchHistory('晴天');
+      final container = ProviderContainer(
+        overrides: [mobileServicesProvider.overrideWithValue(services)],
+      );
+      addTearDown(container.dispose);
+
+      expect(container.read(searchHistoryProvider), ['晴天']);
+      container.read(searchHistoryProvider.notifier).add('夜曲');
+      container.read(searchHistoryProvider.notifier).add('晴天');
+      expect(container.read(searchHistoryProvider), ['晴天', '夜曲']);
+      expect(db.getSearchHistory(limit: 12), ['晴天', '夜曲']);
+
+      for (var i = 0; i < 15; i++) {
+        container.read(searchHistoryProvider.notifier).add('kw_$i');
+      }
+      expect(container.read(searchHistoryProvider).length, 12);
+      expect(container.read(searchHistoryProvider).first, 'kw_14');
+
+      container.read(searchHistoryProvider.notifier).clear();
+      expect(container.read(searchHistoryProvider), isEmpty);
+      expect(db.getSearchHistory(limit: 12), isEmpty);
     });
   });
 }

@@ -105,7 +105,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     FocusScope.of(context).unfocus();
     _controller.text = q;
     final services = ref.read(mobileServicesProvider);
-    services.db.addSearchHistory(q);
+    ref.read(searchHistoryProvider.notifier).add(q);
 
     if (_aggregated) {
       await _executeAggregatedSearch(q);
@@ -336,7 +336,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   Widget build(BuildContext context) {
     final services = ref.read(mobileServicesProvider);
     final snap = ref.watch(playerStateProvider).asData?.value;
-    final history = services.db.getSearchHistory(limit: 12);
+    final history = ref.watch(searchHistoryProvider);
     final cs = Theme.of(context).colorScheme;
     final hasActiveResults = _aggregated ? _aggregatedGroups.isNotEmpty : _results.isNotEmpty;
 
@@ -530,8 +530,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                             const Spacer(),
                                             TextButton(
                                               onPressed: () {
-                                                services.db.clearSearchHistory();
-                                                setState(() {});
+                                                ref.read(searchHistoryProvider.notifier).clear();
                                               },
                                               child: const Text('清空'),
                                             ),

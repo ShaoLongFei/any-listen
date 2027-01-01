@@ -666,6 +666,34 @@ final playlistTrackKeysProvider =
   return Set<String>.unmodifiable(db.getPlaylistTrackKeys(listId));
 });
 
+/// Reactive in-memory search history list.
+/// Eliminates synchronous `db.getSearchHistory(...)` queries inside `SearchScreen.build()`.
+class SearchHistoryNotifier extends Notifier<List<String>> {
+  static const int defaultLimit = 12;
+
+  @override
+  List<String> build() {
+    final db = ref.watch(mobileServicesProvider).db;
+    return List<String>.unmodifiable(db.getSearchHistory(limit: defaultLimit));
+  }
+
+  void add(String query) {
+    final q = query.trim();
+    if (q.isEmpty) return;
+    ref.read(mobileServicesProvider).db.addSearchHistory(q);
+    final next = <String>[q, ...state.where((e) => e != q)];
+    state = List<String>.unmodifiable(next.take(defaultLimit));
+  }
+
+  void clear() {
+    ref.read(mobileServicesProvider).db.clearSearchHistory();
+    state = const <String>[];
+  }
+}
+
+final searchHistoryProvider =
+    NotifierProvider<SearchHistoryNotifier, List<String>>(SearchHistoryNotifier.new);
+
 class SelectedPlatformNotifier extends Notifier<MusicPlatform> {
   @override
   MusicPlatform build() => MusicPlatform.kg;

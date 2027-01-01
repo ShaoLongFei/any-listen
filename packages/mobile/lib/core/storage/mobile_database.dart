@@ -120,44 +120,166 @@ class MobileDatabase {
   /// Ephemeral cache SQLite handle (`cache.sqlite`).
   Database get cacheDb => _cacheDb;
 
-  /// Opens the greenfield dual SQLite pair.
+  static void _deleteSqliteFiles(String filePath) {
+    for (final suffix in const ['', '-wal', '-shm']) {
+      try {
+        final f = File('$filePath$suffix');
+        if (f.existsSync()) f.deleteSync();
+      } catch (_) {}
+    }
+  }
+
+  static void _backupSqliteFile(String filePath) {
+    try {
+      final f = File(filePath);
+      if (f.existsSync() && f.lengthSync() > 0) {
+        f.copySync('$filePath.bak');
+      }
+    } catch (_) {}
+  }
+
+  static ({bool ok, int userVersion}) _checkSqliteIntegrity(Database db) {
+    final qcRows = db.select('PRAGMA quick_check(1);');
+    final qcVal = qcRows.isNotEmpty
+        ? qcRows.first.values.first?.toString().trim().toLowerCase()
+        : null;
+    final ok = qcVal == 'ok';
+    final uvRows = db.select('PRAGMA user_version;');
+    final uv = uvRows.isNotEmpty
+        ? ((uvRows.first.values.first as num?)?.toInt() ?? 0)
+        : 0;
+    return (ok: ok, userVersion: uv);
+  }
+
+  static bool _hasNonSystemTables(Database db) {
+    return db
+        .select(
+          "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' LIMIT 1",
+        )
+        .isNotEmpty;
+  }
+
+  static Database _openAppDatabase(String appPath) {
+    final appFile = File(appPath);
+    if (!appFile.parent.existsSync()) {
+      appFile.parent.createSync(recursive: true);
+    }
+    final existed = appFile.existsSync() && appFile.lengthSync() > 0;
+    Database? db;
+    try {
+      db = sqlite3.open(appPath);
+      if (existed) {
+        final check = _checkSqliteIntegrity(db);
+        final versionMismatch =
+            (check.userVersion != 0 && check.userVersion != schemaVersion) ||
+            (check.userVersion == 0 && _hasNonSystemTables(db));
+        if (!check.ok || versionMismatch) {
+          db.close();
+          db = null;
+          _backupSqliteFile(appPath);
+          _deleteSqliteFiles(appPath);
+          db = sqlite3.open(appPath);
+        }
+      }
+      _configurePragmas(db, isMemory: false);
+      return db;
+    } catch (_) {
+      try {
+        db?.close();
+      } catch (_) {}
+      _backupSqliteFile(appPath);
+      _deleteSqliteFiles(appPath);
+      final fresh = sqlite3.open(appPath);
+      _configurePragmas(fresh, isMemory: false);
+      return fresh;
+    }
+  }
+
+  static Database _openCacheDatabase(String resolvedCachePath) {
+    final cacheFile = File(resolvedCachePath);
+    if (!cacheFile.parent.existsSync()) {
+      cacheFile.parent.createSync(recursive: true);
+    }
+    final existed = cacheFile.existsSync() && cacheFile.lengthSync() > 0;
+    Database? db;
+    try {
+      db = sqlite3.open(resolvedCachePath);
+      if (existed) {
+        final check = _checkSqliteIntegrity(db);
+        final versionMismatch =
+            (check.userVersion != 0 && check.userVersion != schemaVersion) ||
+            (check.userVersion == 0 && _hasNonSystemTables(db));
+        if (!check.ok || versionMismatch) {
+          db.close();
+          db = null;
+          _deleteSqliteFiles(resolvedCachePath);
+          db = sqlite3.open(resolvedCachePath);
+        }
+      }
+      _configurePragmas(db, isMemory: false);
+      return db;
+    } catch (_) {
+      try {
+        db?.close();
+      } catch (_) {}
+      _deleteSqliteFiles(resolvedCachePath);
+      final fresh = sqlite3.open(resolvedCachePath);
+      _configurePragmas(fresh, isMemory: false);
+      return fresh;
+    }
+  }
+
+  /// Opens the greenfield dual SQLite pair with integrity & schema version guards.
   ///
   /// When [path] is `':memory:'`, both `app.sqlite` and `cache.sqlite` open in
   /// memory. When [cachePath] is omitted for a file path, a sibling
   /// `<stem>_cache.sqlite` is opened alongside [path].
+  ///
+  /// Self-healing guardrails (per `schema-v1.md` §1.1):
+  /// - `cache.sqlite`: any corruption, I/O error, or `user_version != schemaVersion`
+  ///   deletes `cachePath` + `-wal` + `-shm` and rebuilds a clean v1 cache DB.
+  /// - `app.sqlite`: any corruption or incompatible `user_version` copies a
+  ///   `<path>.bak` safety backup, removes `path` + `-wal` + `-shm`, and
+  ///   rebuilds a clean v1 DB so cold start never crashes.
   static MobileDatabase open(String path, {String? cachePath}) {
     final bool isMemory = path == ':memory:';
     final Database appDb;
-    final Database cacheDb;
+    Database cacheDb;
+    String? resolvedCachePath;
 
     if (isMemory) {
       appDb = sqlite3.openInMemory();
       cacheDb = sqlite3.openInMemory();
+      _configurePragmas(appDb, isMemory: true);
+      _configurePragmas(cacheDb, isMemory: true);
     } else {
       final appFile = File(path);
-      if (!appFile.parent.existsSync()) {
-        appFile.parent.createSync(recursive: true);
-      }
-      final resolvedCachePath = cachePath ??
+      resolvedCachePath = cachePath ??
           p.join(
             appFile.parent.path,
             '${p.basenameWithoutExtension(path)}_cache.sqlite',
           );
-      final cacheFile = File(resolvedCachePath);
-      if (!cacheFile.parent.existsSync()) {
-        cacheFile.parent.createSync(recursive: true);
-      }
-      appDb = sqlite3.open(path);
-      cacheDb = sqlite3.open(resolvedCachePath);
+      appDb = _openAppDatabase(path);
+      cacheDb = _openCacheDatabase(resolvedCachePath);
     }
 
-    _configurePragmas(appDb, isMemory: isMemory);
-    _configurePragmas(cacheDb, isMemory: isMemory);
-
-    final instance = MobileDatabase._(appDb, cacheDb);
+    var instance = MobileDatabase._(appDb, cacheDb);
     instance._initAppSchema();
-    instance._initCacheSchema();
-    instance.pruneExpiredCache();
+    try {
+      instance._initCacheSchema();
+      instance.pruneExpiredCache();
+    } catch (_) {
+      if (isMemory || resolvedCachePath == null) rethrow;
+      try {
+        cacheDb.close();
+      } catch (_) {}
+      _deleteSqliteFiles(resolvedCachePath);
+      cacheDb = sqlite3.open(resolvedCachePath);
+      _configurePragmas(cacheDb, isMemory: false);
+      instance = MobileDatabase._(appDb, cacheDb);
+      instance._initCacheSchema();
+      instance.pruneExpiredCache();
+    }
     return instance;
   }
 
@@ -1187,12 +1309,44 @@ class MobileDatabase {
     });
   }
 
+  /// Resolves the target 0-based insertion index from pre-rebalance sorted
+  /// positions so sparse-order rebalancing preserves the caller's exact slot.
+  static int _resolveSlotIndexBeforeRebalance(
+    List<double> sortedPositions, {
+    double? prevPosition,
+    double? nextPosition,
+  }) {
+    if (prevPosition == null && nextPosition == null) {
+      return sortedPositions.length;
+    }
+    if (prevPosition == null) {
+      final idx = sortedPositions.indexWhere((p) => p >= nextPosition!);
+      return idx == -1 ? sortedPositions.length : idx;
+    }
+    if (nextPosition == null || prevPosition < nextPosition) {
+      var count = 0;
+      for (final p in sortedPositions) {
+        if (p <= prevPosition) {
+          count++;
+        } else {
+          break;
+        }
+      }
+      return count;
+    }
+    final firstAtOrAfter = sortedPositions.indexWhere((p) => p >= nextPosition);
+    if (firstAtOrAfter == -1) return sortedPositions.length;
+    return (firstAtOrAfter + 1).clamp(0, sortedPositions.length);
+  }
+
   /// Inserts or moves [track] in [listId] between optional neighbor positions
   /// using sparse `REAL` midpoint ordering, triggering an atomic rebalance if
-  /// precision drops below [sparsePositionRebalanceThreshold].
+  /// precision drops below [sparsePositionRebalanceThreshold] while preserving
+  /// the exact target slot.
   double insertOrMovePlaylistTrackBetween(
     String listId,
     MusicTrack track, {
+    int? targetIndex,
     double? prevPosition,
     double? nextPosition,
   }) {
@@ -1201,8 +1355,26 @@ class MobileDatabase {
       final trackKey = upsertTrack(track, nowMs: now);
       var pos = computeSparsePosition(prevPosition, nextPosition);
       if (pos == null) {
+        final int slotIdx;
+        if (targetIndex != null) {
+          slotIdx = targetIndex;
+        } else {
+          final oldRows = _appDb.select(
+            '''
+            SELECT position
+            FROM playlist_tracks
+            WHERE playlist_id = ? AND track_key != ?
+            ORDER BY position ASC, rowid ASC
+            ''',
+            [listId, trackKey],
+          );
+          slotIdx = _resolveSlotIndexBeforeRebalance(
+            oldRows.map((r) => (r['position'] as num).toDouble()).toList(),
+            prevPosition: prevPosition,
+            nextPosition: nextPosition,
+          );
+        }
         _rebalancePlaylistPositionsInTx(listId);
-        // Re-read ordered rows and find target slot near original prev/next.
         final rows = _appDb.select(
           '''
           SELECT track_key, position
@@ -1212,15 +1384,12 @@ class MobileDatabase {
           ''',
           [listId, trackKey],
         );
-        if (rows.isEmpty) {
-          pos = sparsePositionStep;
-        } else {
-          // Place midpoint between first and second item if inserting inside dense region.
-          final firstPos = (rows.first['position'] as num).toDouble();
-          pos = rows.length > 1
-              ? (firstPos + (rows[1]['position'] as num).toDouble()) / 2.0
-              : firstPos + sparsePositionStep;
-        }
+        final idx = slotIdx.clamp(0, rows.length);
+        final newPrev =
+            idx > 0 ? (rows[idx - 1]['position'] as num).toDouble() : null;
+        final newNext =
+            idx < rows.length ? (rows[idx]['position'] as num).toDouble() : null;
+        pos = computeSparsePosition(newPrev, newNext) ?? sparsePositionStep;
       }
       _appDb.execute(
         '''
@@ -1363,11 +1532,13 @@ class MobileDatabase {
   }
 
   /// Incrementally inserts a single queue item using sparse `REAL` positioning
-  /// without wiping the `queue_items` table.
+  /// without wiping the `queue_items` table, preserving the exact target slot
+  /// if midpoint precision triggers a bucket rebalance.
   double insertQueueItemIncremental({
     required String itemId,
     required MusicTrack track,
     QueueBucket bucket = QueueBucket.main,
+    int? targetIndex,
     double? prevPosition,
     double? nextPosition,
     QueueOriginKind? originKind,
@@ -1378,17 +1549,31 @@ class MobileDatabase {
       final trackKey = upsertTrack(track, nowMs: now);
       var pos = computeSparsePosition(prevPosition, nextPosition);
       if (pos == null) {
+        final int slotIdx;
+        if (targetIndex != null) {
+          slotIdx = targetIndex;
+        } else {
+          final oldRows = _appDb.select(
+            'SELECT position FROM queue_items WHERE bucket = ? AND item_id != ? ORDER BY position ASC, rowid ASC',
+            [bucket.wireValue, itemId],
+          );
+          slotIdx = _resolveSlotIndexBeforeRebalance(
+            oldRows.map((r) => (r['position'] as num).toDouble()).toList(),
+            prevPosition: prevPosition,
+            nextPosition: nextPosition,
+          );
+        }
         _rebalanceQueueBucketInTx(bucket);
         final rows = _appDb.select(
-          'SELECT position FROM queue_items WHERE bucket = ? ORDER BY position ASC, rowid ASC',
-          [bucket.wireValue],
+          'SELECT position FROM queue_items WHERE bucket = ? AND item_id != ? ORDER BY position ASC, rowid ASC',
+          [bucket.wireValue, itemId],
         );
-        if (rows.isEmpty) {
-          pos = sparsePositionStep;
-        } else {
-          final lastPos = (rows.last['position'] as num).toDouble();
-          pos = lastPos + sparsePositionStep;
-        }
+        final idx = slotIdx.clamp(0, rows.length);
+        final newPrev =
+            idx > 0 ? (rows[idx - 1]['position'] as num).toDouble() : null;
+        final newNext =
+            idx < rows.length ? (rows[idx]['position'] as num).toDouble() : null;
+        pos = computeSparsePosition(newPrev, newNext) ?? sparsePositionStep;
       }
       _appDb.execute(
         '''
@@ -1416,7 +1601,8 @@ class MobileDatabase {
   }
 
   /// Incrementally moves a single queue item by sparse `REAL` position.
-  /// Rebalances the bucket atomically if midpoint precision drops below `1e-6`.
+  /// Rebalances the bucket atomically if midpoint precision drops below `1e-6`,
+  /// preserving the exact target slot.
   double moveQueueItemIncremental({
     required String itemId,
     QueueBucket bucket = QueueBucket.main,
@@ -1427,12 +1613,26 @@ class MobileDatabase {
     return _runAppTx(() {
       var pos = computeSparsePosition(prevPosition, nextPosition);
       if (pos == null) {
+        final int slotIdx;
+        if (targetIndex != null) {
+          slotIdx = targetIndex;
+        } else {
+          final oldRows = _appDb.select(
+            'SELECT position FROM queue_items WHERE bucket = ? AND item_id != ? ORDER BY position ASC, rowid ASC',
+            [bucket.wireValue, itemId],
+          );
+          slotIdx = _resolveSlotIndexBeforeRebalance(
+            oldRows.map((r) => (r['position'] as num).toDouble()).toList(),
+            prevPosition: prevPosition,
+            nextPosition: nextPosition,
+          );
+        }
         _rebalanceQueueBucketInTx(bucket);
         final rows = _appDb.select(
           'SELECT item_id, position FROM queue_items WHERE bucket = ? AND item_id != ? ORDER BY position ASC, rowid ASC',
           [bucket.wireValue, itemId],
         );
-        final idx = (targetIndex ?? rows.length).clamp(0, rows.length);
+        final idx = slotIdx.clamp(0, rows.length);
         final newPrev = idx > 0 ? (rows[idx - 1]['position'] as num).toDouble() : null;
         final newNext = idx < rows.length ? (rows[idx]['position'] as num).toDouble() : null;
         pos = computeSparsePosition(newPrev, newNext) ?? sparsePositionStep;
