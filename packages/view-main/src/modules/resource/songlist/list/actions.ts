@@ -1,106 +1,47 @@
+import { buildCacheKey, createClientResourceCache } from '@/shared/cache/clientResourceCache'
 import { songlist } from '@/shared/ipc/resource'
 
-import { musicState } from './state'
+const SONGLIST_LIST_MAX_ENTRIES = 40
+const SONGLIST_LIST_TTL_MS = 30 * 60_000
 
-const CACHE_TIME = 60 * 60_000 * 6 // 6 hours
+const songlistListCache = createClientResourceCache<Koda.IPCResource.SonglistListResult>({
+  name: 'resource:songlist:list',
+  maxEntries: SONGLIST_LIST_MAX_ENTRIES,
+  ttlMs: SONGLIST_LIST_TTL_MS,
+  clearOnRelease: true,
+  clearOnLangChange: true,
+  clearOnExtChange: true,
+})
 
-const buildSourceKey = (extId: string, source: string) => `${extId}.${source}`
-const buildSearchKey = (extId: string, source: string, limit: number, tag: string, sort: string) => {
-  return `${extId}.${source}.${limit}.${tag}-${sort}`
-}
-const buildRequestKey = (extId: string, source: string, page: number, limit: number, tag: string, sort: string) => {
-  return `${extId}.${source}.${page}.${limit}.${tag}-${sort}`
-}
+const songlistListTotalsCache = createClientResourceCache<number>({
+  name: 'resource:songlist:list:totals',
+  maxEntries: SONGLIST_LIST_MAX_ENTRIES,
+  ttlMs: SONGLIST_LIST_TTL_MS,
+  clearOnRelease: true,
+  clearOnLangChange: true,
+  clearOnExtChange: true,
+})
 
-export const resetListInfo = (extId: string, source: string) => {
-  let listInfo = musicState.lists.get(buildSourceKey(extId, source))
-  if (!listInfo) return
-  listInfo.requestPromise = undefined
-  listInfo.page = 0
-  listInfo.total = 0
-  listInfo.searchKey = null
-  listInfo.requestKey = null
-  listInfo.cacheTime = 0
-}
-export const resetAllListInfo = () => {
-  musicState.lists.forEach((listInfo) => {
-    listInfo.requestPromise = undefined
-    listInfo.page = 0
-    listInfo.total = 0
-    listInfo.searchKey = null
-    listInfo.requestKey = null
-    listInfo.cacheTime = 0
-  })
-}
-
-const getCachedListInfo = (
+const buildRequestKey = (
   extId: string,
   source: string,
-  page: number,
-  limit: number,
-  tag: string,
-  sort: string
-): [Promise<Koda.IPCResource.SonglistListResult> | null, number] | null => {
-  const listInfo = musicState.lists.get(buildSourceKey(extId, source))
-  if (listInfo && performance.now() - listInfo.cacheTime < CACHE_TIME) {
-    if (listInfo.requestKey == buildRequestKey(extId, source, page, limit, tag, sort)) {
-      return [listInfo.requestPromise!, listInfo.total]
-    }
-    if (listInfo.searchKey == buildSearchKey(extId, source, limit, tag, sort)) {
-      return [null, listInfo.total]
-    }
-  }
-  return null
-}
-const setCachedListInfo = (
-  extId: string,
-  source: string,
-  page: number,
-  limit: number,
   tag: string,
   sort: string,
-  promise: Promise<Koda.IPCResource.SonglistListResult>
-  // eslint-disable-next-line @typescript-eslint/max-params
-) => {
-  const sourceKey = buildSourceKey(extId, source)
-  const searchKey = buildSearchKey(extId, source, limit, tag, sort)
-  const requestKey = buildRequestKey(extId, source, page, limit, tag, sort)
-  let listInfo = musicState.lists.get(sourceKey)
-  if (!listInfo) {
-    listInfo = {
-      page: 0,
-      total: 0,
-      limit,
-      searchKey: null,
-      requestKey: null,
-      cacheTime: performance.now(),
-    }
-    musicState.lists.set(sourceKey, listInfo)
-  }
-  listInfo.searchKey = searchKey
-  listInfo.requestKey = requestKey
-  listInfo.requestPromise = promise
-    .then((result) => {
-      const listInfo = musicState.lists.get(sourceKey)
-      if (listInfo?.requestKey === requestKey) {
-        listInfo.page = page
-        listInfo.limit = limit
-        listInfo.total = result.total
-        listInfo.cacheTime = performance.now()
-      }
-      return result
-    })
-    .catch((error) => {
-      const listInfo = musicState.lists.get(sourceKey)
-      if (listInfo?.requestKey === requestKey) {
-        listInfo.requestPromise = undefined
-        listInfo.page = 0
-        listInfo.total = 0
-        listInfo.cacheTime = 0
-      }
-      console.log(error)
-      throw error
-    })
+  page: number,
+  limit: number
+): string => buildCacheKey([extId, source, tag, sort, page, limit])
+
+const buildTotalsKey = (extId: string, source: string, tag: string, sort: string, limit: number): string =>
+  buildCacheKey([extId, source, tag, sort, limit])
+
+export const resetListInfo = (extId: string, source: string): void => {
+  songlistListCache.deleteByKeyPrefix([extId, source])
+  songlistListTotalsCache.deleteByKeyPrefix([extId, source])
+}
+
+export const resetAllListInfo = (): void => {
+  songlistListCache.clear()
+  songlistListTotalsCache.clear()
 }
 
 export const getData = (
@@ -114,28 +55,33 @@ export const getData = (
   promise: Promise<Koda.IPCResource.SonglistListResult>
   total: number
 } => {
-  console.log(extensionId, source, tag, sort, page, limit)
-  const cacheListInfo = getCachedListInfo(extensionId, source, page, limit, tag, sort)
-  if (cacheListInfo?.[0]) {
+  const requestKey = buildRequestKey(extensionId, source, tag, sort, page, limit)
+  const totalsKey = buildTotalsKey(extensionId, source, tag, sort, limit)
+
+  const cached = songlistListCache.get(requestKey)
+  if (cached) {
     return {
-      promise: cacheListInfo[0],
-      total: cacheListInfo[1],
+      promise: Promise.resolve(cached),
+      total: cached.total,
     }
   }
-  const promise = songlist({
-    extensionId,
-    source,
-    tag,
-    sort,
-    limit,
-    page,
-  }).then((result) => {
-    console.log(result)
+
+  const knownTotal = songlistListTotalsCache.peek(totalsKey) ?? 0
+  const promise = songlistListCache.getOrFetch(requestKey, async () => {
+    const result = await songlist({
+      extensionId,
+      source,
+      tag,
+      sort,
+      limit,
+      page,
+    })
+    songlistListTotalsCache.set(totalsKey, result.total)
     return result
   })
-  setCachedListInfo(extensionId, source, page, limit, tag, sort, promise)
+
   return {
     promise,
-    total: cacheListInfo?.[1] ?? 0,
+    total: knownTotal,
   }
 }

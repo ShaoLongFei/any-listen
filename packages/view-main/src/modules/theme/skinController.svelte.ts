@@ -6,7 +6,7 @@ import { updateSetting } from '@/modules/setting/store/action'
 import { ipc as lyricIpc } from '@/shared/ipcLyric/ipc'
 
 import { getSkinBackdropUrl } from './skinAssets'
-import { readMigratedWebSkinId, WEB_SKIN_STORAGE_KEY, writeWebSkinId } from './skinStorage'
+import { readWebSkinId, WEB_SKIN_STORAGE_KEY, writeWebSkinId } from './skinStorage'
 import { getThemeSetting } from './store/action'
 import { updateTheme } from './store/commit'
 
@@ -69,11 +69,10 @@ export const applySkinToDom = (skinId?: string | null): SkinMeta => {
   return meta
 }
 
-const readWebStoredSkinId = (): string | null =>
-  readMigratedWebSkinId(typeof localStorage !== 'undefined' ? localStorage : null)
+const readWebStoredSkinId = (): string | null => readWebSkinId()
 
 const writeWebStoredSkinId = (skinId: string) => {
-  writeWebSkinId(typeof localStorage !== 'undefined' ? localStorage : null, skinId)
+  writeWebSkinId(undefined, skinId)
 }
 
 let desktopListenerBound = false

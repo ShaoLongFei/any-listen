@@ -1,20 +1,20 @@
 import { updateSetting } from '@/modules/setting/store/action'
 import { settingState } from '@/modules/setting/store/state'
 import { i18n } from '@/plugins/i18n'
-import { getItem, setItem } from '@/shared/browser/store'
+import { readBrowserStorage, writeBrowserStorage } from '@/shared/storage/browserStorage'
 
 import { playerEvent } from './event'
 
 export const getMediaDeviceIdSetting = () => {
   if (import.meta.env.VITE_IS_WEB) {
-    return getItem('media_device_id') ?? 'default'
+    return readBrowserStorage('media-device-id')
   }
   return settingState.setting['player.mediaDeviceId']
 }
 export const saveMediaDeviceIdSetting = async (id: string) => {
   if (getMediaDeviceIdSetting() == id) return
   if (import.meta.env.VITE_IS_WEB) {
-    setItem('media_device_id', id)
+    writeBrowserStorage('media-device-id', id)
     playerEvent.mediaDeviceChanged(id)
     return
   }

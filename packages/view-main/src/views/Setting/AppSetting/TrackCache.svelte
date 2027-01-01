@@ -1,21 +1,26 @@
 <script module lang="ts">
-  const SNAPSHOT_STORAGE_KEY = 'any-listen.resource-cache-snapshot.v1'
-  const DEFAULT_QUOTA_BYTES = 10 * 1024 * 1024 * 1024
+  import { buildCacheKey, createClientResourceCache } from '@/shared/cache/clientResourceCache'
+  import {
+    DEFAULT_CACHE_QUOTA_BYTES,
+    readBrowserStorage,
+    writeBrowserStorage,
+    type PersistedCacheSummary,
+  } from '@/shared/storage/browserStorage'
 
-  interface PersistedCacheSummary {
-    totalSize: number
-    quotaBytes: number
-    audioSize: number
-    audioCount: number
-    legacySize: number
-    legacyCount: number
-    trackCount: number
-    coverCount: number
-    lyricCount: number
-    commentTrackCount: number
-    urlCount: number
-    updatedAt: number
+  const DEFAULT_QUOTA_BYTES = DEFAULT_CACHE_QUOTA_BYTES
+  const MEMORY_DETAIL_CACHE_KEY = buildCacheKey(['resource-cache-detail'])
+
+  interface CachedTrackDetailSnapshot {
+    readonly detail: Koda.ResourceCacheDetail
+    readonly updatedAt: number
   }
+
+  const trackDetailMemoryCache = createClientResourceCache<CachedTrackDetailSnapshot>({
+    name: 'setting:trackCache:detail',
+    maxEntries: 1,
+    ttlMs: 0,
+    clearOnRelease: true,
+  })
 
   const EMPTY_DETAIL: Koda.ResourceCacheDetail = {
     totalSize: 0,
@@ -32,58 +37,25 @@
     items: [],
   }
 
-  const safeNum = (val: unknown, fallback = 0): number =>
-    typeof val === 'number' && Number.isFinite(val) && val >= 0 ? val : fallback
-
-  const loadPersistedSummary = (): PersistedCacheSummary | null => {
-    try {
-      const raw = localStorage.getItem(SNAPSHOT_STORAGE_KEY)
-      if (!raw) return null
-      const parsed = JSON.parse(raw) as Record<string, unknown>
-      if (!parsed || typeof parsed !== 'object') return null
-      return {
-        totalSize: safeNum(parsed.totalSize),
-        quotaBytes: safeNum(parsed.quotaBytes, DEFAULT_QUOTA_BYTES) || DEFAULT_QUOTA_BYTES,
-        audioSize: safeNum(parsed.audioSize),
-        audioCount: safeNum(parsed.audioCount),
-        legacySize: safeNum(parsed.legacySize),
-        legacyCount: safeNum(parsed.legacyCount),
-        trackCount: safeNum(parsed.trackCount),
-        coverCount: safeNum(parsed.coverCount),
-        lyricCount: safeNum(parsed.lyricCount),
-        commentTrackCount: safeNum(parsed.commentTrackCount),
-        urlCount: safeNum(parsed.urlCount),
-        updatedAt: safeNum(parsed.updatedAt),
-      }
-    } catch {
-      return null
-    }
-  }
+  const loadPersistedSummary = (): PersistedCacheSummary | null => readBrowserStorage('cache-summary')
 
   const savePersistedSummary = (detail: Koda.ResourceCacheDetail, updatedAt: number): void => {
-    try {
-      const payload: PersistedCacheSummary = {
-        totalSize: detail.totalSize,
-        quotaBytes: detail.quotaBytes || DEFAULT_QUOTA_BYTES,
-        audioSize: detail.audioSize,
-        audioCount: detail.audioCount,
-        legacySize: detail.legacySize,
-        legacyCount: detail.legacyCount,
-        trackCount: detail.trackCount ?? detail.audioCount,
-        coverCount: detail.coverCount ?? 0,
-        lyricCount: detail.lyricCount ?? 0,
-        commentTrackCount: detail.commentTrackCount ?? 0,
-        urlCount: detail.urlCount ?? 0,
-        updatedAt,
-      }
-      localStorage.setItem(SNAPSHOT_STORAGE_KEY, JSON.stringify(payload))
-    } catch {
-      // Ignore storage quota or private-mode errors
+    const payload: PersistedCacheSummary = {
+      totalSize: detail.totalSize,
+      quotaBytes: detail.quotaBytes || DEFAULT_QUOTA_BYTES,
+      audioSize: detail.audioSize,
+      audioCount: detail.audioCount,
+      legacySize: detail.legacySize,
+      legacyCount: detail.legacyCount,
+      trackCount: detail.trackCount ?? detail.audioCount,
+      coverCount: detail.coverCount ?? 0,
+      lyricCount: detail.lyricCount ?? 0,
+      commentTrackCount: detail.commentTrackCount ?? 0,
+      urlCount: detail.urlCount ?? 0,
+      updatedAt,
     }
+    writeBrowserStorage('cache-summary', payload)
   }
-
-  let memoryDetail: Koda.ResourceCacheDetail | null = null
-  let memoryUpdatedAt: number | null = null
 </script>
 
 <script lang="ts">
@@ -97,10 +69,11 @@
   import { showSimpleConfirmModal } from '@/components/apis/dialog'
   import { clearPicCache } from '@/modules/player/store/playerRemoteAction'
 
-  const persistedInitial = memoryDetail ? null : loadPersistedSummary()
+  const memorySnapshot = trackDetailMemoryCache.get(MEMORY_DETAIL_CACHE_KEY) ?? null
+  const persistedInitial = memorySnapshot ? null : loadPersistedSummary()
 
   let detail = $state<Koda.ResourceCacheDetail>(
-    memoryDetail ??
+    memorySnapshot?.detail ??
       (persistedInitial
         ? {
             ...EMPTY_DETAIL,
@@ -109,9 +82,9 @@
           }
         : EMPTY_DETAIL)
   )
-  let hasSnapshot = $state(memoryDetail !== null || persistedInitial !== null)
-  let hasItemsLoaded = $state(memoryDetail !== null)
-  let lastUpdatedAt = $state<number | null>(memoryUpdatedAt ?? persistedInitial?.updatedAt ?? null)
+  let hasSnapshot = $state(memorySnapshot !== null || persistedInitial !== null)
+  let hasItemsLoaded = $state(memorySnapshot !== null)
+  let lastUpdatedAt = $state<number | null>(memorySnapshot?.updatedAt ?? persistedInitial?.updatedAt ?? null)
   let scanning = $state(false)
   let clearing = $state(false)
   let showList = $state(false)
@@ -219,8 +192,7 @@
       const next = await getResourceCacheDetail()
       const now = Date.now()
       detail = next
-      memoryDetail = next
-      memoryUpdatedAt = now
+      trackDetailMemoryCache.set(MEMORY_DETAIL_CACHE_KEY, { detail: next, updatedAt: now })
       lastUpdatedAt = now
       hasSnapshot = true
       hasItemsLoaded = true
@@ -255,8 +227,7 @@
         quotaBytes,
       }
       detail = emptyAfterClear
-      memoryDetail = emptyAfterClear
-      memoryUpdatedAt = now
+      trackDetailMemoryCache.set(MEMORY_DETAIL_CACHE_KEY, { detail: emptyAfterClear, updatedAt: now })
       lastUpdatedAt = now
       hasSnapshot = true
       hasItemsLoaded = true

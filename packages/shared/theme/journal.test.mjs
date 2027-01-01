@@ -95,8 +95,8 @@ test('built view-main and view-lyric HTML inline Koda Aurora Night + all skin to
     assert.ok(html.includes('data-skin=midnight_vinyl') || html.includes('data-skin="midnight_vinyl"'), `${rel} missing midnight_vinyl skin CSS`)
     assert.ok(html.includes('data-skin=ip_spongebob') || html.includes('data-skin="ip_spongebob"'), `${rel} missing ip_spongebob skin CSS`)
     assert.ok(html.includes('koda_aurora_night'), `${rel} missing koda_aurora_night default bootstrap id`)
-    assert.ok(html.includes('koda.skin-id'), `${rel} missing koda localStorage bootstrap key`)
-    assert.ok(html.includes('any-listen.skin-id'), `${rel} missing legacy localStorage migration fallback key`)
+    assert.ok(html.includes('koda:v1:skin-id'), `${rel} missing versioned koda:v1:skin-id localStorage bootstrap key`)
+    assert.ok(!html.includes('any-listen.skin-id'), `${rel} must not contain legacy any-listen.skin-id key`)
     assert.ok(html.includes('Content-Security-Policy'), `${rel} missing CSP header`)
     assert.ok(!html.includes('dom_style'), `${rel} should not dynamically inject dom_style theme overrides`)
   }

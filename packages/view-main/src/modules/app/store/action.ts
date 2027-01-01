@@ -1,6 +1,6 @@
 import { parseRequestKey } from '@/modules/resource/search/music/actions'
 import { buildQueryParams, getLocation, push } from '@/plugins/routes'
-import { getItem, LOCAL_STORE_KEYS, setItem } from '@/shared/localStore'
+import { MAX_RECENT_COMMANDS_ITEMS, readBrowserStorage, writeBrowserStorage } from '@/shared/storage/browserStorage'
 import { searchTypeMap } from '@/views/Online/Search/shared.svelte'
 import { getSourceId, urlParamKeyMap, type ViewType } from '@/views/Online/shared.svelte'
 
@@ -94,14 +94,10 @@ export {
 export { getLoginDevices, getAppInfo, getSetting, removeLoginDevice, sendInitedEvent, setSetting } from '@/shared/ipc/app'
 
 // name: i18n.t('command.run')
-let lastUsedCommands: string[]
-export const getLastUsedCommands = () => {
+let lastUsedCommands: string[] | undefined
+export const getLastUsedCommands = (): string[] => {
   if (lastUsedCommands) return lastUsedCommands
-  try {
-    lastUsedCommands = JSON.parse(getItem(LOCAL_STORE_KEYS.lastUsedCommands) || '[]') as string[]
-  } catch {
-    lastUsedCommands = []
-  }
+  lastUsedCommands = readBrowserStorage('recent-commands')
   return lastUsedCommands
 }
 export const setLastUsedCommand = (command: string) => {
@@ -111,9 +107,9 @@ export const setLastUsedCommand = (command: string) => {
     commands.splice(index, 1)
   }
   commands.unshift(command)
-  if (commands.length > 20) {
+  if (commands.length > MAX_RECENT_COMMANDS_ITEMS) {
     commands.pop()
   }
   lastUsedCommands = commands
-  setItem(LOCAL_STORE_KEYS.lastUsedCommands, JSON.stringify(commands))
+  writeBrowserStorage('recent-commands', commands)
 }

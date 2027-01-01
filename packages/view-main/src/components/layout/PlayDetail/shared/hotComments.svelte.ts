@@ -1,7 +1,8 @@
-import { musicComment } from '@/shared/ipc/resource'
-import { playerState } from '@/modules/player/store/state'
-import { playerEvent } from '@/modules/player/store/event'
 import { isShowPlayDetail } from '@/modules/playDetail/reactive.svelte'
+import { playerEvent } from '@/modules/player/store/event'
+import { playerState } from '@/modules/player/store/state'
+import { buildCacheKey, createClientResourceCache } from '@/shared/cache/clientResourceCache'
+import { musicComment } from '@/shared/ipc/resource'
 
 export interface TrackHotCommentsState {
   trackId: string
@@ -10,8 +11,16 @@ export interface TrackHotCommentsState {
   musicInfo: Koda.Music.MusicInfo | null
 }
 
-const memoryCache = new Map<string, Koda.Resource.MusicCommentItem[]>()
-const MAX_CACHE = 30
+const HOT_COMMENTS_MAX_ENTRIES = 30
+const HOT_COMMENTS_TTL_MS = 30 * 60_000
+
+const hotCommentsCache = createClientResourceCache<Koda.Resource.MusicCommentItem[]>({
+  name: 'playDetail:hotComments',
+  maxEntries: HOT_COMMENTS_MAX_ENTRIES,
+  ttlMs: HOT_COMMENTS_TTL_MS,
+  clearOnRelease: true,
+  clearOnExtChange: true,
+})
 
 const sanitizeComments = (items: Koda.Resource.MusicCommentItem[]): Koda.Resource.MusicCommentItem[] => {
   const seen = new Set<string>()
@@ -45,8 +54,8 @@ export const usePlayDetailHotComments = () => {
       state = { trackId: '', loading: false, comments: [], musicInfo: null }
       return
     }
-    const cacheKey = `all:${musicInfo.meta.source}:${musicInfo.meta.musicId || musicInfo.id}`
-    const cached = memoryCache.get(cacheKey)
+    const cacheKey = buildCacheKey(['all', musicInfo.meta.source, musicInfo.meta.musicId || musicInfo.id])
+    const cached = hotCommentsCache.get(cacheKey)
     if (cached) {
       state = { trackId: musicInfo.id, loading: false, comments: cached, musicInfo }
       return
@@ -55,21 +64,18 @@ export const usePlayDetailHotComments = () => {
     const seq = ++requestSeq
     state = { trackId: musicInfo.id, loading: true, comments: [], musicInfo }
     try {
-      const res = await musicComment({
-        extensionId: 'online-metadata',
-        source: 'all',
-        musicInfo,
-        type: 'hot',
-        page: 1,
-        limit: 50,
+      const list = await hotCommentsCache.getOrFetch(cacheKey, async () => {
+        const res = await musicComment({
+          extensionId: 'online-metadata',
+          source: 'all',
+          musicInfo,
+          type: 'hot',
+          page: 1,
+          limit: 50,
+        })
+        return sanitizeComments(res.list ?? [])
       })
       if (seq !== requestSeq) return
-      const list = sanitizeComments(res.list ?? [])
-      if (memoryCache.size >= MAX_CACHE) {
-        const firstKey = memoryCache.keys().next().value
-        if (firstKey) memoryCache.delete(firstKey)
-      }
-      memoryCache.set(cacheKey, list)
       state = { trackId: musicInfo.id, loading: false, comments: list, musicInfo }
     } catch {
       if (seq !== requestSeq) return

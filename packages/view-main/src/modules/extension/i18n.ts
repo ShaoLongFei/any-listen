@@ -1,30 +1,48 @@
 import SingleEvent from '@koda/web/SimpleSingleEvent'
 import { derived, writable } from 'svelte/store'
+
+import { buildCacheKey, createClientResourceCache } from '@/shared/cache/clientResourceCache'
+
 const $messages = writable<Record<string, string>>({})
 
+const EXT_I18N_MAX_ENTRIES = 500
+
+const i18nCache = createClientResourceCache<string>({
+  name: 'extension:i18n',
+  maxEntries: EXT_I18N_MAX_ENTRIES,
+  ttlMs: 0,
+  clearOnRelease: true,
+  clearOnLangChange: true,
+  clearOnExtChange: true,
+})
+
 export const extI18n = {
-  message: {} as unknown as Record<string, string>,
-  cache: new Map<string, string>(),
+  message: {} as Record<string, string>,
+  cache: i18nCache,
   setMessage(messages: Record<string, string>) {
     $messages.set(messages)
     this.message = messages
     this.cache.clear()
     extI18nMessageChangedEvent.emit()
   },
-  getMessage(extenstionId: string, transKey: string): string {
-    const cacheKey = `${extenstionId}_${transKey}`
-    let str = this.cache.get(cacheKey)
-    if (str != null) return str
-    if (transKey.startsWith('t(')) transKey = `{${transKey.substring(2, transKey.length - 1)}}`
-    str = transKey.replace(/{([\w-.]+)}/g, (_, k) => {
-      const key = `${extenstionId}.${k}`
+  getMessage(extensionId: string, transKey: string): string {
+    const cacheKey = buildCacheKey([extensionId, transKey])
+    const cached = this.cache.get(cacheKey)
+    if (cached !== undefined) return cached
+
+    let normalizedKey = transKey
+    if (normalizedKey.startsWith('t(') && normalizedKey.endsWith(')')) {
+      normalizedKey = `{${normalizedKey.substring(2, normalizedKey.length - 1)}}`
+    }
+    const str = normalizedKey.replace(/{([\w-.]+)}/g, (_, k: string) => {
+      const key = `${extensionId}.${k}`
       return this.message[key] ?? k
     })
     this.cache.set(cacheKey, str)
     return str
   },
-  t(extenstionId: string, key: string): string {
-    return this.getMessage(extenstionId, key)
+  t(extensionId: string, key: string): string {
+    return this.getMessage(extensionId, key)
   },
 }
 
@@ -37,6 +55,7 @@ const buildMessages = (extensions: Koda.Extension.Extension[]) => {
   }
   return messages
 }
+
 export const setMessages = (extensions: Koda.Extension.Extension[]) => {
   extI18n.setMessage(buildMessages(extensions))
 }

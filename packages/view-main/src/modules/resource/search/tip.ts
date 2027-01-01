@@ -2,50 +2,16 @@ import { extensionState } from '@/modules/extension/store/state'
 import { settingState } from '@/modules/setting/store/state'
 import { tipSearch as tipSearchRemote } from '@/shared/ipc/resource'
 
-const cache = {
-  keys: [] as string[],
-  lists: new Map<string, Promise<string[]>>(),
-}
-const buildSourceKey = (extId: string, source: string, keyword: string) => `${extId}.${source}.${keyword}`
+import { createTipSearchCacheController } from './tipCore'
 
-export const reset = (extId: string, source: string, keyword: string) => {
-  const sourceKey = buildSourceKey(extId, source, keyword)
-  let listInfo = cache.lists.get(sourceKey)
-  if (!listInfo) return
-  cache.lists.delete(sourceKey)
-}
-export const resetAll = () => {
-  cache.lists.clear()
+const controller = createTipSearchCacheController((params) => tipSearchRemote(params))
+
+export const reset = (extId: string, source: string, keyword: string): void => {
+  controller.reset(extId, source, keyword)
 }
 
-const getCachedListInfo = (extId: string, source: string, keyword: string): Promise<string[]> | null => {
-  const listInfo = cache.lists.get(buildSourceKey(extId, source, keyword))
-  return listInfo ?? null
-}
-const setCachedListInfo = (extId: string, source: string, keyword: string, promise: Promise<string[]>) => {
-  const sourceKey = buildSourceKey(extId, source, keyword)
-
-  cache.lists.set(
-    sourceKey,
-    promise
-      .then((res) => {
-        if (cache.keys.length > 20) {
-          const deleteKey = cache.keys.shift()!
-          cache.lists.delete(deleteKey)
-        }
-        return res
-      })
-      .catch((error) => {
-        cache.lists.delete(sourceKey)
-        const index = cache.keys.indexOf(sourceKey)
-        if (index !== -1) {
-          cache.keys.splice(index, 1)
-        }
-        console.log(error)
-        throw error
-      })
-  )
-  cache.keys.push(sourceKey)
+export const resetAll = (): void => {
+  controller.resetAll()
 }
 
 const getSource = () => {
@@ -57,18 +23,11 @@ const getSource = () => {
     list[0]
   )
 }
-export const getData = async (extensionId: string, source: string, keyword: string): Promise<string[]> => {
-  const cacheListInfo = getCachedListInfo(extensionId, source, keyword)
-  if (cacheListInfo) return cacheListInfo
 
-  const promise = tipSearchRemote({ extensionId, source, keyword }).then((result) => {
-    return result
-  })
-  setCachedListInfo(extensionId, source, keyword, promise)
-  return promise
-}
+export const getData = (extensionId: string, source: string, keyword: string): Promise<string[]> =>
+  controller.getData(extensionId, source, keyword)
 
-export const tipSearch = async (keyword: string) => {
+export const tipSearch = async (keyword: string): Promise<string[]> => {
   const source = getSource()
   if (!source) return []
   return getData(source.extensionId, source.id, keyword)

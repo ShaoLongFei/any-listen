@@ -1,5 +1,12 @@
-export const SEARCH_HISTORY_KEY = 'search_history'
-export const MAX_HISTORY = 10
+import {
+  BROWSER_STORAGE_KEYS,
+  MAX_SEARCH_HISTORY_ITEMS,
+  readBrowserStorage,
+  writeBrowserStorage,
+} from '../../../shared/storage/browserStorage'
+
+export const SEARCH_HISTORY_KEY = BROWSER_STORAGE_KEYS['search-history']
+export const MAX_HISTORY = MAX_SEARCH_HISTORY_ITEMS
 
 /** Return newest-first search history, excluding blank and command submissions. */
 export const nextHistory = (previous: readonly string[], submitted: string): string[] => {
@@ -8,24 +15,10 @@ export const nextHistory = (previous: readonly string[], submitted: string): str
   return [value, ...previous.filter((item) => item !== value)].slice(0, MAX_HISTORY)
 }
 
-export const readHistory = (): string[] => {
-  try {
-    const raw = globalThis.localStorage?.getItem(SEARCH_HISTORY_KEY)
-    if (!raw) return []
-    const parsed: unknown = JSON.parse(raw)
-    if (!Array.isArray(parsed)) return []
-    return parsed.filter((item): item is string => typeof item === 'string').slice(0, MAX_HISTORY)
-  } catch {
-    return []
-  }
-}
+export const readHistory = (): string[] => readBrowserStorage('search-history')
 
 export const writeHistory = (history: readonly string[]): void => {
-  try {
-    globalThis.localStorage?.setItem(SEARCH_HISTORY_KEY, JSON.stringify(history.slice(0, MAX_HISTORY)))
-  } catch {
-    // Storage can be disabled or unavailable; search remains usable.
-  }
+  writeBrowserStorage('search-history', [...history].slice(0, MAX_HISTORY))
 }
 
 export const removeHistoryItem = (history: readonly string[], value: string): string[] =>

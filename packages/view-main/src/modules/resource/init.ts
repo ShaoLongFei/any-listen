@@ -1,16 +1,31 @@
+import { onRelease } from '@/modules/app/shared'
+import { appEvent } from '@/modules/app/store/event'
+import { extensionEvent } from '@/modules/extension/store/event'
 import { settingEvent } from '@/modules/setting/store/event'
-
-import { resetAllSorts } from './songlist/sorts/actions'
-import { resetAllTags } from './songlist/tag/actions'
-
-const resetData = () => {
-  resetAllSorts()
-  resetAllTags()
-}
+import { cacheRegistry } from '@/shared/cache/clientResourceCache'
+import { purgeLegacyBrowserStorage } from '@/shared/storage/browserStorage'
 
 export const initResource = () => {
-  settingEvent.on('updated', (keys, setting) => {
+  purgeLegacyBrowserStorage()
+
+  settingEvent.on('updated', (keys) => {
     if (!keys.includes('common.langId')) return
-    resetData()
+    cacheRegistry.clearOnLangChange()
+  })
+
+  appEvent.on('localeChanged', () => {
+    cacheRegistry.clearOnLangChange()
+  })
+
+  extensionEvent.on('listChanged', () => {
+    cacheRegistry.clearOnExtChange()
+  })
+
+  extensionEvent.on('resourceListUpdated', () => {
+    cacheRegistry.clearOnExtChange()
+  })
+
+  onRelease(() => {
+    cacheRegistry.clearOnRelease()
   })
 }

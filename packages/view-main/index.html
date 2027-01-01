@@ -111,8 +111,7 @@
           document.documentElement.setAttribute('lang', formatLang(lang))
         }
         window.setLang()
-        const SKIN_STORAGE_KEY = 'koda.skin-id'
-        const LEGACY_SKIN_STORAGE_KEY = 'any-listen.skin-id'
+        const SKIN_STORAGE_KEY = 'koda:v1:skin-id'
         const SKIN_MAP = <%- skinBootstrapMap %>
         const DEFAULT_SKIN_ID = '<%- defaultSkinId %>'
         window.applySkin = (skinId) => {
@@ -148,14 +147,11 @@
         } catch {}
         if (!initialSkin) {
           try {
-            initialSkin = localStorage.getItem(SKIN_STORAGE_KEY)
-            if (!initialSkin) {
-              const legacySkin = localStorage.getItem(LEGACY_SKIN_STORAGE_KEY)
-              if (legacySkin) {
-                initialSkin = legacySkin
-                try {
-                  localStorage.setItem(SKIN_STORAGE_KEY, legacySkin)
-                } catch {}
+            const rawSkin = localStorage.getItem(SKIN_STORAGE_KEY)
+            if (rawSkin) {
+              const parsedSkin = JSON.parse(rawSkin)
+              if (typeof parsedSkin === 'string' && parsedSkin.trim()) {
+                initialSkin = parsedSkin.trim()
               }
             }
           } catch {}

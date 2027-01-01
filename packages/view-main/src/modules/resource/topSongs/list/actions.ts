@@ -1,50 +1,30 @@
+import { buildCacheKey, createClientResourceCache } from '@/shared/cache/clientResourceCache'
 import { topSongs } from '@/shared/ipc/resource'
 
-import { topSongsState } from './state'
+const TOP_SONGS_MAX_ENTRIES = 30
+const TOP_SONGS_TTL_MS = 60 * 60_000
 
-const CACHE_TIME = 60 * 60_000 * 6 // 6 hours
+const topSongsCache = createClientResourceCache<Koda.Resource.TopSongsItem[]>({
+  name: 'resource:topSongs:list',
+  maxEntries: TOP_SONGS_MAX_ENTRIES,
+  ttlMs: TOP_SONGS_TTL_MS,
+  clearOnRelease: true,
+  clearOnLangChange: true,
+  clearOnExtChange: true,
+})
 
-export const buildSourceKey = (extId: string, source: string) => `${extId}.${source}`
+const buildTopSongsKey = (extId: string, source: string): string => buildCacheKey([extId, source])
 
-export const resetTopSongs = (extId: string, source: string) => {
-  const sourceKey = buildSourceKey(extId, source)
-  let listInfo = topSongsState.lists.get(sourceKey)
-  if (!listInfo) return
-  topSongsState.lists.delete(sourceKey)
-}
-export const resetAllTopSongs = () => {
-  topSongsState.lists.clear()
-}
-
-const getCachedListInfo = (extId: string, source: string): Promise<Koda.Resource.TopSongsItem[]> | null => {
-  const listInfo = topSongsState.lists.get(buildSourceKey(extId, source))
-  if (listInfo && performance.now() - listInfo.cacheTime < CACHE_TIME) {
-    return listInfo.requestPromise ?? null
-  }
-  return null
-}
-const setCachedListInfo = (extId: string, source: string, promise: Promise<Koda.Resource.TopSongsItem[]>) => {
-  const sourceKey = buildSourceKey(extId, source)
-
-  topSongsState.lists.set(sourceKey, {
-    requestPromise: promise.catch((error) => {
-      topSongsState.lists.delete(sourceKey)
-      console.log(error)
-      throw error
-    }),
-    cacheTime: performance.now(),
-  })
+export const resetTopSongs = (extId: string, source: string): void => {
+  topSongsCache.delete(buildTopSongsKey(extId, source))
 }
 
-export const getData = async (extensionId: string, source: string): Promise<Koda.Resource.TopSongsItem[]> => {
-  console.log(extensionId, source)
-  const cacheListInfo = getCachedListInfo(extensionId, source)
-  if (cacheListInfo) return cacheListInfo
+export const resetAllTopSongs = (): void => {
+  topSongsCache.clear()
+}
 
-  const promise = topSongs({ extensionId, source }).then((result) => {
-    console.log(result)
-    return result
-  })
-  setCachedListInfo(extensionId, source, promise)
-  return promise
+export const getData = (extensionId: string, source: string): Promise<Koda.Resource.TopSongsItem[]> => {
+  return topSongsCache.getOrFetch(buildTopSongsKey(extensionId, source), () =>
+    topSongs({ extensionId, source })
+  )
 }

@@ -1,127 +1,45 @@
 import { deduplicationList } from '@koda/common/tools'
 
+import { createDetailCacheController } from '@/modules/resource/detailCacheCore'
 import { songlistDetail } from '@/shared/ipc/resource'
 
-import { musicState } from './state'
+const DEFAULT_DETAIL_PAGE_LIMIT = 10000
 
-const CACHE_TIME = 60 * 60_000 * 6 // 6 hours
-
-interface CachedDetailPage {
-  promise: Promise<Koda.IPCResource.SonglistDetailResult>
-  total: number
-  info: Koda.Resource.SongListDetailInfo | null
-  cacheTime: number
-}
-const pageCache = new Map<string, CachedDetailPage>()
-
-export const resetPreviewCache = () => {
-  pageCache.clear()
-}
-
-const buildSourceKey = (extId: string, source: string) => `${extId}.${source}`
-const buildSearchKey = (extId: string, source: string, limit: number, id: string) => {
-  return `${extId}.${source}.${limit}.${id}`
-}
-const buildRequestKey = (extId: string, source: string, page: number, limit: number, id: string) => {
-  return `${extId}.${source}.${page}.${limit}.${id}`
-}
-
-export const resetListInfo = (extId: string, source: string) => {
-  const prefix = `${extId}.${source}.`
-  for (const key of pageCache.keys()) {
-    if (key.startsWith(prefix)) pageCache.delete(key)
-  }
-  let listInfo = musicState.lists.get(buildSourceKey(extId, source))
-  if (!listInfo) return
-  listInfo.requestPromise = undefined
-  listInfo.page = 0
-  listInfo.total = 0
-  listInfo.searchKey = null
-  listInfo.requestKey = null
-  listInfo.info = null
-  listInfo.cacheTime = 0
-}
-export const resetAllListInfo = () => {
-  pageCache.clear()
-  musicState.lists.forEach((listInfo) => {
-    listInfo.requestPromise = undefined
-    listInfo.page = 0
-    listInfo.total = 0
-    listInfo.searchKey = null
-    listInfo.requestKey = null
-    listInfo.info = null
-    listInfo.cacheTime = 0
-  })
-}
-
-const getCachedListInfo = (
-  extId: string,
-  source: string,
-  page: number,
-  limit: number,
-  id: string
-): [Promise<Koda.IPCResource.SonglistDetailResult> | null, number, Koda.Resource.SongListDetailInfo | null] | null => {
-  const listInfo = musicState.lists.get(buildSourceKey(extId, source))
-  if (listInfo && performance.now() - listInfo.cacheTime < CACHE_TIME) {
-    if (listInfo.requestKey == buildRequestKey(extId, source, page, limit, id)) {
-      return [listInfo.requestPromise!, listInfo.total, listInfo.info]
-    }
-    if (listInfo.searchKey == buildSearchKey(extId, source, limit, id)) {
-      return [null, listInfo.total, listInfo.info]
-    }
-  }
-  return null
-}
-const setCachedListInfo = (
-  extId: string,
-  source: string,
-  page: number,
-  limit: number,
-  text: string,
-  promise: Promise<Koda.IPCResource.SonglistDetailResult>
-) => {
-  const sourceKey = buildSourceKey(extId, source)
-  const searchKey = buildSearchKey(extId, source, limit, text)
-  const requestKey = buildRequestKey(extId, source, page, limit, text)
-  let listInfo = musicState.lists.get(sourceKey)
-  if (!listInfo) {
-    listInfo = {
-      page: 0,
-      total: 0,
+const controller = createDetailCacheController<
+  Koda.Music.MusicInfoOnline,
+  Koda.Resource.SongListDetailInfo,
+  Koda.IPCResource.SonglistDetailResult
+>({
+  namespace: 'resource:songlist',
+  defaultFullPageLimit: DEFAULT_DETAIL_PAGE_LIMIT,
+  defaultPreviewLimit: 30,
+  fetchDetail: ({ extensionId, source, id, page, limit }) =>
+    songlistDetail({
+      extensionId,
+      source,
+      id,
+      page,
       limit,
-      searchKey: null,
-      requestKey: null,
-      requestPromise: undefined,
-      info: null,
-      cacheTime: performance.now(),
-    }
-    musicState.lists.set(sourceKey, listInfo)
-  }
-  listInfo.searchKey = searchKey
-  listInfo.requestKey = requestKey
-  listInfo.requestPromise = promise
-    .then((result) => {
-      const listInfo = musicState.lists.get(sourceKey)
-      if (listInfo?.requestKey === requestKey) {
-        listInfo.page = page
-        listInfo.limit = limit
-        listInfo.total = result.total
-        listInfo.info = result.info
-        listInfo.cacheTime = performance.now()
-      }
-      return result
-    })
-    .catch((error) => {
-      const listInfo = musicState.lists.get(sourceKey)
-      if (listInfo?.requestKey === requestKey) {
-        listInfo.requestPromise = undefined
-        listInfo.page = 0
-        listInfo.total = 0
-        listInfo.cacheTime = 0
-      }
-      console.log(error)
-      throw error
-    })
+    }),
+  createEmptyResult: (page, limit) => ({
+    list: [],
+    total: 0,
+    info: { name: '' },
+    limit,
+    page,
+  }),
+})
+
+export const resetPreviewCache = (): void => {
+  controller.resetPreviewCache()
+}
+
+export const resetListInfo = (extId: string, source: string): void => {
+  controller.resetListInfo(extId, source)
+}
+
+export const resetAllListInfo = (): void => {
+  controller.resetAllListInfo()
 }
 
 export const detail = (
@@ -134,86 +52,21 @@ export const detail = (
   promise: Promise<Koda.IPCResource.SonglistDetailResult>
   total: number
   info: Koda.Resource.SongListDetailInfo | null
-} => {
-  console.log(extensionId, source, id, page, limit)
-  if (!id.trim().length) {
-    return {
-      promise: Promise.resolve({
-        list: [],
-        total: 0,
-        info: {
-          name: '',
-        },
-        limit,
-        page,
-      }),
-      total: 0,
-      info: null,
-    }
-  }
-  const requestKey = buildRequestKey(extensionId, source, page, limit, id)
-  const cachedPage = pageCache.get(requestKey)
-  if (cachedPage && performance.now() - cachedPage.cacheTime < CACHE_TIME) {
-    return {
-      promise: cachedPage.promise,
-      total: cachedPage.total,
-      info: cachedPage.info,
-    }
-  }
-  const cacheListInfo = getCachedListInfo(extensionId, source, page, limit, id)
-  if (cacheListInfo?.[0]) {
-    return {
-      promise: cacheListInfo[0],
-      total: cacheListInfo[1],
-      info: cacheListInfo[2],
-    }
-  }
-  const promise = songlistDetail({
-    extensionId,
-    source,
-    id,
-    limit,
-    page,
-  })
-    .then((result) => {
-      const cached = pageCache.get(requestKey)
-      if (cached) {
-        cached.total = result.total
-        cached.info = result.info
-        cached.cacheTime = performance.now()
-      }
-      console.log(result)
-      return result
-    })
-    .catch((err) => {
-      pageCache.delete(requestKey)
-      throw err
-    })
-  pageCache.set(requestKey, { promise, total: cacheListInfo?.[1] ?? 0, info: cacheListInfo?.[2] ?? null, cacheTime: performance.now() })
-  setCachedListInfo(extensionId, source, page, limit, id, promise)
-  return {
-    promise,
-    total: cacheListInfo?.[1] ?? 0,
-    info: cacheListInfo?.[2] ?? null,
-  }
-}
+} => controller.detail(extensionId, source, id, '', page, limit)
 
 export const previewSonglist = (
   extensionId: string,
   source: string,
   id: string,
-  limit = 10000
-): Promise<Koda.Music.MusicInfoOnline[]> => {
-  if (!id.trim()) return Promise.resolve([])
-  return detail(extensionId, source, id, 1, 10000).promise.then((res) => res.list.slice(0, limit))
-}
+  limit = 30
+): Promise<Koda.Music.MusicInfoOnline[]> => controller.preview(extensionId, source, id, limit)
 
 export const songlistDetailAll = async (
   extensionId: string,
   source: string,
   id: string
 ): Promise<Koda.Music.MusicInfoOnline[]> => {
-  let limit = 10000
+  let limit = DEFAULT_DETAIL_PAGE_LIMIT
   const loadData = async (page: number): Promise<Koda.IPCResource.SonglistDetailResult> => {
     return songlistDetail({
       extensionId,
@@ -221,9 +74,6 @@ export const songlistDetailAll = async (
       id,
       limit,
       page,
-    }).then((result) => {
-      console.log(result)
-      return result
     })
   }
 

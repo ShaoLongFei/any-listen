@@ -53,6 +53,9 @@ export const tsxTests = [
   'packages/view-main/src/modules/theme/skinStorage.test.ts',
   'packages/view-main/src/modules/player/store/playlistLoader.test.ts',
   'packages/view-main/src/modules/player/store/queueNavigation.test.mjs',
+  'packages/view-main/src/modules/resource/search/history.test.mjs',
+  'packages/view-main/src/shared/cache/clientResourceCache.test.ts',
+  'packages/view-main/src/shared/storage/browserStorage.test.ts',
 ]
 
 export const nodeTests = [
@@ -81,7 +84,6 @@ export const nodeTests = [
   'packages/view-main/src/modules/player/store/playbackFsm.test.mjs',
   'packages/view-main/src/modules/player/store/successors.test.mjs',
   'packages/view-main/src/modules/player/trace.test.mjs',
-  'packages/view-main/src/modules/resource/search/history.test.mjs',
   'packages/view-main/src/plugins/player/crossfade.test.mjs',
   'packages/view-main/src/plugins/player/jamesdsp/jamesdsp.test.mjs',
   'packages/view-main/src/views/Online/catalog-route.test.mjs',

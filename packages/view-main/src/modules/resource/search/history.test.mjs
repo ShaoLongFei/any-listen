@@ -1,6 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { clearHistory, nextHistory, readHistory, removeHistoryItem, writeHistory } from './history.ts'
+import { clearHistory, nextHistory, readHistory, removeHistoryItem, SEARCH_HISTORY_KEY, writeHistory } from './history.ts'
+
+test('uses versioned koda:v1:search-history key', () => {
+  assert.equal(SEARCH_HISTORY_KEY, 'koda:v1:search-history')
+})
 
 test('nextHistory promotes duplicates and limits ten entries', () => {
   assert.deepEqual(nextHistory(['甲', '乙'], ' 乙 '), ['乙', '甲'])
@@ -22,12 +26,27 @@ test('readHistory handles malformed JSON and non-arrays', () => {
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: original })
 })
 
-test('read and write history tolerate storage rejection', () => {
+test('read and write history round-trip through versioned storage key and tolerate rejection', () => {
   const original = globalThis.localStorage
-  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
-    getItem: () => { throw new Error('denied') },
-    setItem: () => { throw new Error('denied') },
-  } })
+  const store = new Map()
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (k) => store.get(k) ?? null,
+      setItem: (k, v) => { store.set(k, v) },
+    },
+  })
+  writeHistory(['甲', '乙'])
+  assert.equal(store.has('koda:v1:search-history'), true)
+  assert.deepEqual(readHistory(), ['甲', '乙'])
+
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: () => { throw new Error('denied') },
+      setItem: () => { throw new Error('denied') },
+    },
+  })
   assert.deepEqual(readHistory(), [])
   assert.doesNotThrow(() => writeHistory(['甲']))
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: original })
