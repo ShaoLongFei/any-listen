@@ -2,6 +2,7 @@
   import { progress } from '@/modules/player/reactive.svelte'
   import { onActivePlayProgressTransition } from '@/modules/player/shared'
   import { playerState } from '@/modules/player/store/state'
+  import { getBufferedFraction } from '@/plugins/player'
   import { actions } from '@/shared/actions'
   import { t } from '@/plugins/i18n'
   import { onMount } from 'svelte'
@@ -14,8 +15,14 @@
   let dragging = $state(false)
   let isActiveTransition = $state(false)
   let dragProgress = $state(0)
+  let bufferedProgress = $state(0)
 
   let displayProgress = $derived(dragging ? dragProgress : ($progress.progress || 0))
+
+  $effect(() => {
+    void $progress.progress
+    bufferedProgress = getBufferedFraction()
+  })
 
   const handleDown = (clientX: number, offsetX: number) => {
     msEvent.isMsDown = true
@@ -31,6 +38,11 @@
   }
   const handleMsUp = () => {
     if (msEvent.isMsDown) setProgress(dragProgress * playerState.progress.maxPlayTime)
+    msEvent.isMsDown = false
+    dragging = false
+  }
+  const handleCancelDrag = () => {
+    if (!msEvent.isMsDown && !dragging) return
     msEvent.isMsDown = false
     dragging = false
   }
@@ -75,19 +87,23 @@
       case 'ArrowLeft':
       case 'ArrowDown':
         event.preventDefault()
+        event.stopPropagation()
         setProgress(Math.max(0, curTime - 5))
         break
       case 'ArrowRight':
       case 'ArrowUp':
         event.preventDefault()
+        event.stopPropagation()
         setProgress(Math.min(maxTime, curTime + 5))
         break
       case 'Home':
         event.preventDefault()
+        event.stopPropagation()
         setProgress(0)
         break
       case 'End':
         event.preventDefault()
+        event.stopPropagation()
         setProgress(maxTime)
         break
     }
@@ -102,6 +118,8 @@
     document.addEventListener('touchmove', handleTouchMove, { passive: false })
     document.addEventListener('mouseup', handleMsUp)
     document.addEventListener('touchend', handleMsUp)
+    document.addEventListener('touchcancel', handleCancelDrag)
+    window.addEventListener('blur', handleCancelDrag)
     const unsub = onActivePlayProgressTransition(() => {
       isActiveTransition = true
     })
@@ -110,6 +128,8 @@
       document.removeEventListener('touchmove', handleTouchMove)
       document.removeEventListener('mouseup', handleMsUp)
       document.removeEventListener('touchend', handleMsUp)
+      document.removeEventListener('touchcancel', handleCancelDrag)
+      window.removeEventListener('blur', handleCancelDrag)
       unsub()
     }
   })
@@ -121,6 +141,10 @@
 
 <div class="progress-wrap" class:dragging>
   <div class="progress">
+    <div
+      class="progress-bar progress-bar-buffered"
+      style={`transform: scaleX(${bufferedProgress})`}
+    ></div>
     <div
       class="progress-bar progress-bar2"
       class:bar-transition={isActiveTransition && !dragging}
@@ -190,6 +214,12 @@
     position: absolute;
     inset: 0;
     transform-origin: 0 50%;
+  }
+
+  .progress-bar-buffered {
+    background: color-mix(in srgb, var(--journal-accent) 26%, transparent);
+    pointer-events: none;
+    will-change: transform;
   }
 
   .progress-bar2 {

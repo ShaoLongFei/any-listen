@@ -14,17 +14,30 @@ const awlrcTimeRxp = /<\d+,\d+>/g
 
 const timeoutTools = new TimeoutTools()
 
-const t_rxp_1 = /^0+(\d+)/
-const t_rxp_2 = /:0+(\d+)/g
-const t_rxp_3 = /\.0+(\d+)/
-const formatTimeLabel = (label) => {
-  return label.replace(t_rxp_1, '$1').replace(t_rxp_2, ':$1').replace(t_rxp_3, '.$1')
+const parseTimeToMs = (timeStr) => {
+  const clean = timeStr.trim()
+  const parts = clean.split(':')
+  if (parts.length > 3 || parts.length < 2) return null
+  while (parts.length < 3) parts.unshift('0')
+  const [hStr, mStr, secPart] = parts
+  const [sStr, fracRaw = ''] = secPart.split('.')
+  const h = parseInt(hStr, 10)
+  const m = parseInt(mStr, 10)
+  const s = parseInt(sStr, 10)
+  if (Number.isNaN(h) || Number.isNaN(m) || Number.isNaN(s)) return null
+  let ms = 0
+  if (fracRaw.length === 1) ms = parseInt(fracRaw, 10) * 100
+  else if (fracRaw.length === 2) ms = parseInt(fracRaw, 10) * 10
+  else if (fracRaw.length >= 3) ms = parseInt(fracRaw.slice(0, 3), 10)
+  if (Number.isNaN(ms)) ms = 0
+  return h * 3600000 + m * 60000 + s * 1000 + ms
 }
 
-const parseExtendedLyric = (lrcLinesMap, extendedLyric) => {
+const parseExtendedLyric = (sortedLines, linesByMs, extendedLyric) => {
   const extendedLines = extendedLyric.split(/\r\n|\n|\r/)
   for (let i = 0; i < extendedLines.length; i++) {
     const line = extendedLines[i].trim()
+    timeFieldExp.lastIndex = 0
     let result = timeFieldExp.exec(line)
     if (result) {
       const timeField = result[0]
@@ -34,8 +47,30 @@ const parseExtendedLyric = (lrcLinesMap, extendedLyric) => {
         const times = timeField.match(timeExp)
         if (times == null) continue
         for (let time of times) {
-          const timeStr = formatTimeLabel(time)
-          const targetLine = lrcLinesMap[timeStr]
+          const ms = parseTimeToMs(time)
+          if (ms == null) continue
+          let targetLine = linesByMs.get(ms)
+          if (!targetLine && sortedLines.length) {
+            // Binary search nearest line within ±80ms tolerance for precision skew (e.g. 2-digit cs vs 3-digit ms)
+            let lo = 0
+            let hi = sortedLines.length - 1
+            while (lo < hi) {
+              const mid = (lo + hi) >> 1
+              if (sortedLines[mid].time < ms) lo = mid + 1
+              else hi = mid
+            }
+            let best = null
+            let bestDist = 81
+            for (const idx of [lo - 1, lo, lo + 1]) {
+              if (idx < 0 || idx >= sortedLines.length) continue
+              const d = Math.abs(sortedLines[idx].time - ms)
+              if (d < bestDist) {
+                bestDist = d
+                best = sortedLines[idx]
+              }
+            }
+            targetLine = best
+          }
           if (targetLine) targetLine.extendedLyrics.push(text)
         }
       }
@@ -84,11 +119,11 @@ export default class LinePlayer {
 
   _initLines() {
     this.lines = []
-    const isMsTime = msTimeRxp.test(this.lyric)
     const lines = this.lyric.split(/\r\n|\r|\n/)
-    const linesMap = {}
+    const linesByMs = new Map()
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i].trim()
+      timeFieldExp.lastIndex = 0
       let result = timeFieldExp.exec(line)
       if (result) {
         const timeField = result[0]
@@ -98,40 +133,28 @@ export default class LinePlayer {
           const times = timeField.match(timeExp)
           if (times == null) continue
           for (let time of times) {
-            const timeStr = formatTimeLabel(time)
-            if (linesMap[timeStr]) {
-              linesMap[timeStr].extendedLyrics.push(text)
+            const ms = parseTimeToMs(time)
+            if (ms == null) continue
+            const existing = linesByMs.get(ms)
+            if (existing) {
+              existing.extendedLyrics.push(text)
               continue
             }
-            const timeArr = timeStr.split(':')
-            if (timeArr.length > 3) continue
-            else if (timeArr.length < 3) for (let i = 3 - timeArr.length; i--;) timeArr.unshift('0')
-            if (timeArr[2].indexOf('.') > -1) timeArr.splice(2, 1, ...timeArr[2].split('.'))
-            let msTime = timeArr[3] || '0'
-            if (!isMsTime) {
-              if (msTime.length == 1) msTime = `0${msTime}`
-              msTime = `${msTime}0`
-            }
-
-            linesMap[timeStr] = {
-              time:
-                parseInt(timeArr[0]) * 60 * 60 * 1000 +
-                parseInt(timeArr[1]) * 60 * 1000 +
-                parseInt(timeArr[2]) * 1000 +
-                parseInt(msTime),
+            linesByMs.set(ms, {
+              time: ms,
               text,
               extendedLyrics: [],
-            }
+            })
           }
         }
       }
     }
 
-    for (const lrc of this.extendedLyrics) parseExtendedLyric(linesMap, lrc)
-    this.lines = Object.values(linesMap)
+    this.lines = Array.from(linesByMs.values())
     this.lines.sort((a, b) => {
       return a.time - b.time
     })
+    for (const lrc of this.extendedLyrics) parseExtendedLyric(this.lines, linesByMs, lrc)
     this.maxLine = this.lines.length - 1
   }
 
@@ -227,7 +250,7 @@ export default class LinePlayer {
     this._startTime = curTime
 
     const currentTime = this._currentTime()
-    this.curLineNum = this._findCurLineNum(currentTime) - 1
+    this.curLineNum = this._findCurLineNum(currentTime)
 
     this.onPlay(this.curLineNum, this.lines[this.curLineNum]?.text ?? '', currentTime)
   }

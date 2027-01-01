@@ -1,6 +1,6 @@
 import { settingState } from '@/modules/setting/store/state'
 import { i18n } from '@/plugins/i18n'
-import { clearPrewarm, isEmpty, setPause, setPlay, setResource, setStop } from '@/plugins/player'
+import { clearPrewarm, isEmpty, setAutoplayBlockedHandler, setPause, setPlay, setResource, setStop } from '@/plugins/player'
 
 import { peekPrewarmedUrl } from '../init/preloadNextMusic'
 import { beginTrace, isCurrentTrace, markTrace, resetTrace } from '../trace'
@@ -59,8 +59,11 @@ export function createPlaybackDriver() {
   let state: PlaybackFsmState = createInitialPlaybackFsmState()
   const timers = createTimerRegistry()
   let skipNextHandler: SkipNextHandler | null = null
+  let offlineRecoveryTrackId: string | null = null
 
-  const isAutoSkipOnError = () => Boolean(settingState.setting['player.autoSkipOnError'])
+  const isOnline = () => (typeof navigator === 'undefined' ? true : navigator.onLine !== false)
+
+  const isAutoSkipOnError = () => Boolean(settingState.setting['player.autoSkipOnError']) && isOnline()
 
   const isStaleResolve = (trackId: string, traceId: string) =>
     !isCurrentTrace(traceId) ||
@@ -196,11 +199,48 @@ export function createPlaybackDriver() {
   }
 
   const dispatch = (event: PlaybackFsmEvent) => {
-    const result = transitionPlaybackFsm(state, event)
+    if (event.type === 'USER_PAUSE' || event.type === 'USER_STOP' || event.type === 'TRACK_CHANGED') {
+      offlineRecoveryTrackId = null
+    }
+    let effectiveEvent = event
+    if ((event.type === 'AUDIO_ERROR' || event.type === 'RESOLVE_FAILED') && !isOnline()) {
+      offlineRecoveryTrackId = state.trackId
+      effectiveEvent = { ...event, autoSkipOnError: false }
+    }
+    const result = transitionPlaybackFsm(state, effectiveEvent)
     state = result.state
     for (const effect of result.effects) {
       applyEffect(effect)
     }
+    if (offlineRecoveryTrackId && (event.type === 'AUDIO_ERROR' || event.type === 'RESOLVE_FAILED') && !isOnline()) {
+      commit.setStatusText('网络已断开，恢复后将自动续播')
+    }
+  }
+
+  setAutoplayBlockedHandler(() => {
+    if (state.intentPlaying) {
+      dispatch({ type: 'USER_PAUSE' })
+    }
+  })
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('online', () => {
+      if (!offlineRecoveryTrackId) return
+      const playMusicInfo = playerState.playMusicInfo
+      const targetId = offlineRecoveryTrackId
+      offlineRecoveryTrackId = null
+      if (!playMusicInfo || playMusicInfo.musicInfo.id !== targetId) return
+      if (!state.intentPlaying && state.phase !== 'error_cooldown') return
+      const traceId = beginTrace()
+      dispatch({
+        type: 'RESOLVE_REQUEST',
+        trackId: playMusicInfo.musicInfo.id,
+        traceId,
+        prewarmedUrl: null,
+        autoSkipOnError: isAutoSkipOnError(),
+        isRefresh: true,
+      })
+    })
   }
 
   const startTrackPlayback = (musicInfo: Koda.Music.MusicInfo) => {

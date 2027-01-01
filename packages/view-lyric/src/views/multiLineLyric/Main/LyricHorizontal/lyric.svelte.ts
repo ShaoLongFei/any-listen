@@ -177,7 +177,8 @@ export default (onMsDown: (isDown: boolean) => void) => {
     }
 
     const handleWheel = (event: WheelEvent) => {
-      console.log(event.deltaY)
+      event.preventDefault()
+      isStopScroll = true
       if (cancelScrollFn) {
         cancelScrollFn()
         cancelScrollFn = null

@@ -14,19 +14,21 @@ export const registerKeyEvent = () => {
     // console.log(key, eventKey, type, event, keys)
     keyboardEvent.emitAnyKey(kevent)
     if (hotkeyState.isEditingHotKey || (inputing && type == 'down')) return
-    // console.log(hotkeyState.isEditingHotKey, isEditing)
+    const matchesLocalHotkey = Boolean(
+      event &&
+        hotkeyState.config.local.enable &&
+        hotkeyState.config.local.keys[key] &&
+        (key != 'escape' || !(event.target as HTMLElement).classList.contains('ignore-esc'))
+    )
+    // Call preventDefault() synchronously before microtasks so Space/Arrow keys never scroll or click focused controls.
+    if (matchesLocalHotkey && type === 'down' && event) {
+      event.preventDefault()
+    }
     void keyboardEvent.emit(key, kevent).then((stopped) => {
       if (stopped) return
       void keyboardEvent.emit(`${key}_${type}`, kevent).then((stopped) => {
         if (stopped) return
-        if (
-          event &&
-          hotkeyState.config.local.enable &&
-          hotkeyState.config.local.keys[key] &&
-          (key != 'escape' || !(event.target as HTMLElement).classList.contains('ignore-esc'))
-        ) {
-          // console.log(key, eventKey, type, keys, isEditing)
-          event.preventDefault()
+        if (matchesLocalHotkey) {
           if (type == 'up') return
 
           void executeCommand(hotkeyState.config.local.keys[key])

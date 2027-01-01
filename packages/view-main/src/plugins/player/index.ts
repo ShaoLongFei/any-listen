@@ -40,7 +40,9 @@ let decks: [HTMLAudioElement, HTMLAudioElement] | null = null
 let activeIdx: 0 | 1 = 0
 let audioContext: ChromeAudioContext | null = null
 let mediaSources: [MediaElementAudioSourceNode, MediaElementAudioSourceNode] | null = null
+let deckGains: [GainNode, GainNode] | null = null
 let analyser: AnalyserNode | null = null
+let onAutoplayBlockedCb: (() => void) | null = null
 let desiredVolume = 1
 let desiredMuted = false
 let desiredRate = 1
@@ -58,23 +60,74 @@ let crossfadeState: {
 } | null = null
 const activeAudio = (): HTMLAudioElement | null => decks?.[activeIdx] ?? null
 const standbyAudio = (): HTMLAudioElement | null => decks?.[activeIdx === 0 ? 1 : 0] ?? null
+const standbyIdx = (): 0 | 1 => (activeIdx === 0 ? 1 : 0)
+
+export const setAutoplayBlockedHandler = (cb: (() => void) | null) => {
+  onAutoplayBlockedCb = cb
+}
+
+const applyDeckGainLevels = (activeLevel: number, standbyLevel: number) => {
+  const active = activeAudio()
+  const standby = standbyAudio()
+  if (deckGains && gainNode) {
+    // Keep <audio>.volume at 1.0 upstream of MediaElementAudioSourceNode so the
+    // LUFS loudness meter always sees true track level independent of the volume slider.
+    if (active && active.volume !== 1) active.volume = 1
+    if (standby && standby.volume !== 1) standby.volume = 1
+    deckGains[activeIdx].gain.value = activeLevel
+    deckGains[standbyIdx()].gain.value = standbyLevel
+    gainNode.gain.value = desiredVolume
+    return
+  }
+  if (active) active.volume = Math.max(0, Math.min(1, activeLevel * desiredVolume))
+  if (standby) standby.volume = Math.max(0, Math.min(1, standbyLevel * desiredVolume))
+}
+
+const handlePlayPromise = (p: Promise<void> | undefined, el: HTMLAudioElement) => {
+  if (!p) return
+  void p.catch((err: unknown) => {
+    const name = (err as { name?: string } | null)?.name ?? ''
+    if (name === 'AbortError') return
+    if (name === 'NotAllowedError') {
+      if (el === activeAudio()) onAutoplayBlockedCb?.()
+      return
+    }
+    console.warn('Audio play() rejected:', err)
+  })
+}
 
 export const isCrossfading = () => crossfadeState !== null
+
+/**
+ * When the outgoing deck fires `ended` slightly before the crossfade timer hits 1.0,
+ * snap the incoming deck to full level and mark `completing = true` so the upcoming
+ * `AUDIO_ENDED -> SKIP_NEXT -> setResource(nextUrl)` hands off seamlessly instead of
+ * aborting and restarting the incoming track from 0:00.
+ */
+export const completeCrossfadeIfActive = (): boolean => {
+  if (!crossfadeState) return false
+  if (crossfadeState.rafId != null) cancelAnimationFrame(crossfadeState.rafId)
+  crossfadeState.rafId = null
+  if (crossfadeState.timerId != null) clearInterval(crossfadeState.timerId)
+  crossfadeState.timerId = null
+  crossfadeState.completing = true
+  applyDeckGainLevels(0, 1)
+  return true
+}
 
 export const cancelCrossfade = (resetStandby = true) => {
   if (!crossfadeState) return
   if (crossfadeState.rafId != null) cancelAnimationFrame(crossfadeState.rafId)
   if (crossfadeState.timerId != null) clearInterval(crossfadeState.timerId)
   crossfadeState = null
-  const active = activeAudio()
-  if (active) active.volume = desiredVolume
+  applyDeckGainLevels(1, 0)
   const standby = standbyAudio()
   if (resetStandby) {
     clearDeck(standby)
   } else if (standby) {
     standby.pause()
     standby.muted = true
-    standby.volume = 0
+    if (!deckGains) standby.volume = 0
     try {
       if (standby.currentTime > 0) standby.currentTime = 0
     } catch {}
@@ -191,12 +244,15 @@ const setupDeck = (el: HTMLAudioElement) => {
 }
 
 const syncAudioProps = (el: HTMLAudioElement) => {
-  el.volume = desiredVolume
+  el.volume = deckGains && gainNode ? 1 : desiredVolume
   el.muted = desiredMuted
   el.defaultPlaybackRate = desiredRate
   el.playbackRate = desiredRate
   el.preservesPitch = desiredPreservesPitch
   el.loop = desiredLoop
+  if (gainNode) {
+    gainNode.gain.value = desiredVolume
+  }
   if (desiredSinkId && !gainNode && 'setSinkId' in el) {
     void (el as HTMLAudioElement & { setSinkId?: (id: string) => Promise<void> }).setSinkId?.(desiredSinkId).catch(() => {})
   }
@@ -215,6 +271,9 @@ export const releasePlayer = async () => {
   setStop()
   decks = null
   mediaSources = null
+  deckGains?.[0].disconnect()
+  deckGains?.[1].disconnect()
+  deckGains = null
 
   await audioContext!.close().catch(() => {})
   // eslint-disable-next-line require-atomic-updates
@@ -313,17 +372,25 @@ const initAdvancedAudioFeatures = () => {
 
   initAnalyser()
   initGain()
+  gainNode!.gain.value = desiredVolume
   loudnessStage = createWebAudioLoudnessStage(audioContext!, {
     enabled: desiredLoudnessNormalization,
     targetLufs: desiredLoudnessTargetLufs,
   })
-  // source -> analyser -> [pitchShifter] -> [jamesDspNode] -> [loudnessNormalizer + limiter] -> gain
+  // source -> deckGain -> analyser -> [pitchShifter] -> [jamesDspNode] -> [loudnessNormalizer + limiter] -> gain (user volume)
   mediaSources = [
     audioContext!.createMediaElementSource(decks[0]),
     audioContext!.createMediaElementSource(decks[1]),
   ]
-  mediaSources[0].connect(analyser!)
-  mediaSources[1].connect(analyser!)
+  deckGains = [audioContext!.createGain(), audioContext!.createGain()]
+  deckGains[activeIdx].gain.value = 1
+  deckGains[standbyIdx()].gain.value = crossfadeState ? 1 : 0
+  decks[0].volume = 1
+  decks[1].volume = 1
+  mediaSources[0].connect(deckGains[0])
+  mediaSources[1].connect(deckGains[1])
+  deckGains[0].connect(analyser!)
+  deckGains[1].connect(analyser!)
   rewireEffectChain()
   if (!connectAudioOutput()) {
     gainNode!.connect(audioContext!.destination)
@@ -708,14 +775,20 @@ export const startCrossfade = (src: string, durationSec: number, onComplete?: ()
   if (standby.src !== resolved || standby.readyState < 2) return false
 
   cancelCrossfade(false)
-  const durationMs = Math.max(500, durationSec * 1000)
+  const remainingSec =
+    Number.isFinite(active.duration) && active.duration > 0
+      ? Math.max(0, active.duration - active.currentTime)
+      : durationSec
+  const safeRate = Math.max(0.25, desiredRate)
+  const wallSec = Math.min(durationSec, Math.max(0.5, (remainingSec - 0.15) / safeRate))
+  const durationMs = Math.max(500, wallSec * 1000)
   standby.autoplay = false
   standby.muted = desiredMuted
   standby.defaultPlaybackRate = desiredRate
   standby.playbackRate = desiredRate
   standby.preservesPitch = desiredPreservesPitch
   standby.loop = false
-  standby.volume = 0
+  applyDeckGainLevels(1, 0)
   try {
     if (standby.currentTime > 0.05) standby.currentTime = 0
   } catch {}
@@ -734,9 +807,8 @@ export const startCrossfade = (src: string, durationSec: number, onComplete?: ()
   const advance = () => {
     if (crossfadeState !== state) return
     const p = (performance.now() - state.startTime) / state.durationMs
-    const { outgoing, incoming } = equalPowerGains(p, desiredVolume)
-    active.volume = outgoing
-    standby.volume = incoming
+    const { outgoing, incoming } = equalPowerGains(p, 1)
+    applyDeckGainLevels(outgoing, incoming)
     if (p >= 1) {
       if (state.rafId != null) cancelAnimationFrame(state.rafId)
       state.rafId = null
@@ -795,6 +867,7 @@ export const setResource = (src: string) => {
     clearDeck(active)
     standby.autoplay = true
     syncAudioProps(standby)
+    applyDeckGainLevels(1, 0)
     if (!wasCrossfadingThis && standby.currentTime > 0.05) {
       try {
         standby.currentTime = 0
@@ -806,7 +879,7 @@ export const setResource = (src: string) => {
     standby.dispatchEvent(new Event('loadeddata'))
     standby.dispatchEvent(new Event('canplay'))
     if (standby.paused) {
-      void standby.play().catch(() => {})
+      handlePlayPromise(standby.play(), standby)
     } else {
       standby.dispatchEvent(new Event('playing'))
     }
@@ -814,13 +887,19 @@ export const setResource = (src: string) => {
   }
 
   clearDeck(standby)
-  active.autoplay = true
+  active.autoplay = false
   syncAudioProps(active)
+  applyDeckGainLevels(1, 0)
   active.src = resolved
+  handlePlayPromise(active.play(), active)
 }
 
 export const setPlay = () => {
-  void activeAudio()?.play()
+  if (audioContext?.state === 'suspended') {
+    void audioContext.resume().catch(() => {})
+  }
+  const active = activeAudio()
+  if (active) handlePlayPromise(active.play(), active)
 }
 
 export const setPause = () => {
@@ -921,6 +1000,10 @@ export const setMediaDeviceId = async (mediaDeviceId: string) => {
 
 export const setVolume = (volume: number) => {
   desiredVolume = volume
+  if (gainNode && deckGains) {
+    gainNode.gain.value = volume
+    return
+  }
   if (crossfadeState) return
   const active = activeAudio()
   if (active) active.volume = volume
@@ -928,6 +1011,20 @@ export const setVolume = (volume: number) => {
 
 export const getDuration = () => {
   return activeAudio()?.duration ?? 0
+}
+
+export const getBufferedFraction = (): number => {
+  const active = activeAudio()
+  if (!active || !Number.isFinite(active.duration) || active.duration <= 0) return 0
+  const buffered = active.buffered
+  if (!buffered || buffered.length === 0) return 0
+  const current = active.currentTime
+  for (let i = 0; i < buffered.length; i++) {
+    if (buffered.start(i) <= current + 0.5 && buffered.end(i) >= current) {
+      return Math.max(0, Math.min(1, buffered.end(i) / active.duration))
+    }
+  }
+  return Math.max(0, Math.min(1, buffered.end(buffered.length - 1) / active.duration))
 }
 
 type Noop = () => void
@@ -959,6 +1056,7 @@ export const onCanplay = (callback: Noop) => addDeckEvent('canplay', callback)
 export const onEmptied = (callback: Noop) => addDeckEvent('emptied', callback)
 export const onTimeupdate = (callback: Noop) => addDeckEvent('timeupdate', callback)
 export const onWaiting = (callback: Noop) => addDeckEvent('waiting', callback)
+export const onSeeked = (callback: Noop) => addDeckEvent('seeked', callback)
 
 export const getErrorCode = () => {
   const active = activeAudio()

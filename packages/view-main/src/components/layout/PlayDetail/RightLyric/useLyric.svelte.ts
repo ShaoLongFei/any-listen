@@ -54,16 +54,13 @@ export const useLyric = (options: {
   const throttleSetTime = throttle(() => {
     if (!options.domSkipLine) return
     const rect = options.domSkipLine.getBoundingClientRect()
-    point.x = rect.x
-    point.y = rect.y
-    let dom = document.elementFromPoint(point.x, point.y) as HTMLElement | null
-    if (domPreLine === dom || !dom) return
-    if (dom.tagName == 'SPAN') {
-      dom = dom.parentNode!.parentNode as HTMLElement
-    } else if (dom.classList.contains('line')) {
-      dom = dom.parentNode as HTMLElement
-    }
-    if ((dom as HTMLElement & { time?: number }).time == null) {
+    point.x = rect.left + rect.width / 2
+    point.y = rect.top + rect.height / 2
+    const hit = document.elementFromPoint(point.x, point.y) as HTMLElement | null
+    if (!hit) return
+    const dom = (hit.closest('.line-content') as (HTMLElement & { time?: number }) | null) ?? (hit as HTMLElement & { time?: number })
+    if (domPreLine === dom) return
+    if (dom.time == null) {
       if (lyricState.lines.length) {
         time = dom.classList.contains('pre') ? 0 : (lyricState.lines.at(-1)?.time ?? 0)
         time = Math.max(time - lyricState.offset, 0)
@@ -75,7 +72,7 @@ export const useLyric = (options: {
         options.onSetTimeStr('--:--')
       }
     } else {
-      time = (dom as HTMLElement & { time: number }).time
+      time = dom.time
       time = Math.max(time - lyricState.offset, 0)
       time /= 1000
       if (time > playerState.progress.maxPlayTime) time = playerState.progress.maxPlayTime

@@ -220,8 +220,8 @@
         line-height: 1.45;
         color: @unplay-color;
         overflow-wrap: break-word;
-        transition: 0.45s ease !important;
-        transition-property: padding, transform, color !important;
+        transition: 0.35s ease !important;
+        transition-property: transform, color, opacity !important;
 
         .extended {
           margin-top: 5px;

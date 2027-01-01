@@ -1,9 +1,10 @@
 import { onRelease } from '@/modules/app/shared'
+import { onPlayerCreated } from '@/modules/player/shared'
 import { playerEvent } from '@/modules/player/store/event'
 import { playerState } from '@/modules/player/store/state'
 import { settingEvent } from '@/modules/setting/store/event'
 import { settingState } from '@/modules/setting/store/state'
-import { getCurrentTime as getPlayerCurrentTime } from '@/plugins/player'
+import { getCurrentTime as getPlayerCurrentTime, onSeeked } from '@/plugins/player'
 import { createUnsubscriptionSet } from '@/shared'
 
 // import * as desktopLyric from './desktopLyric'
@@ -20,6 +21,11 @@ const play = () => {
   // if (!musicInfo.lrc) return
   const currentTime = getCurrentTime()
   lyric.play(currentTime)
+}
+const syncAt = (timeSec?: number) => {
+  const timeMs = timeSec != null && Number.isFinite(timeSec) ? timeSec * 1000 : getCurrentTime()
+  if (playerState.playerPlaying) lyric.play(timeMs)
+  else lyric.setTime(timeMs)
 }
 const pause = () => {
   lyric.pause()
@@ -97,6 +103,10 @@ export const initLyric = () => {
       subscriptions.add(playerEvent.on('pause', pause))
       subscriptions.add(playerEvent.on('stop', stop))
       subscriptions.add(playerEvent.on('error', pause))
+      subscriptions.add(playerEvent.on('setProgress', (time) => syncAt(time)))
     })
+  })
+  onPlayerCreated(() => {
+    unregistered.add(onSeeked(() => syncAt()))
   })
 }

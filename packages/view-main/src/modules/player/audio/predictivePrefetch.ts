@@ -36,6 +36,7 @@ export interface CrossfadeTriggerInput {
   isCrossfading: boolean
   alreadyTriggered: boolean
   hasPrewarmedReady: boolean
+  playbackRate?: number
 }
 
 /**
@@ -50,12 +51,14 @@ export function shouldTriggerCrossfade(input: CrossfadeTriggerInput): boolean {
     isCrossfading,
     alreadyTriggered,
     hasPrewarmedReady,
+    playbackRate = 1,
   } = input
   if (isSingleLoop || isCrossfading || alreadyTriggered || !hasPrewarmedReady) return false
   if (!Number.isFinite(crossfadeSec) || crossfadeSec <= 0) return false
-  if (!Number.isFinite(duration) || duration <= crossfadeSec + MIN_CROSSFADE_HEADROOM_SEC) return false
+  const effectiveWindowSec = crossfadeSec * Math.max(0.5, Number.isFinite(playbackRate) ? playbackRate : 1)
+  if (!Number.isFinite(duration) || duration <= effectiveWindowSec + MIN_CROSSFADE_HEADROOM_SEC) return false
   const safeTime = Number.isFinite(currentTime) && currentTime >= 0 ? currentTime : 0
-  return duration - safeTime <= crossfadeSec
+  return duration - safeTime <= effectiveWindowSec
 }
 
 export interface PrewarmGuardState {

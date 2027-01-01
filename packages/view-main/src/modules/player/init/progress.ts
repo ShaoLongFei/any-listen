@@ -4,72 +4,57 @@ import { onRelease } from '@/modules/app/shared'
 import { commandEvent } from '@/modules/command/event'
 import { updateListMusic } from '@/modules/musicLibrary/store/actions'
 import { settingState } from '@/modules/setting/store/state'
-import { getCurrentTime, getDuration, onTimeupdate, setCurrentTime } from '@/plugins/player'
-import { createUnsubscriptionSet, formatPlayTime2, getRandom } from '@/shared'
+import { getCurrentTime, getDuration, isEmpty, onSeeked, onTimeupdate, setCurrentTime } from '@/plugins/player'
+import { createUnsubscriptionSet, formatPlayTime2 } from '@/shared'
 
 import { onPlayerCreated } from '../shared'
-import { setMaxPlayTime, setNowPlayTime, skipNext } from '../store/actions'
+import { setMaxPlayTime, setNowPlayTime } from '../store/actions'
 import { playerEvent } from '../store/event'
+import { playbackDriver } from '../store/playbackDriver'
 import { playerState } from '../store/state'
-
-// const delaySavePlayInfo = throttle(savePlayInfo, 2000)
 
 let restorePlayTime = 0
 const mediaBuffer: {
-  timeout: number | null
-  playTime: number
+  timeout: ReturnType<typeof setTimeout> | null
 } = {
   timeout: null,
-  playTime: 0,
 }
 
-// const updateMusicInfo = useCommit('list', 'updateMusicInfo')
 const seekTo = (time: number) => {
   setNowPlayTime(time)
   setCurrentTime(time)
 }
 
 const startBuffering = () => {
-  console.log('start t')
   if (mediaBuffer.timeout) return
+  // Gentle 12s stall watchdog: avoid destructive forward-seeking during normal FLAC/network buffering.
+  // If playback stays stalled for 12s while online, ask playbackDriver to refresh the stream at exact currentTime.
   mediaBuffer.timeout = setTimeout(() => {
     mediaBuffer.timeout = null
     if (!playerState.playing) return
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return
     const currentTime = getCurrentTime()
-
-    mediaBuffer.playTime ||= currentTime
-    let skipTime = currentTime + getRandom(3, 6)
-    if (skipTime > playerState.progress.maxPlayTime) skipTime = (playerState.progress.maxPlayTime - currentTime) / 2
-    if (skipTime - mediaBuffer.playTime < 1 || playerState.progress.maxPlayTime - skipTime < 1) {
-      mediaBuffer.playTime = 0
-      if (settingState.setting['player.autoSkipOnError']) {
-        console.warn('buffering end')
-        void skipNext(true)
-      }
-      return
-    }
-    startBuffering()
-    setCurrentTime(skipTime)
-    console.log(mediaBuffer.playTime)
-    console.log(currentTime)
-  }, 3000)
+    if (currentTime > 0) restorePlayTime = currentTime
+    playbackDriver.dispatch({
+      type: 'AUDIO_ERROR',
+      code: 2,
+      documentHidden: getDocumentHidden(),
+      autoSkipOnError: Boolean(settingState.setting['player.autoSkipOnError']),
+    })
+  }, 12000)
 }
 const clearBufferTimeout = () => {
-  console.log('clear t')
   if (!mediaBuffer.timeout) return
   clearTimeout(mediaBuffer.timeout)
   mediaBuffer.timeout = null
-  mediaBuffer.playTime = 0
 }
 const setProgress = (time: number, maxTime?: number) => {
   if (!playerState.musicInfo.id) return
-  console.log('setProgress', time, maxTime)
-  restorePlayTime = time
-  if (mediaBuffer.playTime) {
-    clearBufferTimeout()
-    mediaBuffer.playTime = time
-    startBuffering()
-  }
+  const dur = getDuration()
+  const mediaNotLoaded = isEmpty() || !Number.isFinite(dur) || dur <= 0
+  // Only defer seek via restorePlayTime when media isn't loaded yet (e.g. cold restore before play).
+  // Seeking inside already-loaded media executes immediately and must not leave a stale restorePlayTime.
+  restorePlayTime = mediaNotLoaded ? time : 0
   if (maxTime != null) setMaxPlayTime(maxTime)
   seekTo(time)
 }
@@ -87,13 +72,20 @@ export const initProgress = () => {
       unregistered.add(
         playerEvent.on('stop', () => {
           clearBufferTimeout()
+          restorePlayTime = 0
           seekTo(0)
         })
       )
       unregistered.add(
         playerEvent.on('error', () => {
-          restorePlayTime ||= getCurrentTime() // 记录出错的播放时间
-          console.log('handleError')
+          const cur = getCurrentTime()
+          if (cur > 0) restorePlayTime = cur // 记录本次出错时的真实播放时间，不复用陈旧 seek 值
+        })
+      )
+      unregistered.add(
+        onSeeked(() => {
+          restorePlayTime = 0
+          setNowPlayTime(getCurrentTime())
         })
       )
       unregistered.add(
@@ -122,15 +114,11 @@ export const initProgress = () => {
       )
       unregistered.add(
         playerEvent.on('playerPlaying', () => {
-          console.log('handlePlaying', mediaBuffer.playTime, restorePlayTime)
           clearBufferTimeout()
-          if (mediaBuffer.playTime) {
-            let playTime = mediaBuffer.playTime
-            mediaBuffer.playTime = 0
-            setCurrentTime(playTime)
-          } else if (restorePlayTime) {
-            setCurrentTime(restorePlayTime)
+          if (restorePlayTime > 0) {
+            const target = restorePlayTime
             restorePlayTime = 0
+            setCurrentTime(target)
           }
         })
       )
@@ -141,7 +129,6 @@ export const initProgress = () => {
       )
       unregistered.add(
         playerEvent.on('playerEmptied', () => {
-          mediaBuffer.playTime = 0
           clearBufferTimeout()
         })
       )

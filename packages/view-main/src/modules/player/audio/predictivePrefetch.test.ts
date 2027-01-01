@@ -48,6 +48,9 @@ test('shouldTriggerCrossfade enforces headroom, singleLoop, readiness, and singl
   assert.equal(shouldTriggerCrossfade({ ...base, hasPrewarmedReady: false }), false)
   // Track too short for crossfade headroom (duration <= crossfadeSec + 4)
   assert.equal(shouldTriggerCrossfade({ ...base, currentTime: 5, duration: 8, crossfadeSec: 4 }), false)
+  // At 2x playbackRate, a 4s wall-clock crossfade must start 8s of media time before track end
+  assert.equal(shouldTriggerCrossfade({ ...base, currentTime: 192.5, playbackRate: 2 }), true)
+  assert.equal(shouldTriggerCrossfade({ ...base, currentTime: 191.5, playbackRate: 2 }), false)
 })
 
 test('createPrewarmGuard rejects stale async completions after track/queue invalidation', () => {

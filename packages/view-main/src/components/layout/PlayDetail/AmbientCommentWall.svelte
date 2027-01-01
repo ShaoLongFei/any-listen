@@ -240,18 +240,30 @@
     let rafId = 0
     let lastTs = performance.now()
     const tickFrame = (now: number) => {
+      rafId = 0
+      if (prefersReducedMotion || layout.slots.length === 0) return
       const dtSec = (now - lastTs) / 1000
       lastTs = now
-      if (!prefersReducedMotion && layout.slots.length > 0) {
-        motionState = stepWallMotion(motionState, dtSec, activeKey !== null)
-        paintSlots()
-      }
+      motionState = stepWallMotion(motionState, dtSec, activeKey !== null)
+      paintSlots()
       rafId = requestAnimationFrame(tickFrame)
     }
-    rafId = requestAnimationFrame(tickFrame)
+    const ensureRafRunning = () => {
+      if (rafId || prefersReducedMotion || layout.slots.length === 0) return
+      lastTs = performance.now()
+      rafId = requestAnimationFrame(tickFrame)
+    }
+    ensureRafRunning()
+
+    const stopMotionCheck = setInterval(() => {
+      if (!prefersReducedMotion && layout.slots.length > 0) {
+        ensureRafRunning()
+      }
+    }, 500)
 
     return () => {
-      cancelAnimationFrame(rafId)
+      clearInterval(stopMotionCheck)
+      if (rafId) cancelAnimationFrame(rafId)
       mediaQuery.removeEventListener('change', handleMotionChange)
       window.removeEventListener('pointermove', handlePointerMove)
       window.removeEventListener('pointerdown', handlePointerDown)

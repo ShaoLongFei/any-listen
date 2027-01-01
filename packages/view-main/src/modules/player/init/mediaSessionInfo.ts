@@ -7,7 +7,7 @@ import { executeLocalCommand } from '@/modules/command/actions'
 import { lyricEvent } from '@/modules/lyric/store/event'
 import { settingEvent } from '@/modules/setting/store/event'
 import { settingState } from '@/modules/setting/store/state'
-import { getCurrentTime, getDuration, getPlaybackRate } from '@/plugins/player'
+import { getCurrentTime, getDuration, getPlaybackRate, onSeeked } from '@/plugins/player'
 import { createUnsubscriptionSet } from '@/shared'
 
 import { onPlayerCreated } from '../shared'
@@ -17,6 +17,7 @@ import { playerState } from '../store/state'
 
 let unregistered = createUnsubscriptionSet()
 export const initMediaSessionInfo = () => {
+  if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return
   onRelease(unregistered.clear.bind(unregistered))
   // 创建一个空白音频以保持对 Media Session 的注册
   const emptyAudio = new Audio()
@@ -86,7 +87,7 @@ export const initMediaSessionInfo = () => {
       console.log(err)
     }
     if (import.meta.env.VITE_IS_WINDOWS || (import.meta.env.VITE_IS_WEB && window.os === 'windows')) {
-      lastPosition = Math.trunc(lastPosition)
+      lastPosition = Math.trunc(position)
     }
   }
 
@@ -104,7 +105,11 @@ export const initMediaSessionInfo = () => {
         position: playerState.progress.nowPlayTime,
         duration: playerState.progress.maxPlayTime,
       })
-      handlePause()
+      if (!playerState.playerPlaying) {
+        handlePause()
+      } else {
+        navigator.mediaSession.playbackState = 'playing'
+      }
     })
   }
 
@@ -116,7 +121,7 @@ export const initMediaSessionInfo = () => {
         play()
       })
       navigator.mediaSession.setActionHandler('pause', () => {
-        if (!playerState.playerPlaying || !playerState.playMusicInfo) return
+        if ((!playerState.playing && !playerState.playerPlaying) || !playerState.playMusicInfo) return
         console.log('pause')
         pause()
       })
@@ -171,6 +176,9 @@ export const initMediaSessionInfo = () => {
       )
       unregistered.add(playerEvent.on('playerLoadeddata', updatePositionState))
       unregistered.add(playerEvent.on('playerPlaying', updatePositionState))
+      unregistered.add(onSeeked(() => updatePositionState()))
+      unregistered.add(playerEvent.on('setProgress', (time) => updatePositionState({ position: time })))
+      unregistered.add(playerEvent.on('playbackRateUpdated', (rate) => updatePositionState({ playbackRate: rate })))
       // https://github.com/any-listen/any-listen/pull/568
       if (import.meta.env.VITE_IS_WINDOWS || (import.meta.env.VITE_IS_WEB && window.os === 'windows')) {
         unregistered.add(

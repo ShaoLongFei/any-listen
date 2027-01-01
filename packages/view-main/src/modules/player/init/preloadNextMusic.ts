@@ -4,6 +4,8 @@ import { settingState } from '@/modules/setting/store/state'
 import {
   cancelCrossfade,
   clearPrewarm,
+  completeCrossfadeIfActive,
+  getPlaybackRate,
   isCrossfading,
   isPrewarmedReady,
   onTimeupdate,
@@ -186,6 +188,7 @@ const evaluatePredictiveWindow = (time: number, duration: number) => {
       isCrossfading: isCrossfading(),
       alreadyTriggered: crossfadeTriggeredTrackId === playerState.musicInfo.id,
       hasPrewarmedReady: true,
+      playbackRate: getPlaybackRate(),
     })
   ) {
     const started = startCrossfade(nextUrl, crossfadeSec, () => {
@@ -289,7 +292,9 @@ export const initPreloadNextMusic = () => {
       unregistered.add(
         playerEvent.on('playerEnded', () => {
           flushTrackStat(10)
-          cancelCrossfade(false)
+          if (!completeCrossfadeIfActive()) {
+            cancelCrossfade(false)
+          }
         })
       )
     })

@@ -118,6 +118,19 @@ export const initLyric = () => {
       subscriptions.add(playerEvent.on('stop', stop))
       subscriptions.add(playerEvent.on('error', pause))
       subscriptions.add(playerEvent.on('inited', init))
+      let lastObservedTime = -1
+      subscriptions.add(
+        playerEvent.on('progressChanged', (progress) => {
+          const next = progress?.nowPlayTime ?? 0
+          const jumped = lastObservedTime >= 0 && Math.abs(next - lastObservedTime) > 1.5
+          lastObservedTime = next
+          if (jumped) {
+            const ms = next * 1000
+            if (playerState.playerPlaying) lyric.play(ms)
+            else lyric.setTime(ms)
+          }
+        })
+      )
     })
   })
 }

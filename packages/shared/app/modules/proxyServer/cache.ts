@@ -85,6 +85,8 @@ export const DEFAULT_SHARED_AUDIO_QUOTA_BYTES = 10 * 1024 * 1024 * 1024
 export class SharedDownloadCache {
   readonly entries = new Map<string, SharedCacheEntry>()
   private readonly pending = new WeakMap<SharedCacheEntry, { promise: Promise<void>; resolve: () => void; reject: (reason: Error) => void }>()
+  private readonly writerQueues = new WeakMap<SharedCacheEntry, Promise<void>>()
+  private readonly progressWaiters = new WeakMap<SharedCacheEntry, Set<() => void>>()
   private readonly metaIndex = new Map<string, SharedCacheMeta>()
   private mutation = Promise.resolve()
   private readonly options: CacheOptions
@@ -93,6 +95,38 @@ export class SharedDownloadCache {
   constructor(options: CacheOptions) {
     this.options = options
     this.quotaBytes = options.quotaBytes ?? DEFAULT_SHARED_AUDIO_QUOTA_BYTES
+  }
+  private notifyProgress(e: SharedCacheEntry) {
+    const waiters = this.progressWaiters.get(e)
+    if (!waiters || waiters.size === 0) return
+    for (const wake of waiters) wake()
+    waiters.clear()
+  }
+  private waitForProgress(e: SharedCacheEntry, out: Readable) {
+    return new Promise<void>((resolve) => {
+      let waiters = this.progressWaiters.get(e)
+      if (!waiters) {
+        waiters = new Set()
+        this.progressWaiters.set(e, waiters)
+      }
+      let settled = false
+      const done = () => {
+        if (settled) return
+        settled = true
+        clearTimeout(timer)
+        waiters!.delete(done)
+        out.off('close', done)
+        resolve()
+      }
+      const timer = setTimeout(done, 2000)
+      timer.unref?.()
+      waiters.add(done)
+      out.once('close', done)
+    })
+  }
+  private async flushWriterQueue(e: SharedCacheEntry) {
+    const q = this.writerQueues.get(e)
+    if (q) await q.catch(() => {})
   }
   private run<T>(fn: () => Promise<T>) {
     const result = this.mutation.then(fn)
@@ -277,6 +311,7 @@ export class SharedDownloadCache {
         key, filePath, tempPath: `${filePath}.part`, status: 'partial', size, bytesWritten: 0, priority, refs: 1, lastAccess: Date.now(), meta,
       }
       await fs.writeFile(entry.tempPath, '', { flag: 'wx' })
+      this.writerQueues.set(entry, Promise.resolve())
       this.entries.set(key, entry)
       if (meta) this.metaIndex.set(key, meta)
       let resolve!: () => void, reject!: (reason: Error) => void
@@ -294,14 +329,28 @@ export class SharedDownloadCache {
     if (this.get(e.key) !== e || e.status !== 'partial') throw new Error('Cache writer no longer active')
   }
   append(e: SharedCacheEntry, chunk: Uint8Array) {
-    return this.run(async () => {
+    // Unknown-length streams still synchronize quota checks through the global lock.
+    if (e.size === undefined) {
+      return this.run(async () => {
+        this.assertWriter(e)
+        await this.makeRoom(chunk.byteLength)
+        await fs.appendFile(e.tempPath, chunk)
+        e.bytesWritten += chunk.byteLength
+        this.notifyProgress(e)
+      })
+    }
+    // Known-length streams serialize writes per entry without blocking concurrent reads or other writers.
+    const prev = this.writerQueues.get(e) ?? Promise.resolve()
+    const nextOp = prev.then(async () => {
       this.assertWriter(e)
       const next = e.bytesWritten + chunk.byteLength
-      if (e.size === undefined) await this.makeRoom(chunk.byteLength)
-      else if (next > e.size) throw new Error('Cache content length exceeded')
+      if (next > e.size!) throw new Error('Cache content length exceeded')
       await fs.appendFile(e.tempPath, chunk)
       e.bytesWritten = next
+      this.notifyProgress(e)
     })
+    this.writerQueues.set(e, nextOp.then(() => {}, () => {}))
+    return nextOp
   }
   attachTailRange(e: SharedCacheEntry, start: number, end: number, promise: Promise<Uint8Array | null>) {
     if (this.get(e.key) !== e || e.status !== 'partial') return
@@ -318,6 +367,7 @@ export class SharedDownloadCache {
   }
   complete(e: SharedCacheEntry) {
     return this.run(async () => {
+      await this.flushWriterQueue(e)
       this.assertWriter(e)
       if (e.size != null && e.size !== e.bytesWritten) throw new Error('Cache content length mismatch')
       await fs.rename(e.tempPath, e.filePath)
@@ -326,13 +376,16 @@ export class SharedDownloadCache {
         this.metaIndex.set(e.key, e.meta)
         this.schedulePersistIndex()
       }
+      this.notifyProgress(e)
       this.pending.get(e)?.resolve(); this.pending.delete(e)
     })
   }
   fail(e: SharedCacheEntry) {
     return this.run(async () => {
       if (this.get(e.key) !== e || e.status !== 'partial') return
-      e.status = 'failed'; e.tailRange = undefined; this.pending.get(e)?.reject(new Error('Cache download failed')); this.pending.delete(e)
+      await this.flushWriterQueue(e)
+      e.status = 'failed'; e.tailRange = undefined; this.notifyProgress(e)
+      this.pending.get(e)?.reject(new Error('Cache download failed')); this.pending.delete(e)
       await fs.rm(e.tempPath, { force: true }); this.entries.delete(e.key); this.metaIndex.delete(e.key)
     })
   }
@@ -398,6 +451,7 @@ export class SharedDownloadCache {
       const tail = e.status === 'partial' ? e.tailRange : undefined
       e.refs++; e.lastAccess = Date.now()
       let out!: Readable
+      const self = this
       out = Readable.from((async function* () {
         if (tail && e.status === 'partial' && start >= tail.start) {
           const targetEnd = end ?? (e.size != null ? e.size - 1 : tail.end)
@@ -424,7 +478,7 @@ export class SharedDownloadCache {
             pos += bytesRead
             yield chunk.subarray(0, bytesRead)
           } else if (e.status === 'complete' || (end != null && pos > end)) break
-          else await new Promise<void>(resolve => setTimeout(resolve, 25))
+          else await self.waitForProgress(e, out)
         }
       })(), { objectMode: false })
       out.once('close', () => { this.release(e); void fd.close().catch(() => {}) })

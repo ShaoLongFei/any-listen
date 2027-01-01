@@ -67,8 +67,7 @@ const assertStopCallback = (element: HTMLElement) => {
 }
 
 const handleKeyDown = (event: KeyboardEvent) => {
-  // if (assertStopCallback(event.target)) return
-  if (!event.code) return
+  if (!event.code || event.isComposing) return
   // event.preventDefault()
   let keys = eventModifiers(event)
   switch (event.key) {
@@ -88,9 +87,7 @@ const handleKeyDown = (event: KeyboardEvent) => {
 }
 
 const handleKeyUp = (event: KeyboardEvent) => {
-  // if (assertStopCallback(event.target)) return
-  if (!event.code) return
-  event.preventDefault()
+  if (!event.code || event.isComposing) return
   let keys = eventModifiers(event)
   switch (event.key) {
     case 'Control':
