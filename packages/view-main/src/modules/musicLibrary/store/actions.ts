@@ -2,6 +2,7 @@ import { showNotify } from '@/components/apis/notify'
 import { settingState } from '@/modules/setting/store/state'
 import { i18n } from '@/plugins/i18n'
 import { generateIdSimple, throttle } from '@/shared'
+import { entityStore } from '@/stores/entities.svelte'
 
 import * as commit from './commit'
 import { musicLibraryEvent } from './event'
@@ -190,7 +191,7 @@ const handleGetListMusicsFromRemote = async (listId: string): Promise<Koda.Music
  */
 export const getListMusics = async (listId: string | null, forceUpdate = false): Promise<Koda.Music.MusicInfo[]> => {
   if (!listId) return []
-  if (!forceUpdate && musicLibraryState.allMusicList.has(listId)) return musicLibraryState.allMusicList.get(listId)!
+  if (!forceUpdate && entityStore.hasPlaylistTracks(listId)) return entityStore.getPlaylistTracks(listId)
   const list = await handleGetListMusicsFromRemote(listId).catch((err: Error) => {
     showNotify(i18n.t('lists__music_load_failed', { err: err.message }))
     throw err
@@ -204,7 +205,7 @@ export const getListMusics = async (listId: string | null, forceUpdate = false):
  */
 export const getListMusicsSync = (listId: string | null): Koda.Music.MusicInfo[] => {
   if (!listId) return []
-  return musicLibraryState.allMusicList.has(listId) ? musicLibraryState.allMusicList.get(listId)! : []
+  return entityStore.hasPlaylistTracks(listId) ? entityStore.getPlaylistTracks(listId) : []
 }
 
 /**
@@ -224,28 +225,27 @@ export const getMusicExistListIds = async (musicInfoId: string): Promise<string[
   return getMusicExistListIdsFromRemote(musicInfoId)
 }
 
-let listPositionInfo: Koda.List.ListPositionInfo
-let waitSavePosInfo: Koda.List.ListPositionInfo = {}
 const initListScrollPositionData = async () => {
-  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-  if (listPositionInfo) return
+  if (musicLibraryState.listPositionInfo) return
   // eslint-disable-next-line require-atomic-updates
-  listPositionInfo = await getListScrollPositionRemote()
+  musicLibraryState.listPositionInfo = await getListScrollPositionRemote()
 }
 const saveListPositionThrottle = throttle(() => {
-  for (const [id, pos] of Object.entries(waitSavePosInfo)) {
+  for (const [id, pos] of Object.entries(musicLibraryState.waitSavePosInfo)) {
     void saveListScrollPositionRemote(id, pos)
   }
-  waitSavePosInfo = {}
+  musicLibraryState.waitSavePosInfo = {}
 }, 500)
 export const getListScrollPosition = async (listId: string) => {
   await initListScrollPositionData()
-  return listPositionInfo[listId] ?? 0
+  return musicLibraryState.listPositionInfo?.[listId] ?? 0
 }
 export const saveListScrollPosition = async (listId: string, pos: number) => {
   await initListScrollPositionData()
-  listPositionInfo[listId] = pos
-  waitSavePosInfo[listId] = pos
+  if (musicLibraryState.listPositionInfo) {
+    musicLibraryState.listPositionInfo[listId] = pos
+  }
+  musicLibraryState.waitSavePosInfo[listId] = pos
   saveListPositionThrottle()
 }
 

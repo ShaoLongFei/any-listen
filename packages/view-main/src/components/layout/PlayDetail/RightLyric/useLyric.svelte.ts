@@ -1,6 +1,7 @@
 import { onMount, tick } from 'svelte'
 
 import { handleScroll } from '@/components/base/utils'
+import { getLineElement } from '@/modules/lyric/lyric'
 import { lyricEvent } from '@/modules/lyric/store/event'
 import { lyricState, type Line } from '@/modules/lyric/store/state'
 import { play, seekTo } from '@/modules/player/actions'
@@ -183,7 +184,8 @@ export const useLyric = (options: {
     if (!options.domLyricText || !options.domLyric) return
     const domLineContent = document.createDocumentFragment()
     for (const line of lines) {
-      domLineContent.appendChild(line.dom_line)
+      const domLine = getLineElement(line)
+      if (domLine) domLineContent.appendChild(domLine)
     }
     options.domLyricText.textContent = ''
     options.domLyricText.appendChild(domLineContent)

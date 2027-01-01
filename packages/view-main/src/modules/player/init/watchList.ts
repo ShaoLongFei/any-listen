@@ -8,175 +8,130 @@ import { extensionEvent } from '@/modules/extension/store/event'
 import { getListMusics } from '@/modules/musicLibrary/store/actions'
 import { musicLibraryEvent } from '@/modules/musicLibrary/store/event'
 import { onSettingChanged } from '@/modules/setting/shared'
-import { arrPush, createUnsubscriptionSet, generateId, throttle } from '@/shared'
+import { createUnsubscriptionSet, generateId, throttle } from '@/shared'
+import { entityStore, resolveCanonicalTrackId } from '@/stores/entities.svelte'
 import { workers } from '@/worker'
 
 import { onPlayerCreated } from '../shared'
 import {
+  resetShuffleOrder,
   setDislikeIds,
   setIsLinkedList,
+  setMusicInfo,
   setPlayListMusic,
   skipNext,
   updatePlayHistoryIndex,
   updatePlayIndex,
-  updatePlayListMusic,
 } from '../store/actions'
 import { playerEvent } from '../store/event'
 import { loadImageUrl, loadMusicLyric } from '../store/playerActions'
+import { computeHistoryIndexAfterRemoval } from '../store/queueHistory'
+import { isLibraryOrigin, isLinkedLibraryOrigin } from '../store/queueOrigin'
 import { playerState } from '../store/state'
 
 let syncId = ''
-const checkListSync = async () => {
-  if (syncId || playerState.playInfo.source != 'local') return playerState.playInfo.isLinkedList
-  const currentMusicList = playerState.playList.filter((m) => !m.playLater)
-  const targetMusicList = await getListMusics(playerState.playInfo.listId)
-  if (currentMusicList.length !== targetMusicList.length) return false
-  for (let i = 0; i < currentMusicList.length; i++) {
-    if (currentMusicList[i].musicInfo.id != targetMusicList[i].id) return false
+
+const checkListSync = async (): Promise<boolean> => {
+  const origin = playerState.queueOrigin
+  if (syncId || !isLibraryOrigin(origin)) return false
+  const currentMain = playerState.items
+  const targetMusicList = await getListMusics(origin.playlistId)
+  if (currentMain.length !== targetMusicList.length) return false
+  for (let i = 0; i < currentMain.length; i++) {
+    if (currentMain[i].musicInfo.id != targetMusicList[i].id) return false
   }
   return true
 }
+
 const checkLinkedAndSync = async () => {
+  const origin = playerState.queueOrigin
+  if (!isLinkedLibraryOrigin(origin)) return
   const isSynced = await checkListSync()
   if (isSynced) return
-  console.log('list is not synced, try to sync')
-  if (playerState.playInfo.listId) handleListChangeSync([playerState.playInfo.listId])
+  if (origin && origin.kind === 'library') {
+    handleListChangeSync([origin.playlistId])
+  }
 }
+
 const checkLinkedAndApply = () => {
   if (!playerState.inited || syncId) return
+  if (!isLibraryOrigin(playerState.queueOrigin)) {
+    if (playerState.playInfo.isLinkedList) setIsLinkedList(false)
+    return
+  }
   void checkListSync().then((isSynced) => {
     if (syncId) return
-    // console.log('isSynced', isSynced)
-    if (!isSynced) console.warn('list is not linked: ', isSynced)
     setIsLinkedList(isSynced)
   })
 }
-const changedListIds = new Set<string | null>()
+
+const changedListIds = new Set<string>()
 const throttleListChangeSync = throttle(async () => {
   if (!playerState.inited) return
-  const targetListId = playerState.playInfo.listId
-  if (!targetListId || playerState.playInfo.source != 'local') {
+  const origin = playerState.queueOrigin
+  if (!isLinkedLibraryOrigin(origin) || !origin || origin.kind !== 'library') {
+    changedListIds.clear()
     syncId = ''
     return
   }
+  const targetListId = origin.playlistId
   const isSkip = !changedListIds.has(targetListId)
   changedListIds.clear()
-  if (isSkip || !playerState.playInfo.isLinkedList) {
+  if (isSkip) {
     syncId = ''
     return
   }
 
-  const musicMap = new Map<string, Koda.Player.PlayMusicInfo>()
-  const newList = playerState.playList.filter((m) => {
-    if (!m.playLater) musicMap.set(m.itemId, m)
-    return m.playLater
-  })
+  const preservedUpNext = [...playerState.upNext]
   const curSyncId = syncId
   try {
     const targetMusicList = await getListMusics(targetListId)
     if (curSyncId != syncId) return
-    const newTargetList = targetMusicList.map((m) => {
-      const newInfo = createPlayMusicInfo({
+    const newMainItems = targetMusicList.map((m) =>
+      createPlayMusicInfo({
         musicInfo: m,
         listId: targetListId,
-        source: playerState.playInfo.source,
+        source: 'local',
         playLater: false,
         linked: true,
       })
-      const info = musicMap.get(newInfo.itemId)
-      if (info) newInfo.played = info.played
-      return newInfo
+    )
+    await setPlayListMusic({
+      list: [...preservedUpNext, ...newMainItems],
+      listId: targetListId,
+      source: 'local',
+      isSync: true,
     })
-    arrPush(newList, newTargetList)
-    // TODO diff update
-    console.log('throttleListSync setPlayListMusic')
-    await setPlayListMusic({ list: newList, listId: targetListId, source: playerState.playInfo.source, isSync: true })
   } finally {
-    // 同步失败也不能留下标记，否则队列联动从此永久失效
     if (curSyncId == syncId) syncId = ''
   }
 }, 500)
+
 const handleListChangeSync = (listIds: string[]) => {
+  const origin = playerState.queueOrigin
+  if (!isLinkedLibraryOrigin(origin) || !origin || origin.kind !== 'library') return
+
   for (const id of listIds) {
     changedListIds.add(id)
   }
-  // 标记用于让在途的队列同步失效，编辑的不是当前播放列表时不该动它，
-  // 否则在途同步会在 fetch 后中止且不会被重试
-  if (playerState.playInfo.listId && listIds.includes(playerState.playInfo.listId)) syncId = generateId()
-  throttleListChangeSync()
-}
-
-const buildMusicInfoMapId = (
-  musicInfo: Koda.Music.MusicInfo,
-  listId: string | null,
-  source: Koda.Player.SourceType | null
-) => {
-  return `${listId}.${source}.${musicInfo.id}`
-}
-const updatedMusicInfos = new Map<
-  string,
-  { musicInfo: Koda.Music.MusicInfo; listId: string | null; source: Koda.Player.SourceType | null }
->()
-const updatedMusicPics = new Map<
-  string,
-  { musicInfo: Koda.Music.MusicInfo; listId: string | null; source: Koda.Player.SourceType | null }
->()
-const throttleListMusicUpdateSync = throttle(async () => {
-  const updatedInfos: Koda.Player.PlayMusicInfo[] = []
-  for (const m of playerState.playList) {
-    const id = buildMusicInfoMapId(m.musicInfo, m.listId, m.source)
-    const targetInfo = updatedMusicInfos.get(id)
-    if (targetInfo) {
-      updatedInfos.push({
-        ...m,
-        musicInfo: targetInfo.musicInfo,
-      })
-      continue
-    }
-
-    const targetPic = updatedMusicPics.get(id)
-    if (targetPic && (m.musicInfo.meta.picUrl != targetPic.musicInfo.meta.picUrl || m.musicInfo === targetPic.musicInfo)) {
-      m.musicInfo.meta.picUrl = targetPic.musicInfo.meta.picUrl
-      updatedInfos.push(m)
-    }
+  if (listIds.includes(origin.playlistId)) {
+    syncId = generateId()
+    throttleListChangeSync()
   }
-  updatedMusicInfos.clear()
-  updatedMusicPics.clear()
-  if (!updatedInfos.length) return
-  console.log('throttleListSync updatePlayListMusic')
-  await updatePlayListMusic(updatedInfos)
-}, 500)
-const handleListInfoUpdateSync = (updateInfo: Map<string, Koda.Music.MusicInfo[]>) => {
-  const targetListId = playerState.playInfo.listId
-  if (!targetListId) return
-  console.log('handleListInfoUpdateSync')
-  for (const [listId, musics] of updateInfo.entries()) {
-    for (const m of musics) {
-      updatedMusicInfos.set(buildMusicInfoMapId(m, listId, playerState.playInfo.source), {
-        musicInfo: m,
-        listId,
-        source: playerState.playInfo.source,
-      })
-    }
-  }
-  throttleListMusicUpdateSync()
-}
-const handleMusicPicUpdateSync = (
-  musicInfo: Koda.Music.MusicInfo,
-  listId: string | null = null,
-  source: Koda.Player.SourceType | null = null
-) => {
-  updatedMusicPics.set(buildMusicInfoMapId(musicInfo, listId, source), {
-    musicInfo,
-    listId,
-    source,
-  })
-  throttleListMusicUpdateSync()
 }
 
+/**
+ * Pass lightweight `{ itemId, name, singer }` projection to the dislike Web Worker
+ * instead of cloning full `MusicInfo` objects across threads.
+ */
 const updateDislikeIds = async () => {
+  const projection = playerState.playList.map((item) => ({
+    itemId: item.itemId,
+    name: item.musicInfo.name,
+    singer: item.musicInfo.singer,
+  }))
   setDislikeIds(
-    await workers.main.getDislikeIds(playerState.playList, {
+    await workers.main.getDislikeIds(projection, {
       names: dislikeListState.names,
       musicNames: dislikeListState.musicNames,
       singerNames: dislikeListState.singerNames,
@@ -188,7 +143,7 @@ const updateDislikeIds = async () => {
   }
 }
 
-let unregistered = createUnsubscriptionSet()
+const unregistered = createUnsubscriptionSet()
 export const initWatchList = () => {
   onRelease(unregistered.clear.bind(unregistered))
   onPlayerCreated(() => {
@@ -202,25 +157,48 @@ export const initWatchList = () => {
               const id = playerState.playMusicInfo.itemId
               const mid = playerState.playMusicInfo.musicInfo.id
               if (playerState.playMusicInfo.playLater) {
-                index = playerState.playList.findIndex((item) => item.itemId == id)
+                index = playerState.upNext.findIndex((item) => item.itemId == id)
               } else {
-                index = playerState.playList.findIndex(
-                  (item) => item.itemId == id || (!item.playLater && item.musicInfo.id == mid)
+                const mainIdx = playerState.items.findIndex(
+                  (item) => item.itemId == id || item.musicInfo.id == mid
                 )
+                index = mainIdx >= 0 ? playerState.upNext.length + mainIdx : -1
               }
-            } else index = -1
+            } else {
+              index = -1
+            }
 
             if (index < 0 && playerState.playMusicInfo) {
-              // 歌曲被移除
-              console.log('current music removed')
               void skipNext(true)
-            } else if (index != playerState.playInfo.index) updatePlayIndex(index)
+            } else if (index != playerState.playInfo.index) {
+              updatePlayIndex(index)
+            }
 
             checkLinkedAndApply()
-
             void updateDislikeIds()
           })
         )
+      )
+
+      // Single-write canonical entity sync: reflect active track cover/metadata updates directly in player view
+      // without the legacy 4-hop `listMusicPicUpdated -> watchList -> updatePlayListMusic` chain!
+      unregistered.add(
+        entityStore.onTrackUpdated(({ trackId, track }) => {
+          const active = playerState.playMusicInfo
+          if (!active) return
+          if (resolveCanonicalTrackId(active.musicInfo) !== trackId) return
+          const patch: Partial<Koda.Player.MusicInfo> = {}
+          if (playerState.musicInfo.name !== track.name) patch.name = track.name
+          if (playerState.musicInfo.singer !== track.singer) patch.singer = track.singer
+          const album = track.meta.albumName ?? ''
+          if (playerState.musicInfo.album !== album) patch.album = album
+          if (track.meta.picUrl && playerState.musicInfo.pic !== track.meta.picUrl) {
+            patch.pic = track.meta.picUrl
+          }
+          if (Object.keys(patch).length > 0) {
+            setMusicInfo(patch)
+          }
+        })
       )
 
       unregistered.add(
@@ -232,20 +210,17 @@ export const initWatchList = () => {
           updatePlayHistoryIndex(-1)
         })
       )
+
       unregistered.add(
         playerEvent.on('playHistoryListRemoved', (idxs) => {
-          if (playerState.playInfo.historyIndex < 0) return
-          let curIdx = playerState.playInfo.historyIndex
-          for (const idx of idxs) {
-            if (idx > curIdx) continue
-            curIdx--
-          }
-          if (playerState.playInfo.historyIndex == curIdx) return
-          updatePlayHistoryIndex(curIdx)
+          const curIdx = playerState.playInfo.historyIndex
+          if (curIdx < 0) return
+          const nextIdx = computeHistoryIndexAfterRemoval(curIdx, idxs)
+          if (nextIdx === curIdx) return
+          updatePlayHistoryIndex(nextIdx)
         })
       )
 
-      unregistered.add(playerEvent.on('listMusicPicUpdated', handleMusicPicUpdateSync))
       unregistered.add(
         extensionEvent.on('resourceListUpdated', (list) => {
           if (!playerState.playMusicInfo) return
@@ -259,25 +234,21 @@ export const initWatchList = () => {
       )
 
       unregistered.add(musicLibraryEvent.on('listMusicChanged', handleListChangeSync))
-      unregistered.add(musicLibraryEvent.on('listMusicUpdated', handleListInfoUpdateSync))
+
       unregistered.add(
         musicLibraryEvent.on('listMusicRemovedBefore', (listId, musicIds) => {
-          if (!playerState.playMusicInfo || !playerState.playInfo.isLinkedList) return
-          const targetListId = playerState.playMusicInfo.listId
-          if (listId != targetListId || !musicIds.includes(playerState.playMusicInfo.musicInfo.id)) return
-          console.log('current music removed by listMusicRemovedBefore')
+          if (!playerState.playMusicInfo || !isLinkedLibraryOrigin(playerState.queueOrigin)) return
+          if (!playerState.queueOrigin || playerState.queueOrigin.kind !== 'library') return
+          if (listId != playerState.queueOrigin.playlistId || !musicIds.includes(playerState.playMusicInfo.musicInfo.id)) return
           void skipNext(true)
         })
       )
 
       unregistered.add(
         onSettingChanged('player.togglePlayMethod', (val) => {
-          // if (playerState.playList.some(m => m.played)) {
-          //   void setPlayListMusicUnplayedAll()
-          // }
-          // if (playerState.playHistoryList.length) {
-          //   void setPlayHistoryList([])
-          // }
+          if (val === 'random') {
+            resetShuffleOrder()
+          }
           if (playerState.playInfo.historyIndex >= 0) updatePlayHistoryIndex(-1)
         })
       )

@@ -1,92 +1,145 @@
+import { buildShuffleOrder, getShuffleSuccessors } from './shuffleOrder'
 import type { InitState } from './state'
 
 type Info = Koda.Player.PlayMusicInfo
+
 export interface Successor {
-  info: Info
-  historyIndex: number
-  resetPlayed: boolean
+  readonly info: Info
+  readonly historyIndex: number
+  readonly wrappedCycle: boolean
+}
+
+export type SuccessorPlanState = Pick<
+  InitState,
+  'upNext' | 'items' | 'shuffleOrder' | 'playMusicInfo' | 'playHistoryList' | 'playInfo' | 'dislikeIds' | 'isPlayedStop'
+> & {
+  readonly lastMainItemId?: string | null
+}
+
+const getEligibleMainItems = (
+  items: readonly Info[],
+  currentItemId: string | null,
+  dislikeIds: ReadonlySet<string>
+): Info[] => {
+  return items.filter((item) => !dislikeIds.has(item.itemId) || item.itemId === currentItemId)
+}
+
+const resolveMainAnchorIndex = (
+  eligibleItems: readonly Info[],
+  state: Pick<SuccessorPlanState, 'playMusicInfo' | 'playInfo' | 'lastMainItemId'>
+): number => {
+  if (state.lastMainItemId) {
+    const byMainItemId = eligibleItems.findIndex((item) => item.itemId === state.lastMainItemId)
+    if (byMainItemId >= 0) return byMainItemId
+  }
+  if (state.playMusicInfo && !state.playMusicInfo.playLater) {
+    const byCurrentItemId = eligibleItems.findIndex((item) => item.itemId === state.playMusicInfo?.itemId)
+    if (byCurrentItemId >= 0) return byCurrentItemId
+  }
+  if (state.playInfo.lastTrackId) {
+    const byLegacyTrackId = eligibleItems.findIndex((item) => item.musicInfo.id === state.playInfo.lastTrackId)
+    if (byLegacyTrackId >= 0) return byLegacyTrackId
+  }
+  return -1
 }
 
 /**
- * Partition the queue into play-later items and regular items, excluding
- * disliked entries except the currently playing track.
+ * Deterministic successor planner shared by `preparation.ts`, "Up Next" UI preview, and `queueNavigation.ts`.
+ * - Drains `upNext` first (zero `partitionPlayList` scans).
+ * - In `random` mode, reads forward history first, then walks the single deterministic `shuffleOrder`.
+ * - In linear modes, walks `items` from the resolved main anchor (`lastMainItemId` -> `currentItemId` -> `lastTrackId`).
  */
-export function partitionPlayList(
-  playList: Koda.Player.PlayMusicInfo[],
-  playMusicInfo: Koda.Player.PlayMusicInfo | null,
-  dislikeIds: Set<string>
-): readonly [playLaterList: Koda.Player.PlayMusicInfo[], regularList: Koda.Player.PlayMusicInfo[]] {
-  const playLaterList: Koda.Player.PlayMusicInfo[] = []
-  const regularList: Koda.Player.PlayMusicInfo[] = []
-  const curId = playMusicInfo?.itemId
-  for (const m of playList) {
-    if (m.playLater) playLaterList.push(m)
-    else if (!dislikeIds.has(m.itemId) || m.itemId === curId) {
-      regularList.push(m)
-    }
-  }
-  return [playLaterList, regularList] as const
-}
-
-// Model the same removal of consumed play-later entries that the host broadcasts.
 export function planSuccessors(
-  state: Pick<InitState, 'playList' | 'playMusicInfo' | 'playHistoryList' | 'playInfo' | 'dislikeIds' | 'isPlayedStop'>,
+  state: SuccessorPlanState,
   mode: Koda.AppSetting['player.togglePlayMethod'],
-  reserved: Successor[] = [],
   limit = 3
 ): Successor[] {
   const result: Successor[] = []
   if (!state.playMusicInfo || state.isPlayedStop || limit <= 0) return result
+
   const current = state.playMusicInfo
-  const [later, list] = partitionPlayList(state.playList, current, state.dislikeIds)
-  const laterIdx = later.findIndex((m) => m.itemId === current.itemId)
-  const pending = laterIdx < 0 ? later : [...later.slice(laterIdx + 1), ...later.slice(0, laterIdx)]
-  for (const info of pending.slice(0, limit)) result.push({ info, historyIndex: -1, resetPlayed: false })
-  if (result.length === limit) return result
-  if (!list.length) return result
-  let idx = list.findIndex((m) => m.musicInfo.id === state.playInfo.lastTrackId)
-  if (idx < 0 && state.playInfo.lastTrackId) {
-    idx = list.findIndex((m) => m.itemId === current.itemId)
-    if (mode === 'list' || mode === 'listLoop') idx--
+  const upNext = state.upNext
+  const upNextIdx = upNext.findIndex((item) => item.itemId === current.itemId)
+  const pendingUpNext =
+    upNextIdx < 0
+      ? upNext
+      : [...upNext.slice(upNextIdx + 1), ...upNext.slice(0, upNextIdx)]
+
+  for (const info of pendingUpNext.slice(0, limit)) {
+    result.push({ info, historyIndex: -1, wrappedCycle: false })
   }
-  let history = pending.length ? -1 : state.playInfo.historyIndex
-  let last = pending.at(-1) ?? current
-  const used = new Set(list.filter((m) => m.played).map((m) => m.itemId))
+  if (result.length >= limit) return result
+
+  const eligibleMain = getEligibleMainItems(state.items, current.itemId, state.dislikeIds)
+  if (!eligibleMain.length) return result
+
+  if (mode === 'random') {
+    const itemsById = new Map<string, Info>()
+    for (const item of state.items) {
+      itemsById.set(item.itemId, item)
+    }
+
+    // 1. Forward history takes precedence when navigating within history.
+    let historyCursor = pendingUpNext.length > 0 ? -1 : state.playInfo.historyIndex
+    if (historyCursor >= 0) {
+      while (result.length < limit && ++historyCursor < state.playHistoryList.length) {
+        const targetId = state.playHistoryList[historyCursor].id
+        if (state.dislikeIds.has(targetId)) continue
+        const found = itemsById.get(targetId)
+        if (!found) continue
+        result.push({ info: found, historyIndex: historyCursor, wrappedCycle: false })
+      }
+    }
+    if (result.length >= limit) return result
+
+    // 2. Deterministic `shuffleOrder` walk (single source of truth, zero reserved/random divergence).
+    const effectiveOrder =
+      state.shuffleOrder && state.shuffleOrder.length > 0
+        ? state.shuffleOrder
+        : buildShuffleOrder(state.items, state.lastMainItemId ?? current.itemId)
+
+    const lastPickedMain = [...result].reverse().find((s) => !s.info.playLater)?.info
+    const anchorItemId =
+      lastPickedMain?.itemId ??
+      (current.playLater ? (state.lastMainItemId ?? null) : current.itemId) ??
+      (state.playInfo.lastTrackId
+        ? (state.items.find((item) => item.musicInfo.id === state.playInfo.lastTrackId)?.itemId ?? null)
+        : null)
+
+    const needed = limit - result.length
+    const picks = getShuffleSuccessors(effectiveOrder, itemsById, anchorItemId, state.dislikeIds, needed)
+    for (const pick of picks) {
+      result.push({
+        info: pick.info,
+        historyIndex: -1,
+        wrappedCycle: pick.wrapped,
+      })
+    }
+    return result
+  }
+
+  // Linear modes: list, listLoop, singleLoop, none
+  let idx = resolveMainAnchorIndex(eligibleMain, state)
+  if (idx < 0 && state.playInfo.lastTrackId && (mode === 'list' || mode === 'listLoop')) {
+    idx = -1
+  }
+
   while (result.length < limit) {
     let info: Info | undefined
-    let historyIndex = -1
-    let resetPlayed = false
-    if (mode === 'random') {
-      if (history >= 0) {
-        while (++history < state.playHistoryList.length) {
-          info = list.find((m) => m.itemId === state.playHistoryList[history].id && !state.dislikeIds.has(m.itemId))
-          if (info) {
-            historyIndex = history
-            break
-          }
-        }
-      }
-      if (!info) {
-        if (!last.playLater) used.add(last.itemId)
-        let pool = list.filter((m) => !used.has(m.itemId) && !state.dislikeIds.has(m.itemId))
-        if (!pool.length) {
-          used.clear()
-          resetPlayed = true
-          pool = list.filter((m) => !state.dislikeIds.has(m.itemId))
-        }
-        const wanted = reserved[result.length]?.info.itemId
-        info = pool.find((m) => m.itemId === wanted) ?? pool[Math.floor(Math.random() * pool.length)]
-      }
+    if (mode === 'list' || mode === 'listLoop') {
+      idx += 1
+      if (mode === 'listLoop' && idx >= eligibleMain.length) idx = 0
+      info = eligibleMain[idx]
+    } else if (mode === 'singleLoop') {
+      info = idx >= 0 ? eligibleMain[idx] : undefined
     } else {
-      if (mode === 'list' || mode === 'listLoop') idx++
-      else if (mode !== 'singleLoop') break
-      if (mode === 'listLoop' && idx === list.length) idx = 0
-      info = list[idx]
+      break
     }
+
     if (!info || state.dislikeIds.has(info.itemId)) break
-    result.push({ info, historyIndex, resetPlayed })
-    last = info
+    result.push({ info, historyIndex: -1, wrappedCycle: false })
     if (mode === 'singleLoop') break
   }
+
   return result
 }

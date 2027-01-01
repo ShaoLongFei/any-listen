@@ -1,117 +1,127 @@
+import {
+  buildShuffleOrder,
+  getShufflePredecessor,
+  getShuffleSuccessors,
+} from './shuffleOrder'
 import type { InitState } from './state'
-import { partitionPlayList } from './successors'
 
 type PlayMusicInfo = Koda.Player.PlayMusicInfo
 type TogglePlayMethod = Koda.AppSetting['player.togglePlayMethod']
 
-export interface RandomNextCache {
-  info: PlayMusicInfo | null
-  historyListIndex: number
-  isEnd: boolean
-}
-
 export interface QueueNavState {
-  playList: InitState['playList']
-  playMusicInfo: InitState['playMusicInfo']
-  playInfo: InitState['playInfo']
-  playHistoryList: InitState['playHistoryList']
-  dislikeIds: InitState['dislikeIds']
-  isPlayedStop: InitState['isPlayedStop']
-  playerPlaying: InitState['playerPlaying']
+  readonly upNext: InitState['upNext']
+  readonly items: InitState['items']
+  readonly shuffleOrder: InitState['shuffleOrder']
+  readonly playMusicInfo: InitState['playMusicInfo']
+  readonly playInfo: InitState['playInfo']
+  readonly playHistoryList: InitState['playHistoryList']
+  readonly dislikeIds: InitState['dislikeIds']
+  readonly isPlayedStop: InitState['isPlayedStop']
+  readonly playerPlaying: InitState['playerPlaying']
+  readonly lastMainItemId?: string | null
 }
 
 export type QueueNavDecision =
-  | { kind: 'play'; info: PlayMusicInfo; historyIndex: number; resetPlayed: boolean; clearPlayedStop?: boolean }
-  | { kind: 'stop_after_current' }
-  | { kind: 'toggle_stop'; clearPlayedStop?: boolean }
-  | { kind: 'idle_end'; clearPlayedStop?: boolean }
-  | { kind: 'noop'; clearPlayedStop?: boolean }
+  | {
+      readonly kind: 'play'
+      readonly info: PlayMusicInfo
+      readonly historyIndex: number
+      readonly wrappedCycle: boolean
+      readonly clearPlayedStop?: boolean
+    }
+  | { readonly kind: 'stop_after_current' }
+  | { readonly kind: 'toggle_stop'; readonly clearPlayedStop?: boolean }
+  | { readonly kind: 'idle_end'; readonly clearPlayedStop?: boolean }
+  | { readonly kind: 'noop'; readonly clearPlayedStop?: boolean }
 
-const defaultRandomInt = (min: number, max: number): number => Math.floor(Math.random() * (max - min)) + min
-
-export function createRandomNextCache(): RandomNextCache {
-  return {
-    info: null,
-    historyListIndex: -1,
-    isEnd: false,
-  }
-}
-
-export function clearRandomNextCache(cache: RandomNextCache): void {
-  if (!cache.info) return
-  cache.info = null
-  cache.historyListIndex = -1
-  cache.isEnd = false
+const getEligibleMainItems = (
+  items: readonly PlayMusicInfo[],
+  playMusicInfo: PlayMusicInfo | null,
+  dislikeIds: ReadonlySet<string>
+): PlayMusicInfo[] => {
+  const curId = playMusicInfo?.itemId
+  return items.filter((item) => !dislikeIds.has(item.itemId) || item.itemId === curId)
 }
 
 const isQueueExhausted = (
-  regularList: PlayMusicInfo[],
+  eligibleMain: readonly PlayMusicInfo[],
   playMusicInfo: PlayMusicInfo | null,
-  dislikeIds: Set<string>
+  dislikeIds: ReadonlySet<string>
 ): boolean =>
-  !regularList.length ||
-  (regularList.length === 1 &&
+  !eligibleMain.length ||
+  (eligibleMain.length === 1 &&
     playMusicInfo != null &&
     !playMusicInfo.playLater &&
     dislikeIds.has(playMusicInfo.itemId))
 
-const resolvePlayLaterTarget = (
-  playLaterList: PlayMusicInfo[],
+const resolveUpNextTarget = (
+  upNext: readonly PlayMusicInfo[],
   playMusicInfo: PlayMusicInfo | null,
   direction: 'next' | 'prev'
 ): PlayMusicInfo | null => {
+  if (!upNext.length) return null
   if (playMusicInfo?.playLater) {
-    if (playLaterList.length > 1) {
-      let index = playLaterList.findIndex((m) => m.itemId === playMusicInfo.itemId)
-      if (index < 0) {
-        index = 0
-      } else if (direction === 'next') {
-        if (++index >= playLaterList.length) index = 0
-      } else if (--index < 0) {
-        index = playLaterList.length - 1
-      }
-      return playLaterList[index]
+    if (upNext.length <= 1) return null
+    let index = upNext.findIndex((item) => item.itemId === playMusicInfo.itemId)
+    if (index < 0) {
+      index = 0
+    } else if (direction === 'next') {
+      index = (index + 1) % upNext.length
+    } else {
+      index = (index - 1 + upNext.length) % upNext.length
     }
-    return null
+    return upNext[index]
   }
-  return playLaterList.length ? playLaterList[0] : null
+  return upNext[0]
 }
 
-const findForwardHistoryHit = (state: QueueNavState): { info: PlayMusicInfo; historyIndex: number } | null => {
+const findForwardHistoryHit = (
+  state: QueueNavState,
+  itemsById: ReadonlyMap<string, PlayMusicInfo>,
+  upNextById: ReadonlyMap<string, PlayMusicInfo>
+): { readonly info: PlayMusicInfo; readonly historyIndex: number } | null => {
   if (state.playInfo.historyIndex < 0) return null
   let idx = state.playInfo.historyIndex + 1
   while (idx < state.playHistoryList.length) {
     const targetId = state.playHistoryList[idx].id
-    const targetMusicInfo = state.playList.find((m) => m.itemId === targetId)
-    if (targetMusicInfo) return { info: targetMusicInfo, historyIndex: idx }
-    idx++
+    const targetMusicInfo = itemsById.get(targetId) ?? upNextById.get(targetId)
+    if (targetMusicInfo && !state.dislikeIds.has(targetMusicInfo.itemId)) {
+      return { info: targetMusicInfo, historyIndex: idx }
+    }
+    idx += 1
   }
   return null
 }
 
+const resolveMainAnchorIndex = (state: QueueNavState, eligibleMain: readonly PlayMusicInfo[]): number => {
+  if (state.lastMainItemId) {
+    const byMainId = eligibleMain.findIndex((item) => item.itemId === state.lastMainItemId)
+    if (byMainId >= 0) return byMainId
+  }
+  if (state.playMusicInfo && !state.playMusicInfo.playLater) {
+    const byCurrentItemId = eligibleMain.findIndex((item) => item.itemId === state.playMusicInfo?.itemId)
+    if (byCurrentItemId >= 0) return byCurrentItemId
+  }
+  if (state.playInfo.lastTrackId) {
+    const byLegacyTrackId = eligibleMain.findIndex((item) => item.musicInfo.id === state.playInfo.lastTrackId)
+    if (byLegacyTrackId >= 0) return byLegacyTrackId
+  }
+  return -1
+}
+
 const computeNextLinearIndex = (
   state: QueueNavState,
-  regularList: PlayMusicInfo[],
+  eligibleMain: readonly PlayMusicInfo[],
   mode: TogglePlayMethod
 ): number => {
-  let nextIndex: number
-  if (state.playInfo.lastTrackId) {
-    nextIndex = regularList.findIndex((m) => m.musicInfo.id === state.playInfo.lastTrackId)
-    if (nextIndex < 0) {
-      // playInfo.index points at the full list (with play later & disliked entries), while regularList is filtered.
-      nextIndex = regularList.findIndex((m) => m.itemId === state.playMusicInfo?.itemId)
-      if (mode === 'listLoop' || mode === 'list') nextIndex -= 1
-    }
-  } else {
-    nextIndex = -1
-  }
+  const anchorIndex = resolveMainAnchorIndex(state, eligibleMain)
   switch (mode) {
     case 'listLoop':
-      return nextIndex === regularList.length - 1 ? 0 : nextIndex + 1
+      return anchorIndex === eligibleMain.length - 1 ? 0 : anchorIndex + 1
     case 'list':
-      return nextIndex === regularList.length - 1 ? -1 : nextIndex + 1
+      return anchorIndex === eligibleMain.length - 1 ? -1 : anchorIndex + 1
     case 'singleLoop':
-      return nextIndex
+      return anchorIndex
     default:
       return -1
   }
@@ -129,58 +139,56 @@ const upgradeManualMode = (mode: TogglePlayMethod, isAutoSkip: boolean): ToggleP
   }
 }
 
-export function peekNextTrack(
-  state: QueueNavState,
-  mode: TogglePlayMethod,
-  cache: RandomNextCache,
-  randomInt: (min: number, max: number) => number = defaultRandomInt
-): PlayMusicInfo | null {
-  if (state.isPlayedStop) return null
-  const [playLaterList, regularList] = partitionPlayList(state.playList, state.playMusicInfo, state.dislikeIds)
-  const playLaterTarget = resolvePlayLaterTarget(playLaterList, state.playMusicInfo, 'next')
-  if (playLaterTarget) return playLaterTarget
+const resolveRandomAnchorItemId = (state: QueueNavState): string | null => {
+  if (state.playMusicInfo && !state.playMusicInfo.playLater) {
+    return state.playMusicInfo.itemId
+  }
+  if (state.lastMainItemId) return state.lastMainItemId
+  if (state.playInfo.lastTrackId) {
+    return state.items.find((item) => item.musicInfo.id === state.playInfo.lastTrackId)?.itemId ?? null
+  }
+  return null
+}
 
-  if (isQueueExhausted(regularList, state.playMusicInfo, state.dislikeIds)) return null
+/**
+ * Deterministic next-track peek sharing the exact same `upNext` + `shuffleOrder` source of truth
+ * as `planSuccessors` and `resolveNextTrack` (zero prediction divergence).
+ */
+export function peekNextTrack(state: QueueNavState, mode: TogglePlayMethod): PlayMusicInfo | null {
+  if (state.isPlayedStop) return null
+
+  const upNextTarget = resolveUpNextTarget(state.upNext, state.playMusicInfo, 'next')
+  if (upNextTarget) return upNextTarget
+
+  const eligibleMain = getEligibleMainItems(state.items, state.playMusicInfo, state.dislikeIds)
+  if (isQueueExhausted(eligibleMain, state.playMusicInfo, state.dislikeIds)) return null
 
   if (mode === 'random') {
-    const historyHit = findForwardHistoryHit(state)
-    if (historyHit) {
-      cache.info = historyHit.info
-      cache.historyListIndex = historyHit.historyIndex
-      cache.isEnd = false
-      return historyHit.info
-    }
-    const curItemId = state.playMusicInfo?.itemId
-    const unPlayedList = regularList.filter((m) => !m.played && m.itemId !== curItemId)
-    let nextPlayMusicInfo: PlayMusicInfo
-    let isEnd: boolean
-    if (unPlayedList.length) {
-      nextPlayMusicInfo = unPlayedList[randomInt(0, unPlayedList.length)]
-      isEnd = false
-    } else {
-      nextPlayMusicInfo = regularList[randomInt(0, regularList.length)]
-      isEnd = true
-    }
-    cache.info = nextPlayMusicInfo
-    cache.isEnd = isEnd
-    cache.historyListIndex = -1
-    return nextPlayMusicInfo
+    const itemsById = new Map<string, PlayMusicInfo>(state.items.map((item) => [item.itemId, item]))
+    const upNextById = new Map<string, PlayMusicInfo>(state.upNext.map((item) => [item.itemId, item]))
+
+    const historyHit = findForwardHistoryHit(state, itemsById, upNextById)
+    if (historyHit) return historyHit.info
+
+    const anchorItemId = resolveRandomAnchorItemId(state)
+    const order =
+      state.shuffleOrder && state.shuffleOrder.length > 0
+        ? state.shuffleOrder
+        : buildShuffleOrder(state.items, anchorItemId)
+    const picks = getShuffleSuccessors(order, itemsById, anchorItemId, state.dislikeIds, 1)
+    return picks[0]?.info ?? null
   }
 
-  const nextIndex = computeNextLinearIndex(state, regularList, mode)
+  const nextIndex = computeNextLinearIndex(state, eligibleMain, mode)
   if (nextIndex < 0) return null
-  return regularList[nextIndex]
+  return eligibleMain[nextIndex]
 }
 
 export function resolveNextTrack(
   state: QueueNavState,
   opts: {
-    mode: TogglePlayMethod
-    isAutoSkip: boolean
-    audioPrefetch: boolean
-    consumePrefetchedRandom?: () => { info: PlayMusicInfo; historyIndex: number; resetPlayed: boolean } | null
-    cache: RandomNextCache
-    randomInt?: (min: number, max: number) => number
+    readonly mode: TogglePlayMethod
+    readonly isAutoSkip: boolean
   }
 ): QueueNavDecision {
   let clearPlayedStop = false
@@ -192,152 +200,140 @@ export function resolveNextTrack(
   const withClear = <T extends Exclude<QueueNavDecision, { kind: 'stop_after_current' }>>(decision: T): T =>
     clearPlayedStop ? { ...decision, clearPlayedStop: true } : decision
 
-  if (opts.audioPrefetch && opts.mode === 'random') {
-    const next = opts.consumePrefetchedRandom?.() ?? null
-    if (next) {
-      return withClear({
-        kind: 'play',
-        info: next.info,
-        historyIndex: next.historyIndex,
-        resetPlayed: next.resetPlayed,
-      })
-    }
-    return withClear({ kind: 'toggle_stop' })
-  }
-
-  const [playLaterList, regularList] = partitionPlayList(state.playList, state.playMusicInfo, state.dislikeIds)
-  const playLaterTarget = resolvePlayLaterTarget(playLaterList, state.playMusicInfo, 'next')
-  if (playLaterTarget) {
+  const upNextTarget = resolveUpNextTarget(state.upNext, state.playMusicInfo, 'next')
+  if (upNextTarget) {
     return withClear({
       kind: 'play',
-      info: playLaterTarget,
+      info: upNextTarget,
       historyIndex: -1,
-      resetPlayed: false,
+      wrappedCycle: false,
     })
   }
 
-  if (isQueueExhausted(regularList, state.playMusicInfo, state.dislikeIds)) {
+  const eligibleMain = getEligibleMainItems(state.items, state.playMusicInfo, state.dislikeIds)
+  if (isQueueExhausted(eligibleMain, state.playMusicInfo, state.dislikeIds)) {
     return withClear({ kind: 'toggle_stop' })
   }
 
   if (opts.mode === 'random') {
-    if (opts.cache.info) {
-      const { info: nextInfo, isEnd, historyListIndex } = opts.cache
-      // Cached peek may become stale if queue entries were removed or disliked before skipping.
-      if (state.playList.some((m) => m.itemId === nextInfo.itemId) && !state.dislikeIds.has(nextInfo.itemId)) {
-        clearRandomNextCache(opts.cache)
-        return withClear({
-          kind: 'play',
-          info: nextInfo,
-          historyIndex: historyListIndex,
-          resetPlayed: isEnd,
-        })
-      }
-      clearRandomNextCache(opts.cache)
-    }
+    const itemsById = new Map<string, PlayMusicInfo>(state.items.map((item) => [item.itemId, item]))
+    const upNextById = new Map<string, PlayMusicInfo>(state.upNext.map((item) => [item.itemId, item]))
 
-    const historyHit = findForwardHistoryHit(state)
+    const historyHit = findForwardHistoryHit(state, itemsById, upNextById)
     if (historyHit) {
       return withClear({
         kind: 'play',
         info: historyHit.info,
         historyIndex: historyHit.historyIndex,
-        resetPlayed: false,
+        wrappedCycle: false,
       })
     }
 
-    const randomInt = opts.randomInt ?? defaultRandomInt
-    const curItemId = state.playMusicInfo?.itemId
-    const unPlayedList = regularList.filter((m) => !m.played && m.itemId !== curItemId)
-    if (unPlayedList.length) {
-      return withClear({
-        kind: 'play',
-        info: unPlayedList[randomInt(0, unPlayedList.length)],
-        historyIndex: -1,
-        resetPlayed: false,
-      })
+    const anchorItemId = resolveRandomAnchorItemId(state)
+    const order =
+      state.shuffleOrder && state.shuffleOrder.length > 0
+        ? state.shuffleOrder
+        : buildShuffleOrder(state.items, anchorItemId)
+    const picks = getShuffleSuccessors(order, itemsById, anchorItemId, state.dislikeIds, 1)
+    if (!picks.length) {
+      return withClear({ kind: 'toggle_stop' })
     }
     return withClear({
       kind: 'play',
-      info: regularList[randomInt(0, regularList.length)],
+      info: picks[0].info,
       historyIndex: -1,
-      resetPlayed: true,
+      wrappedCycle: picks[0].wrapped,
     })
   }
 
   const effectiveMode = upgradeManualMode(opts.mode, opts.isAutoSkip)
-  const nextIndex = computeNextLinearIndex(state, regularList, effectiveMode)
+  const nextIndex = computeNextLinearIndex(state, eligibleMain, effectiveMode)
   if (nextIndex < 0) {
     return withClear(state.playerPlaying ? { kind: 'noop' } : { kind: 'idle_end' })
   }
   return withClear({
     kind: 'play',
-    info: regularList[nextIndex],
+    info: eligibleMain[nextIndex],
     historyIndex: -1,
-    resetPlayed: false,
+    wrappedCycle: false,
   })
 }
 
 export function resolvePrevTrack(
   state: QueueNavState,
-  opts: { mode: TogglePlayMethod; isAutoSkip: boolean }
+  opts: { readonly mode: TogglePlayMethod; readonly isAutoSkip: boolean }
 ): QueueNavDecision {
   const clearPlayedStop = !opts.isAutoSkip && state.isPlayedStop
   const withClear = <T extends Exclude<QueueNavDecision, { kind: 'stop_after_current' }>>(decision: T): T =>
     clearPlayedStop ? { ...decision, clearPlayedStop: true } : decision
 
-  const [playLaterList, regularList] = partitionPlayList(state.playList, state.playMusicInfo, state.dislikeIds)
-  const playLaterTarget = resolvePlayLaterTarget(playLaterList, state.playMusicInfo, 'prev')
-  if (playLaterTarget) {
+  const upNextTarget = resolveUpNextTarget(state.upNext, state.playMusicInfo, 'prev')
+  if (upNextTarget) {
     return withClear({
       kind: 'play',
-      info: playLaterTarget,
+      info: upNextTarget,
       historyIndex: -1,
-      resetPlayed: false,
+      wrappedCycle: false,
     })
   }
 
-  if (isQueueExhausted(regularList, state.playMusicInfo, state.dislikeIds)) {
+  const eligibleMain = getEligibleMainItems(state.items, state.playMusicInfo, state.dislikeIds)
+  if (isQueueExhausted(eligibleMain, state.playMusicInfo, state.dislikeIds)) {
     return withClear({ kind: 'toggle_stop' })
   }
 
   if (opts.mode === 'random') {
+    const itemsById = new Map<string, PlayMusicInfo>(state.items.map((item) => [item.itemId, item]))
+    const upNextById = new Map<string, PlayMusicInfo>(state.upNext.map((item) => [item.itemId, item]))
+
     if (state.playHistoryList.length) {
       let idx = state.playInfo.historyIndex
       idx = idx >= 0 ? idx - 1 : state.playHistoryList.length - 1
       while (idx >= 0) {
         const targetId = state.playHistoryList[idx].id
-        const targetMusicInfo = state.playList.find((m) => m.itemId === targetId)
-        if (targetMusicInfo) {
+        const targetMusicInfo = itemsById.get(targetId) ?? upNextById.get(targetId)
+        if (targetMusicInfo && !state.dislikeIds.has(targetMusicInfo.itemId)) {
           return withClear({
             kind: 'play',
             info: targetMusicInfo,
             historyIndex: idx,
-            resetPlayed: false,
+            wrappedCycle: false,
           })
         }
-        idx--
+        idx -= 1
       }
     }
+
+    if (state.shuffleOrder && state.shuffleOrder.length > 0) {
+      const prev = getShufflePredecessor(
+        state.shuffleOrder,
+        itemsById,
+        resolveRandomAnchorItemId(state),
+        state.dislikeIds
+      )
+      if (prev) {
+        return withClear({
+          kind: 'play',
+          info: prev,
+          historyIndex: -1,
+          wrappedCycle: false,
+        })
+      }
+    }
+
     return withClear({ kind: 'noop' })
   }
 
   const effectiveMode = upgradeManualMode(opts.mode, opts.isAutoSkip)
-  let nextIndex: number
-  if (state.playInfo.lastTrackId) {
-    nextIndex = regularList.findIndex((m) => m.musicInfo.id === state.playInfo.lastTrackId)
-    if (state.playMusicInfo?.playLater) {
-      if (nextIndex === regularList.length - 1) nextIndex = 0
-      else nextIndex += 1
-    }
-  } else {
-    nextIndex = -1
+  let nextIndex = resolveMainAnchorIndex(state, eligibleMain)
+  if (state.playMusicInfo?.playLater && nextIndex >= 0) {
+    nextIndex = nextIndex === eligibleMain.length - 1 ? 0 : nextIndex + 1
   }
 
   switch (effectiveMode) {
     case 'listLoop':
     case 'list':
-      nextIndex = nextIndex === 0 ? regularList.length - 1 : nextIndex - 1
+      nextIndex = nextIndex <= 0 ? eligibleMain.length - 1 : nextIndex - 1
       break
     case 'singleLoop':
       break
@@ -349,8 +345,8 @@ export function resolvePrevTrack(
   if (nextIndex < 0) return withClear({ kind: 'noop' })
   return withClear({
     kind: 'play',
-    info: regularList[nextIndex],
+    info: eligibleMain[nextIndex],
     historyIndex: -1,
-    resetPlayed: false,
+    wrappedCycle: false,
   })
 }

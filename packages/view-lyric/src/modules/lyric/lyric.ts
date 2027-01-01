@@ -4,7 +4,33 @@ import { settingState } from '../setting/store/state'
 import { setLines, setOffset as setStoreOffset, setText } from './store/action'
 import type { Line } from './store/state'
 
-let lrc: Lyric | null
+interface RawLyricLine {
+  text: string
+  time: number
+  extendedLyrics: string[]
+  dom_line: HTMLDivElement
+}
+
+let lrc: Lyric | null = null
+
+// Keep DOM element references outside global lyric store state via a WeakMap keyed by pure `Line` records.
+const lineElementMap = new WeakMap<Line, HTMLDivElement>()
+
+const detachDomLines = (rawLines: RawLyricLine[]): Line[] => {
+  return rawLines.map((raw) => {
+    const pureLine: Line = {
+      text: raw.text,
+      time: raw.time,
+      extendedLyrics: [...raw.extendedLyrics],
+    }
+    lineElementMap.set(pureLine, raw.dom_line)
+    return pureLine
+  })
+}
+
+export const getLineElement = (line: Line): HTMLDivElement | null => {
+  return lineElementMap.get(line) ?? null
+}
 
 export const setOffset = (offset: number) => {
   lrc?.setOffset(offset)
@@ -21,9 +47,11 @@ export const setLyric = (lrcStr: string, extLrc: string[]) => {
 export const play = (currentTime: number) => {
   lrc?.play(currentTime)
 }
+
 export const setTime = (currentTime: number) => {
   lrc?.setTime(currentTime)
 }
+
 export const pause = () => {
   lrc?.pause()
 }
@@ -32,18 +60,23 @@ export const stop = () => {
   lrc?.setLyric('')
   setText('', -1)
 }
+
 export const setVertical = (isVertical: boolean) => {
   lrc?.setVertical(isVertical)
 }
+
 export const setMergeExtendedLyrics = (merge: boolean) => {
   lrc?.setMergeExtendedLyrics(merge)
 }
+
 export const setShowExtendedLyrics = (show: boolean) => {
   lrc?.setShowExtendedLyrics(show)
 }
+
 export const setOptions = (options: { isVertical?: boolean; mergeExtendedLyrics?: boolean; showExtendedLyrics?: boolean }) => {
   lrc?.setOptions(options)
 }
+
 export const buildLyricConfig = () => {
   const classicMode = settingState.setting['desktopLyric.mode'] === 'classic'
   return {
@@ -61,21 +94,16 @@ export const initLyric = () => {
     ...buildLyricConfig(),
     onPlay(line: number, text: string) {
       setText(text, line)
-      // setStatusText(text)
-      // console.log('onPlay', line, text)
     },
-    onSetLyric(lines: Line[], offset: number) {
-      // listening lyrics seting event
-      // console.log(lines) // lines is array of all lyric text
-      setLines([...lines])
+    onSetLyric(lines: RawLyricLine[], offset: number) {
+      setLines(detachDomLines(lines))
       setText('', -1)
       setStoreOffset(offset)
     },
-    onUpdateLyric(lines: Line[]) {
-      setLines([...lines])
+    onUpdateLyric(lines: RawLyricLine[]) {
+      setLines(detachDomLines(lines))
       setText('', -1)
     },
-    // offset: 80,
   })
   return () => {
     lrc?.pause()

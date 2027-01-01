@@ -7,7 +7,7 @@
   import SvgIcon from '@/components/base/SvgIcon.svelte'
   import { showSimpleConfirmModal } from '@/components/apis/dialog'
   import { showNotify } from '@/components/apis/notify'
-  import { playList } from '@/modules/player/store/actions'
+  import { playQueueWithOrigin } from '@/modules/player/store/actions'
   import { playMusicInfo } from '@/modules/player/reactive.svelte'
   import { extensionState } from '@/modules/extension/store/state'
   import { songlistDetailAll } from '@/modules/resource/songlist/detail/actions'
@@ -135,8 +135,8 @@
     if (skippedCount > 0) {
       showNotify($t('download.collection.skipped_unplayable', { count: skippedCount }))
     }
-    await playList(
-      `download:col:${collection.collectionId}`,
+    await playQueueWithOrigin(
+      { kind: 'download', scope: 'collection', collectionId: collection.collectionId },
       playableEntries.map((entry) => entry.track),
       0,
       true
@@ -155,8 +155,8 @@
     if (row.status !== 'completed') return
     const idx = playableEntries.findIndex((entry) => entry.row.trackKey === row.trackKey)
     if (idx < 0) return
-    await playList(
-      `download:col:${collection.collectionId}`,
+    await playQueueWithOrigin(
+      { kind: 'download', scope: 'collection', collectionId: collection.collectionId },
       playableEntries.map((entry) => entry.track),
       idx,
       true

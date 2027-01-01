@@ -1,0 +1,105 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+
+import {
+  LyricSnapshotConsumer,
+  interpolateSnapshotTimeMs,
+} from './snapshotSync.ts'
+
+const makeSnapshot = (
+  rev: number,
+  overrides: Partial<Koda.DesktopLyric.LyricWindowSnapshot> = {}
+): Koda.DesktopLyric.LyricWindowSnapshot => ({
+  rev,
+  trackSummary: {
+    id: 'wy:1',
+    name: 'Song A',
+    singer: 'Artist A',
+    albumName: 'Album A',
+    durationMs: 200_000,
+    coverUrl: 'https://img/a.jpg',
+  },
+  lyric: {
+    lyric: '[00:00.00]Hello\n[00:10.00]World',
+    tlyric: null,
+    rlyric: null,
+    awlyric: null,
+  },
+  playbackStatus: 'playing',
+  anchorTimeMs: 10_000,
+  updatedAtMs: 1_000_000,
+  playbackRate: 1,
+  offsetMs: 0,
+  ...overrides,
+})
+
+test('LyricSnapshotConsumer drops stale, duplicate, and invalid rev packets monotonically', () => {
+  const consumer = new LyricSnapshotConsumer()
+
+  const badZero = consumer.apply(makeSnapshot(0), 1_000_100)
+  assert.equal(badZero.accepted, false)
+  assert.equal(badZero.reason, 'invalid_rev')
+
+  const badNaN = consumer.apply(makeSnapshot(Number.NaN), 1_000_100)
+  assert.equal(badNaN.accepted, false)
+  assert.equal(badNaN.reason, 'invalid_rev')
+
+  const first = consumer.apply(makeSnapshot(5, { anchorTimeMs: 15_000 }), 1_000_250)
+  assert.equal(first.accepted, true)
+  assert.equal(first.trackChanged, true)
+  assert.equal(first.lyricChanged, true)
+  assert.equal(first.interpolatedTimeMs, 15_250)
+  assert.equal(consumer.rev, 5)
+
+  // Duplicate rev is dropped
+  const dup = consumer.apply(makeSnapshot(5, { anchorTimeMs: 0 }), 1_000_500)
+  assert.equal(dup.accepted, false)
+  assert.equal(dup.reason, 'stale_rev')
+
+  // Out-of-order lower rev is dropped
+  const stale = consumer.apply(makeSnapshot(3, { anchorTimeMs: 5_000 }), 1_000_500)
+  assert.equal(stale.accepted, false)
+  assert.equal(stale.reason, 'stale_rev')
+  assert.equal(consumer.rev, 5)
+
+  // Higher rev accepted with accurate semantic diffs (same track/lyric, offset changed)
+  const next = consumer.apply(
+    makeSnapshot(6, { anchorTimeMs: 20_000, updatedAtMs: 1_005_000, offsetMs: -250 }),
+    1_005_400
+  )
+  assert.equal(next.accepted, true)
+  assert.equal(next.trackChanged, false)
+  assert.equal(next.lyricChanged, false)
+  assert.equal(next.offsetChanged, true)
+  assert.equal(next.rateChanged, false)
+  assert.equal(next.interpolatedTimeMs, 20_400)
+})
+
+test('interpolateSnapshotTimeMs scales by playbackRate when playing, clamps to duration, and freezes when paused', () => {
+  const playingFast = makeSnapshot(1, {
+    playbackStatus: 'playing',
+    anchorTimeMs: 10_000,
+    updatedAtMs: 5_000,
+    playbackRate: 1.5,
+  })
+  assert.equal(interpolateSnapshotTimeMs(playingFast, 7_000), 13_000)
+
+  // Clamps to durationMs (200_000)
+  assert.equal(interpolateSnapshotTimeMs(playingFast, 500_000), 200_000)
+
+  // Paused freezes at exact anchorTimeMs regardless of wall-clock elapsed time
+  const paused = makeSnapshot(2, {
+    playbackStatus: 'paused',
+    anchorTimeMs: 42_500,
+    updatedAtMs: 5_000,
+    playbackRate: 2,
+  })
+  assert.equal(interpolateSnapshotTimeMs(paused, 99_000), 42_500)
+
+  // Reset restores consumer to rev 0 so fresh session snapshots are accepted
+  const consumer = new LyricSnapshotConsumer()
+  assert.equal(consumer.apply(makeSnapshot(10)).accepted, true)
+  consumer.reset()
+  assert.equal(consumer.rev, 0)
+  assert.equal(consumer.apply(makeSnapshot(1)).accepted, true)
+})

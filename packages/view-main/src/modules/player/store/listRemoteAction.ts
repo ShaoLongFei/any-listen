@@ -1,5 +1,6 @@
 import { sendPlayListAction } from '@/shared/ipc/player'
 import { playListActionEvent } from '@/shared/ipc/player/event'
+import { entityStore } from '@/stores/entities.svelte'
 
 import * as commit from './commit'
 import { playerState } from './state'
@@ -85,9 +86,10 @@ export const registerRemoteListAction = () => {
     if (!playerMusic) return
     const targetMusic = data.find((m) => m.listId == playerMusic.listId && m.musicInfo.id == playerMusic.musicInfo.id)
     if (targetMusic) {
+      const canonical = entityStore.upsertTrack(targetMusic.musicInfo)
       commit.setPlayMusicInfo({
         ...playerMusic,
-        musicInfo: targetMusic.musicInfo,
+        musicInfo: canonical,
       })
     }
   }
@@ -106,6 +108,7 @@ export const registerRemoteListAction = () => {
   const unplayedAll = () => {
     commit.updatePlayListMusicPlayedAll(false)
   }
+
   return playListActionEvent.on((action): void => {
     switch (action.action) {
       case 'set':
@@ -132,10 +135,6 @@ export const registerRemoteListAction = () => {
       case 'unplayedAll':
         unplayedAll()
         break
-      // default:
-      //   console.warn('unknown action:', action)
-      //   // eslint-disable-next-line no-case-declarations, @typescript-eslint/no-unused-vars
-      //   let unknownAction: never = action
     }
   })
 }

@@ -6,7 +6,7 @@
   import { urlParamKeyMap, type SourceType } from '../../shared.svelte'
   import { tick, untrack, type ComponentExports } from 'svelte'
   import { pushRoute, replaceRoute } from '@/modules/resource/actions'
-  import { generateId } from '@koda/common/common'
+  import { encodeSearchOriginListId } from '@/modules/player/store/queueOrigin'
 
   import { latestRequest, resultState } from '../../catalog'
   import ResultNotice from '../ResultNotice.svelte'
@@ -38,7 +38,12 @@
     let sourceId = searchInfo.source
     if (text != null) searchInfo.text = text
     listInfo.page = page
-    const searchId = generateId()
+    const searchId = encodeSearchOriginListId({
+      extId,
+      source: sourceId,
+      text: searchInfo.text,
+      page,
+    })
     const current = beginRequest()
     list = []
     listInfo.loading = true
@@ -115,6 +120,8 @@
         listMeta: {
           extensionId: searchInfo.extId,
           source: searchInfo.source,
+          query: searchInfo.text,
+          page: listInfo.page,
         },
         // TODO: save list
       }}

@@ -6,11 +6,13 @@ import { updateListMusic } from '@/modules/musicLibrary/store/actions'
 import { settingState } from '@/modules/setting/store/state'
 import { getCurrentTime, getDuration, isEmpty, onSeeked, onTimeupdate, setCurrentTime } from '@/plugins/player'
 import { createUnsubscriptionSet, formatPlayTime2 } from '@/shared'
+import { entityStore } from '@/stores/entities.svelte'
 
 import { onPlayerCreated } from '../shared'
 import { setMaxPlayTime, setNowPlayTime } from '../store/actions'
 import { playerEvent } from '../store/event'
 import { playbackDriver } from '../store/playbackDriver'
+import { inferQueueOriginFromLegacy, isLibraryOrigin } from '../store/queueOrigin'
 import { playerState } from '../store/state'
 
 let restorePlayTime = 0
@@ -104,11 +106,19 @@ export const initProgress = () => {
       unregistered.add(
         playerEvent.on('playerLoadeddata', () => {
           setMaxPlayTime(getDuration())
-          if (playerState.playMusicInfo && !playerState.playMusicInfo.musicInfo.interval) {
-            void updateListMusic(playerState.playMusicInfo.listId, {
-              ...playerState.playMusicInfo.musicInfo,
-              interval: formatPlayTime2(playerState.progress.maxPlayTime),
-            })
+          const active = playerState.playMusicInfo
+          if (active && !active.musicInfo.interval && playerState.progress.maxPlayTime > 0) {
+            const formatted = formatPlayTime2(playerState.progress.maxPlayTime)
+            // Always update canonical track entity in memory
+            const canonical = entityStore.upsertTrack(active.musicInfo)
+            entityStore.updateTrackInterval(canonical, formatted)
+            // Only persist duration back to library playlists (never roam, download, or online queues!)
+            const activeOrigin = active.playLater
+              ? inferQueueOriginFromLegacy(active.listId, active.source)
+              : (playerState.queueOrigin ?? inferQueueOriginFromLegacy(active.listId, active.source))
+            if (isLibraryOrigin(activeOrigin) && activeOrigin.playlistId) {
+              void updateListMusic(activeOrigin.playlistId, canonical)
+            }
           }
         })
       )

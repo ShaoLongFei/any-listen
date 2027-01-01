@@ -1,30 +1,41 @@
 import { createPlayMusicInfoList } from '@koda/common/tools'
 
 import { onRelease } from '@/modules/app/shared'
+import { listeningSessionTracker } from '@/modules/player/listeningSessionTracker'
 import { onPlayerCreated } from '@/modules/player/shared'
 import {
   addPlayListMusic,
   collectMusic,
   dislikeMusic,
-  playList as startPlayList,
+  playQueueWithOrigin,
   removePlayListMusic,
   skipNext,
   togglePlay,
   uncollectMusic,
 } from '@/modules/player/store/actions'
 import { playerEvent } from '@/modules/player/store/event'
+import {
+  isRoamOrigin,
+  ROAM_LIST_ID_PREFIX,
+  toLegacyListIdAndSource,
+  type RoamQueueOrigin,
+} from '@/modules/player/store/queueOrigin'
+import { countRemainingInShuffleOrder } from '@/modules/player/store/shuffleOrder'
 import { playerState } from '@/modules/player/store/state'
+import { planSuccessors } from '@/modules/player/store/successors'
 import { settingState } from '@/modules/setting/store/state'
-import { onTimeupdate } from '@/plugins/player'
 import { createUnsubscriptionSet } from '@/shared'
 import { roamFeedback, roamGetProfile, roamNextBatch, roamStart } from '@/shared/ipc/player'
 
-const ROAM_LIST_PREFIX = 'roam:'
 const REPLENISH_THRESHOLD = 4
 const BATCH_SIZE = 14
 
 export const isRoamListId = (listId: string | null | undefined): listId is string => {
-  return Boolean(listId && listId.startsWith(ROAM_LIST_PREFIX))
+  return Boolean(listId && listId.startsWith(ROAM_LIST_ID_PREFIX))
+}
+
+export const isActiveRoamQueue = (): boolean => {
+  return isRoamOrigin(playerState.queueOrigin)
 }
 
 export const roamState = $state({
@@ -42,23 +53,6 @@ export const roamState = $state({
 })
 
 let pivotNoticeTimer: ReturnType<typeof setTimeout> | null = null
-let activeTrackTracker: {
-  trackId: string
-  musicInfo: Koda.Music.MusicInfo | null
-  listenedSec: number
-  durationSec: number
-  lastTime: number
-  isRoam: boolean
-  reported: boolean
-} = {
-  trackId: '',
-  musicInfo: null,
-  listenedSec: 0,
-  durationSec: 0,
-  lastTime: 0,
-  isRoam: false,
-  reported: false,
-}
 
 const flashPivotNotice = (text: string) => {
   roamState.pivotedNotice = text
@@ -74,7 +68,6 @@ const registerTrackReasons = (items: Koda.IPCPlayer.RoamTrackItem[]) => {
   for (const item of items) {
     next[item.musicInfo.id] = item.reason
   }
-  // Keep map bounded
   const keys = Object.keys(next)
   if (keys.length > 240) {
     for (const oldKey of keys.slice(0, keys.length - 180)) {
@@ -134,9 +127,8 @@ export const startRoam = async (options?: {
       return false
     }
 
-    // Flush/mark previous track reported BEFORE switching sessionId so old session's skip_early
-    // never pollutes the brand-new session.
-    activeTrackTracker.reported = true
+    // Suppress previous session's skip_early feedback before switching sessions.
+    listeningSessionTracker.markFeedbackReported()
 
     roamState.sessionId = res.sessionId
     roamState.mode = res.mode
@@ -144,9 +136,13 @@ export const startRoam = async (options?: {
     roamState.degraded = Boolean(res.degraded)
     registerTrackReasons(res.tracks)
 
-    const listId = `${ROAM_LIST_PREFIX}${res.mode}:${res.sessionId.slice(0, 8)}`
+    const roamOrigin: RoamQueueOrigin = {
+      kind: 'roam',
+      sessionId: res.sessionId,
+      mode: res.mode,
+    }
     const musicInfos = res.tracks.map((t) => t.musicInfo)
-    await startPlayList(listId, musicInfos, 0, true)
+    await playQueueWithOrigin(roamOrigin, musicInfos, 0, true)
     void loadRoamProfile()
     return true
   } catch (err) {
@@ -160,7 +156,7 @@ export const startRoam = async (options?: {
 export const switchRoamMode = async (mode: Exclude<Koda.IPCPlayer.RoamMode, 'seed'>) => {
   const prevMode = roamState.mode
   roamState.mode = mode
-  if (isRoamListId(playerState.playInfo.listId)) {
+  if (isActiveRoamQueue()) {
     const ok = await startRoam({ mode })
     if (!ok) {
       roamState.mode = prevMode
@@ -175,7 +171,7 @@ export const roamFromCurrentTrack = async () => {
 }
 
 export const toggleRoamPlay = async () => {
-  if (isRoamListId(playerState.playInfo.listId) && playerState.playMusicInfo) {
+  if (isActiveRoamQueue() && playerState.playMusicInfo) {
     togglePlay()
     return
   }
@@ -183,7 +179,7 @@ export const toggleRoamPlay = async () => {
 }
 
 export const roamNext = async () => {
-  if (!isRoamListId(playerState.playInfo.listId)) {
+  if (!isActiveRoamQueue()) {
     await startRoam({ mode: roamState.mode })
     return
   }
@@ -199,12 +195,13 @@ export const roamLikeCurrent = async () => {
   }
   await collectMusic()
   const reason = getTrackRoamReason(cur.id)
+  const snap = listeningSessionTracker.getSnapshot()
   void roamFeedback({
     sessionId: roamState.sessionId || undefined,
     musicInfo: cur,
     event: 'like',
-    listenedSeconds: Math.round(activeTrackTracker.listenedSec),
-    durationSeconds: Math.round(activeTrackTracker.durationSec || playerState.progress.maxPlayTime),
+    listenedSeconds: Math.round(snap.accumulatedSec),
+    durationSeconds: Math.round(snap.durationSec || playerState.progress.maxPlayTime),
     tags: reason?.tags,
   }).catch(() => {})
 }
@@ -212,56 +209,63 @@ export const roamLikeCurrent = async () => {
 export const roamDislikeCurrent = async () => {
   const cur = playerState.playMusicInfo?.musicInfo
   if (!cur) return
-  if (activeTrackTracker.trackId === cur.id) {
-    activeTrackTracker.reported = true
-  }
+  listeningSessionTracker.markFeedbackReported(cur.id)
   const reason = getTrackRoamReason(cur.id)
+  const snap = listeningSessionTracker.getSnapshot()
   const fbPromise = roamFeedback({
     sessionId: roamState.sessionId || undefined,
     musicInfo: cur,
     event: 'dislike',
-    listenedSeconds: Math.round(activeTrackTracker.listenedSec),
-    durationSeconds: Math.round(activeTrackTracker.durationSec || playerState.progress.maxPlayTime),
+    listenedSeconds: Math.round(snap.accumulatedSec),
+    durationSeconds: Math.round(snap.durationSec || playerState.progress.maxPlayTime),
     tags: reason?.tags,
   }).catch(() => null)
 
   await dislikeMusic()
   const fb = await fbPromise
-  if (fb?.shouldRefreshUpcoming && isRoamListId(playerState.playInfo.listId)) {
+  if (fb?.shouldRefreshUpcoming && isActiveRoamQueue()) {
     void refreshUpcomingAfterPivot()
   }
 }
 
 export const getUpcomingRoamTracks = (
-  playList: Koda.Player.PlayMusicInfo[],
-  playMusicInfo: Koda.Player.PlayMusicInfo | null,
-  dislikeIds: Set<string>,
+  _playList: Koda.Player.PlayMusicInfo[],
+  _playMusicInfo: Koda.Player.PlayMusicInfo | null,
+  _dislikeIds: Set<string>,
   limit = 3
 ): Koda.Music.MusicInfo[] => {
-  if (!playList.length) return []
-  const regular = playList.filter((m) => !m.playLater && !dislikeIds.has(m.itemId))
-  if (!regular.length) return []
-  const curIdx = playMusicInfo ? regular.findIndex((m) => m.itemId === playMusicInfo.itemId) : -1
-  if (curIdx < 0) return regular.slice(0, limit).map((m) => m.musicInfo)
-  return regular.slice(curIdx + 1, curIdx + 1 + limit).map((m) => m.musicInfo)
+  const mode = settingState.setting['player.togglePlayMethod']
+  const planned = planSuccessors(playerState, mode, limit)
+  if (planned.length) {
+    return planned.map((s) => s.info.musicInfo)
+  }
+  const eligible = playerState.items.filter((m) => !playerState.dislikeIds.has(m.itemId))
+  if (!eligible.length) return []
+  const curId = playerState.currentItemId
+  const curIdx = curId ? eligible.findIndex((m) => m.itemId === curId) : -1
+  if (curIdx < 0) return eligible.slice(0, limit).map((m) => m.musicInfo)
+  return eligible.slice(curIdx + 1, curIdx + 1 + limit).map((m) => m.musicInfo)
 }
 
 const countRemainingTracks = (): number => {
-  const regular = playerState.playList.filter((m) => !m.playLater && !playerState.dislikeIds.has(m.itemId))
-  const curItemId = playerState.playMusicInfo?.itemId
+  const mainItems = playerState.items.filter((m) => !playerState.dislikeIds.has(m.itemId))
+  const curItemId = playerState.currentItemId
   if (settingState.setting['player.togglePlayMethod'] === 'random') {
-    return regular.filter((m) => !m.played && m.itemId !== curItemId).length
+    return countRemainingInShuffleOrder(playerState.shuffleOrder, playerState.items, curItemId, playerState.dislikeIds)
   }
-  const curIdx = curItemId ? regular.findIndex((m) => m.itemId === curItemId) : -1
-  if (curIdx < 0) return regular.length
-  return Math.max(0, regular.length - 1 - curIdx)
+  const curIdx = curItemId ? mainItems.findIndex((m) => m.itemId === curItemId) : -1
+  if (curIdx < 0) return mainItems.length
+  return Math.max(0, mainItems.length - 1 - curIdx)
 }
 
 const maybeReplenishQueue = async () => {
-  const expectedListId = playerState.playInfo.listId
-  if (!isRoamListId(expectedListId)) return
+  const activeOrigin = playerState.queueOrigin
+  if (!isRoamOrigin(activeOrigin)) return
   if (!roamState.sessionId || roamState.replenishing || roamState.loading) return
   if (countRemainingTracks() > REPLENISH_THRESHOLD) return
+
+  const expectedSessionId = activeOrigin.sessionId
+  const legacy = toLegacyListIdAndSource(activeOrigin)
 
   roamState.replenishing = true
   try {
@@ -269,18 +273,18 @@ const maybeReplenishQueue = async () => {
       sessionId: roamState.sessionId,
       batchSize: BATCH_SIZE,
     })
-    if (playerState.playInfo.listId !== expectedListId) return
+    if (!isRoamOrigin(playerState.queueOrigin) || playerState.queueOrigin.sessionId !== expectedSessionId) return
     if (!res.tracks.length) return
 
     registerTrackReasons(res.tracks)
-    const existingIds = new Set(playerState.playList.map((m) => m.musicInfo.id))
+    const existingIds = new Set(playerState.items.map((m) => m.musicInfo.id))
     const freshMusicInfos = res.tracks.map((t) => t.musicInfo).filter((m) => !existingIds.has(m.id))
     if (!freshMusicInfos.length) return
 
     const toAppend = createPlayMusicInfoList({
       musicInfos: freshMusicInfos,
-      listId: expectedListId,
-      source: 'local',
+      listId: legacy.listId ?? '',
+      source: legacy.source,
       playLater: false,
     })
     await addPlayListMusic({
@@ -295,38 +299,41 @@ const maybeReplenishQueue = async () => {
 }
 
 const refreshUpcomingAfterPivot = async () => {
-  const expectedListId = playerState.playInfo.listId
-  if (!isRoamListId(expectedListId) || !roamState.sessionId || roamState.replenishing) return
+  const activeOrigin = playerState.queueOrigin
+  if (!isRoamOrigin(activeOrigin) || !roamState.sessionId || roamState.replenishing) return
+  const expectedSessionId = activeOrigin.sessionId
+  const legacy = toLegacyListIdAndSource(activeOrigin)
+
   roamState.replenishing = true
   try {
     const res = await roamNextBatch({
       sessionId: roamState.sessionId,
       batchSize: BATCH_SIZE,
     })
-    if (playerState.playInfo.listId !== expectedListId || !res.tracks.length) return
+    if (
+      !isRoamOrigin(playerState.queueOrigin) ||
+      playerState.queueOrigin.sessionId !== expectedSessionId ||
+      !res.tracks.length
+    ) {
+      return
+    }
 
     registerTrackReasons(res.tracks)
-    const curItemId = playerState.playMusicInfo?.itemId
-    const curIdx = curItemId ? playerState.playList.findIndex((m) => m.itemId === curItemId) : -1
-    const staleItemIds =
-      curIdx >= 0
-        ? playerState.playList
-            .slice(curIdx + 1)
-            .filter((m) => !m.playLater)
-            .map((m) => m.itemId)
-        : []
+    const curItemId = playerState.currentItemId
+    const curIdx = curItemId ? playerState.items.findIndex((m) => m.itemId === curItemId) : -1
+    const staleItemIds = curIdx >= 0 ? playerState.items.slice(curIdx + 1).map((m) => m.itemId) : []
 
     if (staleItemIds.length) {
       await removePlayListMusic(staleItemIds)
     }
 
-    const existingIds = new Set(playerState.playList.map((m) => m.musicInfo.id))
+    const existingIds = new Set(playerState.items.map((m) => m.musicInfo.id))
     const freshMusicInfos = res.tracks.map((t) => t.musicInfo).filter((m) => !existingIds.has(m.id))
     if (freshMusicInfos.length) {
       const toAppend = createPlayMusicInfoList({
         musicInfos: freshMusicInfos,
-        listId: expectedListId,
-        source: 'local',
+        listId: legacy.listId ?? '',
+        source: legacy.source,
         playLater: false,
       })
       await addPlayListMusic({
@@ -339,55 +346,6 @@ const refreshUpcomingAfterPivot = async () => {
     // Keep existing queue if pivot fails
   } finally {
     roamState.replenishing = false
-  }
-}
-
-const flushTrackerFeedback = (forcedEvent?: Koda.IPCPlayer.RoamFeedbackType) => {
-  const tracker = activeTrackTracker
-  if (tracker.reported || !tracker.musicInfo) return
-
-  let event: Koda.IPCPlayer.RoamFeedbackType | null = forcedEvent ?? null
-  if (!event) {
-    const ratio = tracker.durationSec > 0 ? tracker.listenedSec / tracker.durationSec : 0
-    if (ratio >= 0.8 || (tracker.durationSec === 0 && tracker.listenedSec >= 90)) {
-      event = 'complete'
-    } else if (tracker.isRoam && tracker.listenedSec >= 1.5 && tracker.listenedSec < 15 && ratio < 0.25) {
-      event = 'skip_early'
-    } else if (tracker.isRoam && tracker.listenedSec >= 15) {
-      event = 'skip_mid'
-    }
-  }
-  if (!event) return
-
-  tracker.reported = true
-  const reason = getTrackRoamReason(tracker.musicInfo.id)
-  const wasRoam = tracker.isRoam
-  void roamFeedback({
-    sessionId: wasRoam ? roamState.sessionId || undefined : undefined,
-    musicInfo: tracker.musicInfo,
-    event,
-    listenedSeconds: Math.round(tracker.listenedSec),
-    durationSeconds: Math.round(tracker.durationSec),
-    tags: reason?.tags,
-  })
-    .then((res) => {
-      if (wasRoam && res?.shouldRefreshUpcoming && isRoamListId(playerState.playInfo.listId)) {
-        void refreshUpcomingAfterPivot()
-      }
-    })
-    .catch(() => {})
-}
-
-const resetTrackerForCurrent = () => {
-  const cur = playerState.playMusicInfo
-  activeTrackTracker = {
-    trackId: cur?.musicInfo.id ?? '',
-    musicInfo: cur?.musicInfo ?? null,
-    listenedSec: 0,
-    durationSec: playerState.progress.maxPlayTime || 0,
-    lastTime: playerState.progress.nowPlayTime || 0,
-    isRoam: isRoamListId(playerState.playInfo.listId),
-    reported: false,
   }
 }
 
@@ -408,42 +366,27 @@ export const initRoamPlayerBridge = () => {
   onPlayerCreated(() => {
     unregistered.register((unsub) => {
       unsub.add(
+        listeningSessionTracker.onRoamFeedback((payload) => {
+          const reason = getTrackRoamReason(payload.musicInfo.id)
+          void roamFeedback({
+            sessionId: payload.isRoam ? payload.roamSessionId || roamState.sessionId || undefined : undefined,
+            musicInfo: payload.musicInfo,
+            event: payload.event,
+            listenedSeconds: payload.listenedSeconds,
+            durationSeconds: payload.durationSeconds,
+            tags: reason?.tags,
+          })
+            .then((res) => {
+              if (payload.isRoam && res?.shouldRefreshUpcoming && isActiveRoamQueue()) {
+                void refreshUpcomingAfterPivot()
+              }
+            })
+            .catch(() => {})
+        })
+      )
+      unsub.add(
         playerEvent.on('musicChanged', () => {
-          flushTrackerFeedback()
-          resetTrackerForCurrent()
           void maybeReplenishQueue()
-        })
-      )
-      unsub.add(
-        playerEvent.on('playerEnded', () => {
-          flushTrackerFeedback('complete')
-        })
-      )
-      unsub.add(
-        playerEvent.on('error', () => {
-          if (activeTrackTracker.isRoam) {
-            flushTrackerFeedback('play_error')
-          }
-        })
-      )
-      unsub.add(
-        onTimeupdate(() => {
-          const curId = playerState.playMusicInfo?.musicInfo.id
-          if (!playerState.playing || !curId) return
-          const time = playerState.progress.nowPlayTime
-          const duration = playerState.progress.maxPlayTime
-          if (activeTrackTracker.trackId !== curId) {
-            resetTrackerForCurrent()
-            activeTrackTracker.lastTime = time
-            activeTrackTracker.durationSec = duration
-            return
-          }
-          if (duration > 0) activeTrackTracker.durationSec = duration
-          const delta = time - activeTrackTracker.lastTime
-          if (delta > 0 && delta < 3) {
-            activeTrackTracker.listenedSec += delta
-          }
-          activeTrackTracker.lastTime = time
         })
       )
     })

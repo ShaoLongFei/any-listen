@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-unnecessary-condition */
 import { LIST_IDS } from '@koda/common/constants'
 
 import { executeLocalCommand } from '@/modules/command/actions'
@@ -8,10 +7,8 @@ import { settingState } from '@/modules/setting/store/state'
 import { releasePlayer } from '@/plugins/player'
 import { parseInterval } from '@/shared'
 
-import { consumeRandomSuccessor } from '../preparation'
 import * as commit from './commit'
 import { playerEvent } from './event'
-import { setPlayListMusicPlayed, setPlayListMusicUnplayedAll } from './listRemoteAction'
 import {
   buildPlayerMusicInfo,
   checkCollectMusic,
@@ -24,8 +21,6 @@ import { playbackDriver } from './playbackDriver'
 import { addPlayHistoryList } from './playerRemoteAction'
 import { createPlaylistLoader, type OnlineListMetaInfo } from './playlistLoader'
 import {
-  clearRandomNextCache,
-  createRandomNextCache,
   peekNextTrack,
   resolveNextTrack,
   resolvePrevTrack,
@@ -36,7 +31,6 @@ import { playerState } from './state'
 export type { OnlineListMetaInfo }
 export { checkCollectMusic, loadImageUrl, loadMusicLyric }
 
-const randomNextCache = createRandomNextCache()
 let skipNextRegistered = false
 const ensureSkipNextHandler = () => {
   if (skipNextRegistered) return
@@ -78,10 +72,11 @@ export const setPlayMusicInfo = (
     commit.setMusicInfo(null)
     commit.updatePlayIndex(-1, -1, null)
   }
+
+  // Record played track into history stack during random playback without IPC `played` flag write amplification.
   if (oldInfo && !oldInfo.playLater && settingState.setting['player.togglePlayMethod'] == 'random') {
-    if (!oldInfo.played) void setPlayListMusicPlayed([oldInfo.itemId])
     if (
-      oldInfo.listId == playerState.playInfo?.listId &&
+      oldInfo.listId == playerState.playInfo.listId &&
       oldHistoryIdx < 0 &&
       playerState.playHistoryList.at(-1)?.id != oldInfo.itemId
     ) {
@@ -91,12 +86,16 @@ export const setPlayMusicInfo = (
 }
 
 export const resetRandomNextMusicInfo = () => {
-  clearRandomNextCache(randomNextCache)
+  if (settingState.setting['player.togglePlayMethod'] === 'random') {
+    commit.resetShuffleOrder()
+  }
 }
 
 const handlePlay = () => {
   ensureSkipNextHandler()
-  resetRandomNextMusicInfo()
+  if (settingState.setting['player.togglePlayMethod'] === 'random') {
+    commit.ensureShuffleOrder()
+  }
   const playMusicInfo = playerState.playMusicInfo
   if (!playMusicInfo) return
   playbackDriver.startTrackPlayback(playMusicInfo.musicInfo)
@@ -112,23 +111,31 @@ const handleToggleStop = () => {
   setPlayMusicInfo(null)
 }
 
-const { playList, playOnlineList } = createPlaylistLoader({ setPlayMusicInfo, handlePlay })
-export { playList, playOnlineList }
+const { playQueueWithOrigin, playList, playOnlineList } = createPlaylistLoader({ setPlayMusicInfo, handlePlay })
+export { playQueueWithOrigin, playList, playOnlineList }
 
 export const playIndex = (index: number, historyListIndex = -1) => {
+  const target = playerState.playList[index]
+  if (!target) return
   commit.setPlaying(true)
-  handlePlayMusicInfo(playerState.playList[index], historyListIndex)
+  handlePlayMusicInfo(target, historyListIndex)
 }
 
 export const playId = (id: string, historyListIndex = -1) => {
-  const target = playerState.playList.find((m) => m.itemId == id)
+  const target =
+    playerState.upNext.find((m) => m.itemId == id) ??
+    playerState.items.find((m) => m.itemId == id)
   if (!target) return
   commit.setPlaying(true)
   handlePlayMusicInfo(target, historyListIndex)
 }
 
 export const getNextPlayMusicInfo = async (): Promise<Koda.Player.PlayMusicInfo | null> => {
-  return peekNextTrack(playerState, settingState.setting['player.togglePlayMethod'], randomNextCache)
+  const mode = settingState.setting['player.togglePlayMethod']
+  if (mode === 'random') {
+    commit.ensureShuffleOrder()
+  }
+  return peekNextTrack(playerState, mode)
 }
 
 const applyNavDecision = (decision: QueueNavDecision) => {
@@ -137,8 +144,10 @@ const applyNavDecision = (decision: QueueNavDecision) => {
   }
   switch (decision.kind) {
     case 'play':
+      if (decision.wrappedCycle && settingState.setting['player.togglePlayMethod'] === 'random') {
+        commit.advanceShuffleCycle(playerState.currentItemId)
+      }
       handlePlayMusicInfo(decision.info, decision.historyIndex)
-      if (decision.resetPlayed) void setPlayListMusicUnplayedAll()
       break
     case 'stop_after_current':
       playerEvent.pause()
@@ -156,19 +165,24 @@ const applyNavDecision = (decision: QueueNavDecision) => {
 }
 
 export const skipNext = async (isAutoSkip = false): Promise<void> => {
+  const mode = settingState.setting['player.togglePlayMethod']
+  if (mode === 'random') {
+    commit.ensureShuffleOrder()
+  }
   const decision = resolveNextTrack(playerState, {
-    mode: settingState.setting['player.togglePlayMethod'],
+    mode,
     isAutoSkip,
-    audioPrefetch: Boolean(settingState.setting['player.audioPrefetch']),
-    consumePrefetchedRandom: () => consumeRandomSuccessor() ?? null,
-    cache: randomNextCache,
   })
   applyNavDecision(decision)
 }
 
 export const skipPrev = async (isAutoSkip = false): Promise<void> => {
+  const mode = settingState.setting['player.togglePlayMethod']
+  if (mode === 'random') {
+    commit.ensureShuffleOrder()
+  }
   const decision = resolvePrevTrack(playerState, {
-    mode: settingState.setting['player.togglePlayMethod'],
+    mode,
     isAutoSkip,
   })
   applyNavDecision(decision)
@@ -237,6 +251,7 @@ export const release = async () => {
   stop()
   resetMetadataGeneration()
   playbackDriver.handleTrackChanged(null)
+  commit.clearShuffleOrder()
   commit.setPlayMusicInfo(null)
   commit.setMusicInfo(null)
   commit.updatePlayIndex(-1, -1, null)

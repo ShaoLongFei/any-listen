@@ -1,5 +1,6 @@
 import { onMount } from 'svelte'
 
+import { getLineElement } from '@/modules/lyric/lyric'
 import { lyricEvent } from '@/modules/lyric/store/event'
 import { lyricState, type Line } from '@/modules/lyric/store/state'
 
@@ -29,7 +30,12 @@ export default (domLyricContent: HTMLElement) => {
       return
     }
     lineIndexes[slot] = line
-    lineEls[slot].replaceChildren(lines[line].dom_line)
+    const domLine = getLineElement(lines[line])
+    if (domLine) {
+      lineEls[slot].replaceChildren(domLine)
+    } else {
+      lineEls[slot].replaceChildren()
+    }
   }
 
   const setWindow = (line: number) => {

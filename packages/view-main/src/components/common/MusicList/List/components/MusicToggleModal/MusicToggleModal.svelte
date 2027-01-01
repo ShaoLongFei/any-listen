@@ -115,14 +115,14 @@
     const isPlayingOld =
       playerState.playMusicInfo &&
       !playerState.playMusicInfo.playLater &&
-      playerState.playMusicInfo.source === 'local' &&
-      playerState.playMusicInfo.listId == listId &&
-      playerState.playMusicInfo.musicInfo.id == oldId &&
-      playerState.playInfo.isLinkedList
+      playerState.queueOrigin?.kind === 'library' &&
+      playerState.queueOrigin.linked &&
+      playerState.queueOrigin.playlistId == listId &&
+      playerState.playMusicInfo.musicInfo.id == oldId
     await removeListMusics(listId, removeIds)
     if (isPlayingOld) {
-      const unsub = playerEvent.on('playListMusicChanged', (playList) => {
-        const targetMusic = playList.find((m) => !m.playLater && m.source == 'local' && m.musicInfo.id === toggleMusicInfo.id)
+      const unsub = playerEvent.on('playListMusicChanged', () => {
+        const targetMusic = playerState.items.find((m) => m.musicInfo.id === toggleMusicInfo.id)
         if (targetMusic) {
           unsub()
           clearTimeout(watchTimeout)

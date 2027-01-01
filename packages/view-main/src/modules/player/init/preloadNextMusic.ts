@@ -21,6 +21,7 @@ import {
   shouldTriggerCrossfade,
   shouldTriggerPredictivePrefetch,
 } from '../audio/predictivePrefetch'
+import { listeningSessionTracker } from '../listeningSessionTracker'
 import { nextPreparation } from '../preparation'
 import { onPlayerCreated } from '../shared'
 import { playerEvent } from '../store/event'
@@ -115,46 +116,16 @@ const triggerPredictivePrewarm = async () => {
 }
 
 let crossfadeTriggeredTrackId = ''
-let statTracker: {
-  trackId: string
-  musicInfo: Koda.Music.MusicInfo | null
-  accumulatedSec: number
-  lastTime: number
-  recorded: boolean
-} = {
-  trackId: '',
-  musicInfo: null,
-  accumulatedSec: 0,
-  lastTime: 0,
-  recorded: false,
-}
-
-const flushTrackStat = (minSeconds = 10) => {
-  if (statTracker.recorded || !statTracker.musicInfo || statTracker.accumulatedSec < minSeconds) return
-  statTracker.recorded = true
-  const payload = {
-    musicInfo: statTracker.musicInfo,
-    seconds: Math.round(statTracker.accumulatedSec),
-  }
-  void recordPlayStat(payload)
-    .then(() => {
-      window.dispatchEvent(new CustomEvent('anylisten:monthly-report-updated'))
-    })
-    .catch(() => {})
-}
 
 const resetPreloadInfo = () => {
-  flushTrackStat(10)
+  listeningSessionTracker.onTrackChanged(
+    playerState.playMusicInfo?.musicInfo ?? null,
+    playerState.queueOrigin,
+    playerState.progress.nowPlayTime,
+    playerState.progress.maxPlayTime
+  )
   crossfadeTriggeredTrackId = ''
-  statTracker = {
-    trackId: playerState.musicInfo.id ?? '',
-    musicInfo: playerState.playMusicInfo?.musicInfo ?? null,
-    accumulatedSec: 0,
-    lastTime: 0,
-    recorded: false,
-  }
-  // Keep standby only if it already holds the newly active track (during gapless handoff),
-  // otherwise invalidate stale preloads from the previous track.
+
   const activeId = playerState.musicInfo.id ?? null
   if (activeId && prewarmGuard.peek(activeId)) {
     prewarmGuard.invalidate(activeId)
@@ -200,14 +171,25 @@ const evaluatePredictiveWindow = (time: number, duration: number) => {
   }
 }
 
-let unregistered = createUnsubscriptionSet()
+const unregistered = createUnsubscriptionSet()
 export const initPreloadNextMusic = () => {
   onRelease(() => {
     invalidateStalePrewarm(null)
+    listeningSessionTracker.reset()
     unregistered.clear()
   })
   onPlayerCreated(() => {
     unregistered.register((unregistered) => {
+      unregistered.add(
+        listeningSessionTracker.onRecordStat((payload) => {
+          void recordPlayStat(payload)
+            .then(() => {
+              window.dispatchEvent(new CustomEvent('anylisten:monthly-report-updated'))
+            })
+            .catch(() => {})
+        })
+      )
+
       unregistered.add(playerEvent.on('musicChanged', resetPreloadInfo))
       unregistered.add(
         playerEvent.on('playListChanged', () => {
@@ -239,7 +221,6 @@ export const initPreloadNextMusic = () => {
             if (!track) invalidateStalePrewarm(null)
             return
           }
-          // Invalidate standby if the planned next track changed
           const currentPrewarmed = prewarmGuard.getState().prewarmedTrackId
           if (currentPrewarmed && currentPrewarmed !== track.id && currentPrewarmed !== playerState.musicInfo.id) {
             invalidateStalePrewarm(track.id)
@@ -253,7 +234,6 @@ export const initPreloadNextMusic = () => {
       )
       unregistered.add(
         playerEvent.on('playerLoadeddata', () => {
-          // Immediately trigger predictive prefetch for short tracks (< 35s) once duration is known.
           const duration = playerState.progress.maxPlayTime
           const time = playerState.progress.nowPlayTime
           evaluatePredictiveWindow(time, duration)
@@ -264,37 +244,29 @@ export const initPreloadNextMusic = () => {
           const time = playerState.progress.nowPlayTime
           const duration = playerState.progress.maxPlayTime
 
-          // Accumulate genuine listening seconds for B1 Monthly Listening Column
-          if (playerState.playing && playerState.musicInfo.id) {
-            if (statTracker.trackId !== playerState.musicInfo.id) {
-              statTracker = {
-                trackId: playerState.musicInfo.id,
-                musicInfo: playerState.playMusicInfo?.musicInfo ?? null,
-                accumulatedSec: 0,
-                lastTime: time,
-                recorded: false,
-              }
-            } else {
-              const delta = time - statTracker.lastTime
-              if (delta > 0 && delta < 3) {
-                statTracker.accumulatedSec += delta
-              }
-              statTracker.lastTime = time
-              if (!statTracker.recorded && statTracker.accumulatedSec >= 25) {
-                flushTrackStat(25)
-              }
-            }
-          }
+          listeningSessionTracker.onTimeUpdate({
+            trackId: playerState.musicInfo.id,
+            musicInfo: playerState.playMusicInfo?.musicInfo ?? null,
+            origin: playerState.queueOrigin,
+            playing: playerState.playing,
+            currentTimeSec: time,
+            durationSec: duration,
+          })
 
           evaluatePredictiveWindow(time, duration)
         })
       )
       unregistered.add(
         playerEvent.on('playerEnded', () => {
-          flushTrackStat(10)
+          listeningSessionTracker.onTrackEnded()
           if (!completeCrossfadeIfActive()) {
             cancelCrossfade(false)
           }
+        })
+      )
+      unregistered.add(
+        playerEvent.on('error', () => {
+          listeningSessionTracker.onPlayError()
         })
       )
     })

@@ -1,10 +1,47 @@
-import { arrPush, arrPushByPosition, formatPlayTime2 } from '@koda/common/utils'
+import { arrPush, formatPlayTime2 } from '@koda/common/utils'
+
+import { entityStore } from '@/stores/entities.svelte'
 
 import { playerEvent } from './event'
-import { playerState } from './state'
+import {
+  inferQueueOriginFromLegacy,
+  toLegacyListIdAndSource,
+  type QueueOrigin,
+} from './queueOrigin'
+import { reorderQueueItems } from './queueReorder'
+import {
+  buildNextShuffleCycle,
+  buildShuffleOrder,
+  reconcileShuffleOrder,
+} from './shuffleOrder'
+
+export { reorderQueueItems }
+import { invalidatePlayListCache, playerState, replacePlayInfoObject } from './state'
 
 type PlayerMusicInfoKeys = keyof Koda.Player.MusicInfo
 const musicInfoKeys: PlayerMusicInfoKeys[] = Object.keys(playerState.musicInfo) as PlayerMusicInfoKeys[]
+
+const attachCanonicalEntity = (item: Koda.Player.PlayMusicInfo): Koda.Player.PlayMusicInfo => {
+  const canonical = entityStore.upsertTrack(item.musicInfo)
+  if (item.musicInfo === canonical) return item
+  return {
+    ...item,
+    musicInfo: canonical,
+  }
+}
+
+const syncShuffleAfterItemsChange = () => {
+  if (!playerState.shuffleOrder) return
+  if (!playerState.items.length) {
+    playerState.shuffleOrder = []
+    return
+  }
+  playerState.shuffleOrder = reconcileShuffleOrder(
+    playerState.shuffleOrder,
+    playerState.items,
+    playerState.lastMainItemId ?? playerState.currentItemId
+  )
+}
 
 export const setInited = (inited: boolean) => {
   if (playerState.inited == inited) return
@@ -12,21 +49,61 @@ export const setInited = (inited: boolean) => {
   playerEvent.inited(inited)
 }
 
-export const initPlayInfo = (playInfo: Koda.Player.PlayInfo) => {
-  playerState.playInfo = playInfo
-  playerEvent.playInfoChanged(playInfo)
+export const setQueueOrigin = (origin: QueueOrigin | null) => {
+  playerState.queueOrigin = origin
+  if (origin) {
+    const legacy = toLegacyListIdAndSource(origin)
+    playerState.playInfo.listId = legacy.listId
+    playerState.playInfo.source = legacy.source
+    playerState.playInfo.isLinkedList = origin.kind === 'library' && origin.linked
+    playerEvent.playInfoChanged({
+      listId: legacy.listId,
+      source: legacy.source,
+      isLinkedList: playerState.playInfo.isLinkedList,
+    })
+  } else {
+    playerState.playInfo.listId = null
+    playerState.playInfo.source = 'local'
+    playerState.playInfo.isLinkedList = false
+    playerEvent.playInfoChanged({
+      listId: null,
+      source: 'local',
+      isLinkedList: false,
+    })
+  }
+}
+
+export const initPlayInfo = (playInfo: Koda.Player.PlayInfo, origin?: QueueOrigin | null) => {
+  replacePlayInfoObject(playInfo)
+  const resolvedOrigin =
+    origin !== undefined
+      ? origin
+      : inferQueueOriginFromLegacy(playInfo.listId, playInfo.source, {
+          isLinkedList: playInfo.isLinkedList,
+        })
+  playerState.queueOrigin = resolvedOrigin
+  // Non-library origins must never remain marked as linked library lists.
+  if (resolvedOrigin?.kind !== 'library') {
+    playerState.playInfo.isLinkedList = false
+  }
+  playerEvent.playInfoChanged(playerState.playInfo)
 }
 
 export const setPlayInfo = (index: number, listId: string) => {
   playerState.playInfo.index = index
   playerState.playInfo.listId = listId
+  if (!playerState.queueOrigin || playerState.queueOrigin.kind === 'library') {
+    playerState.queueOrigin = inferQueueOriginFromLegacy(listId, playerState.playInfo.source, {
+      isLinkedList: playerState.playInfo.isLinkedList,
+    })
+  }
 
   playerEvent.playInfoChanged({ index, listId })
 }
 
 export const updatePlayIndex = (index: number, historyIndex?: number, lastTrackId?: string | null) => {
   playerState.playInfo.index = index
-  let changedInfo: Partial<Koda.Player.PlayInfo> = { index }
+  const changedInfo: Partial<Koda.Player.PlayInfo> = { index }
   if (historyIndex != null) {
     playerState.playInfo.historyIndex = historyIndex
     changedInfo.historyIndex = historyIndex
@@ -45,23 +122,47 @@ export const updatePlayHistoryIndex = (historyIndex: number) => {
   playerEvent.playInfoChanged({ historyIndex })
 }
 
-export const setPlayListId = (listId: string | null, source: Koda.Player.SourceType) => {
+export const setPlayListId = (listId: string | null, source: Koda.Player.SourceType, origin?: QueueOrigin | null) => {
   playerState.playInfo.listId = listId
   playerState.playInfo.source = source
+  const resolvedOrigin =
+    origin !== undefined
+      ? origin
+      : inferQueueOriginFromLegacy(listId, source, {
+          isLinkedList: playerState.playInfo.isLinkedList,
+        })
+  playerState.queueOrigin = resolvedOrigin
+  if (resolvedOrigin && resolvedOrigin.kind !== 'library') {
+    playerState.playInfo.isLinkedList = false
+  }
 
-  playerEvent.playInfoChanged({ listId, source })
+  playerEvent.playInfoChanged({ listId, source, isLinkedList: playerState.playInfo.isLinkedList })
 }
 
 export const setIsLinkedList = (isLinkedList: boolean) => {
-  playerState.playInfo.isLinkedList = isLinkedList
+  const effectiveLinked = playerState.queueOrigin?.kind === 'library' ? isLinkedList : false
+  playerState.playInfo.isLinkedList = effectiveLinked
+  if (playerState.queueOrigin?.kind === 'library') {
+    playerState.queueOrigin = {
+      ...playerState.queueOrigin,
+      linked: effectiveLinked,
+    }
+  }
 
-  playerEvent.playInfoChanged({ isLinkedList })
+  playerEvent.playInfoChanged({ isLinkedList: effectiveLinked })
 }
 
 export const setPlayMusicInfo = (info: Koda.Player.PlayMusicInfo | null) => {
-  playerState.playMusicInfo = info
+  const normalized = info ? attachCanonicalEntity(info) : null
+  playerState.playMusicInfo = normalized
+  playerState.currentItemId = normalized?.itemId ?? null
+  if (normalized && !normalized.playLater) {
+    playerState.lastMainItemId = normalized.itemId
+  } else if (!normalized) {
+    playerState.lastMainItemId = null
+  }
 
-  playerEvent.playMusicInfoChanged(info ? { ...info } : null)
+  playerEvent.playMusicInfoChanged(normalized ? { ...normalized } : null)
 }
 
 export const setPlayerTitle = (title: string | null) => {
@@ -71,7 +172,7 @@ export const setPlayerTitle = (title: string | null) => {
 }
 
 export const setMusicInfo = (_musicInfo: Partial<Koda.Player.MusicInfo> | null) => {
-  _musicInfo ||= {
+  const nextInfo: Partial<Koda.Player.MusicInfo> = _musicInfo ?? {
     id: null,
     pic: null,
     lrc: null,
@@ -84,18 +185,18 @@ export const setMusicInfo = (_musicInfo: Partial<Koda.Player.MusicInfo> | null) 
     album: '',
     collect: false,
   }
-  let changedInfo: Partial<Koda.Player.MusicInfo> = {}
+  const changedInfo: Partial<Koda.Player.MusicInfo> = {}
+  const target = playerState.musicInfo as unknown as Record<PlayerMusicInfoKeys, unknown>
+  const out = changedInfo as unknown as Record<PlayerMusicInfoKeys, unknown>
   for (const key of musicInfoKeys) {
-    const val = _musicInfo[key]
+    const val = nextInfo[key]
     if (val !== undefined) {
-      // @ts-expect-error
-      playerState.musicInfo[key] = val
-      // @ts-expect-error
-      changedInfo[key] = val
+      target[key] = val
+      out[key] = val
     }
   }
 
-  if (Object.keys(changedInfo).length == 0) return
+  if (Object.keys(changedInfo).length === 0) return
   playerEvent.musicInfoChanged(changedInfo)
 }
 
@@ -126,32 +227,18 @@ export const setNowPlayTime = (time: number) => {
 
   playerEvent.progressChanged({ ...playerState.progress }, oldProgress)
 }
+
 export const setMaxPlayTime = (time: number) => {
-  playerState.playInfo.duration = time
-
-  playerEvent.playInfoChanged({ duration: time })
-
+  // Single duration source: `progress.maxPlayTime` (read by `playInfo.duration` getter).
   playerState.progress.maxPlayTime = time
   playerState.progress.maxPlayTimeStr = formatPlayTime2(time)
   playerState.progress.progress = time ? playerState.progress.nowPlayTime / time : 0
 
   playerEvent.durationChanged({ ...playerState.progress })
 }
-// export const setMaxPlayTimeManually = (time: number) => {
-//   playerState.playInfo.duration = time
 
-//   playerState.progress.maxPlayTime = time
-//   playerState.progress.maxPlayTimeStr = formatPlayTime2(time)
-//   playerState.progress.progress = time ? playerState.progress.nowPlayTime / time : 0
-
-//   playerEvent.durationChanged({ ...playerState.progress })
-// }
 export const setProgress = (currentTime: number, totalTime: number) => {
   const oldProgress = { ...playerState.progress }
-
-  playerState.playInfo.duration = totalTime
-
-  playerEvent.playInfoChanged({ duration: totalTime })
 
   playerState.progress.nowPlayTime = currentTime
   playerState.progress.nowPlayTimeStr = formatPlayTime2(currentTime)
@@ -163,93 +250,232 @@ export const setProgress = (currentTime: number, totalTime: number) => {
   playerEvent.progressChanged({ ...playerState.progress }, oldProgress)
 }
 
-export const setPlayListMusic = (list: Koda.Player.PlayMusicInfo[]) => {
-  playerState.playList = list
+// ---- Deterministic Shuffle Order ----
 
-  const l = [...playerState.playList]
-  playerEvent.playListMusicOverwrited(list)
-  playerEvent.playListMusicChanged(l)
-  playerEvent.playListChanged(l)
+export const ensureShuffleOrder = (anchorItemId?: string | null): string[] => {
+  const anchor = anchorItemId !== undefined ? anchorItemId : (playerState.lastMainItemId ?? playerState.currentItemId)
+  if (!playerState.shuffleOrder || !playerState.shuffleOrder.length) {
+    playerState.shuffleOrder = buildShuffleOrder(playerState.items, anchor)
+  } else {
+    playerState.shuffleOrder = reconcileShuffleOrder(playerState.shuffleOrder, playerState.items, anchor)
+  }
+  return playerState.shuffleOrder
+}
+
+export const resetShuffleOrder = (anchorItemId?: string | null): string[] => {
+  const anchor = anchorItemId !== undefined ? anchorItemId : (playerState.lastMainItemId ?? playerState.currentItemId)
+  playerState.shuffleOrder = buildShuffleOrder(playerState.items, anchor)
+  playerEvent.preparationChanged()
+  return playerState.shuffleOrder
+}
+
+export const advanceShuffleCycle = (avoidFirstItemId?: string | null): string[] => {
+  playerState.shuffleOrder = buildNextShuffleCycle(playerState.items, avoidFirstItemId ?? null)
+  playerEvent.preparationChanged()
+  return playerState.shuffleOrder
+}
+
+export const clearShuffleOrder = (): void => {
+  playerState.shuffleOrder = null
+}
+
+// ---- Explicit upNext / items Queue Mutations ----
+
+export const setQueueBuckets = (
+  upNext: readonly Koda.Player.PlayMusicInfo[],
+  items: readonly Koda.Player.PlayMusicInfo[]
+) => {
+  const nextUpNext = upNext.map((item) => attachCanonicalEntity({ ...item, playLater: true }))
+  const nextItems = items.map((item) => attachCanonicalEntity({ ...item, playLater: false }))
+
+  playerState.upNext = nextUpNext
+  playerState.items = nextItems
+  invalidatePlayListCache()
+  syncShuffleAfterItemsChange()
+
+  const combined = [...playerState.playList]
+  playerEvent.playListMusicOverwrited(combined)
+  playerEvent.playListMusicChanged(combined)
+  playerEvent.playListChanged(combined)
+}
+
+export const setPlayListMusic = (list: Koda.Player.PlayMusicInfo[]) => {
+  const nextUpNext: Koda.Player.PlayMusicInfo[] = []
+  const nextItems: Koda.Player.PlayMusicInfo[] = []
+
+  for (const item of list) {
+    const normalized = attachCanonicalEntity(item)
+    if (normalized.playLater) {
+      nextUpNext.push(normalized)
+    } else {
+      nextItems.push(normalized)
+    }
+  }
+
+  playerState.upNext = nextUpNext
+  playerState.items = nextItems
+  invalidatePlayListCache()
+  syncShuffleAfterItemsChange()
+
+  const combined = [...playerState.playList]
+  playerEvent.playListMusicOverwrited(combined)
+  playerEvent.playListMusicChanged(combined)
+  playerEvent.playListChanged(combined)
+}
+
+export const addUpNextMusic = (position: number, list: readonly Koda.Player.PlayMusicInfo[]) => {
+  const normalized = list.map((item) => attachCanonicalEntity({ ...item, playLater: true }))
+  const nextUpNext = [...playerState.upNext]
+  if (position < 0 || position >= nextUpNext.length) {
+    nextUpNext.push(...normalized)
+  } else {
+    nextUpNext.splice(position, 0, ...normalized)
+  }
+  playerState.upNext = nextUpNext
+  invalidatePlayListCache()
+
+  const combined = [...playerState.playList]
+  playerEvent.playListMusicAdded(position, normalized)
+  playerEvent.playListMusicChanged(combined)
+  playerEvent.playListChanged(combined)
+}
+
+export const clearUpNext = () => {
+  if (!playerState.upNext.length) return
+  playerState.upNext = []
+  invalidatePlayListCache()
+
+  const combined = [...playerState.playList]
+  playerEvent.playListMusicOverwrited(combined)
+  playerEvent.playListMusicChanged(combined)
+  playerEvent.playListChanged(combined)
 }
 
 export const addPlayListMusic = (position: number, list: Koda.Player.PlayMusicInfo[]) => {
-  if (position < 0 || position >= playerState.playList.length) {
-    playerState.playList = arrPush(playerState.playList, list)
-  } else {
-    arrPushByPosition(playerState.playList, list, position)
+  const normalized = list.map((item) => attachCanonicalEntity(item))
+  const addingUpNext = normalized.filter((item) => item.playLater)
+  const addingItems = normalized.filter((item) => !item.playLater)
+
+  if (addingUpNext.length) {
+    const nextUpNext = [...playerState.upNext]
+    if (position < 0 || position >= nextUpNext.length) {
+      nextUpNext.push(...addingUpNext)
+    } else {
+      nextUpNext.splice(position, 0, ...addingUpNext)
+    }
+    playerState.upNext = nextUpNext
   }
 
-  const l = [...playerState.playList]
-  playerEvent.playListMusicAdded(position, list)
-  playerEvent.playListMusicChanged(l)
-  playerEvent.playListChanged(l)
+  if (addingItems.length) {
+    const nextItems = [...playerState.items]
+    const mainPos = position < 0 ? nextItems.length : Math.max(0, position - playerState.upNext.length)
+    if (mainPos >= nextItems.length) {
+      nextItems.push(...addingItems)
+    } else {
+      nextItems.splice(mainPos, 0, ...addingItems)
+    }
+    playerState.items = nextItems
+    syncShuffleAfterItemsChange()
+  }
+
+  invalidatePlayListCache()
+
+  const combined = [...playerState.playList]
+  playerEvent.playListMusicAdded(position, normalized)
+  playerEvent.playListMusicChanged(combined)
+  playerEvent.playListChanged(combined)
 }
 
 export const removePlayListMusic = (ids: string[]) => {
-  playerState.playList = playerState.playList.filter((l) => !ids.includes(l.itemId))
+  if (!ids.length) return
+  const removeSet = new Set(ids)
+  playerState.upNext = playerState.upNext.filter((item) => !removeSet.has(item.itemId))
+  playerState.items = playerState.items.filter((item) => !removeSet.has(item.itemId))
+  if (playerState.lastMainItemId && removeSet.has(playerState.lastMainItemId)) {
+    playerState.lastMainItemId = null
+  }
+  invalidatePlayListCache()
+  syncShuffleAfterItemsChange()
 
-  const l = [...playerState.playList]
+  const combined = [...playerState.playList]
   playerEvent.playListMusicRemoved(ids)
-  playerEvent.playListMusicChanged(l)
-  playerEvent.playListChanged(l)
+  playerEvent.playListMusicChanged(combined)
+  playerEvent.playListChanged(combined)
 }
 
 export const updatePlayListMusic = (info: Koda.Player.PlayMusicInfo[]) => {
   const musicMap = new Map<string, Koda.Player.PlayMusicInfo>()
-  for (const music of info) musicMap.set(music.itemId, music)
+  for (const music of info) {
+    entityStore.patchTrack(music.musicInfo, {
+      name: music.musicInfo.name,
+      singer: music.musicInfo.singer,
+      interval: music.musicInfo.interval,
+      meta: music.musicInfo.meta,
+    })
+    musicMap.set(music.itemId, attachCanonicalEntity(music))
+  }
 
-  playerState.playList.forEach((oInfo, index, list) => {
-    const info = musicMap.get(oInfo.itemId)
-    if (!info) return
-    oInfo.musicInfo.name = info.musicInfo.name
-    oInfo.musicInfo.singer = info.musicInfo.singer
-    oInfo.musicInfo.interval = info.musicInfo.interval
-    oInfo.musicInfo.meta = info.musicInfo.meta
-    oInfo.musicInfo = { ...oInfo.musicInfo }
-    list.splice(index, 1, { ...oInfo })
-  })
+  const updateBucket = (bucket: Koda.Player.PlayMusicInfo[]): Koda.Player.PlayMusicInfo[] => {
+    let changed = false
+    const next = bucket.map((oInfo) => {
+      const incoming = musicMap.get(oInfo.itemId)
+      if (!incoming) return oInfo
+      changed = true
+      return {
+        ...oInfo,
+        musicInfo: incoming.musicInfo,
+      }
+    })
+    return changed ? next : bucket
+  }
+
+  playerState.upNext = updateBucket(playerState.upNext)
+  playerState.items = updateBucket(playerState.items)
+  invalidatePlayListCache()
 
   playerEvent.playListChanged([...playerState.playList])
 }
 
 export const updatePlayListMusicPlayed = (played: boolean, ids: string[]) => {
-  const idsMap = new Map<string, number>()
-  playerState.playList.forEach((info, index) => idsMap.set(info.itemId, index))
-  for (const id of ids) {
-    const index = idsMap.get(id)
-    if (index == null) continue
-    playerState.playList.splice(index, 1, { ...playerState.playList[index], played })
-  }
+  if (!ids.length) return
+  const idSet = new Set(ids)
+  playerState.upNext = playerState.upNext.map((info) => (idSet.has(info.itemId) ? { ...info, played } : info))
+  playerState.items = playerState.items.map((info) => (idSet.has(info.itemId) ? { ...info, played } : info))
+  invalidatePlayListCache()
 
   playerEvent.playListChanged([...playerState.playList])
 }
 
 export const updatePlayListMusicPlayedAll = (played: boolean) => {
-  playerState.playList = playerState.playList.map((info) => {
-    return { ...info, played }
-  })
+  playerState.upNext = playerState.upNext.map((info) => ({ ...info, played }))
+  playerState.items = playerState.items.map((info) => ({ ...info, played }))
+  invalidatePlayListCache()
 
-  playerEvent.playListChanged(playerState.playList)
+  playerEvent.playListChanged([...playerState.playList])
 }
 
 export const updatePlayListMusicPosition = (position: number, ids: string[]) => {
-  const newList = [...playerState.playList]
+  if (!ids.length) return
+  const idSet = new Set(ids)
+  const upNextMovingIds = playerState.upNext.filter((item) => idSet.has(item.itemId)).map((item) => item.itemId)
+  const itemsMovingIds = playerState.items.filter((item) => idSet.has(item.itemId)).map((item) => item.itemId)
 
-  const updateInfos: Koda.Player.PlayMusicInfo[] = []
+  const prevUpNextLen = playerState.upNext.length
 
-  for (let i = newList.length - 1; i >= 0; i--) {
-    if (ids.includes(newList[i].itemId)) {
-      const list = newList.splice(i, 1)[0]
-      updateInfos.push(list)
-    }
+  if (upNextMovingIds.length) {
+    const upNextPos = Math.max(0, Math.min(position, playerState.upNext.length - upNextMovingIds.length))
+    playerState.upNext = reorderQueueItems(playerState.upNext, upNextPos, upNextMovingIds)
   }
-  position = Math.min(newList.length, position)
 
-  arrPushByPosition(newList, updateInfos, position)
-  playerState.playList = newList
+  if (itemsMovingIds.length) {
+    const adjustedMainPos = Math.max(0, position - prevUpNextLen)
+    playerState.items = reorderQueueItems(playerState.items, adjustedMainPos, itemsMovingIds)
+  }
 
-  playerEvent.playListMusicChanged(playerState.playList)
-  playerEvent.playListChanged(playerState.playList)
+  invalidatePlayListCache()
+  const combined = [...playerState.playList]
+  playerEvent.playListMusicChanged(combined)
+  playerEvent.playListChanged(combined)
 }
 
 export const setPlayedStop = (isPlayedStop: boolean) => {
@@ -271,17 +497,23 @@ export const setPlayHistoryList = (list: Koda.IPCPlayer.PlayHistoryListItem[]) =
   playerEvent.playHistoryListOverwrited(list)
   playerEvent.playHistoryListChanged(list)
 }
+
 export const addPlayHistoryList = (ids: Koda.IPCPlayer.PlayHistoryListItem[]) => {
   playerState.playHistoryList = arrPush([...playerState.playHistoryList], ids)
   playerEvent.playHistoryListAdded(ids)
   playerEvent.playHistoryListChanged(playerState.playHistoryList)
 }
+
 export const removePlayHistoryList = (idxs: number[]) => {
-  idxs.sort((a, b) => b - a)
+  const sorted = [...idxs].sort((a, b) => b - a)
   const newList = [...playerState.playHistoryList]
-  for (const idx of idxs) newList.splice(idx, 1)
+  for (const idx of sorted) {
+    if (idx >= 0 && idx < newList.length) {
+      newList.splice(idx, 1)
+    }
+  }
   playerState.playHistoryList = newList
-  playerEvent.playHistoryListRemoved(idxs)
+  playerEvent.playHistoryListRemoved(sorted)
   playerEvent.playHistoryListChanged(newList)
 }
 
@@ -289,6 +521,7 @@ export const setVolume = (volume: number) => {
   playerState.volume = volume
   playerEvent.volumeChanged(volume)
 }
+
 export const setVolumeMute = (mute: boolean) => {
   playerState.volumeMute = mute
   playerEvent.volumeMuteChanged(mute)

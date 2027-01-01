@@ -7,7 +7,7 @@
   import MusicHeartBtn from '@/components/common/MusicHeartBtn.svelte'
   import { showSimpleConfirmModal } from '@/components/apis/dialog'
   import { showNotify } from '@/components/apis/notify'
-  import { playList } from '@/modules/player/store/actions'
+  import { playQueueWithOrigin } from '@/modules/player/store/actions'
   import { playMusicInfo } from '@/modules/player/reactive.svelte'
   import {
     formatDownloadQualityBadge,
@@ -64,8 +64,8 @@
 
   const handlePlayAll = async () => {
     if (!playableEntries.length) return
-    await playList(
-      'download:singles',
+    await playQueueWithOrigin(
+      { kind: 'download', scope: 'singles', collectionId: null },
       playableEntries.map((e) => e.track),
       0,
       true
@@ -81,14 +81,14 @@
     }
     const idx = playableEntries.findIndex((e) => e.record.trackKey === record.trackKey)
     if (idx >= 0) {
-      await playList(
-        'download:singles',
+      await playQueueWithOrigin(
+        { kind: 'download', scope: 'singles', collectionId: null },
         playableEntries.map((e) => e.track),
         idx,
         true
       )
     } else {
-      await playList('download:singles', [parsed], 0, true)
+      await playQueueWithOrigin({ kind: 'download', scope: 'singles', collectionId: null }, [parsed], 0, true)
     }
   }
 

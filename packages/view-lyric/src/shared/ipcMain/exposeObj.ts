@@ -1,4 +1,6 @@
-import { playerEvent, settingChangedEvent, themeChangedEvent } from './event'
+import { lyricWindowSnapshotEvent } from '@/shared/ipc/app/event'
+
+import { lyricWindowSnapshotDirectEvent, playerEvent, settingChangedEvent, themeChangedEvent } from './event'
 
 export const exposeObj: Koda.IPCWinLyricActions.IPCWinLyricActions = {
   async ping() {},
@@ -10,5 +12,9 @@ export const exposeObj: Koda.IPCWinLyricActions.IPCWinLyricActions = {
   },
   async playerEvent(event) {
     playerEvent.emit(event)
+  },
+  async onLyricWindowSnapshot(snapshot) {
+    lyricWindowSnapshotDirectEvent.emit(snapshot)
+    lyricWindowSnapshotEvent.emit(snapshot)
   },
 }

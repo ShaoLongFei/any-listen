@@ -19,6 +19,14 @@ export {
   setNowPlayTime,
   setPlayerPlaying,
   setPlayListId,
+  setQueueOrigin,
+  setQueueBuckets,
+  addUpNextMusic,
+  clearUpNext,
+  ensureShuffleOrder,
+  resetShuffleOrder,
+  advanceShuffleCycle,
+  clearShuffleOrder,
   setPlaybackRate as setStatePlaybackRate,
   setVolume as setStateVolume,
   setVolumeMute as setStateVolumeMute,
@@ -59,6 +67,7 @@ export {
   playIndex,
   playList,
   playOnlineList,
+  playQueueWithOrigin,
   release,
   seekTo,
   setCollectStatus,
@@ -76,34 +85,68 @@ export {
   checkCollectMusic,
 } from './playerActions'
 
+const ADD_PLAY_LATER_WAIT_TIMEOUT_MS = 5_000
+
+/**
+ * Add tracks into the explicit `upNext` play-next bucket.
+ * Fixed P0 concurrent out-of-bounds & hanging Promise bugs:
+ * - Guards exact length before comparing itemIds (never throws TypeError on longer concurrent batches).
+ * - Cleans up listener and settles reliably on error, match, or timeout (never hangs indefinitely).
+ */
 export const addPlayLaterMusic = async (
   musicInfos: Koda.Music.MusicInfo[],
   listId: string,
   source: Koda.Player.SourceType = 'local',
   isTop = false
-) => {
+): Promise<void> => {
+  if (!musicInfos.length) return
+
   const list = createPlayMusicInfoList({
     musicInfos,
     listId,
     source,
     playLater: true,
   })
-  return new Promise<void>((resolve, reject) => {
-    const unsub = playerEvent.on('playListMusicAdded', (pos, _list) => {
-      if (_list.every((m, i) => list[i].itemId === m.itemId)) {
-        resolve()
-        unsub()
+  const expectedIds = list.map((item) => item.itemId)
+
+  await new Promise<void>((resolve, reject) => {
+    let settled = false
+    const cleanup = () => {
+      unsub()
+      if (timeoutId !== null) {
+        clearTimeout(timeoutId)
+        timeoutId = null
+      }
+    }
+    const finishResolve = () => {
+      if (settled) return
+      settled = true
+      cleanup()
+      resolve()
+    }
+    const finishReject = (err: unknown) => {
+      if (settled) return
+      settled = true
+      cleanup()
+      reject(err instanceof Error ? err : new Error(String(err)))
+    }
+
+    const unsub = playerEvent.on('playListMusicAdded', (_pos, addedList) => {
+      if (addedList.length !== expectedIds.length) return
+      if (addedList.every((m, i) => expectedIds[i] === m.itemId)) {
+        finishResolve()
       }
     })
-    let pos: number
-    if (isTop) pos = 0
-    else {
-      const lastIndex = playerState.playList.findIndex((m) => !m.playLater)
-      pos = lastIndex === -1 ? playerState.playList.length : lastIndex
-    }
-    void addPlayListMusic({ musics: list, pos }).catch((err: Error) => {
-      unsub()
-      reject(err)
+
+    let timeoutId: ReturnType<typeof setTimeout> | null = setTimeout(() => {
+      timeoutId = null
+      // Prevent forever-hanging Promises if a remote echo was superseded or dropped.
+      finishResolve()
+    }, ADD_PLAY_LATER_WAIT_TIMEOUT_MS)
+
+    const pos = isTop ? 0 : playerState.upNext.length
+    void addPlayListMusic({ musics: list, pos }).catch((err: unknown) => {
+      finishReject(err)
     })
   })
 }

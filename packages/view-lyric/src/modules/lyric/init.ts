@@ -1,77 +1,95 @@
 import { playerEvent } from '@/modules/player/store/event'
+import { applySnapshotToPlayerStore } from '@/modules/player/store/playerRemoteEvent'
 import { playerState } from '@/modules/player/store/state'
 import { settingEvent } from '@/modules/setting/store/event'
 import { settingState } from '@/modules/setting/store/state'
 import { createUnsubscriptionSet } from '@/shared'
+import { lyricWindowSnapshotEvent } from '@/shared/ipc/app/event'
 
 import { onWinMainIPCDisconnected } from '../app/shared'
 import * as lyric from './lyric'
 import { buildLyricConfig, setOptions } from './lyric'
+import { lyricSnapshotConsumer } from './snapshotSync'
 import { getPlayerCurrentTime, setOffset } from './store/action'
 
-const getCurrentTime = async () => {
+const resolveCurrentTimeMs = async (): Promise<number> => {
+  if (lyricSnapshotConsumer.currentSnapshot) {
+    return lyricSnapshotConsumer.getInterpolatedTimeMs()
+  }
   return (await getPlayerCurrentTime()) * 1000
 }
 
-const play = async () => {
-  // if (!musicInfo.lrc) return
-  const currentTime = await getCurrentTime()
-  lyric.play(currentTime)
-}
-const pause = () => {
-  lyric.pause()
-}
-const setTime = async () => {
-  const currentTime = await getCurrentTime()
-  lyric.setTime(currentTime)
+const syncTimeFromCurrentSource = async () => {
+  const currentTimeMs = await resolveCurrentTimeMs()
+  if (playerState.playerPlaying) lyric.play(currentTimeMs)
+  else lyric.setTime(currentTimeMs)
 }
 
-const stop = () => {
-  lyric.stop()
-}
-
-const setLyricOffset = (offset: number) => {
-  lyric.setOffset(offset)
-  setOffset(offset)
-  if (playerState.playerPlaying) setTimeout(play)
-  else setTimeout(setTime)
-}
-
-const setPlaybackRate = (rate: number) => {
-  lyric.setPlaybackRate(rate)
-
-  if (playerState.playerPlaying) setTimeout(play)
-  else setTimeout(setTime)
-}
-
-const setLyric = (lyricInfo?: Omit<Koda.Music.LyricInfo, 'id' | 'name' | 'singer' | 'interval'>) => {
-  if (!playerState.musicInfo.id) return
-  lyricInfo ||= {
+const applyLyricContent = (
+  lyricInfo?: Omit<Koda.Music.LyricInfo, 'id' | 'name' | 'singer' | 'interval'> | Koda.DesktopLyric.LyricSnapshotContent | null
+) => {
+  if (!playerState.musicInfo.id) {
+    lyric.stop()
+    return
+  }
+  const source = lyricInfo ?? {
     lyric: playerState.musicInfo.lrc ?? '',
     tlyric: playerState.musicInfo.tlrc,
     rlyric: playerState.musicInfo.rlrc,
     awlyric: playerState.musicInfo.awlrc,
   }
-  if (lyricInfo.lyric) {
-    const extendedLyrics = []
-    if (settingState.setting['player.isShowLyricRoma'] && lyricInfo.rlyric) {
-      extendedLyrics.push(lyricInfo.rlyric)
-    }
-    if (settingState.setting['player.isShowLyricTranslation'] && lyricInfo.tlyric) {
-      extendedLyrics.push(lyricInfo.tlyric)
-    }
-    if (settingState.setting['player.isSwapLyricTranslationAndRoma']) {
-      extendedLyrics.reverse()
-    }
-    lyric.setLyric(
-      settingState.setting['player.isPlayAwlrc'] && lyricInfo.awlyric ? lyricInfo.awlyric : lyricInfo.lyric,
-      extendedLyrics
-    )
+  if (!source.lyric) {
+    lyric.stop()
+    return
   }
 
-  if (playerState.playerPlaying) setTimeout(play)
-  else setTimeout(setTime)
+  const extendedLyrics: string[] = []
+  if (settingState.setting['player.isShowLyricRoma'] && source.rlyric) {
+    extendedLyrics.push(source.rlyric)
+  }
+  if (settingState.setting['player.isShowLyricTranslation'] && source.tlyric) {
+    extendedLyrics.push(source.tlyric)
+  }
+  if (settingState.setting['player.isSwapLyricTranslationAndRoma']) {
+    extendedLyrics.reverse()
+  }
+  lyric.setLyric(
+    settingState.setting['player.isPlayAwlrc'] && source.awlyric ? source.awlyric : source.lyric,
+    extendedLyrics
+  )
 }
+
+const handleSnapshot = (snapshot: Koda.DesktopLyric.LyricWindowSnapshot) => {
+  const result = lyricSnapshotConsumer.apply(snapshot)
+  if (!result.accepted) return
+
+  applySnapshotToPlayerStore(result.snapshot, result.interpolatedTimeMs)
+
+  if (result.offsetChanged) {
+    lyric.setOffset(result.snapshot.offsetMs)
+    setOffset(result.snapshot.offsetMs)
+  }
+  if (result.rateChanged) {
+    lyric.setPlaybackRate(result.snapshot.playbackRate)
+  }
+
+  if (!result.snapshot.trackSummary || result.snapshot.playbackStatus === 'stopped') {
+    lyric.stop()
+    return
+  }
+
+  if (result.lyricChanged) {
+    applyLyricContent(result.snapshot.lyric)
+  }
+
+  if (result.snapshot.playbackStatus === 'playing') {
+    lyric.play(result.interpolatedTimeMs)
+  } else {
+    lyric.pause()
+    lyric.setTime(result.interpolatedTimeMs)
+  }
+}
+
 const watchSettings = [
   'player.isShowLyricTranslation',
   'player.isShowLyricRoma',
@@ -79,56 +97,97 @@ const watchSettings = [
   'player.isPlayAwlrc',
 ] satisfies Array<keyof Koda.AppSetting>
 
-const init = () => {
-  setLyric()
-  setPlaybackRate(playerState.playbackRate)
-  if (playerState.playerPlaying) setTimeout(play)
-  else setTimeout(setTime)
-}
-
 const unregistered = createUnsubscriptionSet()
 export const initLyric = () => {
   onWinMainIPCDisconnected(() => {
-    stop()
+    lyric.stop()
+    lyricSnapshotConsumer.reset()
     unregistered.clear()
   })
   settingEvent.on('inited', () => {
     unregistered.register((subscriptions) => {
       subscriptions.add(lyric.initLyric())
-      subscriptions.add(playerEvent.on('lyricUpdated', setLyric))
-      subscriptions.add(playerEvent.on('lyricOffsetUpdated', setLyricOffset))
-      subscriptions.add(playerEvent.on('playbackRateUpdated', setPlaybackRate))
+
+      // Primary path: atomic monotonic `LyricWindowSnapshot` with smooth time interpolation
+      // (eliminates fragmented multi-event races and the legacy `>1.5s` progress jump heuristic).
+      subscriptions.add(lyricWindowSnapshotEvent.on(handleSnapshot))
+
       subscriptions.add(
-        settingEvent.on('updated', (keys, settings) => {
-          if (watchSettings.some((k) => keys.includes(k))) setLyric()
+        settingEvent.on('updated', (keys) => {
+          if (watchSettings.some((k) => keys.includes(k))) {
+            applyLyricContent(lyricSnapshotConsumer.currentSnapshot?.lyric)
+            void syncTimeFromCurrentSource()
+          }
           if (
             keys.includes('desktopLyric.mode') ||
             keys.includes('desktopLyric.classic.showExtendedLyrics') ||
             keys.includes('desktopLyric.multiLine.direction')
           ) {
             setOptions(buildLyricConfig())
-            if (playerState.playerPlaying) setTimeout(play)
-            else setTimeout(setTime)
+            void syncTimeFromCurrentSource()
           }
         })
       )
-      subscriptions.add(playerEvent.on('musicChanged', stop))
-      subscriptions.add(playerEvent.on('play', play))
-      subscriptions.add(playerEvent.on('pause', pause))
-      subscriptions.add(playerEvent.on('stop', stop))
-      subscriptions.add(playerEvent.on('error', pause))
-      subscriptions.add(playerEvent.on('inited', init))
-      let lastObservedTime = -1
+
+      // Initial hydration fallback before the first monotonic snapshot arrives.
       subscriptions.add(
-        playerEvent.on('progressChanged', (progress) => {
-          const next = progress?.nowPlayTime ?? 0
-          const jumped = lastObservedTime >= 0 && Math.abs(next - lastObservedTime) > 1.5
-          lastObservedTime = next
-          if (jumped) {
-            const ms = next * 1000
-            if (playerState.playerPlaying) lyric.play(ms)
-            else lyric.setTime(ms)
-          }
+        playerEvent.on('inited', () => {
+          if (lyricSnapshotConsumer.rev > 0) return
+          applyLyricContent()
+          lyric.setPlaybackRate(playerState.playbackRate)
+          void syncTimeFromCurrentSource()
+        })
+      )
+      subscriptions.add(
+        playerEvent.on('lyricUpdated', (lyricInfo) => {
+          if (lyricSnapshotConsumer.rev > 0) return
+          applyLyricContent(lyricInfo)
+          void syncTimeFromCurrentSource()
+        })
+      )
+      subscriptions.add(
+        playerEvent.on('lyricOffsetUpdated', (offset) => {
+          if (lyricSnapshotConsumer.rev > 0) return
+          lyric.setOffset(offset)
+          setOffset(offset)
+          void syncTimeFromCurrentSource()
+        })
+      )
+      subscriptions.add(
+        playerEvent.on('playbackRateUpdated', (rate) => {
+          if (lyricSnapshotConsumer.rev > 0) return
+          lyric.setPlaybackRate(rate)
+          void syncTimeFromCurrentSource()
+        })
+      )
+      subscriptions.add(
+        playerEvent.on('musicChanged', () => {
+          if (lyricSnapshotConsumer.rev > 0) return
+          lyric.stop()
+        })
+      )
+      subscriptions.add(
+        playerEvent.on('play', () => {
+          if (lyricSnapshotConsumer.rev > 0) return
+          void syncTimeFromCurrentSource()
+        })
+      )
+      subscriptions.add(
+        playerEvent.on('pause', () => {
+          if (lyricSnapshotConsumer.rev > 0) return
+          lyric.pause()
+        })
+      )
+      subscriptions.add(
+        playerEvent.on('stop', () => {
+          if (lyricSnapshotConsumer.rev > 0) return
+          lyric.stop()
+        })
+      )
+      subscriptions.add(
+        playerEvent.on('error', () => {
+          if (lyricSnapshotConsumer.rev > 0) return
+          lyric.pause()
         })
       )
     })

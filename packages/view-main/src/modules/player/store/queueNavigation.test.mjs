@@ -2,8 +2,6 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import {
-  clearRandomNextCache,
-  createRandomNextCache,
   peekNextTrack,
   resolveNextTrack,
   resolvePrevTrack,
@@ -20,11 +18,20 @@ const makeTrack = (itemId, overrides = {}) => ({
 })
 
 const makeState = (overrides = {}) => {
-  const playList = overrides.playList ?? ['a', 'b', 'c', 'd'].map((id) => makeTrack(id))
-  const playMusicInfo = 'playMusicInfo' in overrides ? overrides.playMusicInfo : playList[0] ?? null
+  const items = overrides.items ?? ['a', 'b', 'c', 'd'].map((id) => makeTrack(id))
+  const upNext = overrides.upNext ?? []
+  const playMusicInfo = 'playMusicInfo' in overrides ? overrides.playMusicInfo : items[0] ?? null
   return {
-    playList,
+    upNext,
+    items,
+    shuffleOrder: overrides.shuffleOrder ?? null,
     playMusicInfo,
+    lastMainItemId:
+      'lastMainItemId' in overrides
+        ? overrides.lastMainItemId
+        : playMusicInfo && !playMusicInfo.playLater
+          ? playMusicInfo.itemId
+          : null,
     playInfo: {
       duration: 0,
       index: 0,
@@ -42,87 +49,88 @@ const makeState = (overrides = {}) => {
   }
 }
 
-test('playLater wraps around on resolveNextTrack and resolvePrevTrack, and enters playLater[0] from regular track', () => {
-  const later = ['l1', 'l2', 'l3'].map((id) => makeTrack(id, { playLater: true }))
-  const regular = ['a', 'b'].map((id) => makeTrack(id))
-  const playList = [...later, ...regular]
-  const cache = createRandomNextCache()
+test('explicit upNext bucket wraps around on next/prev and enters upNext[0] from main items', () => {
+  const upNext = ['l1', 'l2', 'l3'].map((id) => makeTrack(id, { playLater: true }))
+  const items = ['a', 'b'].map((id) => makeTrack(id))
 
-  const nextFromRegular = resolveNextTrack(
-    makeState({ playList, playMusicInfo: regular[0] }),
-    { mode: 'list', isAutoSkip: true, audioPrefetch: false, cache }
-  )
-  assert.equal(nextFromRegular.kind, 'play')
-  assert.equal(nextFromRegular.info.itemId, 'l1')
-  assert.equal(nextFromRegular.historyIndex, -1)
-  assert.equal(nextFromRegular.resetPlayed, false)
+  const nextFromMain = resolveNextTrack(makeState({ upNext, items, playMusicInfo: items[0] }), {
+    mode: 'list',
+    isAutoSkip: true,
+  })
+  assert.equal(nextFromMain.kind, 'play')
+  assert.equal(nextFromMain.info.itemId, 'l1')
+  assert.equal(nextFromMain.historyIndex, -1)
+  assert.equal(nextFromMain.wrappedCycle, false)
 
-  const prevFromRegular = resolvePrevTrack(
-    makeState({ playList, playMusicInfo: regular[1] }),
-    { mode: 'list', isAutoSkip: false }
-  )
-  assert.equal(prevFromRegular.kind, 'play')
-  assert.equal(prevFromRegular.info.itemId, 'l1')
+  const prevFromMain = resolvePrevTrack(makeState({ upNext, items, playMusicInfo: items[1] }), {
+    mode: 'list',
+    isAutoSkip: false,
+  })
+  assert.equal(prevFromMain.kind, 'play')
+  assert.equal(prevFromMain.info.itemId, 'l1')
 
-  const nextWrap = resolveNextTrack(
-    makeState({ playList, playMusicInfo: later[2] }),
-    { mode: 'list', isAutoSkip: true, audioPrefetch: false, cache }
-  )
+  const nextWrap = resolveNextTrack(makeState({ upNext, items, playMusicInfo: upNext[2] }), {
+    mode: 'list',
+    isAutoSkip: true,
+  })
   assert.equal(nextWrap.kind, 'play')
   assert.equal(nextWrap.info.itemId, 'l1')
 
-  const prevWrap = resolvePrevTrack(
-    makeState({ playList, playMusicInfo: later[0] }),
-    { mode: 'list', isAutoSkip: false }
-  )
+  const prevWrap = resolvePrevTrack(makeState({ upNext, items, playMusicInfo: upNext[0] }), {
+    mode: 'list',
+    isAutoSkip: false,
+  })
   assert.equal(prevWrap.kind, 'play')
   assert.equal(prevWrap.info.itemId, 'l3')
 
-  const peekWrap = peekNextTrack(makeState({ playList, playMusicInfo: later[2] }), 'list', cache)
+  const peekWrap = peekNextTrack(makeState({ upNext, items, playMusicInfo: upNext[2] }), 'list')
   assert.equal(peekWrap?.itemId, 'l1')
 })
 
-test('single playLater track falls through to regular list on next and prev', () => {
-  const later = [makeTrack('l1', { playLater: true })]
-  const regular = ['a', 'b', 'c'].map((id) => makeTrack(id))
-  const playList = [...later, ...regular]
-  const cache = createRandomNextCache()
+test('single upNext track falls through to main items using lastMainItemId on next and prev', () => {
+  const upNext = [makeTrack('l1', { playLater: true })]
+  const items = ['a', 'b', 'c'].map((id) => makeTrack(id))
 
   const next = resolveNextTrack(
-    makeState({ playList, playMusicInfo: later[0], playInfo: { lastTrackId: 'a' } }),
-    { mode: 'listLoop', isAutoSkip: true, audioPrefetch: false, cache }
+    makeState({ upNext, items, playMusicInfo: upNext[0], lastMainItemId: 'a', playInfo: { lastTrackId: 'a' } }),
+    { mode: 'listLoop', isAutoSkip: true }
   )
   assert.equal(next.kind, 'play')
   assert.equal(next.info.itemId, 'b')
 
   const prev = resolvePrevTrack(
-    makeState({ playList, playMusicInfo: later[0], playInfo: { lastTrackId: 'a' } }),
+    makeState({ upNext, items, playMusicInfo: upNext[0], lastMainItemId: 'a', playInfo: { lastTrackId: 'a' } }),
     { mode: 'listLoop', isAutoSkip: false }
   )
   assert.equal(prev.kind, 'play')
   assert.equal(prev.info.itemId, 'a')
 })
 
+test('duplicate musicInfo.id in main items uses itemId anchor (lastMainItemId) without jumping to first duplicate', () => {
+  const items = [
+    makeTrack('item-1', { musicId: 'dup-song' }),
+    makeTrack('item-2', { musicId: 'other' }),
+    makeTrack('item-3', { musicId: 'dup-song' }),
+    makeTrack('item-4', { musicId: 'after-dup' }),
+  ]
+
+  const next = resolveNextTrack(
+    makeState({ items, playMusicInfo: items[2], lastMainItemId: 'item-3', playInfo: { lastTrackId: 'dup-song' } }),
+    { mode: 'listLoop', isAutoSkip: true }
+  )
+  assert.equal(next.kind, 'play')
+  assert.equal(next.info.itemId, 'item-4')
+})
+
 test('isPlayedStop stops on auto skip and clears flag while advancing on manual skip', () => {
   const state = makeState({ isPlayedStop: true })
-  const cache = createRandomNextCache()
 
-  assert.equal(peekNextTrack(state, 'list', cache), null)
+  assert.equal(peekNextTrack(state, 'list'), null)
 
-  const autoNext = resolveNextTrack(state, {
-    mode: 'list',
-    isAutoSkip: true,
-    audioPrefetch: false,
-    cache,
-  })
+  const autoNext = resolveNextTrack(state, { mode: 'list', isAutoSkip: true })
   assert.deepEqual(autoNext, { kind: 'stop_after_current' })
 
-  const manualNext = resolveNextTrack(state, {
-    mode: 'list',
-    isAutoSkip: false,
-    audioPrefetch: false,
-    cache,
-  })
+  const manualNext = resolveNextTrack(state, { mode: 'list', isAutoSkip: false })
   assert.equal(manualNext.kind, 'play')
   assert.equal(manualNext.info.itemId, 'b')
   assert.equal(manualNext.clearPlayedStop, true)
@@ -133,95 +141,68 @@ test('isPlayedStop stops on auto skip and clears flag while advancing on manual 
   assert.equal(manualPrev.clearPlayedStop, true)
 })
 
-test('random peek populates cache; resolve consumes valid cache and repicks when removed or disliked', () => {
-  const playList = ['a', 'b', 'c', 'd'].map((id) => makeTrack(id))
-  const state = makeState({ playList, playMusicInfo: playList[0] })
-  const cache = createRandomNextCache()
+test('deterministic shuffleOrder produces identical predictions for peek, resolveNext, and cycle wraparound', () => {
+  const items = ['a', 'b', 'c', 'd'].map((id) => makeTrack(id))
+  const shuffleOrder = ['a', 'd', 'b', 'c']
 
-  const peeked = peekNextTrack(state, 'random', cache, () => 1) // unplayed ['b','c','d'] -> 'c'
-  assert.equal(peeked?.itemId, 'c')
-  assert.equal(cache.info?.itemId, 'c')
-  assert.equal(cache.historyListIndex, -1)
-  assert.equal(cache.isEnd, false)
+  const state0 = makeState({ items, playMusicInfo: items[0], shuffleOrder })
+  assert.equal(peekNextTrack(state0, 'random')?.itemId, 'd')
 
-  const consumed = resolveNextTrack(state, {
-    mode: 'random',
-    isAutoSkip: true,
-    audioPrefetch: false,
-    cache,
-    randomInt: () => 0,
-  })
-  assert.equal(consumed.kind, 'play')
-  assert.equal(consumed.info.itemId, 'c')
-  assert.equal(consumed.resetPlayed, false)
-  assert.equal(cache.info, null)
+  const step1 = resolveNextTrack(state0, { mode: 'random', isAutoSkip: true })
+  assert.equal(step1.kind, 'play')
+  assert.equal(step1.info.itemId, 'd')
+  assert.equal(step1.wrappedCycle, false)
 
-  // Cache becomes disliked before resolveNextTrack runs -> invalidate and repick
-  peekNextTrack(state, 'random', cache, () => 1) // 'c'
-  assert.equal(cache.info?.itemId, 'c')
+  // Disliked item in shuffleOrder is skipped deterministically
   const dislikedRes = resolveNextTrack(
-    makeState({ playList, playMusicInfo: playList[0], dislikeIds: new Set(['c']) }),
-    { mode: 'random', isAutoSkip: true, audioPrefetch: false, cache, randomInt: () => 0 }
+    makeState({ items, playMusicInfo: items[0], shuffleOrder, dislikeIds: new Set(['d']) }),
+    { mode: 'random', isAutoSkip: true }
   )
   assert.equal(dislikedRes.kind, 'play')
   assert.equal(dislikedRes.info.itemId, 'b')
-  assert.equal(cache.info, null)
 
-  // Cache item removed from playList -> invalidate and repick
-  peekNextTrack(state, 'random', cache, () => 1) // 'c'
-  const removedRes = resolveNextTrack(
-    makeState({ playList: playList.filter((m) => m.itemId !== 'c'), playMusicInfo: playList[0] }),
-    { mode: 'random', isAutoSkip: true, audioPrefetch: false, cache, randomInt: () => 1 }
+  // At end of shuffleOrder ('c'), wraps back to index 0 ('a') with wrappedCycle = true
+  const wrapRes = resolveNextTrack(
+    makeState({ items, playMusicInfo: items[2], shuffleOrder }),
+    { mode: 'random', isAutoSkip: true }
   )
-  assert.equal(removedRes.kind, 'play')
-  assert.equal(removedRes.info.itemId, 'd')
-  assert.equal(cache.info, null)
-
-  // clearRandomNextCache resets all fields
-  cache.info = playList[1]
-  cache.historyListIndex = 2
-  cache.isEnd = true
-  clearRandomNextCache(cache)
-  assert.deepEqual(cache, { info: null, historyListIndex: -1, isEnd: false })
+  assert.equal(wrapRes.kind, 'play')
+  assert.equal(wrapRes.info.itemId, 'a')
+  assert.equal(wrapRes.wrappedCycle, true)
 })
 
-test('random mode resets played when all regular tracks are played and honors history forward/backward', () => {
-  const playList = ['a', 'b', 'c'].map((id) => makeTrack(id, { played: true }))
-  const cache = createRandomNextCache()
+test('random mode honors forward/backward history and falls back to shuffleOrder predecessor', () => {
+  const items = ['a', 'b', 'c'].map((id) => makeTrack(id))
+  const shuffleOrder = ['a', 'c', 'b']
 
-  const peekEnd = peekNextTrack(makeState({ playList, playMusicInfo: playList[0] }), 'random', cache, () => 2)
-  assert.equal(peekEnd?.itemId, 'c')
-  assert.equal(cache.isEnd, true)
-
-  const consumeEnd = resolveNextTrack(makeState({ playList, playMusicInfo: playList[0] }), {
-    mode: 'random',
-    isAutoSkip: true,
-    audioPrefetch: false,
-    cache,
-  })
-  assert.equal(consumeEnd.kind, 'play')
-  assert.equal(consumeEnd.info.itemId, 'c')
-  assert.equal(consumeEnd.resetPlayed, true)
-
-  // Forward history hit resets stale isEnd from previous peek
-  peekNextTrack(makeState({ playList, playMusicInfo: playList[0] }), 'random', cache, () => 0)
-  assert.equal(cache.isEnd, true)
   const historyState = makeState({
-    playList,
-    playMusicInfo: playList[0],
-    playHistoryList: [{ id: 'a', time: 1 }, { id: 'missing', time: 2 }, { id: 'b', time: 3 }],
+    items,
+    shuffleOrder,
+    playMusicInfo: items[0],
+    playHistoryList: [
+      { id: 'a', time: 1 },
+      { id: 'missing', time: 2 },
+      { id: 'b', time: 3 },
+    ],
     playInfo: { historyIndex: 0 },
   })
-  const peekHist = peekNextTrack(historyState, 'random', cache)
-  assert.equal(peekHist?.itemId, 'b')
-  assert.equal(cache.historyListIndex, 2)
-  assert.equal(cache.isEnd, false)
+  assert.equal(peekNextTrack(historyState, 'random')?.itemId, 'b')
+
+  const forwardRes = resolveNextTrack(historyState, { mode: 'random', isAutoSkip: true })
+  assert.equal(forwardRes.kind, 'play')
+  assert.equal(forwardRes.info.itemId, 'b')
+  assert.equal(forwardRes.historyIndex, 2)
 
   const prevHist = resolvePrevTrack(
     makeState({
-      playList,
-      playMusicInfo: playList[2],
-      playHistoryList: [{ id: 'a', time: 1 }, { id: 'gone', time: 2 }, { id: 'c', time: 3 }],
+      items,
+      shuffleOrder,
+      playMusicInfo: items[2],
+      playHistoryList: [
+        { id: 'a', time: 1 },
+        { id: 'gone', time: 2 },
+        { id: 'c', time: 3 },
+      ],
       playInfo: { historyIndex: 2 },
     }),
     { mode: 'random', isAutoSkip: false }
@@ -230,135 +211,84 @@ test('random mode resets played when all regular tracks are played and honors hi
   assert.equal(prevHist.info.itemId, 'a')
   assert.equal(prevHist.historyIndex, 0)
 
-  const prevFromUnindexed = resolvePrevTrack(
-    makeState({
-      playList,
-      playMusicInfo: playList[2],
-      playHistoryList: [{ id: 'b', time: 1 }, { id: 'gone', time: 2 }],
-      playInfo: { historyIndex: -1 },
-    }),
+  // With no history, prev steps backward through shuffleOrder deterministically
+  const prevShuffle = resolvePrevTrack(
+    makeState({ items, shuffleOrder, playMusicInfo: items[2], playHistoryList: [] }),
     { mode: 'random', isAutoSkip: false }
   )
-  assert.equal(prevFromUnindexed.kind, 'play')
-  assert.equal(prevFromUnindexed.info.itemId, 'b')
-  assert.equal(prevFromUnindexed.historyIndex, 0)
-})
-
-test('audioPrefetch in random mode delegates to consumePrefetchedRandom', () => {
-  const playList = ['a', 'b'].map((id) => makeTrack(id))
-  const state = makeState({ playList, playMusicInfo: playList[0] })
-  const cache = createRandomNextCache()
-
-  const hit = resolveNextTrack(state, {
-    mode: 'random',
-    isAutoSkip: true,
-    audioPrefetch: true,
-    cache,
-    consumePrefetchedRandom: () => ({ info: playList[1], historyIndex: 4, resetPlayed: true }),
-  })
-  assert.deepEqual(hit, { kind: 'play', info: playList[1], historyIndex: 4, resetPlayed: true })
-
-  const miss = resolveNextTrack(state, {
-    mode: 'random',
-    isAutoSkip: false,
-    audioPrefetch: true,
-    cache,
-    consumePrefetchedRandom: () => null,
-  })
-  assert.deepEqual(miss, { kind: 'toggle_stop' })
+  assert.equal(prevShuffle.kind, 'play')
+  assert.equal(prevShuffle.info.itemId, 'a')
 })
 
 test('list, listLoop, singleLoop, and none honor mode on auto skip and upgrade to listLoop on manual skip', () => {
-  const playList = ['a', 'b', 'c'].map((id) => makeTrack(id))
-  const cache = createRandomNextCache()
+  const items = ['a', 'b', 'c'].map((id) => makeTrack(id))
 
-  // list at end
-  const endIdle = resolveNextTrack(
-    makeState({ playList, playMusicInfo: playList[2], playerPlaying: false }),
-    { mode: 'list', isAutoSkip: true, audioPrefetch: false, cache }
-  )
+  const endIdle = resolveNextTrack(makeState({ items, playMusicInfo: items[2], playerPlaying: false }), {
+    mode: 'list',
+    isAutoSkip: true,
+  })
   assert.deepEqual(endIdle, { kind: 'idle_end' })
 
-  const endPlaying = resolveNextTrack(
-    makeState({ playList, playMusicInfo: playList[2], playerPlaying: true }),
-    { mode: 'list', isAutoSkip: true, audioPrefetch: false, cache }
-  )
+  const endPlaying = resolveNextTrack(makeState({ items, playMusicInfo: items[2], playerPlaying: true }), {
+    mode: 'list',
+    isAutoSkip: true,
+  })
   assert.deepEqual(endPlaying, { kind: 'noop' })
 
-  const manualListWrap = resolveNextTrack(
-    makeState({ playList, playMusicInfo: playList[2] }),
-    { mode: 'list', isAutoSkip: false, audioPrefetch: false, cache }
-  )
+  const manualListWrap = resolveNextTrack(makeState({ items, playMusicInfo: items[2] }), {
+    mode: 'list',
+    isAutoSkip: false,
+  })
   assert.equal(manualListWrap.kind, 'play')
   assert.equal(manualListWrap.info.itemId, 'a')
 
-  // singleLoop
-  const autoSingle = resolveNextTrack(
-    makeState({ playList, playMusicInfo: playList[1] }),
-    { mode: 'singleLoop', isAutoSkip: true, audioPrefetch: false, cache }
-  )
+  const autoSingle = resolveNextTrack(makeState({ items, playMusicInfo: items[1] }), {
+    mode: 'singleLoop',
+    isAutoSkip: true,
+  })
   assert.equal(autoSingle.kind, 'play')
   assert.equal(autoSingle.info.itemId, 'b')
 
-  const manualSingleNext = resolveNextTrack(
-    makeState({ playList, playMusicInfo: playList[1] }),
-    { mode: 'singleLoop', isAutoSkip: false, audioPrefetch: false, cache }
-  )
+  const manualSingleNext = resolveNextTrack(makeState({ items, playMusicInfo: items[1] }), {
+    mode: 'singleLoop',
+    isAutoSkip: false,
+  })
   assert.equal(manualSingleNext.kind, 'play')
   assert.equal(manualSingleNext.info.itemId, 'c')
 
-  const manualSinglePrev = resolvePrevTrack(
-    makeState({ playList, playMusicInfo: playList[0] }),
-    { mode: 'singleLoop', isAutoSkip: false }
-  )
+  const manualSinglePrev = resolvePrevTrack(makeState({ items, playMusicInfo: items[0] }), {
+    mode: 'singleLoop',
+    isAutoSkip: false,
+  })
   assert.equal(manualSinglePrev.kind, 'play')
   assert.equal(manualSinglePrev.info.itemId, 'c')
 
-  // none
-  const autoNone = resolveNextTrack(
-    makeState({ playList, playMusicInfo: playList[1], playerPlaying: false }),
-    { mode: 'none', isAutoSkip: true, audioPrefetch: false, cache }
-  )
+  const autoNone = resolveNextTrack(makeState({ items, playMusicInfo: items[1], playerPlaying: false }), {
+    mode: 'none',
+    isAutoSkip: true,
+  })
   assert.deepEqual(autoNone, { kind: 'idle_end' })
 
-  const manualNone = resolveNextTrack(
-    makeState({ playList, playMusicInfo: playList[1] }),
-    { mode: 'none', isAutoSkip: false, audioPrefetch: false, cache }
-  )
+  const manualNone = resolveNextTrack(makeState({ items, playMusicInfo: items[1] }), {
+    mode: 'none',
+    isAutoSkip: false,
+  })
   assert.equal(manualNone.kind, 'play')
   assert.equal(manualNone.info.itemId, 'c')
 
-  // listLoop
-  const loopNext = resolveNextTrack(
-    makeState({ playList, playMusicInfo: playList[2] }),
-    { mode: 'listLoop', isAutoSkip: true, audioPrefetch: false, cache }
-  )
+  const loopNext = resolveNextTrack(makeState({ items, playMusicInfo: items[2] }), {
+    mode: 'listLoop',
+    isAutoSkip: true,
+  })
   assert.equal(loopNext.kind, 'play')
   assert.equal(loopNext.info.itemId, 'a')
-
-  // filtered current track missing from regularList adjusts index cleanly
-  const dislikeB = resolveNextTrack(
-    makeState({
-      playList,
-      playMusicInfo: playList[1],
-      playInfo: { lastTrackId: 'b' },
-      dislikeIds: new Set(['a']),
-    }),
-    { mode: 'listLoop', isAutoSkip: true, audioPrefetch: false, cache }
-  )
-  assert.equal(dislikeB.kind, 'play')
-  assert.equal(dislikeB.info.itemId, 'c')
 })
 
 test('single remaining disliked track triggers toggle_stop on peek, next, and prev', () => {
   const only = makeTrack('a')
-  const state = makeState({ playList: [only], playMusicInfo: only, dislikeIds: new Set(['a']) })
-  const cache = createRandomNextCache()
+  const state = makeState({ items: [only], playMusicInfo: only, dislikeIds: new Set(['a']) })
 
-  assert.equal(peekNextTrack(state, 'listLoop', cache), null)
-  assert.deepEqual(
-    resolveNextTrack(state, { mode: 'listLoop', isAutoSkip: true, audioPrefetch: false, cache }),
-    { kind: 'toggle_stop' }
-  )
+  assert.equal(peekNextTrack(state, 'listLoop'), null)
+  assert.deepEqual(resolveNextTrack(state, { mode: 'listLoop', isAutoSkip: true }), { kind: 'toggle_stop' })
   assert.deepEqual(resolvePrevTrack(state, { mode: 'listLoop', isAutoSkip: false }), { kind: 'toggle_stop' })
 })

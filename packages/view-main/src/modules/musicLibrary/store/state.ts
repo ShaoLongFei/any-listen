@@ -1,70 +1,42 @@
-import { LIST_IDS } from '@koda/common/constants'
+import { entityStore } from '@/stores/entities.svelte'
 
 export interface InitState {
   defaultList: Koda.List.MyDefaultListInfo
   loveList: Koda.List.MyLoveListInfo
   lastPlayList: Koda.List.MyLastPlayListInfo
-  userLists: Koda.List.UserListInfo[]
-  userListsMap: Map<string | null, Koda.List.UserListInfo[]>
-  allMusicList: Map<string, Koda.Music.MusicInfo[]>
+  readonly userLists: Koda.List.UserListInfo[]
   userListInited: boolean
   fetchingListStatus: Record<string, boolean>
   listCoverMap: Map<string, string | null | undefined>
+  listPositionInfo: Koda.List.ListPositionInfo | null
+  waitSavePosInfo: Koda.List.ListPositionInfo
 }
 
 export const musicLibraryState: InitState = {
   userListInited: false,
-  defaultList: {
-    id: LIST_IDS.DEFAULT,
-    name: LIST_IDS.DEFAULT,
-    type: 'default',
-    parentId: null,
-    meta: {
-      pic: '',
-      songCount: 0,
-      createTime: 0,
-      updateTime: 0,
-      posTime: 0,
-      playCount: 0,
-      desc: '',
-      // playTime: 0,
-    },
+  get defaultList(): Koda.List.MyDefaultListInfo {
+    return entityStore.getDefaultList()
   },
-  loveList: {
-    id: LIST_IDS.LOVE,
-    name: LIST_IDS.LOVE,
-    type: 'default',
-    parentId: null,
-    meta: {
-      pic: '',
-      songCount: 0,
-      createTime: 0,
-      updateTime: 0,
-      posTime: 0,
-      playCount: 0,
-      desc: '',
-      // playTime: 0,
-    },
+  set defaultList(value: Koda.List.MyDefaultListInfo) {
+    entityStore.setSystemPlaylist(value)
   },
-  lastPlayList: {
-    id: LIST_IDS.LAST_PLAYED,
-    name: LIST_IDS.LAST_PLAYED,
-    type: 'default',
-    parentId: null,
-    meta: {
-      pic: '',
-      songCount: 0,
-      createTime: 0,
-      updateTime: 0,
-      posTime: 0,
-      playCount: 0,
-      desc: '',
-      // playTime: 0,
-    },
+  get loveList(): Koda.List.MyLoveListInfo {
+    return entityStore.getLoveList()
   },
-  userLists: [],
-  userListsMap: new Map(),
-  allMusicList: new Map(),
+  set loveList(value: Koda.List.MyLoveListInfo) {
+    entityStore.setSystemPlaylist(value)
+  },
+  get lastPlayList(): Koda.List.MyLastPlayListInfo {
+    return entityStore.getLastPlayList()
+  },
+  set lastPlayList(value: Koda.List.MyLastPlayListInfo) {
+    entityStore.setSystemPlaylist(value)
+  },
+  get userLists(): Koda.List.UserListInfo[] {
+    return entityStore.getUserLists()
+  },
   fetchingListStatus: {},
   listCoverMap: new Map(),
+  listPositionInfo: null,
+  waitSavePosInfo: {},
 }

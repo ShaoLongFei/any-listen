@@ -4,7 +4,7 @@ import { settingState } from '@/modules/setting/store/state'
 import { setPause } from '@/plugins/player'
 
 import * as commit from './commit'
-import { setPlayListMusic, setPlayListMusicUnplayedAll } from './listRemoteAction'
+import { setPlayListMusic } from './listRemoteAction'
 import { createPlaylistLoaderCore, type OnlineListMetaInfo } from './playlistLoaderCore'
 import { setPlayHistoryList } from './playerRemoteAction'
 import { playerState } from './state'
@@ -17,7 +17,7 @@ export interface PlaylistLoaderDeps {
 }
 
 export function createPlaylistLoader(deps: PlaylistLoaderDeps) {
-  const { playList, playOnlineList } = createPlaylistLoaderCore({
+  const { playQueueWithOrigin, playList, playOnlineList } = createPlaylistLoaderCore({
     state: playerState,
     setPause,
     setPlayMusicInfo: deps.setPlayMusicInfo,
@@ -26,8 +26,12 @@ export function createPlaylistLoader(deps: PlaylistLoaderDeps) {
     commitSetPlayListId: commit.setPlayListId,
     commitSetIsLinkedList: commit.setIsLinkedList,
     commitSetPlaying: commit.setPlaying,
+    commitResetShuffleOrder: (anchorItemId) => {
+      if (settingState.setting['player.togglePlayMethod'] === 'random') {
+        commit.resetShuffleOrder(anchorItemId)
+      }
+    },
     setPlayListMusic,
-    setPlayListMusicUnplayedAll,
     setPlayHistoryList,
     isAutoCleanPlayedList: () => settingState.setting['player.isAutoCleanPlayedList'],
     getSonglistDetailAll: songlistDetailAll,
@@ -35,6 +39,7 @@ export function createPlaylistLoader(deps: PlaylistLoaderDeps) {
   })
 
   return {
+    playQueueWithOrigin,
     playList,
     playOnlineList,
   }

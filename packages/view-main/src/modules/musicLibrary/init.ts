@@ -2,7 +2,7 @@ import { onConnected, onRelease } from '@/modules/app/shared'
 import { createUnsubscriptionSet } from '@/shared'
 
 import { setUserListInited } from './store/actions'
-import { clearListCover } from './store/commit'
+import { clearListCover, resetMusicLibraryStore } from './store/commit'
 import { musicLibraryEvent } from './store/event'
 import { registerListAction } from './store/listRemoteActions'
 
@@ -11,7 +11,7 @@ const unregistered = createUnsubscriptionSet()
 export const initMusicLibrary = () => {
   onRelease(() => {
     unregistered.clear()
-    clearListCover()
+    resetMusicLibraryStore()
   })
   onConnected(() => {
     unregistered.register((subscriptions) => {

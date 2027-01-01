@@ -1,26 +1,23 @@
 import { LIST_IDS } from '@koda/common/constants'
 
-// import { overwriteListPosition, overwriteListUpdateInfo, removeListPosition, removeListUpdateInfo } from '@/shared/data'
-import { arrPush, arrPushByPosition, arrUnshift } from '@/shared'
+import { entityStore } from '@/stores/entities.svelte'
 import { workers } from '@/worker'
 
 import { musicLibraryEvent } from './event'
 import { musicLibraryState } from './state'
 
-export const getSubUserLists = (parentId: Koda.List.ParentId) => {
-  let targetList = musicLibraryState.userListsMap.get(parentId)
-  if (targetList == null) musicLibraryState.userListsMap.set(parentId, (targetList = []))
-  return targetList
+export const getSubUserLists = (parentId: Koda.List.ParentId): Koda.List.UserListInfo[] => {
+  return entityStore.getSubUserLists(parentId)
 }
 
-export const userListExist = (id: string) => {
+export const userListExist = (id: string): boolean => {
   switch (id) {
     case LIST_IDS.DEFAULT:
     case LIST_IDS.LOVE:
     case LIST_IDS.LAST_PLAYED:
       return true
     default:
-      return musicLibraryState.userLists.some((u) => u.id == id)
+      return entityStore.hasPlaylist(id)
   }
 }
 
@@ -30,9 +27,9 @@ export const setUserListInited = (inited: boolean) => {
 }
 
 export const initUserLists = (info: Omit<Koda.List.MyAllList, 'lastPlayList'>) => {
-  musicLibraryState.loveList = info.loveList
-  musicLibraryState.defaultList = info.defaultList
-  setUserLists(info.userList)
+  entityStore.setSystemPlaylist(info.loveList)
+  entityStore.setSystemPlaylist(info.defaultList)
+  entityStore.setUserLists(info.userList)
   const changedSubList = new Set<Koda.List.ParentId>()
   const changedIds = getAllList().map((l) => {
     changedSubList.add(l.parentId)
@@ -44,97 +41,24 @@ export const initUserLists = (info: Omit<Koda.List.MyAllList, 'lastPlayList'>) =
 }
 
 export const setUserLists = (lists: Koda.List.UserListInfo[]) => {
-  musicLibraryState.userLists = lists
-  rebuildUserListMap()
-  return lists
+  return entityStore.setUserLists(lists)
 }
 
 export const setMusicList = (listId: string, musicList: Koda.Music.MusicInfo[]) => {
-  musicLibraryState.allMusicList.set(listId, musicList)
-  return musicList
+  return entityStore.setPlaylistTracks(listId, musicList)
 }
 
-export const getAllList = () => {
+export const getAllList = (): Koda.List.MyListInfo[] => {
   return [
-    musicLibraryState.defaultList,
-    musicLibraryState.loveList,
-    musicLibraryState.lastPlayList,
-    ...musicLibraryState.userLists,
+    entityStore.getDefaultList(),
+    entityStore.getLoveList(),
+    entityStore.getLastPlayList(),
+    ...entityStore.getUserLists(),
   ]
 }
 
-const rebuildUserList = () => {
-  musicLibraryState.userLists = Array.from(musicLibraryState.userListsMap.values()).flat()
-}
-
-const rebuildUserListMap = () => {
-  musicLibraryState.userListsMap.clear()
-  for (const l of musicLibraryState.userLists) {
-    let list = musicLibraryState.userListsMap.get(l.parentId)
-    if (!list) musicLibraryState.userListsMap.set(l.parentId, (list = []))
-    list.push(l)
-  }
-}
-
-const removeMusicList = (id: string) => {
-  musicLibraryState.allMusicList.delete(id)
-}
-
-const createUserList = (info: Koda.List.UserListInfo, position: number) => {
-  const targetList = getSubUserLists(info.parentId)
-  if (position < 0 || position >= targetList.length) {
-    targetList.push(info)
-  } else {
-    targetList.splice(position, 0, info)
-  }
-  rebuildUserList()
-}
-
-const updateDefaultListInfo = (
-  list: Koda.List.MyDefaultListInfo | Koda.List.MyLoveListInfo | Koda.List.MyLastPlayListInfo,
-  meta: Koda.List.UserListInfoByGeneralMeta | Koda.List.UserListInfoByOnlineMeta
-) => {
-  list.meta.playCount = meta.playCount
-  list.meta.updateTime = meta.updateTime
-  list.meta.desc = meta.desc
-  list.meta.songCount = meta.songCount
-  list.meta.pic = meta.pic
-}
-const updateList = ({ name, id, meta }: Koda.List.MyListInfo) => {
-  switch (id) {
-    case musicLibraryState.defaultList.id:
-      updateDefaultListInfo(musicLibraryState.defaultList, meta)
-      break
-    case musicLibraryState.loveList.id:
-      updateDefaultListInfo(musicLibraryState.loveList, meta)
-      break
-    case musicLibraryState.lastPlayList.id:
-      updateDefaultListInfo(musicLibraryState.lastPlayList, meta)
-      break
-    default: {
-      let targetList = musicLibraryState.userLists.find((l) => l.id == id)
-      if (!targetList) return
-      targetList.name = name
-      targetList.meta = meta
-      break
-    }
-  }
-}
-const getAllSubListIds = (id: NonNullable<Koda.List.UserListInfo['parentId']>) => {
-  const queue = getSubUserLists(id).map((l) => l.id)
-  const ids = [...queue]
-  while (queue.length) {
-    getSubUserLists(queue.shift()!).forEach((l) => {
-      const id = l.id
-      ids.push(id)
-      queue.push(id)
-    })
-  }
-  return ids
-}
-
 export const listDataOverwrite = ({ defaultList, loveList, userList }: Koda.List.ListDataFull) => {
-  musicLibraryState.allMusicList.clear()
+  entityStore.clearAllPlaylistTracks()
 
   const { list: defList, ...defInfo } = defaultList
   setMusicList(LIST_IDS.DEFAULT, defList)
@@ -151,52 +75,35 @@ export const listDataOverwrite = ({ defaultList, loveList, userList }: Koda.List
     loveList: lovInfo,
     userList: newUserList,
   })
-  musicLibraryEvent.listMusicChanged(Array.from(musicLibraryState.allMusicList.keys()))
+  musicLibraryEvent.listMusicChanged(Array.from(entityStore.playlistTrackIds.keys()))
 }
 
 export const userListCreate = (info: Koda.List.UserListInfo, position: number) => {
-  const targetList = getSubUserLists(info.parentId)
-  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-  if (!targetList) throw new Error('parent list not found')
-  if (targetList.some((item) => item.id == info.id)) throw new Error('duplicate list id')
-  createUserList(info, position)
+  entityStore.createUserList(info, position)
   musicLibraryEvent.listSubListChanged([info.parentId])
 }
 
 export const userListsRemove = (ids: string[]) => {
-  const changedListIds: string[] = []
-  const changedSubListIds = new Set<Koda.List.ParentId>()
-  const subIds = ids.map((id) => getAllSubListIds(id)).flat()
-  const allIds = [...ids, ...subIds]
-  for (const id of allIds) {
-    const index = musicLibraryState.userLists.findIndex((l) => l.id == id)
-    if (index < 0) continue
-    const info = musicLibraryState.userLists.splice(index, 1)[0]
-    musicLibraryState.userListsMap.delete(id)
-    const list = musicLibraryState.userListsMap.get(info.parentId)
-    // the parent bucket is already gone when its own removal was processed
-    if (list) list.splice(list.indexOf(info), 1)
-    changedSubListIds.add(info.parentId)
-    changedSubListIds.add(id)
-    changedListIds.push(id)
-    // if (changeId != null) changedIds.push(changeId)
-    // TODO
-    // removeListPosition(id)
-    // removeListUpdateInfo(id)
-    if (!musicLibraryState.allMusicList.has(id)) continue
-    removeMusicList(id)
+  const { removedIds, changedSubListIds } = entityStore.removeUserLists(ids)
+  for (const id of removedIds) {
+    musicLibraryState.listCoverMap.delete(id)
+    delete musicLibraryState.fetchingListStatus[id]
+    if (musicLibraryState.listPositionInfo) {
+      delete musicLibraryState.listPositionInfo[id]
+    }
+    delete musicLibraryState.waitSavePosInfo[id]
   }
 
-  musicLibraryEvent.listSubListChanged(Array.from(changedSubListIds))
-  musicLibraryEvent.listMusicChanged(changedListIds)
+  musicLibraryEvent.listSubListChanged(changedSubListIds)
+  musicLibraryEvent.listMusicChanged(removedIds)
 }
 
-export const userListsUpdate = (listInfos: Koda.List.MyListInfo[], sync?: boolean) => {
+export const userListsUpdate = (listInfos: Koda.List.MyListInfo[], _sync?: boolean) => {
   if (!listInfos.length) return
   const changedIds: string[] = []
   const changedSubListIds = new Set<Koda.List.ParentId>()
   for (const info of listInfos) {
-    updateList(info)
+    entityStore.updatePlaylist(info)
     changedIds.push(info.id)
     changedSubListIds.add(info.parentId)
   }
@@ -204,65 +111,19 @@ export const userListsUpdate = (listInfos: Koda.List.MyListInfo[], sync?: boolea
   musicLibraryEvent.listSubListChanged(Array.from(changedSubListIds))
 }
 
-export const userListMove = (toId: Koda.List.ParentId, position: number, ids: string[]) => {
-  const targetInfo = musicLibraryState.userLists.find((l) => l.id == toId)
-  if (!targetInfo) throw new Error('to id not found')
-  const targetList = getSubUserLists(toId)
-  const changedSubListIds = new Set<Koda.List.ParentId>([targetInfo.id])
-
-  const updateLists: Koda.List.UserListInfo[] = []
-  const now = Date.now()
-  let count = 0
-  let step = 1 / musicLibraryState.userLists.length
-  for (const info of musicLibraryState.userLists) {
-    const idx = ids.indexOf(info.id)
-    if (idx < 0) continue
-    ids.splice(idx, 1)
-    changedSubListIds.add(info.parentId)
-    info.parentId = toId
-    info.meta.posTime = now + count++ * step
-    updateLists.push(info)
-  }
-  position = Math.min(targetList.length, position)
-  arrPushByPosition(targetList, updateLists, position)
-  rebuildUserListMap()
-  musicLibraryEvent.listSubListChanged(Array.from(changedSubListIds))
+export const userListMove = (toId: Koda.List.ParentId, position: number, ids: readonly string[]) => {
+  const changedSubListIds = entityStore.moveUserLists(toId, position, ids)
+  musicLibraryEvent.listSubListChanged(changedSubListIds)
 }
 
-export const userListsUpdatePosition = (position: number, ids: string[]) => {
-  let newUserLists = [...musicLibraryState.userLists]
-
-  // console.log(position, ids)
-
-  const updateLists: Koda.List.UserListInfo[] = []
-
-  // const targetItem = list[position]
-  const map = new Map<string, Koda.List.UserListInfo>()
-  for (const item of newUserLists) map.set(item.id, item)
-  for (const id of ids) {
-    const listInfo = map.get(id)!
-    listInfo.meta.posTime = Date.now()
-    updateLists.push(listInfo)
-    map.delete(id)
-  }
-  newUserLists = newUserLists.filter((mInfo) => map.has(mInfo.id))
-  arrPushByPosition(newUserLists, updateLists, Math.min(position, newUserLists.length))
-
-  setUserLists(newUserLists)
-
-  musicLibraryEvent.listSubListChanged([newUserLists[0].parentId])
+export const userListsUpdatePosition = (position: number, ids: readonly string[]) => {
+  const changedParents = entityStore.reorderUserLists(position, ids)
+  if (!changedParents.length) return
+  musicLibraryEvent.listSubListChanged(changedParents)
 }
-
-// export const userListsUpdatePlayCount = (id: string, count?: number) => {
-//   const targetList = getAllList().find(l => l.id === id)
-//   if (!targetList) return
-
-//   if (count == null) targetList.meta.playCount++
-//   else targetList.meta.playCount = count
-// }
 
 export const listMusicOverwrite = (listId: string, musicInfos: Koda.Music.MusicInfo[]) => {
-  const isExist = musicLibraryState.allMusicList.has(listId)
+  const isExist = entityStore.hasPlaylistTracks(listId)
   setMusicList(listId, musicInfos)
   if (isExist) musicLibraryEvent.listMusicChanged([listId])
 }
@@ -270,10 +131,9 @@ export const listMusicOverwrite = (listId: string, musicInfos: Koda.Music.MusicI
 export const listMusicClear = (ids: string[]) => {
   const changedIds: string[] = []
   for (const id of ids) {
-    const list = musicLibraryState.allMusicList.get(id)
-    if (!list?.length) continue
-    setMusicList(id, [])
-    changedIds.push(id)
+    if (entityStore.clearPlaylistTracks(id)) {
+      changedIds.push(id)
+    }
   }
   if (changedIds.length) musicLibraryEvent.listMusicChanged(changedIds)
 }
@@ -283,26 +143,8 @@ export const listMusicAdd = (
   musicInfos: Koda.Music.MusicInfo[],
   addMusicLocationType: Koda.AddMusicLocationType
 ) => {
-  const targetList = musicLibraryState.allMusicList.get(id)
-  if (!targetList) return id == musicLibraryState.loveList.id ? [id] : []
-
-  const listSet = new Set<string>()
-  for (const item of targetList) listSet.add(item.id)
-  musicInfos = musicInfos.filter((item) => {
-    if (listSet.has(item.id)) return false
-    listSet.add(item.id)
-    return true
-  })
-  switch (addMusicLocationType) {
-    case 'top':
-      arrUnshift(targetList, musicInfos)
-      break
-    case 'bottom':
-    // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check, no-fallthrough
-    default:
-      arrPush(targetList, musicInfos)
-      break
-  }
+  const updated = entityStore.addPlaylistTracks(id, musicInfos, addMusicLocationType)
+  if (!updated) return id == entityStore.getLoveList().id ? [id] : []
 
   musicLibraryEvent.listMusicChanged([id])
 }
@@ -321,13 +163,8 @@ export const listMusicMove = (
 }
 
 export const listMusicRemove = (listId: string, ids: string[]) => {
-  let targetList = musicLibraryState.allMusicList.get(listId)
-  if (!targetList) return listId == musicLibraryState.loveList.id ? [listId] : []
-
-  const idsSet = new Set<string>(ids)
-  const newList = targetList.filter((mInfo) => !idsSet.has(mInfo.id))
-  targetList.splice(0, targetList.length)
-  arrPush(targetList, newList)
+  const updated = entityStore.removePlaylistTracks(listId, ids)
+  if (!updated) return listId == entityStore.getLoveList().id ? [listId] : []
 
   musicLibraryEvent.listMusicChanged([listId])
 }
@@ -335,47 +172,41 @@ export const listMusicRemove = (listId: string, ids: string[]) => {
 export const listMusicUpdateInfo = (musicInfos: Koda.IPCList.ListActionMusicUpdate) => {
   const updateList = new Map<string, Koda.Music.MusicInfo[]>()
   for (const { id, musicInfo } of musicInfos) {
-    const targetList = musicLibraryState.allMusicList.get(id)
-    if (!targetList) continue
-    const index = targetList.findIndex((l) => l.id == musicInfo.id)
-    if (index < 0) continue
-    const info: Koda.Music.MusicInfo = { ...targetList[index] }
-    Object.assign(info, {
+    const event = entityStore.patchTrack(musicInfo, {
       name: musicInfo.name,
       singer: musicInfo.singer,
       interval: musicInfo.interval,
       meta: musicInfo.meta,
     })
-    targetList.splice(index, 1, info)
-    let list = updateList.get(id)
-    if (!list) {
-      list = []
-      updateList.set(id, list)
+    if (!event) continue
+
+    // Notify EVERY loaded playlist containing this canonical track (eliminating stale copies in sibling playlists).
+    const targetListIds = new Set<string>(event.affectedPlaylistIds)
+    if (entityStore.hasPlaylistTracks(id)) {
+      targetListIds.add(id)
     }
-    list.push(info)
+    for (const playlistId of targetListIds) {
+      let list = updateList.get(playlistId)
+      if (!list) {
+        list = []
+        updateList.set(playlistId, list)
+      }
+      if (!list.includes(event.track)) {
+        list.push(event.track)
+      }
+    }
   }
-  musicLibraryEvent.listMusicUpdated(updateList)
-  // musicLibraryEvent.listMusicChanged(Array.from(updateList.keys()))
+  if (updateList.size > 0) {
+    musicLibraryEvent.listMusicUpdated(updateList)
+  }
 }
 
 export const listMusicUpdatePosition = async (listId: string, position: number, ids: string[]) => {
-  let targetList = musicLibraryState.allMusicList.get(listId)
-  if (!targetList) return listId == musicLibraryState.loveList.id ? [listId] : []
-
-  // const infos = Array(ids.length)
-  // for (let i = targetList.length; i--;) {
-  //   const item = targetList[i]
-  //   const index = ids.indexOf(item.id)
-  //   if (index < 0) continue
-  //   infos.splice(index, 1, targetList.splice(i, 1)[0])
-  // }
-  // targetList.splice(Math.min(position, targetList.length - 1), 0, ...infos)
-
-  // console.time('ts')
+  if (!entityStore.hasPlaylistTracks(listId)) return listId == entityStore.getLoveList().id ? [listId] : []
+  const targetList = entityStore.getPlaylistTracks(listId)
 
   const list = await workers.main.createSortedList(targetList, position, ids)
   setMusicList(listId, list)
-  // console.timeEnd('ts')
   musicLibraryEvent.listMusicChanged([listId])
 }
 
@@ -395,10 +226,20 @@ export const setListCover = (listId: string, cover?: string | null) => {
   musicLibraryState.listCoverMap.set(listId, cover)
   musicLibraryEvent.listCoverUpdated(listId, cover)
 }
+
 export const clearListCover = (id?: string) => {
   if (id) {
     musicLibraryState.listCoverMap.delete(id)
   } else {
     musicLibraryState.listCoverMap.clear()
   }
+}
+
+export const resetMusicLibraryStore = () => {
+  entityStore.clear()
+  musicLibraryState.userListInited = false
+  musicLibraryState.fetchingListStatus = {}
+  musicLibraryState.listCoverMap.clear()
+  musicLibraryState.listPositionInfo = null
+  musicLibraryState.waitSavePosInfo = {}
 }

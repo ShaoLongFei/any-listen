@@ -1,16 +1,30 @@
 <script lang="ts">
   import VirtualizedList from '@/components/base/VirtualizedList.svelte'
-  import { useListItemHeight } from '@/modules/app/reactive.svelte'
-  import { playInfo, playList } from '@/modules/player/reactive.svelte'
-  import ListItem from './ListItem.svelte'
   import Empty from '@/components/material/Empty.svelte'
+  import { useListItemHeight } from '@/modules/app/reactive.svelte'
+  import { playInfo, playList, playMusicInfo } from '@/modules/player/reactive.svelte'
   import { playerState } from '@/modules/player/store/state'
+  import { planSuccessors } from '@/modules/player/store/successors'
+  import { useSettingValue } from '@/modules/setting/reactive.svelte'
+
+  import ListItem from './ListItem.svelte'
   import { musicClick } from './shared'
 
   let { onlocate }: { onlocate?: () => void } = $props()
 
   let listItemHeight = useListItemHeight(3.3)
   let picstyle = $derived(`height:${listItemHeight.val * 0.74}px; width:${listItemHeight.val * 0.74}px;`)
+  const togglePlayMethod = useSettingValue('player.togglePlayMethod')
+
+  // Single source of truth for "Up Next" badge: shares `planSuccessors` (`upNext` + deterministic `shuffleOrder`)
+  // with audio preparation and `skipNext`.
+  let nextUpItemId = $derived.by(() => {
+    void $playList
+    void $playMusicInfo
+    void $playInfo
+    const mode = togglePlayMethod.val
+    return planSuccessors(playerState, mode, 1)[0]?.info.itemId ?? null
+  })
 </script>
 
 <div class="container">
@@ -30,8 +44,8 @@
           info={item}
           {picstyle}
           {index}
-          playing={$playInfo.index == index}
-          upnext={$playInfo.index >= 0 && $playInfo.index + 1 === index}
+          playing={$playMusicInfo?.itemId === item.itemId}
+          upnext={nextUpItemId === item.itemId}
           {onlocate}
           onclick={(isKey) => {
             musicClick(index)

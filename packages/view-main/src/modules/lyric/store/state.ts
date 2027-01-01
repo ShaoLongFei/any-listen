@@ -2,8 +2,8 @@ export interface Line {
   text: string
   time: number
   extendedLyrics: string[]
-  dom_line: HTMLDivElement
 }
+
 export interface InitState {
   lines: Line[]
   text: string

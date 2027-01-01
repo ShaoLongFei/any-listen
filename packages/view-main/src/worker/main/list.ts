@@ -7,21 +7,24 @@ import { arrPushByPosition, arrShuffle, escapeRegExp, similar, sortInsert } from
 // import { joinPath, saveStrToFile } from '@common/utils/nodejs'
 // import { createLocalMusicInfo } from '@/shared/music'
 
+export interface DislikeTrackProjection {
+  readonly itemId: string
+  readonly name: string
+  readonly singer: string
+}
+
 /**
- * 获取不喜欢id列表
- * @param list 播放列表
- * @param dislikeInfo 不喜欢的歌曲名字列表
- * @returns
+ * 获取不喜欢id列表（仅接收轻量 `{ itemId, name, singer }` 投影，避免整份 `MusicInfo` 跨线程克隆）
  */
 export const getDislikeIds = (
-  list: Koda.Player.PlayMusicInfo[],
+  list: readonly DislikeTrackProjection[],
   dislikeInfo: {
     names: Set<string>
     musicNames: Set<string>
     singerNames: Set<string>
   }
 ) => {
-  const hasDislike = (info: Koda.Music.MusicInfo) => {
+  const hasDislike = (info: DislikeTrackProjection) => {
     const name = info.name?.replaceAll(SPLIT_CHAR.DISLIKE_NAME, SPLIT_CHAR.DISLIKE_NAME_ALIAS).toLocaleLowerCase().trim() ?? ''
     const singer =
       info.singer?.replaceAll(SPLIT_CHAR.DISLIKE_NAME, SPLIT_CHAR.DISLIKE_NAME_ALIAS).toLocaleLowerCase().trim() ?? ''
@@ -35,7 +38,7 @@ export const getDislikeIds = (
 
   const disableIds = new Set<string>()
   for (const m of list) {
-    if (hasDislike(m.musicInfo)) disableIds.add(m.itemId)
+    if (hasDislike(m)) disableIds.add(m.itemId)
   }
 
   return disableIds

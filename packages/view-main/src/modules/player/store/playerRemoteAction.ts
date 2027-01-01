@@ -1,19 +1,24 @@
-import { createCache } from '@koda/common/cache'
 import { normalizeCoverUrl } from '@koda/common/coverUrl'
 import { checkPicUrl } from '@koda/web'
 
+import { onRelease } from '@/modules/app/shared'
 import { appState } from '@/modules/app/store/state'
 import { extensionEvent } from '@/modules/extension/store/event'
 import { lyricEvent } from '@/modules/lyric/store/event'
+import { emitLyricWindowSnapshot } from '@/modules/lyric/windowSnapshot'
 import { updateListMusic } from '@/modules/musicLibrary/store/actions'
-import { musicLibraryEvent } from '@/modules/musicLibrary/store/event'
 import { settingState } from '@/modules/setting/store/state'
+import { onSeeked } from '@/plugins/player'
+import { buildCacheKey, createClientResourceCache } from '@/shared/cache/clientResourceCache'
 import { getMusicPic as getMusicPicFromRemote, getMusicUrl as getMusicUrlFromRemote } from '@/shared/ipc/music'
 import { sendPlayerEvent as sendRemotePlayerEvent, sendPlayHistoryListAction } from '@/shared/ipc/player'
 import { playerActionEvent, playHistoryListActionEvent } from '@/shared/ipc/player/event'
 import { sendPlayerEvent as sendWinLyricPlayerEvent } from '@/shared/ipcLyric'
+import { desktopLyricInitedEvent } from '@/shared/ipcLyric/event'
+import { entityStore, resolveCanonicalTrackId } from '@/stores/entities.svelte'
 
 import * as commit from './commit'
+import { CoverFetchScheduler } from './coverScheduler'
 import { playerEvent } from './event'
 import {
   dislikeMusic,
@@ -31,26 +36,37 @@ import {
   stop,
   togglePlay,
 } from './playerActions'
+import { inferQueueOriginFromLegacy, isLibraryOrigin, type QueueOrigin } from './queueOrigin'
 import { playerState } from './state'
 
 export { getPlayInfo } from '@/shared/ipc/player'
-
 export { getMusicLyric } from '@/shared/ipc/music'
 
 const PIC_CACHE_MAX = 5000
 const PIC_CACHE_TTL_MS = 24 * 60 * 60 * 1000
-const picCache = createCache<Koda.IPCMusic.MusicPicInfo>({
-  max: PIC_CACHE_MAX,
-  ttl: PIC_CACHE_TTL_MS,
+
+/**
+ * Unified `ClientResourceCache` registered in global `cacheRegistry` (auto-cleared on release/extension change).
+ */
+export const picCache = createClientResourceCache<Koda.IPCMusic.MusicPicInfo>({
+  name: 'player:pic',
+  maxEntries: PIC_CACHE_MAX,
+  ttlMs: PIC_CACHE_TTL_MS,
+  clearOnRelease: true,
+  clearOnExtChange: true,
 })
-const picRemoteGettingPromises = new Map<string, Promise<Koda.IPCMusic.MusicPicInfo>>()
 
 interface GetMusicPicInfo extends Koda.IPCMusic.GetMusicPicInfo {
   listId?: string | null
   source?: Koda.Player.SourceType | null
+  origin?: QueueOrigin | null
 }
 
-const handleGetMusicPicFromRemote = async (info: Koda.IPCMusic.GetMusicPicInfo) => {
+const buildPicCacheKey = (musicInfo: Pick<Koda.Music.MusicInfo, 'id' | 'meta'>): string => {
+  return buildCacheKey(['pic', resolveCanonicalTrackId(musicInfo)])
+}
+
+const handleGetMusicPicFromRemote = async (info: Koda.IPCMusic.GetMusicPicInfo): Promise<Koda.IPCMusic.MusicPicInfo> => {
   const urlInfo = await getMusicPicFromRemote(info)
   if (urlInfo.isFromCache) {
     const isValid = await checkPicUrl(
@@ -62,35 +78,43 @@ const handleGetMusicPicFromRemote = async (info: Koda.IPCMusic.GetMusicPicInfo) 
       return handleGetMusicPicFromRemote({ ...info, isRefresh: true })
     }
   }
-
   return urlInfo
 }
 
-const handleGetMusicPic = async (info: GetMusicPicInfo) => {
-  // console.trace('handleGetMusicPicFromRemote', info.musicInfo.name, info.isRefresh)
-  if (picRemoteGettingPromises.has(info.musicInfo.id)) return picRemoteGettingPromises.get(info.musicInfo.id)!
-  const promise = handleGetMusicPicFromRemote(info)
-    .then((urlInfo) => {
-      const isLibraryTrack = info.source == 'local'
-      if (info.musicInfo.meta.picUrl != urlInfo.url && isLibraryTrack) {
-        info.musicInfo.meta.picUrl = urlInfo.url
-      }
-      if (info.listId && isLibraryTrack) {
-        void updateListMusic(info.listId, info.musicInfo)
-      }
-      playerEvent.listMusicPicUpdated(info.musicInfo, info.listId, info.source)
-      picCache.set(info.musicInfo.id, urlInfo)
-      return urlInfo
-    })
-    .finally(() => {
-      picRemoteGettingPromises.delete(info.musicInfo.id)
-    })
-  picRemoteGettingPromises.set(info.musicInfo.id, promise)
-
-  return promise
+const resolvePicOrigin = (info: GetMusicPicInfo): QueueOrigin => {
+  if (info.origin) return info.origin
+  return inferQueueOriginFromLegacy(info.listId, info.source ?? null)
 }
-const getPicFromCache = (id: string) => {
-  return picCache.get(id) ?? null
+
+const handleGetMusicPic = async (info: GetMusicPicInfo): Promise<Koda.IPCMusic.MusicPicInfo> => {
+  const cacheKey = buildPicCacheKey(info.musicInfo)
+  if (info.isRefresh) {
+    picCache.delete(cacheKey)
+  }
+
+  return picCache.getOrFetch(cacheKey, async () => {
+    const urlInfo = await handleGetMusicPicFromRemote(info)
+    const normalizedUrl = normalizeCoverUrl(urlInfo.url) ?? urlInfo.url
+
+    // Single canonical entity write: immediately updates all playlists, queue items, and player views!
+    const canonicalEntity = entityStore.upsertTrack(info.musicInfo)
+    entityStore.updateTrackCover(canonicalEntity, normalizedUrl)
+
+    // Persist cover to library ONLY for real library origins (never roam, download, or online lists).
+    const origin = resolvePicOrigin(info)
+    if (isLibraryOrigin(origin) && origin.playlistId) {
+      void updateListMusic(origin.playlistId, canonicalEntity)
+    }
+
+    return {
+      ...urlInfo,
+      url: normalizedUrl,
+    }
+  })
+}
+
+const getPicFromCache = (musicInfo: Pick<Koda.Music.MusicInfo, 'id' | 'meta'>): Koda.IPCMusic.MusicPicInfo | null => {
+  return picCache.get(buildPicCacheKey(musicInfo)) ?? null
 }
 
 export const clearPicCache = () => {
@@ -99,8 +123,13 @@ export const clearPicCache = () => {
 
 export const getMusicPic = async (info: GetMusicPicInfo): Promise<Koda.IPCMusic.MusicPicInfo> => {
   if (!info.isRefresh) {
-    const cache = getPicFromCache(info.musicInfo.id)
+    const cache = getPicFromCache(info.musicInfo)
     if (cache && normalizeCoverUrl(cache.url)) return cache
+
+    const entityPic = normalizeCoverUrl(entityStore.getTrack(info.musicInfo)?.meta.picUrl)
+    if (entityPic) {
+      return { url: entityPic, isFromCache: true }
+    }
 
     const normalizedExisting = normalizeCoverUrl(info.musicInfo.meta.picUrl)
     if (normalizedExisting) {
@@ -113,136 +142,53 @@ export const getMusicPic = async (info: GetMusicPicInfo): Promise<Koda.IPCMusic.
   return handleGetMusicPic(info)
 }
 
-// const runDelayPicTimeout = (info: Koda.IPCMusic.GetMusicPicInfo, onUrl: (url: string) => void, isCanceled: () => boolean, ) => {
-//   let timeout: number | null = setTimeout(() => {
-//     timeout = null
-//     void handleGetMusicPicFromRemote(info).then((urlInfo) => {
-//       picCache.set(info.musicInfo.id, urlInfo)
-//       picCacheQueue.push(info.musicInfo.id)
-//       if (picCacheQueue.length > 100) {
-//         picCache.delete(picCacheQueue.shift()!)
-//       }
-//       if (isCanceled) return
-//       onUrl(urlInfo.url)
-//     })
-//   }, 1000)
-// }
-const findUpdatedMusic = (
-  listId: string | null | undefined,
-  targetId: string,
-  infos: Map<string, Koda.Music.MusicInfo[]>
-) => {
-  if (listId) {
-    const list = infos.get(listId)
-    if (list) {
-      for (const m of list) {
-        if (m.id === targetId) {
-          return [m, null] as const
-        }
-      }
-    }
-  }
-  for (const list of infos.values()) {
-    for (const m of list) {
-      if (m.id === targetId) {
-        return [null, m] as const
-      }
-    }
-  }
-  return null
-}
-export const getMusicPicDelay = (info: GetMusicPicInfo, onUrl: (url: string) => void) => {
-  if (!info.isRefresh) {
-    const cache = getPicFromCache(info.musicInfo.id)
-    if (cache && normalizeCoverUrl(cache.url)) {
-      onUrl(cache.url)
-      return
-    }
-    const normalizedExisting = normalizeCoverUrl(info.musicInfo.meta.picUrl)
-    if (normalizedExisting) {
-      onUrl(normalizedExisting)
-      return
-    }
-  }
+/**
+ * Single shared coalesced/batched cover fetch scheduler (replaces per-row global listeners + timers).
+ */
+export const coverFetchScheduler = new CoverFetchScheduler({
+  delayMs: 180,
+  maxConcurrency: 6,
+  getCachedUrl: (trackId, musicInfo) => {
+    const cached = getPicFromCache(musicInfo)
+    if (cached && normalizeCoverUrl(cached.url)) return cached.url
+    const entity = entityStore.getTrack(trackId)
+    const entityUrl = normalizeCoverUrl(entity?.meta.picUrl)
+    return entityUrl ?? null
+  },
+  fetchCover: (request) => handleGetMusicPic(request),
+})
 
-  let isCanceled = false
-  let lastPicUrl = info.musicInfo.meta.picUrl
-  let failed = false
-  const handleOnUrl = (url: string) => {
-    failed = false
-    if (unsubResListChanged) {
-      unsubResListChanged()
-      unsubResListChanged = null
-    }
-    lastPicUrl = url
-    onUrl(url)
-  }
-  const unsub = musicLibraryEvent.on('listMusicUpdated', (infos) => {
-    if (isCanceled) return
-    let result = findUpdatedMusic(info.listId, info.musicInfo.id, infos)
-    if (!result) return
-    let targetMusic = result[0] || result[1]
-    if (targetMusic.meta.picUrl) {
-      if (targetMusic.meta.picUrl == lastPicUrl) return
-      handleOnUrl(targetMusic.meta.picUrl)
-    } else if (result[0] && targetMusic.meta.unparsed != info.musicInfo.meta.unparsed) {
-      // Metadata has been parsed, fetch the pic again
-      void handleGetMusicPic({ ...info, musicInfo: result[0] }).then((urlInfo) => {
-        if (isCanceled) return
-        handleOnUrl(urlInfo.url)
-      })
-    }
-  })
-  let unsubResListChanged = extensionEvent.on('resourceListUpdated', (list) => {
-    if (isCanceled || !failed || (!list.resources.musicPic?.length && !list.resources.musicPicSearch?.length)) return
-    void handleGetMusicPic(info)
-      .then((urlInfo) => {
-        if (isCanceled) return
-        handleOnUrl(urlInfo.url)
-      })
-      .catch(() => {
-        failed = true
-      })
-  }) as (() => void) | null
-  if (info.musicInfo.meta.unparsed) {
-    return () => {
-      unsub()
-      unsubResListChanged?.()
-      isCanceled = true
-    }
-  }
-  let timeout: number | null = setTimeout(() => {
-    timeout = null
-    void handleGetMusicPic(info)
-      .then((urlInfo) => {
-        if (isCanceled) return
-        handleOnUrl(urlInfo.url)
-      })
-      .catch(() => {
-        failed = true
-      })
-  }, 1000)
-  return () => {
-    unsub()
-    unsubResListChanged?.()
-    isCanceled = true
-    if (!timeout) return
-    clearTimeout(timeout)
-  }
+// Single global subscriptions feeding the shared cover scheduler (O(1) listeners regardless of list length).
+entityStore.onTrackUpdated(({ trackId, track }) => {
+  coverFetchScheduler.notifyTrackUpdated(trackId, track)
+})
+
+extensionEvent.on('resourceListUpdated', (list) => {
+  if (!list.resources.musicPic?.length && !list.resources.musicPicSearch?.length) return
+  coverFetchScheduler.retryFailed()
+})
+
+onRelease(() => {
+  coverFetchScheduler.clear()
+})
+
+export const getMusicPicDelay = (info: GetMusicPicInfo, onUrl: (url: string) => void): (() => void) => {
+  return coverFetchScheduler.request(info, onUrl)
 }
 
 const getOtherSourcePromises = new Map<string, Promise<Koda.IPCMusic.MusicUrlInfo>>()
-let prevProgress = {
+const prevProgress = {
   duration: 0,
   currentTime: 0,
 }
+
 export const getMusicUrl = async (info: Koda.IPCMusic.GetMusicUrlInfo): Promise<Koda.IPCMusic.MusicUrlInfo> => {
-  let key = `${info.musicInfo.id}_${info.quality}_${info.isRefresh}`
+  const key = `${info.musicInfo.id}_${info.quality}_${info.isRefresh}`
 
   if (getOtherSourcePromises.has(key)) return getOtherSourcePromises.get(key)!
 
   const promise = new Promise<Koda.IPCMusic.MusicUrlInfo>((resolve, reject) => {
-    let timeout: null | number = setTimeout(() => {
+    let timeout: ReturnType<typeof setTimeout> | null = setTimeout(() => {
       timeout = null
       reject(new Error('find music timeout'))
     }, 12_000)
@@ -264,7 +210,6 @@ export const getMusicUrl = async (info: Koda.IPCMusic.GetMusicUrlInfo): Promise<
  * @param data
  */
 export const setPlayHistoryList = async (data: Koda.IPCPlayer.PlayHistoryListActionSet) => {
-  console.warn('setPlayHistoryList', data)
   commit.setPlayHistoryList(data)
   await sendPlayHistoryListAction({ action: 'setList', data })
 }
@@ -289,66 +234,30 @@ const sendPlayerEvent = async (event: Koda.IPCPlayer.PlayerEvent) => {
   await sendRemotePlayerEvent(event)
   void sendWinLyricPlayerEvent(event)
 }
-let unregistereds = new Set<() => void>()
+
+const unregistereds = new Set<() => void>()
 export const registerLocalPlayerAction = () => {
   let preStatus: Koda.IPCPlayer.PlayerStatus = 'stopped'
-  unregistereds.add(
-    playerEvent.on('playerPlaying', () => {
-      preStatus = 'playing'
-      void sendPlayerEvent({ action: 'status', data: ['playing', playerState.playing] })
-    })
-  )
-  unregistereds.add(
-    playerEvent.on('playerPause', () => {
-      preStatus = 'paused'
-      void sendPlayerEvent({ action: 'status', data: ['paused', playerState.playing] })
-    })
-  )
-  unregistereds.add(
-    playerEvent.on('playerStop', () => {
-      preStatus = 'stopped'
-      void sendPlayerEvent({ action: 'status', data: ['stopped', playerState.playing] })
-    })
-  )
-  unregistereds.add(
-    playerEvent.on('playerLoadstart', () => {
-      preStatus = 'loading'
-      void sendPlayerEvent({ action: 'status', data: ['loading', playerState.playing] })
-    })
-  )
-  unregistereds.add(
-    playerEvent.on('playerWaiting', () => {
-      preStatus = 'buffering'
-      void sendPlayerEvent({ action: 'status', data: ['buffering', playerState.playing] })
-    })
-  )
-  unregistereds.add(
-    playerEvent.on('playerEnded', () => {
-      preStatus = 'ended'
-      void sendPlayerEvent({ action: 'status', data: ['ended', playerState.playing] })
-    })
-  )
-  unregistereds.add(
-    playerEvent.on('playerEmptied', () => {
-      preStatus = 'paused'
-      void sendPlayerEvent({ action: 'status', data: ['paused', playerState.playing] })
-    })
-  )
-  unregistereds.add(
-    playerEvent.on('playerError', () => {
-      preStatus = 'error'
-      void sendPlayerEvent({ action: 'status', data: ['error', playerState.playing] })
-    })
-  )
-  unregistereds.add(
-    playerEvent.on('stop', () => {
-      preStatus = 'stopped'
-      void sendPlayerEvent({ action: 'status', data: ['stopped', playerState.playing] })
-    })
-  )
+
+  const handleStatusChange = (status: Koda.IPCPlayer.PlayerStatus) => {
+    preStatus = status
+    void sendPlayerEvent({ action: 'status', data: [status, playerState.playing] })
+    emitLyricWindowSnapshot(status)
+  }
+
+  unregistereds.add(playerEvent.on('playerPlaying', () => handleStatusChange('playing')))
+  unregistereds.add(playerEvent.on('playerPause', () => handleStatusChange('paused')))
+  unregistereds.add(playerEvent.on('playerStop', () => handleStatusChange('stopped')))
+  unregistereds.add(playerEvent.on('playerLoadstart', () => handleStatusChange('loading')))
+  unregistereds.add(playerEvent.on('playerWaiting', () => handleStatusChange('buffering')))
+  unregistereds.add(playerEvent.on('playerEnded', () => handleStatusChange('ended')))
+  unregistereds.add(playerEvent.on('playerEmptied', () => handleStatusChange('paused')))
+  unregistereds.add(playerEvent.on('playerError', () => handleStatusChange('error')))
+  unregistereds.add(playerEvent.on('stop', () => handleStatusChange('stopped')))
   unregistereds.add(
     playerEvent.on('playStatusChanged', (state) => {
       void sendPlayerEvent({ action: 'status', data: [preStatus, state] })
+      emitLyricWindowSnapshot()
     })
   )
   unregistereds.add(
@@ -385,13 +294,34 @@ export const registerLocalPlayerAction = () => {
     })
   )
   unregistereds.add(
+    playerEvent.on('setProgress', (time) => {
+      emitLyricWindowSnapshot(undefined, time)
+    })
+  )
+  unregistereds.add(
+    onSeeked(() => {
+      emitLyricWindowSnapshot()
+    })
+  )
+  unregistereds.add(
     playerEvent.on('musicChanged', (index, historyIndex, lastTrackId) => {
       void sendPlayerEvent({ action: 'musicChanged', data: { index, historyIndex, lastTrackId } })
+      emitLyricWindowSnapshot()
     })
   )
   unregistereds.add(
     playerEvent.on('musicInfoChanged', (info) => {
       void sendPlayerEvent({ action: 'musicInfoUpdated', data: info })
+      if (
+        info.id !== undefined ||
+        info.name !== undefined ||
+        info.singer !== undefined ||
+        info.album !== undefined ||
+        info.pic !== undefined ||
+        info.lrc !== undefined
+      ) {
+        emitLyricWindowSnapshot()
+      }
     })
   )
   unregistereds.add(
@@ -402,21 +332,30 @@ export const registerLocalPlayerAction = () => {
   unregistereds.add(
     playerEvent.on('picUpdated', (pic) => {
       void sendPlayerEvent({ action: 'picUpdated', data: pic })
+      emitLyricWindowSnapshot()
     })
   )
   unregistereds.add(
     playerEvent.on('lyricUpdated', (lyric) => {
       void sendPlayerEvent({ action: 'lyricUpdated', data: lyric })
+      emitLyricWindowSnapshot()
     })
   )
   unregistereds.add(
     playerEvent.on('lyricOffsetUpdated', (offset) => {
       void sendPlayerEvent({ action: 'lyricOffsetUpdated', data: offset })
+      emitLyricWindowSnapshot()
     })
   )
   unregistereds.add(
     playerEvent.on('playbackRateUpdated', (rate) => {
       void sendPlayerEvent({ action: 'playbackRate', data: rate })
+      emitLyricWindowSnapshot()
+    })
+  )
+  unregistereds.add(
+    desktopLyricInitedEvent.on(() => {
+      emitLyricWindowSnapshot()
     })
   )
 
@@ -473,10 +412,6 @@ export const registerRemotePlayerAction = () => {
       case 'dislike':
         void dislikeMusic()
         break
-      // default:
-      //   console.warn('unknown action:', action)
-      //   // eslint-disable-next-line no-case-declarations, @typescript-eslint/no-unused-vars
-      //   let unknownAction: never = action
     }
   })
 }
@@ -493,10 +428,6 @@ export const registerRemoteHistoryListAction = () => {
       case 'removeIdx':
         commit.removePlayHistoryList(action.data)
         break
-      // default:
-      //   console.warn('unknown action:', action)
-      //   // eslint-disable-next-line no-case-declarations, @typescript-eslint/no-unused-vars
-      //   let unknownAction: never = action
     }
   })
 }

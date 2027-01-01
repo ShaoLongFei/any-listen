@@ -1,20 +1,15 @@
-import { parseRequestKey } from '@/modules/resource/search/music/actions'
+import {
+  buildScrollRouteForOrigin,
+  inferQueueOriginFromLegacy,
+  type QueueOrigin,
+} from '@/modules/player/store/queueOrigin'
+import { playerState } from '@/modules/player/store/state'
 import { buildQueryParams, getLocation, push } from '@/plugins/routes'
 import { MAX_RECENT_COMMANDS_ITEMS, readBrowserStorage, writeBrowserStorage } from '@/shared/storage/browserStorage'
 import { searchTypeMap } from '@/views/Online/Search/shared.svelte'
-import { getSourceId, urlParamKeyMap, type ViewType } from '@/views/Online/shared.svelte'
+import { getSourceId, urlParamKeyMap } from '@/views/Online/shared.svelte'
 
 import { appEvent } from './event'
-// import { parseUrlParams } from '@/shared'
-// import * as commit from './commit'
-
-// export const setInited = (init: boolean) => {
-//   commit.setInited(init)
-// }
-
-// export const setLogin = (show: boolean) => {
-//   commit.setLogin(show)
-// }
 
 export const sendConnected = () => {
   appEvent.connected()
@@ -32,68 +27,63 @@ export const sendRelease = () => {
   appEvent.release()
 }
 
-export const scrollListTo = (listId: string, source: Koda.Player.SourceType, musicInfo: Koda.Music.MusicInfo) => {
-  let urlParams: {
-    base: string
-    path: string
-  }
-  if (source === 'songlist') {
-    urlParams = {
-      base: '/online',
-      path: `/online/songlist?${urlParamKeyMap.source}=${encodeURIComponent((musicInfo as Koda.Music.MusicInfoOnline).meta.source)}&id=${encodeURIComponent(listId)}&mid=${encodeURIComponent(musicInfo.id)}`,
-    }
-  } else if (source === 'topSongs') {
-    urlParams = {
-      base: '/online',
-      path: `/online/topSongs?${urlParamKeyMap.source}=${encodeURIComponent((musicInfo as Koda.Music.MusicInfoOnline).meta.source)}&id=${encodeURIComponent(listId)}&mid=${encodeURIComponent(musicInfo.id)}`,
-    }
-  } else if (source === 'search') {
-    const searchInfo = parseRequestKey(listId)
-    if (!searchInfo) return
-    const params: Record<string, string> = {}
-    params[urlParamKeyMap.type] = 'search' satisfies ViewType
-    params[urlParamKeyMap.source] = getSourceId({ extensionId: searchInfo.extId, id: searchInfo.source, name: '' })
-    params[urlParamKeyMap.queryType] = searchTypeMap.musicSearch
-    params[urlParamKeyMap.query] = searchInfo.text
-    if (searchInfo.page) params[urlParamKeyMap.page] = searchInfo.page.toString()
-    params.mid = musicInfo.id
-    urlParams = {
-      base: '/online',
-      path: `/online?${buildQueryParams(params)}`,
-    }
-    const loc = getLocation()
-    if (loc.rawLocation == urlParams.path) {
-      appEvent.scrollListTo(listId, musicInfo.id)
+export const scrollListToOrigin = (origin: QueueOrigin, musicInfo: Koda.Music.MusicInfo) => {
+  const target = buildScrollRouteForOrigin(origin, musicInfo, {
+    buildQueryParams,
+    urlParamKeys: {
+      type: urlParamKeyMap.type,
+      source: urlParamKeyMap.source,
+      queryType: urlParamKeyMap.queryType,
+      query: urlParamKeyMap.query,
+      page: urlParamKeyMap.page,
+    },
+    musicSearchType: searchTypeMap.musicSearch,
+    formatSourceId: getSourceId,
+  })
+  if (!target) return
+
+  const loc = getLocation()
+  if (target.exactPathMatch) {
+    if (loc.rawLocation == target.path) {
+      appEvent.scrollListTo(target.listId, target.musicId)
     } else {
-      void push(urlParams.path)
+      void push(target.path)
     }
     return
-  } else {
-    urlParams = {
-      base: '/library',
-      path: `/library?id=${encodeURIComponent(listId)}&mid=${encodeURIComponent(musicInfo.id)}`,
-    }
   }
-  const loc = getLocation()
-  if (loc.location.startsWith(urlParams.base) && loc.query.id == listId) {
-    appEvent.scrollListTo(listId, musicInfo.id)
+
+  if (loc.location.startsWith(target.base) && loc.query.id == target.listId) {
+    appEvent.scrollListTo(target.listId, target.musicId)
   } else {
-    void push(urlParams.path)
+    void push(target.path)
   }
+}
+
+export const scrollListTo = (
+  listId: string,
+  source: Koda.Player.SourceType,
+  musicInfo: Koda.Music.MusicInfo,
+  explicitOrigin?: QueueOrigin | null
+) => {
+  const origin =
+    explicitOrigin ??
+    (playerState.queueOrigin &&
+    playerState.playInfo.listId === listId &&
+    playerState.playInfo.source === source
+      ? playerState.queueOrigin
+      : inferQueueOriginFromLegacy(listId, source))
+  scrollListToOrigin(origin, musicInfo)
 }
 
 export {
   setFullScreen,
   setAppInfo,
   setRootOffset,
-  // setInited,
-  // setShowLogin,
   setWorkerInitPromise,
 } from './commit'
 
 export { getLoginDevices, getAppInfo, getSetting, removeLoginDevice, sendInitedEvent, setSetting } from '@/shared/ipc/app'
 
-// name: i18n.t('command.run')
 let lastUsedCommands: string[] | undefined
 export const getLastUsedCommands = (): string[] => {
   if (lastUsedCommands) return lastUsedCommands

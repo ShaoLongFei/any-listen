@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { generateId } from '@koda/common/common'
   import { normalizeCoverUrl } from '@koda/common/coverUrl'
+  import { encodeSearchOriginListId } from '@/modules/player/store/queueOrigin'
   import {
     aggregateSearchResults,
     formatQualityBadge,
@@ -147,7 +147,12 @@
     }
 
     const current = beginRequest()
-    const nextListId = generateId()
+    const nextListId = encodeSearchOriginListId({
+      extId: '',
+      source: 'all',
+      text: trimmed,
+      page: 1,
+    })
     listId = nextListId
     loading = true
     error = false
@@ -212,6 +217,8 @@
       {
         extensionId: resolveExtensionId(group.canonical, primary?.extensionId),
         source: group.canonical.meta.source,
+        query: keyword,
+        page: 1,
       },
       false
     )
@@ -227,6 +234,8 @@
       {
         extensionId: resolveExtensionId(variant.track, variant.extensionId),
         source: variant.source,
+        query: keyword,
+        page: 1,
       },
       false
     )

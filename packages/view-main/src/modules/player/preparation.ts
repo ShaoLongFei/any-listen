@@ -5,6 +5,7 @@ import { settingEvent } from '@/modules/setting/store/event'
 import { settingState } from '@/modules/setting/store/state'
 import { getAudioPreparation, setAudioPrefetch } from '@/shared/ipc/music'
 
+import { ensureShuffleOrder } from './store/commit'
 import { playerEvent } from './store/event'
 import { playerState } from './store/state'
 import { planSuccessors, type Successor } from './store/successors'
@@ -23,6 +24,7 @@ function publish(owner: string, tracks: Track[]) {
     if (pendingWrites.get(owner) === write) pendingWrites.delete(owner)
   })
 }
+
 export function claimTopTracks(owner: string, tracks: Track[], limit = 3) {
   if (!settingState.setting['player.audioPrefetch']) return
   const targets = tracks.filter(Boolean).slice(0, limit)
@@ -72,21 +74,17 @@ export function claimListPreviews<T>(
 }
 
 const QUEUE_PREFETCH_LOOKAHEAD = 15
-let reserved: Successor[] = []
-let anchor: string | undefined
-let mode: Koda.AppSetting['player.togglePlayMethod'] | undefined
-function plan() {
-  const nextMode = settingState.setting['player.togglePlayMethod']
-  const current = playerState.playMusicInfo?.itemId
-  if (mode !== nextMode || anchor !== current) reserved = []
-  mode = nextMode
-  anchor = current
-  return (reserved = planSuccessors(playerState, nextMode, reserved, QUEUE_PREFETCH_LOOKAHEAD))
-}
-export function consumeRandomSuccessor() {
-  const next = plan().shift()
-  if (next) anchor = next.info.itemId
-  return next
+
+/**
+ * Deterministic successor plan reading directly from `upNext` + `shuffleOrder` / `items`.
+ * Zero private `reserved` cache — guaranteed 100% agreement with "Up Next" UI and `skipNext`.
+ */
+export function getPlannedSuccessors(limit = QUEUE_PREFETCH_LOOKAHEAD): Successor[] {
+  const mode = settingState.setting['player.togglePlayMethod']
+  if (mode === 'random') {
+    ensureShuffleOrder()
+  }
+  return planSuccessors(playerState, mode, limit)
 }
 
 export function initQueuePreparation() {
@@ -96,6 +94,7 @@ export function initQueuePreparation() {
   let pollTimer: number | undefined
   let observed: Track | null = null
   let generation = 0
+
   function observe(track: Track | null) {
     if (observed?.id === track?.id) return
     observed = track
@@ -116,6 +115,7 @@ export function initQueuePreparation() {
     }
     void poll()
   }
+
   function update() {
     if (queued || !active) return
     queued = true
@@ -123,8 +123,7 @@ export function initQueuePreparation() {
       queued = false
       if (!active) return
       const enabled = settingState.setting['player.audioPrefetch'] && playerState.playing
-      const steps = enabled ? plan() : []
-      if (!enabled) reserved = []
+      const steps = enabled ? getPlannedSuccessors(QUEUE_PREFETCH_LOOKAHEAD) : []
       const tracks = steps.map((s) => s.info.musicInfo)
       const key = tracks.length ? JSON.stringify([settingState.setting['player.playQuality'], ...tracks.map((t) => t.id)]) : ''
       if (key !== lastKey) {
@@ -134,6 +133,7 @@ export function initQueuePreparation() {
       observe(tracks[0] ?? null)
     })
   }
+
   playerEvent.on('playListChanged', update)
   playerEvent.on('playStatusChanged', update)
   playerEvent.on('playInfoChanged', update)
@@ -144,9 +144,9 @@ export function initQueuePreparation() {
     active = true
     update()
   })
+
   function reset() {
     active = false
-    reserved = []
     observe(null)
     if (lastKey) publish('queue', [])
     lastKey = ''

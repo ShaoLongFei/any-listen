@@ -1,14 +1,28 @@
 import { createPlayMusicInfo, createPlayMusicInfoList } from '@koda/common/tools'
 
+import {
+  inferQueueOriginFromLegacy,
+  isSameQueueOrigin,
+  toLegacyListIdAndSource,
+  type QueueOrigin,
+} from './queueOrigin'
+
 export interface OnlineListMetaInfo {
   extensionId: string
   source: string
+  date?: string
+  query?: string
+  artist?: string
+  page?: number
   [key: string]: unknown
 }
 
 export interface PlaylistLoaderState {
   playInfo: Pick<Koda.Player.PlayInfo, 'listId' | 'source' | 'isLinkedList'>
   playList: Koda.Player.PlayMusicInfo[]
+  upNext?: Koda.Player.PlayMusicInfo[]
+  items?: Koda.Player.PlayMusicInfo[]
+  queueOrigin?: QueueOrigin | null
 }
 
 export interface PlaylistLoaderCoreDeps {
@@ -17,11 +31,12 @@ export interface PlaylistLoaderCoreDeps {
   setPlayMusicInfo: (info: Koda.Player.PlayMusicInfo | null, index?: number | null, historyListIndex?: number) => void
   handlePlay: () => void
   commitSetPlayListMusic: (list: Koda.Player.PlayMusicInfo[]) => void
-  commitSetPlayListId: (listId: string | null, source: Koda.Player.SourceType) => void
+  commitSetPlayListId: (listId: string | null, source: Koda.Player.SourceType, origin?: QueueOrigin | null) => void
   commitSetIsLinkedList: (isLinkedList: boolean) => void
   commitSetPlaying: (playing: boolean) => void
+  commitResetShuffleOrder?: (anchorItemId?: string | null) => void
   setPlayListMusic: (data: Koda.IPCPlayer.PlayerActionSet) => Promise<void>
-  setPlayListMusicUnplayedAll: () => Promise<void>
+  setPlayListMusicUnplayedAll?: () => Promise<void>
   setPlayHistoryList: (list: Koda.IPCPlayer.PlayHistoryListItem[]) => Promise<void>
   isAutoCleanPlayedList: () => boolean
   getSonglistDetailAll: (extensionId: string, source: string, listId: string) => Promise<Koda.Music.MusicInfo[]>
@@ -33,17 +48,26 @@ export interface PlaylistLoaderCoreDeps {
   ) => Promise<Koda.Music.MusicInfo[]>
 }
 
-const isPlayListCoveringTarget = (
-  playList: Koda.Player.PlayMusicInfo[],
-  targetList: Koda.Music.MusicInfo[],
+const getUpNextBucket = (state: PlaylistLoaderState): Koda.Player.PlayMusicInfo[] => {
+  if (state.upNext) return state.upNext
+  return state.playList.filter((m) => m.playLater)
+}
+
+const getMainItemsBucket = (state: PlaylistLoaderState): Koda.Player.PlayMusicInfo[] => {
+  if (state.items) return state.items
+  return state.playList.filter((m) => !m.playLater)
+}
+
+const isMainItemsCoveringTarget = (
+  currentMain: readonly Koda.Player.PlayMusicInfo[],
+  targetList: readonly Koda.Music.MusicInfo[],
   source: Koda.Player.SourceType
 ): boolean => {
-  const currentRegular = playList.filter((m) => !m.playLater)
-  if (currentRegular.length === targetList.length) {
-    return currentRegular.every((m, idx) => m.musicInfo.id == targetList[idx].id)
+  if (currentMain.length === targetList.length) {
+    return currentMain.every((m, idx) => m.musicInfo.id == targetList[idx].id)
   }
-  if ((source === 'songlist' || source === 'topSongs') && currentRegular.length > targetList.length) {
-    const existingIds = new Set(currentRegular.map((m) => m.musicInfo.id))
+  if ((source === 'songlist' || source === 'topSongs') && currentMain.length > targetList.length) {
+    const existingIds = new Set(currentMain.map((m) => m.musicInfo.id))
     return targetList.every((m) => existingIds.has(m.id))
   }
   return false
@@ -63,10 +87,9 @@ export function createPlaylistLoaderCore(deps: PlaylistLoaderCoreDeps) {
           metaInfo.extensionId,
           metaInfo.source,
           listId,
-          (metaInfo.date as string | undefined) ?? ''
+          metaInfo.date ?? ''
         )
       default:
-        // Sources such as 'search', 'album', or 'local' already provide the complete targetList.
         return null
     }
   }
@@ -80,53 +103,61 @@ export function createPlaylistLoaderCore(deps: PlaylistLoaderCoreDeps) {
     const list = await getOnlineListAll(listId, source, metaInfo)
     if (!list) return
     if (deps.state.playInfo.listId != listId || deps.state.playInfo.source != source) return
-    const currentRegular = deps.state.playList.filter((m) => !m.playLater)
-    if (list.length == currentRegular.length && list.every((m, idx) => m.id == currentRegular[idx].musicInfo.id)) return
-    const musicMap = new Map<string, Koda.Player.PlayMusicInfo>()
-    const newList = deps.state.playList.filter((m) => {
-      musicMap.set(m.itemId, m)
-      return m.playLater
-    })
-    const newTargetList = list.map((m) => {
-      const newInfo = createPlayMusicInfo({
+    const currentMain = getMainItemsBucket(deps.state)
+    if (list.length == currentMain.length && list.every((m, idx) => m.id == currentMain[idx].musicInfo.id)) return
+
+    const existingUpNext = getUpNextBucket(deps.state)
+    const newTargetList = list.map((m) =>
+      createPlayMusicInfo({
         musicInfo: m,
         listId,
         source: deps.state.playInfo.source,
         playLater: false,
         linked: true,
       })
-      const info = musicMap.get(newInfo.itemId)
-      if (info) newInfo.played = info.played
-      return newInfo
-    })
+    )
     await deps.setPlayListMusic({
-      list: [...newList, ...newTargetList],
+      list: [...existingUpNext, ...newTargetList],
       listId,
       source: deps.state.playInfo.source,
       isSync: true,
     })
   }
 
-  const handlePlayList = async (
-    listId: string,
-    source: Koda.Player.SourceType,
+  const handlePlayQueue = async (
+    origin: QueueOrigin,
     targetList: Koda.Music.MusicInfo[],
     index: number,
     isClianHistory = false
   ) => {
-    const prevListId = deps.state.playInfo.listId
-    const prevSource = deps.state.playInfo.source
-    const isSameList = prevListId == listId && prevSource == source
+    const legacy = toLegacyListIdAndSource(origin)
+    const listId = legacy.listId ?? ''
+    const source = legacy.source
+
+    const prevOrigin =
+      deps.state.queueOrigin ??
+      inferQueueOriginFromLegacy(deps.state.playInfo.listId, deps.state.playInfo.source, {
+        isLinkedList: deps.state.playInfo.isLinkedList,
+      })
+    const isSameList =
+      deps.state.queueOrigin !== undefined
+        ? isSameQueueOrigin(prevOrigin, origin)
+        : deps.state.playInfo.listId == listId && deps.state.playInfo.source == source
+
     deps.setPause()
     const targetMusicInfo = targetList[index]
+    const currentMain = getMainItemsBucket(deps.state)
+    const currentUpNext = getUpNextBucket(deps.state)
     let targetPlayMusicInfo: Koda.Player.PlayMusicInfo | undefined
+
     if (isSameList) {
-      if (deps.state.playInfo.isLinkedList && isPlayListCoveringTarget(deps.state.playList, targetList, source)) {
-        targetPlayMusicInfo = deps.state.playList.find((m) => !m.playLater && m.musicInfo.id == targetMusicInfo.id)
+      if (deps.state.playInfo.isLinkedList && isMainItemsCoveringTarget(currentMain, targetList, source)) {
+        targetPlayMusicInfo = currentMain.find((m) => m.musicInfo.id == targetMusicInfo.id)
       }
     } else {
-      deps.commitSetPlayListId(listId, source)
+      deps.commitSetPlayListId(legacy.listId, source, origin)
     }
+
     let persistPromise: Promise<void> | null = null
     if (targetPlayMusicInfo == null) {
       const newList = createPlayMusicInfoList({
@@ -136,15 +167,15 @@ export function createPlaylistLoaderCore(deps: PlaylistLoaderCoreDeps) {
         playLater: false,
       })
       deps.commitSetPlayListMusic(newList)
-      deps.commitSetPlayListId(listId, source)
-      deps.commitSetIsLinkedList(true)
-      persistPromise = deps.setPlayListMusic({ list: newList, listId, source })
+      deps.commitSetPlayListId(legacy.listId, source, origin)
+      deps.commitSetIsLinkedList(origin.kind === 'library' ? origin.linked : true)
+      persistPromise = deps.setPlayListMusic({ list: newList, listId: legacy.listId, source })
       targetPlayMusicInfo = newList.find((m) => m.musicInfo.id == targetMusicInfo.id)
       deps.setPlayMusicInfo(targetPlayMusicInfo!, index)
     } else {
-      if (isClianHistory && deps.state.playList[0]?.playLater) {
-        const idx = deps.state.playList.findIndex((m) => !m.playLater)
-        const trimmedList = idx < 0 ? [] : deps.state.playList.slice(idx)
+      if (isClianHistory && currentUpNext.length > 0) {
+        // Physically clear `upNext` bucket without assuming `[0..k)` layout on a flat array.
+        const trimmedList = [...currentMain]
         deps.commitSetPlayListMusic(trimmedList)
         persistPromise = deps.setPlayListMusic({
           list: trimmedList,
@@ -154,12 +185,27 @@ export function createPlaylistLoaderCore(deps: PlaylistLoaderCoreDeps) {
       }
       deps.setPlayMusicInfo(targetPlayMusicInfo, null)
     }
+
     deps.commitSetPlaying(true)
     deps.handlePlay()
     if (persistPromise) await persistPromise
     if (deps.isAutoCleanPlayedList() || !isSameList || isClianHistory) {
-      await Promise.all([deps.setPlayListMusicUnplayedAll(), deps.setPlayHistoryList([])])
+      deps.commitResetShuffleOrder?.(targetPlayMusicInfo?.itemId ?? null)
+      const tasks: Array<Promise<void>> = [deps.setPlayHistoryList([])]
+      if (deps.setPlayListMusicUnplayedAll) {
+        tasks.push(deps.setPlayListMusicUnplayedAll())
+      }
+      await Promise.all(tasks)
     }
+  }
+
+  const playQueueWithOrigin = async (
+    origin: QueueOrigin,
+    targetList: Koda.Music.MusicInfo[],
+    index: number,
+    isClianHistory = false
+  ) => {
+    return handlePlayQueue(origin, targetList, index, isClianHistory)
   }
 
   const playList = async (
@@ -168,7 +214,8 @@ export function createPlaylistLoaderCore(deps: PlaylistLoaderCoreDeps) {
     index: number,
     isClianHistory = false
   ) => {
-    return handlePlayList(listId, 'local', targetList, index, isClianHistory)
+    const origin = inferQueueOriginFromLegacy(listId, 'local', { isLinkedList: true })
+    return handlePlayQueue(origin, targetList, index, isClianHistory)
   }
 
   const playOnlineList = async (
@@ -179,11 +226,50 @@ export function createPlaylistLoaderCore(deps: PlaylistLoaderCoreDeps) {
     metaInfo: OnlineListMetaInfo,
     isClianHistory = false
   ) => {
-    await handlePlayList(listId, source, targetList, index, isClianHistory)
+    let origin: QueueOrigin
+    if (source === 'songlist') {
+      origin = {
+        kind: 'online_playlist',
+        platform: metaInfo.source,
+        listId,
+        extensionId: metaInfo.extensionId,
+      }
+    } else if (source === 'topSongs') {
+      origin = {
+        kind: 'chart',
+        platform: metaInfo.source,
+        boardId: listId,
+        extensionId: metaInfo.extensionId,
+        ...(metaInfo.date ? { date: metaInfo.date } : {}),
+      }
+    } else if (source === 'search') {
+      origin = inferQueueOriginFromLegacy(listId, 'search', {
+        platform: metaInfo.source,
+        extensionId: metaInfo.extensionId,
+      })
+      if (origin.kind === 'search' && metaInfo.query) {
+        origin = {
+          ...origin,
+          query: metaInfo.query,
+          platform: metaInfo.source,
+          extensionId: metaInfo.extensionId,
+          ...(metaInfo.artist ? { artist: metaInfo.artist } : {}),
+          ...(metaInfo.page != null ? { page: metaInfo.page } : {}),
+        }
+      }
+    } else {
+      origin = inferQueueOriginFromLegacy(listId, source, {
+        platform: metaInfo.source,
+        extensionId: metaInfo.extensionId,
+      })
+    }
+
+    await handlePlayQueue(origin, targetList, index, isClianHistory)
     void fetchOnlineListDetailAll(listId, source, metaInfo).catch(() => {})
   }
 
   return {
+    playQueueWithOrigin,
     playList,
     playOnlineList,
     fetchOnlineListDetailAll,
