@@ -40,6 +40,9 @@ importers:
       '@koda/common':
         specifier: workspace:@shared/common@*
         version: link:../shared/common
+      '@koda/domain':
+        specifier: workspace:@shared/domain@*
+        version: link:../shared/domain
       '@koda/host-core':
         specifier: workspace:@shared/host-core@*
         version: link:../shared/host-core
@@ -98,6 +101,9 @@ importers:
       '@koda/common':
         specifier: workspace:@shared/common@*
         version: link:../common
+      '@koda/domain':
+        specifier: workspace:@shared/domain@*
+        version: link:../domain
       '@koda/i18n':
         specifier: workspace:@shared/i18n@*
         version: link:../i18n
@@ -173,6 +179,19 @@ importers:
         specifier: ^23.1.1
         version: 23.1.1
 
+  packages/shared/domain:
+    dependencies:
+      '@koda/common':
+        specifier: workspace:@shared/common@*
+        version: link:../common
+    devDependencies:
+      '@koda/eslint':
+        specifier: workspace:@shared/eslint@*
+        version: link:../eslint
+      '@koda/types':
+        specifier: workspace:@shared/types@*
+        version: link:../types
+
   packages/shared/eslint:
     devDependencies:
       '@eslint/js':
@@ -230,6 +249,9 @@ importers:
       '@koda/common':
         specifier: workspace:@shared/common@*
         version: link:../common
+      '@koda/domain':
+        specifier: workspace:@shared/domain@*
+        version: link:../domain
       '@koda/i18n':
         specifier: workspace:@shared/i18n@*
         version: link:../i18n
@@ -480,6 +502,9 @@ importers:
       '@koda/common':
         specifier: workspace:@shared/common@*
         version: link:../shared/common
+      '@koda/domain':
+        specifier: workspace:@shared/domain@*
+        version: link:../shared/domain
       '@koda/i18n':
         specifier: workspace:@shared/i18n@*
         version: link:../shared/i18n
@@ -583,6 +608,9 @@ importers:
       '@koda/common':
         specifier: workspace:@shared/common@*
         version: link:../shared/common
+      '@koda/domain':
+        specifier: workspace:@shared/domain@*
+        version: link:../shared/domain
       '@koda/host-core':
         specifier: workspace:@shared/host-core@*
         version: link:../shared/host-core

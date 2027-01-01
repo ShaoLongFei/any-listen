@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 
-import { CONTRACT_CONSTANTS } from '../../contracts/generatedConstants'
+import { CONTRACT_CONSTANTS } from '@koda/common/generatedConstants'
+import { buildTrackIdFromMusicInfo } from '@koda/common/trackId'
 
 export const DOWNLOAD_QUALITIES = CONTRACT_CONSTANTS.downloadQuality.downloadableQualities
 
@@ -47,9 +48,7 @@ export const qualityFallbackChain = (
 export const isSafeAssetFileKey = (fileKey: string): boolean => SAFE_ASSET_FILE_KEY_RE.test(fileKey)
 
 export const buildDownloadTrackKey = (musicInfo: Koda.Music.MusicInfo): string => {
-  const source = musicInfo.meta.source
-  const musicId = (musicInfo.meta.musicId ?? '').trim() || (musicInfo.id ?? '').trim()
-  return `${source}:${musicId}`
+  return buildTrackIdFromMusicInfo(musicInfo)
 }
 
 export const buildAudioFileKey = (trackKey: string, quality: string, ext: string): string => {

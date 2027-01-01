@@ -17,7 +17,8 @@
       { "name": "standard musicId", "source": "wy", "musicId": "123456", "id": "wy_123456", "expected": "wy:123456" },
       { "name": "empty musicId falls back to id", "source": "tx", "musicId": "", "id": "abc_001", "expected": "tx:abc_001" },
       { "name": "whitespace-padded musicId trimmed", "source": "tx", "musicId": "  123  ", "id": "  fallback  ", "expected": "tx:123" },
-      { "name": "whitespace-only musicId falls back to trimmed id", "source": "kg", "musicId": "   ", "id": "  kg_99  ", "expected": "kg:kg_99" }
+      { "name": "whitespace-only musicId falls back to canonicalized id", "source": "kg", "musicId": "   ", "id": "  kg_99  ", "expected": "kg:99" },
+      { "name": "kg audioId + hash preserves hash in canonical TrackId", "source": "kg", "musicId": "12345", "id": "kg_12345_AABBCCDD", "expected": "kg:12345:AABBCCDD" }
     ]
   }
 }

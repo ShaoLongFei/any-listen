@@ -1,198 +1,63 @@
-import { QUALITYS } from './constants'
+import { CONTRACT_CONSTANTS } from './generatedConstants'
+import {
+  DEFAULT_DURATION_TOLERANCE_SEC,
+  extractVersionTags,
+  foldFullwidth,
+  isDurationCompatible,
+  normalizeText,
+  normalizeTitle,
+  parseDurationSec,
+  primaryArtist,
+  splitArtists,
+} from './trackNormalizer'
+
+export {
+  DEFAULT_DURATION_TOLERANCE_SEC,
+  extractVersionTags,
+  isDurationCompatible,
+  normalizeText,
+  normalizeTitle,
+  parseDurationSec,
+  primaryArtist,
+  splitArtists,
+}
 
 export type PlatformId = string
 export type QualityId = Koda.Music.Quality
 
-export const DEFAULT_PLATFORM_PRIORITY: readonly PlatformId[] = ['wy', 'tx', 'kg', 'kw', 'mg'] as const
-export const DEFAULT_DURATION_TOLERANCE_SEC = 5
+export const DEFAULT_PLATFORM_PRIORITY: readonly PlatformId[] = [...CONTRACT_CONSTANTS.platforms]
 export const DEFAULT_RRF_K = 12
-export const PREVIEW_DURATION_THRESHOLD_SEC = 45
+export const PREVIEW_DURATION_THRESHOLD_SEC = CONTRACT_CONSTANTS.audioValidation.minTrackDurationSec
 
-export const PLATFORM_SHORT_LABELS: Readonly<Record<string, string>> = {
-  wy: '网易',
-  tx: 'QQ',
-  kg: '酷狗',
-  kw: '酷我',
-  mg: '咪咕',
-}
+export const PLATFORM_SHORT_LABELS: Readonly<Record<string, string>> = CONTRACT_CONSTANTS.platformLabels
 
-export const QUALITY_RANK_ORDER: readonly QualityId[] = [...QUALITYS]
+export const QUALITY_RANK_ORDER: readonly QualityId[] = [...CONTRACT_CONSTANTS.audioQualities.order]
 
 const QUALITY_RANK_MAP: Readonly<Record<QualityId, number>> = {
-  '128k': 1,
-  '192k': 2,
-  '320k': 3,
-  wav: 4,
-  flac: 5,
-  flac24bit: 6,
-  dolby: 7,
-  master: 8,
+  '128k': CONTRACT_CONSTANTS.audioQualities.tiers['128k'].rank,
+  '192k': CONTRACT_CONSTANTS.audioQualities.tiers['192k'].rank,
+  '320k': CONTRACT_CONSTANTS.audioQualities.tiers['320k'].rank,
+  wav: CONTRACT_CONSTANTS.audioQualities.tiers.wav.rank,
+  flac: CONTRACT_CONSTANTS.audioQualities.tiers.flac.rank,
+  flac24bit: CONTRACT_CONSTANTS.audioQualities.tiers.flac24bit.rank,
+  dolby: CONTRACT_CONSTANTS.audioQualities.tiers.dolby.rank,
+  master: CONTRACT_CONSTANTS.audioQualities.tiers.master.rank,
 }
 
-const QUALITY_DESC_LIST: readonly QualityId[] = [
-  'master',
-  'dolby',
-  'flac24bit',
-  'flac',
-  'wav',
-  '320k',
-  '192k',
-  '128k',
-]
+const QUALITY_DESC_LIST: readonly QualityId[] = [...CONTRACT_CONSTANTS.audioQualities.order].reverse()
 
 const QUALITY_BADGE_LABELS: Readonly<Record<QualityId, string>> = {
-  master: 'Master',
-  dolby: 'Dolby',
-  flac24bit: 'Hi-Res',
-  flac: 'FLAC',
-  wav: 'WAV',
-  '320k': '320k',
-  '192k': '192k',
-  '128k': '128k',
+  master: CONTRACT_CONSTANTS.audioQualities.tiers.master.badge,
+  dolby: CONTRACT_CONSTANTS.audioQualities.tiers.dolby.badge,
+  flac24bit: CONTRACT_CONSTANTS.audioQualities.tiers.flac24bit.badge,
+  flac: CONTRACT_CONSTANTS.audioQualities.tiers.flac.badge,
+  wav: CONTRACT_CONSTANTS.audioQualities.tiers.wav.badge,
+  '320k': CONTRACT_CONSTANTS.audioQualities.tiers['320k'].badge,
+  '192k': CONTRACT_CONSTANTS.audioQualities.tiers['192k'].badge,
+  '128k': CONTRACT_CONSTANTS.audioQualities.tiers['128k'].badge,
 }
-
-const PUNCT_RE = /[·•・'"`’‘“”\-—_.,!！?？:：;；/\\|&+~～\u2026\s]+/g
-const ARTIST_SPLIT_RE = /[、/,&；;]+|\s+(?:feat\.?|ft\.?|&|x)\s+/i
-
-const BRACKET_EDITORIAL_OR_VERSION_RE =
-  /[\s]*[\(\[\【](?:[^)\]\】]*(?:live|现场|演唱会|音乐会|巡演|concert|tour|stage|session|acoustic|unplugged|stripped|不插电|原声版|木吉他|伴奏|纯伴奏|纯音乐|消音|卡拉ok|无人声|去人声|instrumental|inst\.?|karaoke|off\s*vocal|no\s*vocal|minus\s*one|backing\s*track|remix|rmx|club\s*mix|extended\s*mix|mashup|混音|重混|电音|dj|串烧|慢摇|cover|翻唱|翻自|戏腔|demo|小样|试听|完整版|正式版|官方版|原版|女声版|男声版|童声版|吉他版|钢琴版|变速|倍速|加速|降速|慢速|升调|降调|sped\s*up|speed\s*up|slowed|nightcore|remaster(?:ed)?|explicit|official|audio|studio|电影|电视剧|影视|动漫|游戏|插曲|主题曲|片尾曲|片头曲|推广曲|宣传曲|原声带|ost|feat\.?|ft\.?)[^)\]\】]*)[\)\]\】]/gi
-
-const DASH_SUFFIX_RE =
-  /\s*[-—]\s*(?:(?:live|现场|演唱会|伴奏|纯音乐|instrumental|inst\.?|acoustic|unplugged|dj|remix|rmx|cover|翻唱|demo|小样|试听|钢琴版|吉他版|完整版|正式版|remaster(?:ed)?).*)$/i
 
 const PREVIEW_TITLE_RE = /(?:试听版?|片段|高潮版|铃声|彩铃)|(?:^|[\s(\[\【\-_/·])preview(?:$|[\s)\]\】\-_/·])/i
-
-interface VersionTagPattern {
-  readonly tag: string
-  readonly re: RegExp
-}
-
-const VERSION_TAG_PATTERNS: readonly VersionTagPattern[] = [
-  {
-    tag: 'live',
-    re: /(?<![a-z])(?:live|concert|tour|stage|session)(?![a-z])|现场版?|演唱会|音乐会|巡演|ライブ|라이브/i,
-  },
-  {
-    tag: 'acoustic',
-    re: /(?<![a-z])(?:acoustic|unplugged|stripped)(?![a-z])|不插电|原声弹唱|木吉他版?|(?<!电影|电视|电视剧|影视|动漫|游戏|动画)原声版|アコースティック|어쿠스틱/i,
-  },
-  {
-    tag: 'dj',
-    re: /(?<![a-z])dj(?![a-z])|车载dj|慢摇|串烧|电音dj/i,
-  },
-  {
-    tag: 'remix',
-    re: /(?<![a-z])(?:remix|rmx|club\s*mix|extended\s*mix|edm|mashup)(?![a-z])|混音版?|重混|电音版|リミックス|리믹스/i,
-  },
-  {
-    tag: 'instrumental',
-    re: /(?<![a-z])(?:instrumental|inst\.?|karaoke|off\s*vocal|no\s*vocal|minus\s*one|backing\s*track)(?![a-z])|伴奏|纯伴奏|纯音乐|消音|卡拉ok|无人声|去人声|オフボーカル|インスト|반주/i,
-  },
-  {
-    tag: 'cover',
-    re: /(?<![a-z])(?:cover|tribute)(?![a-z])|翻唱|翻自|戏腔版|カバー|커버/i,
-  },
-  {
-    tag: 'demo',
-    re: /(?<![a-z])demo(?![a-z])|小样|试听版?|デモ|데모/i,
-  },
-  {
-    tag: 'speed',
-    re: /(?<![a-z])(?:sped\s*up|speed\s*up|slowed(?:\s*\+?\s*reverb)?|nightcore)(?![a-z])|(?:0\.\d+x|1\.\d+x|倍速|变速|加速版?|降速版?|慢速版?|升调|降调)/i,
-  },
-  {
-    tag: 'piano',
-    re: /(?<![a-z])piano\s*(?:ver\.?|version)(?![a-z])|钢琴版|钢琴弹唱/i,
-  },
-  {
-    tag: 'guitar',
-    re: /(?<![a-z])guitar\s*(?:ver\.?|version)(?![a-z])|吉他版|吉他弹唱/i,
-  },
-  {
-    tag: 'vocal_gender',
-    re: /女声版|男声版|童声版/i,
-  },
-]
-
-const foldFullwidth = (input: string): string => {
-  let out = ''
-  for (let i = 0; i < input.length; i++) {
-    const code = input.charCodeAt(i)
-    if (code >= 0xff01 && code <= 0xff5e) {
-      out += String.fromCharCode(code - 0xfee0)
-    } else if (code === 0x3000) {
-      out += ' '
-    } else {
-      out += input[i]
-    }
-  }
-  return out
-}
-
-export const normalizeText = (input: string | null | undefined): string => {
-  if (!input) return ''
-  return foldFullwidth(input.normalize('NFKC')).toLowerCase().replace(PUNCT_RE, '').trim()
-}
-
-export const extractVersionTags = (name: string | null | undefined): string[] => {
-  if (!name) return []
-  const folded = foldFullwidth(name.normalize('NFKC'))
-  const tags: string[] = []
-  for (const { tag, re } of VERSION_TAG_PATTERNS) {
-    if (re.test(folded)) {
-      tags.push(tag)
-    }
-  }
-  return tags
-}
-
-export const normalizeTitle = (name: string | null | undefined): string => {
-  if (!name) return ''
-  const folded = foldFullwidth(name.normalize('NFKC'))
-  const stripped = folded.replace(BRACKET_EDITORIAL_OR_VERSION_RE, '').replace(DASH_SUFFIX_RE, '')
-  const norm = normalizeText(stripped)
-  return norm || normalizeText(folded)
-}
-
-export const splitArtists = (singer: string | null | undefined): string[] => {
-  if (!singer) return []
-  return foldFullwidth(singer.normalize('NFKC'))
-    .split(ARTIST_SPLIT_RE)
-    .map((part) => part.trim())
-    .filter(Boolean)
-}
-
-export const primaryArtist = (singer: string | null | undefined): string => {
-  const parts = splitArtists(singer)
-  return normalizeText(parts[0] ?? singer ?? '')
-}
-
-export const parseDurationSec = (interval: string | number | null | undefined): number | null => {
-  if (interval == null) return null
-  if (typeof interval === 'number') {
-    if (!Number.isFinite(interval) || interval <= 0) return null
-    return Math.round(interval)
-  }
-  const trimmed = interval.trim()
-  if (!trimmed) return null
-  const parts = trimmed.split(':')
-  if (parts.length < 2 || parts.length > 3) return null
-  let total = 0
-  for (const part of parts) {
-    if (!/^\d+$/.test(part.trim())) return null
-    total = total * 60 + Number.parseInt(part.trim(), 10)
-  }
-  return total > 0 ? total : null
-}
-
-export const isDurationCompatible = (
-  a: number | null,
-  b: number | null,
-  toleranceSec: number = DEFAULT_DURATION_TOLERANCE_SEC
-): boolean => {
-  if (a == null || b == null) return true
-  return Math.abs(a - b) <= toleranceSec
-}
 
 export const getQualityRank = (quality: QualityId | null | undefined): number => {
   if (!quality) return 0

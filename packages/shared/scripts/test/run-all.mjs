@@ -37,6 +37,8 @@ export const tsxTests = [
   'packages/shared/app/modules/roam/roam.test.ts',
   'packages/shared/app/utils/boundarySchemas.test.ts',
   'packages/shared/app/modules/worker/extensionService/loaderPool.test.cjs',
+  'packages/shared/common/trackId.test.ts',
+  'packages/shared/domain/domain.test.ts',
   'packages/shared/contracts/golden-contracts.test.ts',
   'packages/shared/host-core/src/__tests__/boundary.test.ts',
   'packages/shared/host-core/src/__tests__/handlers.test.ts',

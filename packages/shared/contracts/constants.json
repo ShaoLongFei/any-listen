@@ -1,5 +1,87 @@
 {
   "schemaVersion": 1,
+  "dbSchemaVersion": 1,
+  "platforms": ["wy", "tx", "kg", "kw", "mg"],
+  "platformLabels": {
+    "wy": "网易",
+    "tx": "QQ",
+    "kg": "酷狗",
+    "kw": "酷我",
+    "mg": "咪咕"
+  },
+  "audioQualities": {
+    "order": ["128k", "192k", "320k", "wav", "flac", "flac24bit", "dolby", "master"],
+    "tiers": {
+      "128k": {
+        "rank": 1,
+        "label": "128K",
+        "badge": "128k",
+        "downloadable": true,
+        "ext": "mp3",
+        "fallbackOrder": ["128k"]
+      },
+      "192k": {
+        "rank": 2,
+        "label": "192K",
+        "badge": "192k",
+        "downloadable": false,
+        "ext": "mp3",
+        "fallbackOrder": ["192k", "128k"]
+      },
+      "320k": {
+        "rank": 3,
+        "label": "320K",
+        "badge": "320k",
+        "downloadable": true,
+        "ext": "mp3",
+        "fallbackOrder": ["320k", "128k"]
+      },
+      "wav": {
+        "rank": 4,
+        "label": "WAV",
+        "badge": "WAV",
+        "downloadable": false,
+        "ext": "wav",
+        "fallbackOrder": ["wav", "320k", "128k"]
+      },
+      "flac": {
+        "rank": 5,
+        "label": "SQ",
+        "badge": "FLAC",
+        "downloadable": true,
+        "ext": "flac",
+        "fallbackOrder": ["flac", "320k", "128k"]
+      },
+      "flac24bit": {
+        "rank": 6,
+        "label": "HR",
+        "badge": "Hi-Res",
+        "downloadable": true,
+        "ext": "flac",
+        "fallbackOrder": ["flac24bit", "flac", "320k", "128k"]
+      },
+      "dolby": {
+        "rank": 7,
+        "label": "ATMOS",
+        "badge": "Dolby",
+        "downloadable": false,
+        "ext": "flac",
+        "fallbackOrder": ["dolby", "flac24bit", "flac", "320k", "128k"]
+      },
+      "master": {
+        "rank": 8,
+        "label": "MASTER",
+        "badge": "Master",
+        "downloadable": false,
+        "ext": "flac",
+        "fallbackOrder": ["master", "flac24bit", "flac", "320k", "128k"]
+      }
+    }
+  },
+  "loopModes": ["listLoop", "random", "list", "singleLoop", "none"],
+  "downloadTaskStatuses": ["queued", "resolving", "downloading", "paused", "waiting_wifi", "failed"],
+  "queueBuckets": ["main", "up_next"],
+  "queueOriginKinds": ["library", "online_playlist", "chart", "search", "roam", "download", "manual"],
   "audioValidation": {
     "minTrackDurationSec": 45,
     "defaultMinBytesPerSec": 6500,

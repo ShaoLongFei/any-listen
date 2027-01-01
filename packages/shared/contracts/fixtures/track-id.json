@@ -1,0 +1,148 @@
+{
+  "schemaVersion": 1,
+  "domain": "track-id",
+  "fromMusicInfo": {
+    "cases": [
+      {
+        "name": "wy standard legacy id + musicId",
+        "source": "wy",
+        "id": "wy_186016",
+        "musicId": "186016",
+        "expected": "wy:186016"
+      },
+      {
+        "name": "wy already canonical is idempotent",
+        "source": "wy",
+        "id": "wy:186016",
+        "musicId": "wy:186016",
+        "expected": "wy:186016"
+      },
+      {
+        "name": "wy double prefix stripped",
+        "source": "wy",
+        "id": "wy:wy_186016",
+        "musicId": "wy_186016",
+        "expected": "wy:186016"
+      },
+      {
+        "name": "tx prefers songMid over musicId and songId",
+        "source": "tx",
+        "id": "tx_12345",
+        "musicId": "12345",
+        "songMid": "0039MnYb0qxYhV",
+        "songId": "12345",
+        "expected": "tx:0039MnYb0qxYhV"
+      },
+      {
+        "name": "tx standard musicId",
+        "source": "tx",
+        "id": "tx_0039MnYb0qxYhV",
+        "musicId": "0039MnYb0qxYhV",
+        "expected": "tx:0039MnYb0qxYhV"
+      },
+      {
+        "name": "tx empty musicId falls back to non-prefixed id",
+        "source": "tx",
+        "id": "abc_001",
+        "musicId": "",
+        "expected": "tx:abc_001"
+      },
+      {
+        "name": "kw standard",
+        "source": "kw",
+        "id": "kw_228908",
+        "musicId": "228908",
+        "expected": "kw:228908"
+      },
+      {
+        "name": "mg standard",
+        "source": "mg",
+        "id": "mg_60054701923",
+        "musicId": "60054701923",
+        "expected": "mg:60054701923"
+      },
+      {
+        "name": "kg audioId + hash produces canonical triple",
+        "source": "kg",
+        "id": "kg_12345_AABBCCDD11223344",
+        "musicId": "12345",
+        "hash": "AABBCCDD11223344",
+        "expected": "kg:12345:AABBCCDD11223344"
+      },
+      {
+        "name": "kg recovers hash from legacy composite id when meta.hash omitted",
+        "source": "kg",
+        "id": "kg_12345_AABBCCDD11223344",
+        "musicId": "12345",
+        "expected": "kg:12345:AABBCCDD11223344"
+      },
+      {
+        "name": "kg empty audioId falls back to kg:hash:<fileHash>",
+        "source": "kg",
+        "id": "kg__AABBCCDD11223344",
+        "musicId": "",
+        "hash": "AABBCCDD11223344",
+        "expected": "kg:hash:AABBCCDD11223344"
+      },
+      {
+        "name": "kg zero audioId falls back to kg:hash:<fileHash>",
+        "source": "kg",
+        "id": "kg_0_AABBCCDD11223344",
+        "musicId": "0",
+        "hash": "AABBCCDD11223344",
+        "expected": "kg:hash:AABBCCDD11223344"
+      },
+      {
+        "name": "kg audioId without hash falls back to kg:<audioId>",
+        "source": "kg",
+        "id": "kg_99",
+        "musicId": "99",
+        "expected": "kg:99"
+      },
+      {
+        "name": "kg whitespace-only musicId with padded legacy id never double-prefixes",
+        "source": "kg",
+        "id": "  kg_99  ",
+        "musicId": "   ",
+        "expected": "kg:99"
+      },
+      {
+        "name": "kg double-prefixed kg:kg_99 normalized to kg:99",
+        "source": "kg",
+        "id": "kg:kg_99",
+        "musicId": "kg:kg_99",
+        "expected": "kg:99"
+      }
+    ]
+  },
+  "canonicalize": {
+    "cases": [
+      { "name": "legacy wy underscore", "rawId": "wy_123456", "platformHint": null, "expected": "wy:123456" },
+      { "name": "already canonical wy", "rawId": "wy:123456", "platformHint": "wy", "expected": "wy:123456" },
+      { "name": "double prefixed wy", "rawId": "wy:wy_123456", "platformHint": "wy", "expected": "wy:123456" },
+      { "name": "legacy kg audioId + hash", "rawId": "kg_12345_AABBCCDD", "platformHint": null, "expected": "kg:12345:AABBCCDD" },
+      { "name": "legacy kg zero audioId + hash", "rawId": "kg_0_AABBCCDD", "platformHint": "kg", "expected": "kg:hash:AABBCCDD" },
+      { "name": "canonical kg hash only", "rawId": "kg:hash:AABBCCDD", "platformHint": "kg", "expected": "kg:hash:AABBCCDD" },
+      { "name": "double prefixed kg:kg_99", "rawId": "kg:kg_99", "platformHint": "kg", "expected": "kg:99" },
+      { "name": "legacy tx with hint", "rawId": "tx_001mid", "platformHint": "tx", "expected": "tx:001mid" },
+      { "name": "double prefixed kw:kw_77", "rawId": "kw:kw_77", "platformHint": "kw", "expected": "kw:77" },
+      { "name": "legacy mg underscore", "rawId": "mg_88", "platformHint": null, "expected": "mg:88" }
+    ]
+  },
+  "parse": {
+    "cases": [
+      { "name": "valid wy", "input": "wy:186016", "valid": true, "platform": "wy", "nativeId": "186016" },
+      { "name": "valid kg triple", "input": "kg:12345:AABBCCDD", "valid": true, "platform": "kg", "nativeId": "12345:AABBCCDD", "audioId": "12345", "fileHash": "AABBCCDD" },
+      { "name": "valid kg hash only", "input": "kg:hash:AABBCCDD", "valid": true, "platform": "kg", "nativeId": "hash:AABBCCDD", "fileHash": "AABBCCDD" },
+      { "name": "valid kg audioId fallback", "input": "kg:99", "valid": true, "platform": "kg", "nativeId": "99", "audioId": "99" },
+      { "name": "invalid empty", "input": "", "valid": false },
+      { "name": "invalid legacy underscore", "input": "wy_186016", "valid": false },
+      { "name": "invalid double prefixed kg:kg_99", "input": "kg:kg_99", "valid": false },
+      { "name": "invalid double prefixed wy:wy:1", "input": "wy:wy:1", "valid": false },
+      { "name": "invalid kg zero audioId", "input": "kg:0:AABBCCDD", "valid": false },
+      { "name": "invalid kg bare zero", "input": "kg:0", "valid": false },
+      { "name": "invalid kg empty hash", "input": "kg:hash:", "valid": false },
+      { "name": "invalid whitespace", "input": "wy:123 456", "valid": false }
+    ]
+  }
+}

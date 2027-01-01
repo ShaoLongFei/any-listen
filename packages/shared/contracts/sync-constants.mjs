@@ -7,7 +7,7 @@ const currentFilePath = fileURLToPath(import.meta.url)
 const defaultRootDir = path.resolve(path.dirname(currentFilePath), '../../..')
 
 const CONSTANTS_REL = 'packages/shared/contracts/constants.json'
-const TS_OUTPUT_REL = 'packages/shared/app/contracts/generatedConstants.ts'
+const TS_OUTPUT_REL = 'packages/shared/common/generatedConstants.ts'
 const DART_OUTPUT_REL = 'packages/mobile/lib/core/contracts/generated_constants.dart'
 const GENERATED_HEADER = '// GENERATED FROM packages/shared/contracts/constants.json — DO NOT EDIT DIRECTLY'
 
@@ -32,7 +32,17 @@ const formatDartInt = (value) => {
   return String(value)
 }
 
+const formatDartBool = (value) => {
+  if (typeof value !== 'boolean') {
+    throw new TypeError(`Expected boolean for Dart bool, got: ${String(value)}`)
+  }
+  return value ? 'true' : 'false'
+}
+
 const formatTsStringList = (items) => `[${items.map(quoteTsString).join(', ')}]`
+
+const formatDartStringListInline = (items) =>
+  `<String>[${items.map((item) => `'${escapeSingleQuoted(item)}'`).join(', ')}]`
 
 const formatTsObjectInline = (obj) =>
   `{ ${Object.entries(obj)
@@ -43,17 +53,66 @@ const assertSpec = (spec) => {
   if (!spec || typeof spec !== 'object' || spec.schemaVersion !== 1) {
     throw new Error(`Unsupported constants.json schemaVersion: ${String(spec?.schemaVersion)}`)
   }
-  for (const section of ['audioValidation', 'sourceScoring', 'commentAggregation', 'roam', 'downloadQuality']) {
+  if (!Number.isInteger(spec.dbSchemaVersion) || spec.dbSchemaVersion < 1) {
+    throw new Error(`Invalid constants.json dbSchemaVersion: ${String(spec?.dbSchemaVersion)}`)
+  }
+  for (const listKey of ['platforms', 'loopModes', 'downloadTaskStatuses', 'queueBuckets', 'queueOriginKinds']) {
+    if (!Array.isArray(spec[listKey]) || spec[listKey].length === 0) {
+      throw new Error(`Missing or empty required list in constants.json: ${listKey}`)
+    }
+  }
+  for (const section of [
+    'platformLabels',
+    'audioQualities',
+    'audioValidation',
+    'sourceScoring',
+    'commentAggregation',
+    'roam',
+    'downloadQuality',
+  ]) {
     if (!spec[section] || typeof spec[section] !== 'object') {
       throw new Error(`Missing required section in constants.json: ${section}`)
     }
+  }
+  if (!Array.isArray(spec.audioQualities.order) || !spec.audioQualities.tiers || typeof spec.audioQualities.tiers !== 'object') {
+    throw new Error('Invalid audioQualities section in constants.json')
   }
 }
 
 export function renderTsConstants(spec) {
   assertSpec(spec)
-  const { audioValidation, sourceScoring, commentAggregation, roam, downloadQuality } = spec
+  const {
+    dbSchemaVersion,
+    platforms,
+    platformLabels,
+    audioQualities,
+    loopModes,
+    downloadTaskStatuses,
+    queueBuckets,
+    queueOriginKinds,
+    audioValidation,
+    sourceScoring,
+    commentAggregation,
+    roam,
+    downloadQuality,
+  } = spec
 
+  const platformLabelLines = Object.entries(platformLabels).map(
+    ([key, value]) => `    ${formatTsKey(key)}: ${quoteTsString(value)},`
+  )
+  const qualityTierLines = audioQualities.order.map((tierKey) => {
+    const tier = audioQualities.tiers[tierKey]
+    return [
+      `      ${formatTsKey(tierKey)}: {`,
+      `        rank: ${tier.rank},`,
+      `        label: ${quoteTsString(tier.label)},`,
+      `        badge: ${quoteTsString(tier.badge)},`,
+      `        downloadable: ${String(Boolean(tier.downloadable))},`,
+      `        ext: ${quoteTsString(tier.ext)},`,
+      `        fallbackOrder: ${formatTsStringList(tier.fallbackOrder)},`,
+      '      },',
+    ].join('\n')
+  })
   const platformMinBytesLines = Object.entries(audioValidation.platformMinBytesPerSec).map(
     ([key, value]) => `      ${formatTsKey(key)}: ${value},`
   )
@@ -66,6 +125,21 @@ export function renderTsConstants(spec) {
     '',
     'export const CONTRACT_CONSTANTS = {',
     `  schemaVersion: ${spec.schemaVersion},`,
+    `  dbSchemaVersion: ${dbSchemaVersion},`,
+    `  platforms: ${formatTsStringList(platforms)},`,
+    '  platformLabels: {',
+    ...platformLabelLines,
+    '  },',
+    '  audioQualities: {',
+    `    order: ${formatTsStringList(audioQualities.order)},`,
+    '    tiers: {',
+    ...qualityTierLines,
+    '    },',
+    '  },',
+    `  loopModes: ${formatTsStringList(loopModes)},`,
+    `  downloadTaskStatuses: ${formatTsStringList(downloadTaskStatuses)},`,
+    `  queueBuckets: ${formatTsStringList(queueBuckets)},`,
+    `  queueOriginKinds: ${formatTsStringList(queueOriginKinds)},`,
     '  audioValidation: {',
     `    minTrackDurationSec: ${audioValidation.minTrackDurationSec},`,
     `    defaultMinBytesPerSec: ${audioValidation.defaultMinBytesPerSec},`,
@@ -110,12 +184,62 @@ export function renderTsConstants(spec) {
     '  },',
     '} as const',
     '',
+    'export type ContractPlatformId = (typeof CONTRACT_CONSTANTS.platforms)[number]',
+    'export type ContractAudioQuality = (typeof CONTRACT_CONSTANTS.audioQualities.order)[number]',
+    'export type ContractLoopMode = (typeof CONTRACT_CONSTANTS.loopModes)[number]',
+    'export type ContractDownloadTaskStatus = (typeof CONTRACT_CONSTANTS.downloadTaskStatuses)[number]',
+    'export type ContractQueueBucket = (typeof CONTRACT_CONSTANTS.queueBuckets)[number]',
+    'export type ContractQueueOriginKind = (typeof CONTRACT_CONSTANTS.queueOriginKinds)[number]',
+    '',
   ].join('\n')
 }
 
 export function renderDartConstants(spec) {
   assertSpec(spec)
-  const { audioValidation, sourceScoring, commentAggregation, roam, downloadQuality } = spec
+  const {
+    dbSchemaVersion,
+    platforms,
+    platformLabels,
+    audioQualities,
+    loopModes,
+    downloadTaskStatuses,
+    queueBuckets,
+    queueOriginKinds,
+    audioValidation,
+    sourceScoring,
+    commentAggregation,
+    roam,
+    downloadQuality,
+  } = spec
+
+  const platformLines = platforms.map((p) => `    '${escapeSingleQuoted(p)}',`)
+  const platformLabelLines = Object.entries(platformLabels).map(
+    ([key, value]) => `    '${escapeSingleQuoted(key)}': '${escapeSingleQuoted(value)}',`
+  )
+  const qualityOrderLines = audioQualities.order.map((q) => `    '${escapeSingleQuoted(q)}',`)
+  const qualityRankLines = audioQualities.order.map(
+    (q) => `    '${escapeSingleQuoted(q)}': ${formatDartInt(audioQualities.tiers[q].rank)},`
+  )
+  const qualityLabelLines = audioQualities.order.map(
+    (q) => `    '${escapeSingleQuoted(q)}': '${escapeSingleQuoted(audioQualities.tiers[q].label)}',`
+  )
+  const qualityBadgeLines = audioQualities.order.map(
+    (q) => `    '${escapeSingleQuoted(q)}': '${escapeSingleQuoted(audioQualities.tiers[q].badge)}',`
+  )
+  const qualityDownloadableLines = audioQualities.order.map(
+    (q) => `    '${escapeSingleQuoted(q)}': ${formatDartBool(audioQualities.tiers[q].downloadable)},`
+  )
+  const qualityExtLines = audioQualities.order.map(
+    (q) => `    '${escapeSingleQuoted(q)}': '${escapeSingleQuoted(audioQualities.tiers[q].ext)}',`
+  )
+  const qualityFallbackOrderLines = audioQualities.order.map(
+    (q) =>
+      `        '${escapeSingleQuoted(q)}': ${formatDartStringListInline(audioQualities.tiers[q].fallbackOrder)},`
+  )
+  const loopModeLines = loopModes.map((m) => `    '${escapeSingleQuoted(m)}',`)
+  const downloadTaskStatusLines = downloadTaskStatuses.map((s) => `    '${escapeSingleQuoted(s)}',`)
+  const queueBucketLines = queueBuckets.map((b) => `    '${escapeSingleQuoted(b)}',`)
+  const queueOriginKindLines = queueOriginKinds.map((k) => `    '${escapeSingleQuoted(k)}',`)
 
   const platformMinBytesLines = Object.entries(audioValidation.platformMinBytesPerSec).map(
     ([key, value]) => `    '${escapeSingleQuoted(key)}': ${formatDartInt(value)},`
@@ -127,14 +251,60 @@ export function renderDartConstants(spec) {
     )
     return [`        '${escapeSingleQuoted(mode)}': <String, double>{`, ...entries, '        },'].join('\n')
   })
-  const downloadableQualityLines = downloadQuality.downloadableQualities.map((quality) => `    '${escapeSingleQuoted(quality)}',`)
-  const fallbackOrderLines = downloadQuality.fallbackOrderDesc.map((quality) => `    '${escapeSingleQuoted(quality)}',`)
+  const downloadableQualityLines = downloadQuality.downloadableQualities.map(
+    (quality) => `    '${escapeSingleQuoted(quality)}',`
+  )
+  const fallbackOrderLines = downloadQuality.fallbackOrderDesc.map(
+    (quality) => `    '${escapeSingleQuoted(quality)}',`
+  )
 
   return [
     GENERATED_HEADER,
     '',
     'class ContractConstants {',
     '  const ContractConstants._();',
+    '',
+    `  static const int dbSchemaVersion = ${formatDartInt(dbSchemaVersion)};`,
+    '  static const List<String> platforms = <String>[',
+    ...platformLines,
+    '  ];',
+    '  static const Map<String, String> platformLabels = <String, String>{',
+    ...platformLabelLines,
+    '  };',
+    '  static const List<String> audioQualityOrder = <String>[',
+    ...qualityOrderLines,
+    '  ];',
+    '  static const Map<String, int> audioQualityRanks = <String, int>{',
+    ...qualityRankLines,
+    '  };',
+    '  static const Map<String, String> audioQualityLabels = <String, String>{',
+    ...qualityLabelLines,
+    '  };',
+    '  static const Map<String, String> audioQualityBadges = <String, String>{',
+    ...qualityBadgeLines,
+    '  };',
+    '  static const Map<String, bool> audioQualityDownloadable = <String, bool>{',
+    ...qualityDownloadableLines,
+    '  };',
+    '  static const Map<String, String> audioQualityExts = <String, String>{',
+    ...qualityExtLines,
+    '  };',
+    '  static const Map<String, List<String>> audioQualityFallbackOrders =',
+    '      <String, List<String>>{',
+    ...qualityFallbackOrderLines,
+    '      };',
+    '  static const List<String> loopModes = <String>[',
+    ...loopModeLines,
+    '  ];',
+    '  static const List<String> downloadTaskStatuses = <String>[',
+    ...downloadTaskStatusLines,
+    '  ];',
+    '  static const List<String> queueBuckets = <String>[',
+    ...queueBucketLines,
+    '  ];',
+    '  static const List<String> queueOriginKinds = <String>[',
+    ...queueOriginKindLines,
+    '  ];',
     '',
     `  static const int minTrackDurationSec = ${formatDartInt(audioValidation.minTrackDurationSec)};`,
     `  static const int defaultMinBytesPerSec = ${formatDartInt(audioValidation.defaultMinBytesPerSec)};`,

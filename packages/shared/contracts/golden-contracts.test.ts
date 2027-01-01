@@ -5,6 +5,12 @@ import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
+import {
+  buildTrackIdFromMusicInfo,
+  canonicalizeTrackId,
+  isCanonicalTrackId,
+  parseTrackId,
+} from '../common/trackId.ts'
 import { buildTrackKey } from '../../view-main/src/modules/download/trackKey.ts'
 import { buildDownloadTrackKey, qualityFallbackChain } from '../app/modules/download/quality.ts'
 import { mergePlatformHotComments } from '../app/modules/resources/commentAggregate.ts'
@@ -38,7 +44,7 @@ import {
 const contractsDir = path.dirname(fileURLToPath(import.meta.url))
 const constantsPath = path.join(contractsDir, 'constants.json')
 const fixturesDir = path.join(contractsDir, 'fixtures')
-const tsGeneratedRel = 'packages/shared/app/contracts/generatedConstants.ts'
+const tsGeneratedRel = 'packages/shared/common/generatedConstants.ts'
 const dartGeneratedRel = 'packages/mobile/lib/core/contracts/generated_constants.dart'
 
 const loadFixture = <T>(filename: string): T =>
@@ -386,5 +392,87 @@ test('domain 5: download-quality golden fixture', () => {
     } as Koda.Music.MusicInfo
     assert.equal(buildDownloadTrackKey(track), c.expected, `buildDownloadTrackKey: ${c.name}`)
     assert.equal(buildTrackKey(track), c.expected, `view-main buildTrackKey: ${c.name}`)
+  }
+})
+
+// ---------- Domain 6: track-id.json ----------
+
+interface TrackIdFixture {
+  schemaVersion: number
+  domain: string
+  fromMusicInfo: {
+    cases: Array<{
+      name: string
+      source: string
+      id: string
+      musicId: string
+      songMid?: string
+      songId?: string
+      hash?: string
+      expected: string
+    }>
+  }
+  canonicalize: {
+    cases: Array<{
+      name: string
+      rawId: string
+      platformHint: string | null
+      expected: string
+    }>
+  }
+  parse: {
+    cases: Array<{
+      name: string
+      input: string
+      valid: boolean
+      platform?: string
+      nativeId?: string
+      audioId?: string
+      fileHash?: string
+    }>
+  }
+}
+
+test('domain 6: track-id golden fixture', () => {
+  const fixture = loadFixture<TrackIdFixture>('track-id.json')
+  assert.equal(fixture.schemaVersion, 1)
+  assert.equal(fixture.domain, 'track-id')
+
+  for (const c of fixture.fromMusicInfo.cases) {
+    const track = {
+      id: c.id,
+      meta: {
+        source: c.source,
+        musicId: c.musicId,
+        ...(c.songMid !== undefined ? { songMid: c.songMid } : {}),
+        ...(c.songId !== undefined ? { songId: c.songId } : {}),
+        ...(c.hash !== undefined ? { hash: c.hash } : {}),
+      },
+    } as Koda.Music.MusicInfo
+    const actual = buildTrackIdFromMusicInfo(track)
+    assert.equal(actual, c.expected, `fromMusicInfo: ${c.name}`)
+    assert.equal(isCanonicalTrackId(actual), true, `fromMusicInfo canonical check: ${c.name}`)
+    assert.equal(canonicalizeTrackId(actual, c.source), actual, `fromMusicInfo idempotent: ${c.name}`)
+  }
+
+  for (const c of fixture.canonicalize.cases) {
+    const actual = canonicalizeTrackId(c.rawId, c.platformHint)
+    assert.equal(actual, c.expected, `canonicalize: ${c.name}`)
+    assert.equal(isCanonicalTrackId(actual), true, `canonicalize valid: ${c.name}`)
+    assert.equal(canonicalizeTrackId(actual), actual, `canonicalize idempotent: ${c.name}`)
+  }
+
+  for (const c of fixture.parse.cases) {
+    const parsed = parseTrackId(c.input)
+    assert.equal(isCanonicalTrackId(c.input), c.valid, `isCanonicalTrackId: ${c.name}`)
+    if (!c.valid) {
+      assert.equal(parsed, null, `parseTrackId invalid: ${c.name}`)
+      continue
+    }
+    assert.ok(parsed !== null, `parseTrackId valid: ${c.name}`)
+    assert.equal(parsed.platform, c.platform, `parseTrackId platform: ${c.name}`)
+    assert.equal(parsed.nativeId, c.nativeId, `parseTrackId nativeId: ${c.name}`)
+    assert.equal(parsed.audioId, c.audioId, `parseTrackId audioId: ${c.name}`)
+    assert.equal(parsed.fileHash, c.fileHash, `parseTrackId fileHash: ${c.name}`)
   }
 })

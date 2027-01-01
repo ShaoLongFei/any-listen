@@ -39,6 +39,7 @@
   "dependencies": {
     "@koda/app": "workspace:@shared/app@*",
     "@koda/common": "workspace:@shared/common@*",
+    "@koda/domain": "workspace:@shared/domain@*",
     "@koda/host-core": "workspace:@shared/host-core@*",
     "@koda/i18n": "workspace:@shared/i18n@*",
     "@koda/nodejs": "workspace:@shared/nodejs@*",

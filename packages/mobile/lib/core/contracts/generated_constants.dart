@@ -3,6 +3,121 @@
 class ContractConstants {
   const ContractConstants._();
 
+  static const int dbSchemaVersion = 1;
+  static const List<String> platforms = <String>[
+    'wy',
+    'tx',
+    'kg',
+    'kw',
+    'mg',
+  ];
+  static const Map<String, String> platformLabels = <String, String>{
+    'wy': '网易',
+    'tx': 'QQ',
+    'kg': '酷狗',
+    'kw': '酷我',
+    'mg': '咪咕',
+  };
+  static const List<String> audioQualityOrder = <String>[
+    '128k',
+    '192k',
+    '320k',
+    'wav',
+    'flac',
+    'flac24bit',
+    'dolby',
+    'master',
+  ];
+  static const Map<String, int> audioQualityRanks = <String, int>{
+    '128k': 1,
+    '192k': 2,
+    '320k': 3,
+    'wav': 4,
+    'flac': 5,
+    'flac24bit': 6,
+    'dolby': 7,
+    'master': 8,
+  };
+  static const Map<String, String> audioQualityLabels = <String, String>{
+    '128k': '128K',
+    '192k': '192K',
+    '320k': '320K',
+    'wav': 'WAV',
+    'flac': 'SQ',
+    'flac24bit': 'HR',
+    'dolby': 'ATMOS',
+    'master': 'MASTER',
+  };
+  static const Map<String, String> audioQualityBadges = <String, String>{
+    '128k': '128k',
+    '192k': '192k',
+    '320k': '320k',
+    'wav': 'WAV',
+    'flac': 'FLAC',
+    'flac24bit': 'Hi-Res',
+    'dolby': 'Dolby',
+    'master': 'Master',
+  };
+  static const Map<String, bool> audioQualityDownloadable = <String, bool>{
+    '128k': true,
+    '192k': false,
+    '320k': true,
+    'wav': false,
+    'flac': true,
+    'flac24bit': true,
+    'dolby': false,
+    'master': false,
+  };
+  static const Map<String, String> audioQualityExts = <String, String>{
+    '128k': 'mp3',
+    '192k': 'mp3',
+    '320k': 'mp3',
+    'wav': 'wav',
+    'flac': 'flac',
+    'flac24bit': 'flac',
+    'dolby': 'flac',
+    'master': 'flac',
+  };
+  static const Map<String, List<String>> audioQualityFallbackOrders =
+      <String, List<String>>{
+        '128k': <String>['128k'],
+        '192k': <String>['192k', '128k'],
+        '320k': <String>['320k', '128k'],
+        'wav': <String>['wav', '320k', '128k'],
+        'flac': <String>['flac', '320k', '128k'],
+        'flac24bit': <String>['flac24bit', 'flac', '320k', '128k'],
+        'dolby': <String>['dolby', 'flac24bit', 'flac', '320k', '128k'],
+        'master': <String>['master', 'flac24bit', 'flac', '320k', '128k'],
+      };
+  static const List<String> loopModes = <String>[
+    'listLoop',
+    'random',
+    'list',
+    'singleLoop',
+    'none',
+  ];
+  static const List<String> downloadTaskStatuses = <String>[
+    'queued',
+    'resolving',
+    'downloading',
+    'paused',
+    'waiting_wifi',
+    'failed',
+  ];
+  static const List<String> queueBuckets = <String>[
+    'main',
+    'up_next',
+  ];
+  static const List<String> queueOriginKinds = <String>[
+    'library',
+    'online_playlist',
+    'chart',
+    'search',
+    'roam',
+    'download',
+    'manual',
+  ];
+
   static const int minTrackDurationSec = 45;
   static const int defaultMinBytesPerSec = 6500;
   static const Map<String, int> platformMinBytesPerSec = <String, int>{

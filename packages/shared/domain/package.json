@@ -1,0 +1,22 @@
+{
+  "name": "@shared/domain",
+  "type": "module",
+  "scripts": {
+    "check": "node ./node_modules/@koda/eslint/node_modules/typescript/bin/tsc -p ./tsconfig.json --noEmit"
+  },
+  "exports": {
+    ".": "./index.ts",
+    "./track": "./track.ts",
+    "./playlist": "./playlist.ts",
+    "./queue": "./queue.ts",
+    "./download": "./download.ts",
+    "./settings": "./settings.ts"
+  },
+  "dependencies": {
+    "@koda/common": "workspace:@shared/common@*"
+  },
+  "devDependencies": {
+    "@koda/eslint": "workspace:@shared/eslint@*",
+    "@koda/types": "workspace:@shared/types@*"
+  }
+}

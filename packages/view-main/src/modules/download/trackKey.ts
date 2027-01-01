@@ -1,5 +1,5 @@
+import { buildTrackIdFromMusicInfo } from '@koda/common/trackId'
+
 export const buildTrackKey = (musicInfo: Koda.Music.MusicInfo): string => {
-  const source = musicInfo.meta.source
-  const musicId = (musicInfo.meta.musicId ?? '').trim() || (musicInfo.id ?? '').trim()
-  return `${source}:${musicId}`
+  return buildTrackIdFromMusicInfo(musicInfo)
 }
