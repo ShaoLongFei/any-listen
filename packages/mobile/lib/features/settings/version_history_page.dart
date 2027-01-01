@@ -124,11 +124,15 @@ class _VersionHistoryPageState extends State<VersionHistoryPage> {
                                 color: tokens.accent,
                               ),
                               const SizedBox(width: 6),
-                              Text(
-                                'Koda 成长记录 · 共 ${entries.length} 个版本',
-                                style: JournalTheme.monoMeta(
-                                  fontSize: 12,
-                                  color: tokens.muted,
+                              Expanded(
+                                child: Text(
+                                  'Koda 成长记录 · 共 ${entries.length} 个版本',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: JournalTheme.monoMeta(
+                                    fontSize: 12,
+                                    color: tokens.muted,
+                                  ),
                                 ),
                               ),
                             ],
@@ -220,47 +224,59 @@ class _TimelineVersionRow extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        children: [
-                          Text(
-                            'v${entry.version}',
-                            style: JournalTheme.monoMeta(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700,
-                              color: highlightColor,
+                      SizedBox(
+                        width: double.infinity,
+                        child: Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 8,
+                          runSpacing: 4,
+                          children: [
+                            Wrap(
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: 7,
+                              runSpacing: 4,
+                              children: [
+                                Text(
+                                  'v${entry.version}',
+                                  style: JournalTheme.monoMeta(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
+                                    color: highlightColor,
+                                  ),
+                                ),
+                                if (isCurrent)
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 1.5,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color:
+                                          tokens.accent.withValues(alpha: 0.14),
+                                      borderRadius: BorderRadius.circular(5),
+                                    ),
+                                    child: Text(
+                                      '当前',
+                                      style: TextStyle(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: tokens.accent,
+                                      ),
+                                    ),
+                                  ),
+                              ],
                             ),
-                          ),
-                          if (isCurrent) ...[
-                            const SizedBox(width: 7),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 1.5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: tokens.accent.withValues(alpha: 0.14),
-                                borderRadius: BorderRadius.circular(5),
-                              ),
-                              child: Text(
-                                '当前',
-                                style: TextStyle(
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: tokens.accent,
+                            if (entry.date.isNotEmpty)
+                              Text(
+                                entry.date,
+                                style: JournalTheme.monoMeta(
+                                  fontSize: 11,
+                                  color: tokens.subtle,
                                 ),
                               ),
-                            ),
                           ],
-                          const Spacer(),
-                          if (entry.date.isNotEmpty)
-                            Text(
-                              entry.date,
-                              style: JournalTheme.monoMeta(
-                                fontSize: 11,
-                                color: tokens.subtle,
-                              ),
-                            ),
-                        ],
+                        ),
                       ),
                       if (entry.summary.isNotEmpty) ...[
                         const SizedBox(height: 6),

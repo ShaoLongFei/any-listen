@@ -293,4 +293,64 @@ void main() {
     expect(find.text('v1.4.0'), findsOneWidget);
     expect(find.text('Koda 双极光主题与自动更新'), findsOneWidget);
   });
+
+  testWidgets(
+      '[Review #4] VersionHistoryPage header does not overflow on narrow screen with large text scale and prerelease version',
+      (tester) async {
+    tester.view.physicalSize = const Size(300, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    final dio = Dio()
+      ..httpClientAdapter = _TestDioAdapter(
+        (_) async => ResponseBody.fromString('{}', 404),
+      );
+
+    final svc = AppUpdateService(
+      db: db,
+      updatesDir: Directory(p.join(tempDir.path, 'updates')),
+      installer: installer,
+      dio: dio,
+      getBuildInfo: () async => _testBuildInfo(),
+      getTransport: () => NetworkTransport.offline,
+      loadBundledChangelogRaw: () async => jsonEncode({
+        'schemaVersion': 1,
+        'entries': [
+          {
+            'version': '1.4.0-alpha.123456',
+            'date': '2027-01-02',
+            'summary': '超长预发布版本号防溢出验证',
+            'highlights': ['窄屏与大字号下正常排版'],
+          },
+        ],
+      }),
+    );
+    addTearDown(svc.dispose);
+
+    await tester.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(
+          size: Size(300, 640),
+          textScaler: TextScaler.linear(1.6),
+        ),
+        child: _wrapApp(
+          VersionHistoryPage(
+            service: svc,
+            currentVersionName: '1.4.0-alpha.123456',
+          ),
+        ),
+      ),
+    );
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 20)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('当前'), findsOneWidget);
+    expect(find.text('2027-01-02'), findsOneWidget);
+  });
 }

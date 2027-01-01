@@ -425,3 +425,91 @@ test('publishAndroidRelease uploads changelog.json and verifies GET before lates
     fs.rmSync(tmpDir, { recursive: true, force: true })
   }
 })
+
+test('[Review #1] handles UTF-8 BOM & trailing spaces on frontmatter, and refuses leaking body when frontmatter is missing/empty', () => {
+  const withBomAndSpaces = [
+    '\uFEFF---   ',
+    'version: 1.4.0',
+    'date: 2027-01-02',
+    'summary: BOM 兼容测试',
+    'highlights:',
+    '  - 正常解析要点',
+    '---  ',
+    '',
+    '## 详细归档',
+    '- 这段详细正文不能泄露到手机端',
+  ].join('\n')
+
+  const parsedBom = parseReleaseMarkdown(withBomAndSpaces, '1.4.0')
+  assert.equal(parsedBom.hasFrontmatter, true)
+  assert.equal(parsedBom.summary, 'BOM 兼容测试')
+  assert.deepEqual(parsedBom.highlights, ['正常解析要点'])
+
+  // Frontmatter present with empty highlights must NOT scrape detailed body bullets
+  const emptyHighlights = [
+    '---',
+    'version: 1.4.0',
+    'date: 2027-01-02',
+    'summary: 仅一句话摘要',
+    '---',
+    '',
+    '- 详细正文里的内部条目不应被抓取',
+  ].join('\n')
+  const parsedEmpty = parseReleaseMarkdown(emptyHighlights, '1.4.0')
+  assert.equal(parsedEmpty.hasFrontmatter, true)
+  assert.deepEqual(parsedEmpty.highlights, [])
+
+  // Missing frontmatter in releases/v1.4.0.md must fail loudly rather than leaking raw body
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'koda-missing-fm-'))
+  try {
+    fs.writeFileSync(
+      path.join(tmpDir, 'v1.4.0.md'),
+      '## 详细技术正文\n\n| 平台 | 文件 |\n| --- | --- |\n| macOS | dmg |\n',
+    )
+    assert.throws(
+      () => resolveReleaseNotesForVersion({ versionName: '1.4.0', releasesDir: tmpDir }),
+      /frontmatter/i,
+    )
+    assert.throws(() => buildChangelogIndex(tmpDir), /frontmatter/i)
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true })
+  }
+})
+
+test('[Review #2] --dry-run does not mutate bundled changelog.json on disk', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'koda-dryrun-nomutate-'))
+  try {
+    const apkPath = path.join(tmpDir, 'app.apk')
+    fs.writeFileSync(apkPath, Buffer.from('APK_BYTES'))
+    const releasesDir = path.join(tmpDir, 'releases')
+    fs.mkdirSync(releasesDir)
+    fs.writeFileSync(
+      path.join(releasesDir, 'v1.4.0.md'),
+      '---\nversion: 1.4.0\ndate: 2027-01-02\nsummary: 干跑测试\nhighlights:\n  - 不改磁盘\n---\n详细正文\n',
+    )
+    const outPath = path.join(tmpDir, 'assets', 'changelog.json')
+    const { execFileSync } = await import('node:child_process')
+    execFileSync(
+      process.execPath,
+      [
+        path.resolve('packages/mobile/scripts/publish-android-oss.mjs'),
+        '--dry-run',
+        '--apk',
+        apkPath,
+        '--notes',
+        'dry run test',
+      ],
+      {
+        env: {
+          ...process.env,
+          KODA_RELEASES_DIR: releasesDir,
+          KODA_CHANGELOG_OUT: outPath,
+        },
+        stdio: 'pipe',
+      },
+    )
+    assert.equal(fs.existsSync(outPath), false)
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true })
+  }
+})

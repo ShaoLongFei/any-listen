@@ -912,4 +912,55 @@ void main() {
     expect(await svc.refreshRemoteChangelog(), isNull);
     svc.dispose();
   });
+
+  test('21. [Review #3] refreshRemoteChangelog rejects HTTP redirect to disallowed path/host', () async {
+    handler = (req) async {
+      if (req.uri.path.endsWith('/koda-releases/android/changelog.json')) {
+        req.response.statusCode = HttpStatus.found;
+        req.response.headers.set(
+          HttpHeaders.locationHeader,
+          'http://127.0.0.1:${server.port}/evil/changelog.json',
+        );
+        await req.response.close();
+        return;
+      }
+      if (req.uri.path == '/evil/changelog.json') {
+        req.response.statusCode = 200;
+        req.response.headers.contentType = ContentType.json;
+        req.response.write(jsonEncode({
+          'schemaVersion': 1,
+          'entries': [
+            {
+              'version': '9.9.9',
+              'date': '2027-01-02',
+              'summary': 'poisoned redirect',
+              'highlights': ['bad'],
+            },
+          ],
+        }));
+        await req.response.close();
+        return;
+      }
+      req.response.statusCode = 404;
+      await req.response.close();
+    };
+
+    final svc = AppUpdateService(
+      db: db,
+      updatesDir: updatesDir,
+      installer: installer,
+      getBuildInfo: () async => _buildInfo(130),
+      getTransport: () => NetworkTransport.wifi,
+      manifestUrl:
+          'http://127.0.0.1:${server.port}/koda-releases/android/latest.json',
+      allowedHost: '127.0.0.1',
+      allowedPathPrefix: '/koda-releases/',
+      allowHttpForTesting: true,
+      loadBundledChangelogRaw: () async => null,
+    );
+
+    expect(await svc.refreshRemoteChangelog(), isNull);
+    expect((await svc.loadInitialChangelog()).entries, isEmpty);
+    svc.dispose();
+  });
 }

@@ -583,6 +583,18 @@ class AppUpdateService {
         ),
       );
       if (_disposed) return null;
+      if (!AppUpdateManifest.isAllowedDownloadUrl(
+        res.realUri,
+        allowedHost: allowedHost,
+        allowedPathPrefix: allowedPathPrefix,
+        allowHttpForTesting: allowHttpForTesting,
+      )) {
+        onLog?.call(
+          'warn',
+          '[update] rejected redirected changelog URL: ${res.realUri}',
+        );
+        return null;
+      }
       final bodyStr = res.data?.toString() ?? '';
       final decoded = jsonDecode(bodyStr);
       if (decoded is! Map) return null;
@@ -693,6 +705,29 @@ class AppUpdateService {
           headers: const {'Cache-Control': 'no-cache'},
         ),
       );
+      if (!AppUpdateManifest.isAllowedDownloadUrl(
+        res.realUri,
+        allowedHost: allowedHost,
+        allowedPathPrefix: allowedPathPrefix,
+        allowHttpForTesting: allowHttpForTesting,
+      )) {
+        onLog?.call(
+          'warn',
+          '[update] rejected redirected manifest URL: ${res.realUri}',
+        );
+        if (!silent) {
+          _emit(
+            state.value.copyWith(
+              stage: AppUpdateStage.error,
+              mode: AppUpdateMode.manual,
+              errorKind: AppUpdateErrorKind.disallowedUrl,
+              errorMessage: '更新地址跳转不受信任',
+              clearStatusMessage: true,
+            ),
+          );
+        }
+        return null;
+      }
       final bodyStr = res.data?.toString() ?? '';
       final decoded = jsonDecode(bodyStr);
       if (decoded is! Map) {

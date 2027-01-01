@@ -49,20 +49,22 @@ export function compareSemverDesc(a, b) {
 }
 
 export function parseReleaseMarkdown(rawText, fallbackVersion = '') {
-  const normalized = String(rawText ?? '').replace(/\r\n/g, '\n').replace(/\r/g, '\n')
+  const normalized = String(rawText ?? '')
+    .replace(/^\uFEFF/, '')
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n')
   let frontmatterBlock = ''
   let body = normalized.trim()
   let hasFrontmatter = false
 
-  if (normalized.startsWith('---\n')) {
-    const endIdx = normalized.indexOf('\n---', 4)
-    if (endIdx !== -1) {
-      const afterEnd = normalized.slice(endIdx + 4)
-      if (afterEnd === '' || afterEnd.startsWith('\n')) {
-        hasFrontmatter = true
-        frontmatterBlock = normalized.slice(4, endIdx)
-        body = afterEnd.replace(/^\n+/, '').trim()
-      }
+  const openMatch = normalized.match(/^---[ \t]*\n/)
+  if (openMatch) {
+    const rest = normalized.slice(openMatch[0].length)
+    const closeMatch = rest.match(/\n---[ \t]*(?=\n|$)/)
+    if (closeMatch && closeMatch.index !== undefined) {
+      hasFrontmatter = true
+      frontmatterBlock = rest.slice(0, closeMatch.index)
+      body = rest.slice(closeMatch.index + closeMatch[0].length).replace(/^\n+/, '').trim()
     }
   }
 
@@ -111,28 +113,6 @@ export function parseReleaseMarkdown(rawText, fallbackVersion = '') {
     }
   }
 
-  // Graceful fallback if a release doc lacks frontmatter highlights
-  if (highlights.length === 0 && body) {
-    for (const line of body.split('\n')) {
-      const bullet = line.match(/^\s*[-*]\s+(.+)$/)
-      if (bullet) {
-        highlights.push(bullet[1].trim())
-        if (highlights.length >= 5) break
-      }
-    }
-  }
-
-  if (!summary && body) {
-    for (const line of body.split('\n')) {
-      const t = line.trim()
-      if (!t || t.startsWith('#') || t.startsWith('-') || t.startsWith('*') || t.startsWith('>')) {
-        continue
-      }
-      summary = t.slice(0, 80)
-      break
-    }
-  }
-
   return {
     version,
     date,
@@ -169,8 +149,15 @@ export function buildChangelogIndex(releasesDir = DEFAULT_RELEASES_DIR) {
     const match = fileName.match(RELEASE_FILE_RE)
     if (!match) continue
     const fallbackVersion = match[1]
-    const raw = fs.readFileSync(path.join(releasesDir, fileName), 'utf8')
+    const filePath = path.join(releasesDir, fileName)
+    if (!fs.statSync(filePath).isFile()) continue
+    const raw = fs.readFileSync(filePath, 'utf8')
     const parsed = parseReleaseMarkdown(raw, fallbackVersion)
+    if (!parsed.hasFrontmatter || (!parsed.summary && parsed.highlights.length === 0)) {
+      throw new Error(
+        `Invalid release frontmatter in ${fileName}: expected YAML frontmatter with summary/highlights (see TEMPLATE.md)`,
+      )
+    }
     if (!parsed.version) continue
     entries.push({
       version: parsed.version,
@@ -219,14 +206,30 @@ export function resolveReleaseNotesForVersion({
 
   const raw = fs.readFileSync(targetFile, 'utf8')
   const parsed = parseReleaseMarkdown(raw, versionName)
-  const mobileNotes = parsed.hasFrontmatter
-    ? formatMobileReleaseNotes(parsed)
-    : formatMobileReleaseNotes(parsed) || raw.trim()
 
-  if (!mobileNotes) {
-    throw new Error(`Release notes file is empty: ${targetFile}`)
+  if (parsed.hasFrontmatter) {
+    const mobileNotes = formatMobileReleaseNotes(parsed)
+    if (!mobileNotes) {
+      throw new Error(
+        `Release frontmatter in ${targetFile} must define summary or highlights for mobile display`,
+      )
+    }
+    return mobileNotes
   }
-  return mobileNotes
+
+  // Explicit --notes-file override may supply plain concise Markdown without frontmatter;
+  // standard releases/v<ver>.md must carry frontmatter so detailed archive bodies never leak to mobile.
+  if (notesFile) {
+    const plain = raw.replace(/^\uFEFF/, '').trim()
+    if (!plain) {
+      throw new Error(`Release notes file is empty: ${targetFile}`)
+    }
+    return plain
+  }
+
+  throw new Error(
+    `Missing YAML frontmatter in ${targetFile}: add summary/highlights frontmatter (see TEMPLATE.md) so detailed body text is not shipped to mobile`,
+  )
 }
 
 export function parseEnvContent(text) {
@@ -580,11 +583,13 @@ function parseCliArgs(argv) {
 
 async function runCli() {
   const args = parseCliArgs(process.argv.slice(2))
+  const releasesDir = process.env.KODA_RELEASES_DIR || DEFAULT_RELEASES_DIR
+  const changelogOutPath = process.env.KODA_CHANGELOG_OUT || DEFAULT_BUNDLED_CHANGELOG_PATH
 
   if (args.syncChangelog) {
-    const index = syncBundledChangelog()
+    const index = syncBundledChangelog({ releasesDir, outPath: changelogOutPath })
     console.log(
-      `==> Synced bundled changelog (${index.entries.length} versions) -> ${path.relative(ROOT_DIR, DEFAULT_BUNDLED_CHANGELOG_PATH)}`,
+      `==> Synced bundled changelog (${index.entries.length} versions) -> ${path.relative(ROOT_DIR, changelogOutPath)}`,
     )
     return
   }
@@ -593,8 +598,6 @@ async function runCli() {
     ? parseEnvContent(fs.readFileSync(args.envFile, 'utf8'))
     : {}
   const mergedEnv = { ...fileEnv, ...process.env }
-
-  const changelogIndex = syncBundledChangelog()
 
   if (args.build) {
     console.log('==> Building Android Release APK before publishing...')
@@ -609,9 +612,15 @@ async function runCli() {
     versionName,
     notes: args.notes,
     notesFile: args.notesFile,
+    releasesDir,
   })
   const apkPath =
     args.apk || path.join(ROOT_DIR, 'build', `koda-v${versionName}-android-arm64.apk`)
+
+  // Never mutate bundled assets during --dry-run
+  const changelogIndex = args.dryRun
+    ? buildChangelogIndex(releasesDir)
+    : syncBundledChangelog({ releasesDir, outPath: changelogOutPath })
 
   const result = await publishAndroidRelease({
     apkPath,
