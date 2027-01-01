@@ -335,3 +335,99 @@ test('BuiltInCatalog degrades gracefully when kg recommend songlist fails or hot
   assert.equal(tags.tags[0].name, '主题')
   assert.equal(tags.tags[0].list[0].id, '12')
 })
+
+test('BuiltInCatalog degrades gracefully when one of songlistTags endpoints fails on kw, tx, or wy', async () => {
+  const makeCatalog = (handler: (url: string) => Promise<any>) =>
+    createBuiltInCatalog({
+      getLocale: () => 'zh-cn',
+      logcat: { info: () => {}, warn: () => {}, error: () => {} },
+      requestFn: handler as any,
+    })
+
+  // 1) kw: getHotTag fails, getTag succeeds -> keep category tags
+  const kwCatalog = makeCatalog(async (url) => {
+    if (url.includes('getRcmTagList')) throw new Error('kw hotTag timeout')
+    if (url.includes('getTagList')) {
+      return {
+        statusCode: 200,
+        headers: {},
+        body: {
+          code: 200,
+          data: [{ name: '语种', data: [{ id: 1, digest: 43, name: '华语' }] }],
+        },
+      }
+    }
+    throw new Error(`Unexpected kw URL: ${url}`)
+  })
+  const kwTags = await kwCatalog.resourceAction('songlistTags', {
+    extensionId: CATALOG_EXTENSION_ID,
+    source: 'kw',
+  })
+  assert.equal(kwTags.tags.length, 1)
+  assert.equal(kwTags.tags[0].list[0].id, '1-43')
+  assert.equal(kwTags.hotTags.length, 0)
+
+  // 2) tx: category_playlist.html hotTag fails, u.y.qq.com categories succeed -> keep category tags
+  const txCatalog = makeCatalog(async (url) => {
+    if (url.includes('category_playlist.html')) {
+      return { statusCode: 503, headers: {}, body: 'service unavailable' }
+    }
+    if (url.includes('u.y.qq.com/cgi-bin/musicu.fcg')) {
+      return {
+        statusCode: 200,
+        headers: {},
+        body: {
+          tags: {
+            data: {
+              v_group: [{ group_name: '语种', v_item: [{ id: 165, name: '国语' }] }],
+            },
+          },
+        },
+      }
+    }
+    throw new Error(`Unexpected tx URL: ${url}`)
+  })
+  const txTags = await txCatalog.resourceAction('songlistTags', {
+    extensionId: CATALOG_EXTENSION_ID,
+    source: 'tx',
+  })
+  assert.equal(txTags.tags.length, 1)
+  assert.equal(txTags.tags[0].list[0].id, '165')
+  assert.equal(txTags.hotTags.length, 0)
+
+  // 3) wy: playlist/catalogue fails, playlist/hottags succeeds -> keep hotTags
+  const wyCatalog = makeCatalog(async (url) => {
+    if (url.includes('/weapi/playlist/catalogue')) throw new Error('wy catalogue rate-limited')
+    if (url.includes('/weapi/playlist/hottags')) {
+      return {
+        statusCode: 200,
+        headers: {},
+        body: {
+          code: 200,
+          tags: [{ playlistTag: { name: '华语' } }],
+        },
+      }
+    }
+    throw new Error(`Unexpected wy URL: ${url}`)
+  })
+  const wyTags = await wyCatalog.resourceAction('songlistTags', {
+    extensionId: CATALOG_EXTENSION_ID,
+    source: 'wy',
+  })
+  assert.equal(wyTags.tags.length, 0)
+  assert.equal(wyTags.hotTags.length, 1)
+  assert.equal(wyTags.hotTags[0].name, '华语')
+
+  // 4) Both endpoints fail -> still rejects so callers can retry or fall back to snapshot
+  const kwAllFail = makeCatalog(async () => {
+    throw new Error('network down')
+  })
+  await assert.rejects(
+    () =>
+      kwAllFail.resourceAction('songlistTags', {
+        extensionId: CATALOG_EXTENSION_ID,
+        source: 'kw',
+      }),
+    /songlistTags failed/i,
+  )
+})

@@ -6219,32 +6219,44 @@ export function initOnlineMetadataProvider(api) {
 		}));
 	};
 	var filterTagInfo$2 = (rawList) => {
-		return rawList.map((type) => ({
-			name: type.name,
-			list: type.data.map((item) => ({
-				id: `${item.id}-${item.digest}`,
-				name: item.name
+		if (!Array.isArray(rawList)) return [];
+		return rawList
+			.filter((type) => type && type.name && Array.isArray(type.data))
+			.map((type) => ({
+				name: String(type.name),
+				list: type.data
+					.filter((item) => item && item.id != null && item.name)
+					.map((item) => ({
+						id: `${item.id}-${item.digest}`,
+						name: String(item.name)
+					}))
 			}))
-		}));
+			.filter((group) => group.list.length > 0);
 	};
 	var filterInfoHotTag$1 = (rawList) => {
-		return rawList.map((item) => ({
-			id: `${item.id}-${item.digest}`,
-			name: item.name
-		}));
+		if (!Array.isArray(rawList)) return [];
+		return rawList
+			.filter((item) => item && item.id != null && item.name)
+			.map((item) => ({
+				id: `${item.id}-${item.digest}`,
+				name: String(item.name)
+			}));
 	};
 	var getTag$2 = async () => {
 		const { body, statusCode } = await request(pageInfo$6.tagsUrl);
-		if (statusCode !== 200 || body.code !== pageInfo$6.successCode) throw new Error("kw songlistTags failed");
+		if (statusCode !== 200 || body?.code !== pageInfo$6.successCode) throw new Error("kw songlistTags failed");
 		return filterTagInfo$2(body.data);
 	};
 	var getHotTag$2 = async () => {
 		const { body, statusCode } = await request(pageInfo$6.hotTagUrl);
-		if (statusCode !== 200 || body.code !== pageInfo$6.successCode) throw new Error("kw songlistTags failed");
-		return filterInfoHotTag$1(body.data[0].data);
+		if (statusCode !== 200 || body?.code !== pageInfo$6.successCode) throw new Error("kw songlistTags failed");
+		return filterInfoHotTag$1(body.data?.[0]?.data);
 	};
 	var getTags$3 = async () => {
-		const [tags, hotTags] = await Promise.all([getTag$2(), getHotTag$2()]);
+		const [tagsRes, hotTagsRes] = await Promise.allSettled([getTag$2(), getHotTag$2()]);
+		const tags = tagsRes.status === "fulfilled" ? tagsRes.value : [];
+		const hotTags = hotTagsRes.status === "fulfilled" ? hotTagsRes.value : [];
+		if (!tags.length && !hotTags.length) throw new Error("kw songlistTags failed");
 		return {
 			tags,
 			hotTags
@@ -7179,18 +7191,20 @@ export function initOnlineMetadataProvider(api) {
 		channel: "0146921"
 	};
 	var filterTagData = (rawData) => {
-		const hotTags = rawData[0]?.content?.map((item) => ({
-			id: item.texts[1] ?? "",
-			name: item.texts[0] ?? ""
-		})).filter((item) => item.id && item.name) ?? [];
+		if (!Array.isArray(rawData)) return { tags: [], hotTags: [] };
+		const hotTags = (Array.isArray(rawData[0]?.content) ? rawData[0].content : []).map((item) => ({
+			id: item?.texts?.[1] ?? "",
+			name: item?.texts?.[0] ?? ""
+		})).filter((item) => item.id && item.name);
+		const tags = rawData.slice(1).map((item) => ({
+			name: item?.header?.title ?? "",
+			list: (Array.isArray(item?.content) ? item.content : []).map((tag) => ({
+				id: tag?.texts?.[1] ?? "",
+				name: tag?.texts?.[0] ?? ""
+			})).filter((tag) => tag.id && tag.name)
+		})).filter((group) => group.name && group.list.length > 0);
 		return {
-			tags: rawData.slice(1).map((item) => ({
-				name: item.header.title,
-				list: item.content.map((tag) => ({
-					id: tag.texts[1] ?? "",
-					name: tag.texts[0] ?? ""
-				})).filter((tag) => tag.id && tag.name)
-			})),
+			tags,
 			hotTags
 		};
 	};
@@ -7233,8 +7247,10 @@ export function initOnlineMetadataProvider(api) {
 	var getTags$2 = async () => {
 		try {
 			const { body, statusCode } = await request("https://app.c.nf.migu.cn/pc/v1.0/template/musiclistplaza-taglist/release", { headers: defaultHeaders });
-			if (statusCode !== 200 || body.code !== pageInfo$4.successCode || !body.data?.length) throw new Error("mg songlistTags failed");
-			return filterTagData(body.data);
+			if (statusCode !== 200 || body?.code !== pageInfo$4.successCode || !body.data?.length) throw new Error("mg songlistTags failed");
+			const result = filterTagData(body.data);
+			if (!result.tags.length && !result.hotTags.length) throw new Error("mg songlistTags empty");
+			return result;
 		} catch (e) {
 			throw new Error("mg songlistTags failed", { cause: e });
 		}
@@ -9030,20 +9046,27 @@ export function initOnlineMetadataProvider(api) {
 		}));
 	};
 	var filterTagInfo$1 = (rawList) => {
-		return rawList.map((type) => ({
-			name: type.group_name,
-			list: type.v_item.map((item) => ({
-				id: String(item.id),
-				name: item.name
+		if (!Array.isArray(rawList)) return [];
+		return rawList
+			.filter((type) => type && type.group_name && Array.isArray(type.v_item))
+			.map((type) => ({
+				name: String(type.group_name),
+				list: type.v_item
+					.filter((item) => item && item.id != null && item.name)
+					.map((item) => ({
+						id: String(item.id),
+						name: String(item.name)
+					}))
 			}))
-		}));
+			.filter((group) => group.list.length > 0);
 	};
 	var getTag$1 = async () => {
 		const { body, statusCode } = await request("https://u.y.qq.com/cgi-bin/musicu.fcg?loginUin=0&hostUin=0&format=json&inCharset=utf-8&outCharset=utf-8&notice=0&platform=wk_v15.json&needNewCode=0&data=%7B%22tags%22%3A%7B%22method%22%3A%22get_all_categories%22%2C%22param%22%3A%7B%22qq%22%3A%22%22%7D%2C%22module%22%3A%22playlist.PlaylistAllCategoriesServer%22%7D%7D");
-		if (statusCode !== 200) throw new Error("tx getHotTag failed");
+		if (statusCode !== 200 || !body?.tags?.data?.v_group) throw new Error("tx songlistTags failed");
 		return filterTagInfo$1(body.tags.data.v_group);
 	};
 	var filterInfoHotTag = (html) => {
+		if (typeof html !== "string") return [];
 		let hotTag = html.match(regExps$2.hotTagHtml);
 		const hotTags = [];
 		if (!hotTag) return hotTags;
@@ -9063,7 +9086,10 @@ export function initOnlineMetadataProvider(api) {
 		return filterInfoHotTag(body);
 	};
 	var getTags$1 = async () => {
-		const [tags, hotTags] = await Promise.all([getTag$1(), getHotTag$1()]);
+		const [tagsRes, hotTagsRes] = await Promise.allSettled([getTag$1(), getHotTag$1()]);
+		const tags = tagsRes.status === "fulfilled" ? tagsRes.value : [];
+		const hotTags = hotTagsRes.status === "fulfilled" ? hotTagsRes.value : [];
+		if (!tags.length && !hotTags.length) throw new Error("tx songlistTags failed");
 		return {
 			tags,
 			hotTags
@@ -10184,40 +10210,53 @@ export function initOnlineMetadataProvider(api) {
 			desc: item.description ?? ""
 		}));
 	};
-	var filterTagInfo = ({ sub, categories }) => {
+	var filterTagInfo = ({ sub, categories } = {}) => {
+		if (!Array.isArray(sub) || !categories || typeof categories !== "object") return [];
 		const subList = {};
 		for (const item of sub) {
+			if (!item || item.category == null || !item.name) continue;
 			subList[item.category] ||= [];
 			subList[item.category].push({
-				id: item.name,
-				name: item.name
+				id: String(item.name),
+				name: String(item.name)
 			});
 		}
 		const list = [];
-		for (const key of Object.keys(categories)) list.push({
-			name: categories[key],
-			list: subList[key]
-		});
+		for (const key of Object.keys(categories)) {
+			const groupList = subList[key] ?? [];
+			if (categories[key] && groupList.length > 0) {
+				list.push({
+					name: String(categories[key]),
+					list: groupList
+				});
+			}
+		}
 		return list;
 	};
 	var filterHotTagInfo = (rawList) => {
-		return rawList.map((item) => ({
-			id: item.playlistTag.name,
-			name: item.playlistTag.name
-		}));
+		if (!Array.isArray(rawList)) return [];
+		return rawList
+			.filter((item) => item?.playlistTag?.name)
+			.map((item) => ({
+				id: String(item.playlistTag.name),
+				name: String(item.playlistTag.name)
+			}));
 	};
 	var getTag = async () => {
 		const { body, statusCode } = await weapiRequest("https://music.163.com/weapi/playlist/catalogue", {});
-		if (statusCode !== 200 || body.code !== pageInfo.successCode) throw new Error("wy songlistTags failed");
+		if (statusCode !== 200 || body?.code !== pageInfo.successCode) throw new Error("wy songlistTags failed");
 		return filterTagInfo(body);
 	};
 	var getHotTag = async () => {
 		const { body, statusCode } = await weapiRequest("https://music.163.com/weapi/playlist/hottags", {});
-		if (statusCode !== 200 || body.code !== pageInfo.successCode) throw new Error("wy songlistTags failed");
+		if (statusCode !== 200 || body?.code !== pageInfo.successCode) throw new Error("wy songlistTags failed");
 		return filterHotTagInfo(body.tags);
 	};
 	var getTags = async () => {
-		const [tags, hotTags] = await Promise.all([getTag(), getHotTag()]);
+		const [tagsRes, hotTagsRes] = await Promise.allSettled([getTag(), getHotTag()]);
+		const tags = tagsRes.status === "fulfilled" ? tagsRes.value : [];
+		const hotTags = hotTagsRes.status === "fulfilled" ? hotTagsRes.value : [];
+		if (!tags.length && !hotTags.length) throw new Error("wy songlistTags failed");
 		return {
 			tags,
 			hotTags
