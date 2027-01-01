@@ -49,6 +49,7 @@ flutter:
   assets:
     - assets/engine/
     - assets/engine/scripts/
+    - assets/releases/
     - assets/skins/
     - assets/skins/nav/ip_spongebob/
     - assets/skins/nav/ip_doraemon/

@@ -9,6 +9,225 @@ const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
 const MOBILE_DIR = path.resolve(__dirname, '..')
 const ROOT_DIR = path.resolve(MOBILE_DIR, '..', '..')
+const DEFAULT_RELEASES_DIR = path.join(MOBILE_DIR, 'releases')
+const DEFAULT_BUNDLED_CHANGELOG_PATH = path.join(MOBILE_DIR, 'assets', 'releases', 'changelog.json')
+
+const RELEASE_FILE_RE = /^v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\.md$/
+
+function stripQuotes(value) {
+  const trimmed = String(value ?? '').trim()
+  if (
+    (trimmed.startsWith('"') && trimmed.endsWith('"') && trimmed.length >= 2) ||
+    (trimmed.startsWith("'") && trimmed.endsWith("'") && trimmed.length >= 2)
+  ) {
+    return trimmed.slice(1, -1).trim()
+  }
+  return trimmed
+}
+
+export function compareSemverDesc(a, b) {
+  const parse = (ver) => {
+    const clean = String(ver ?? '').trim().replace(/^v/i, '')
+    const [core, pre = ''] = clean.split('-', 2)
+    const parts = core.split('.').map((n) => Number.parseInt(n, 10))
+    return {
+      major: Number.isFinite(parts[0]) ? parts[0] : 0,
+      minor: Number.isFinite(parts[1]) ? parts[1] : 0,
+      patch: Number.isFinite(parts[2]) ? parts[2] : 0,
+      pre,
+    }
+  }
+  const pa = parse(a)
+  const pb = parse(b)
+  if (pa.major !== pb.major) return pb.major - pa.major
+  if (pa.minor !== pb.minor) return pb.minor - pa.minor
+  if (pa.patch !== pb.patch) return pb.patch - pa.patch
+  // Stable release ranks above prerelease of same major.minor.patch
+  if (!pa.pre && pb.pre) return -1
+  if (pa.pre && !pb.pre) return 1
+  return pb.pre.localeCompare(pa.pre)
+}
+
+export function parseReleaseMarkdown(rawText, fallbackVersion = '') {
+  const normalized = String(rawText ?? '').replace(/\r\n/g, '\n').replace(/\r/g, '\n')
+  let frontmatterBlock = ''
+  let body = normalized.trim()
+  let hasFrontmatter = false
+
+  if (normalized.startsWith('---\n')) {
+    const endIdx = normalized.indexOf('\n---', 4)
+    if (endIdx !== -1) {
+      const afterEnd = normalized.slice(endIdx + 4)
+      if (afterEnd === '' || afterEnd.startsWith('\n')) {
+        hasFrontmatter = true
+        frontmatterBlock = normalized.slice(4, endIdx)
+        body = afterEnd.replace(/^\n+/, '').trim()
+      }
+    }
+  }
+
+  let version = String(fallbackVersion ?? '').trim().replace(/^v/i, '')
+  let date = ''
+  let summary = ''
+  const highlights = []
+
+  if (hasFrontmatter) {
+    let inHighlights = false
+    for (const rawLine of frontmatterBlock.split('\n')) {
+      const trimmed = rawLine.trim()
+      if (!trimmed || trimmed.startsWith('#')) continue
+
+      if (inHighlights) {
+        const listMatch = rawLine.match(/^\s*-\s+(.+)$/)
+        if (listMatch) {
+          const item = stripQuotes(listMatch[1])
+          if (item) highlights.push(item)
+          continue
+        }
+        inHighlights = false
+      }
+
+      const kvMatch = rawLine.match(/^([A-Za-z_][A-Za-z0-9_-]*):\s*(.*)$/)
+      if (!kvMatch) continue
+      const key = kvMatch[1].trim()
+      const val = stripQuotes(kvMatch[2])
+
+      if (key === 'version' && val) version = val.replace(/^v/i, '')
+      else if (key === 'date') date = val
+      else if (key === 'summary') summary = val
+      else if (key === 'highlights') {
+        inHighlights = true
+        if (val.startsWith('[') && val.endsWith(']')) {
+          inHighlights = false
+          const inner = val.slice(1, -1).trim()
+          if (inner) {
+            for (const item of inner.split(',')) {
+              const cleaned = stripQuotes(item)
+              if (cleaned) highlights.push(cleaned)
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // Graceful fallback if a release doc lacks frontmatter highlights
+  if (highlights.length === 0 && body) {
+    for (const line of body.split('\n')) {
+      const bullet = line.match(/^\s*[-*]\s+(.+)$/)
+      if (bullet) {
+        highlights.push(bullet[1].trim())
+        if (highlights.length >= 5) break
+      }
+    }
+  }
+
+  if (!summary && body) {
+    for (const line of body.split('\n')) {
+      const t = line.trim()
+      if (!t || t.startsWith('#') || t.startsWith('-') || t.startsWith('*') || t.startsWith('>')) {
+        continue
+      }
+      summary = t.slice(0, 80)
+      break
+    }
+  }
+
+  return {
+    version,
+    date,
+    summary,
+    highlights,
+    body,
+    hasFrontmatter,
+  }
+}
+
+export function formatMobileReleaseNotes({ summary = '', highlights = [] }) {
+  const cleanSummary = String(summary ?? '').trim()
+  const cleanHighlights = (Array.isArray(highlights) ? highlights : [])
+    .map((item) => String(item ?? '').trim())
+    .filter(Boolean)
+
+  const parts = []
+  if (cleanSummary) {
+    parts.push(cleanSummary)
+  }
+  if (cleanHighlights.length > 0) {
+    parts.push(cleanHighlights.map((item) => `- ${item}`).join('\n'))
+  }
+  return parts.join('\n\n').trim()
+}
+
+export function buildChangelogIndex(releasesDir = DEFAULT_RELEASES_DIR) {
+  if (!fs.existsSync(releasesDir)) {
+    return { schemaVersion: 1, entries: [] }
+  }
+
+  const entries = []
+  for (const fileName of fs.readdirSync(releasesDir)) {
+    const match = fileName.match(RELEASE_FILE_RE)
+    if (!match) continue
+    const fallbackVersion = match[1]
+    const raw = fs.readFileSync(path.join(releasesDir, fileName), 'utf8')
+    const parsed = parseReleaseMarkdown(raw, fallbackVersion)
+    if (!parsed.version) continue
+    entries.push({
+      version: parsed.version,
+      date: parsed.date,
+      summary: parsed.summary,
+      highlights: parsed.highlights,
+    })
+  }
+
+  entries.sort((a, b) => compareSemverDesc(a.version, b.version))
+  return {
+    schemaVersion: 1,
+    entries,
+  }
+}
+
+export function syncBundledChangelog({
+  releasesDir = DEFAULT_RELEASES_DIR,
+  outPath = DEFAULT_BUNDLED_CHANGELOG_PATH,
+} = {}) {
+  const index = buildChangelogIndex(releasesDir)
+  fs.mkdirSync(path.dirname(outPath), { recursive: true })
+  fs.writeFileSync(outPath, `${JSON.stringify(index, null, 2)}\n`, 'utf8')
+  return index
+}
+
+export function resolveReleaseNotesForVersion({
+  versionName,
+  notes = '',
+  notesFile = '',
+  releasesDir = DEFAULT_RELEASES_DIR,
+}) {
+  if (String(notes ?? '').trim()) {
+    return String(notes).trim()
+  }
+
+  const targetFile = notesFile
+    ? path.resolve(notesFile)
+    : path.join(releasesDir, `v${String(versionName).trim()}.md`)
+
+  if (!fs.existsSync(targetFile)) {
+    throw new Error(
+      `Release notes file not found: ${targetFile} (create releases/v${versionName}.md from TEMPLATE.md or pass --notes / --notes-file)`,
+    )
+  }
+
+  const raw = fs.readFileSync(targetFile, 'utf8')
+  const parsed = parseReleaseMarkdown(raw, versionName)
+  const mobileNotes = parsed.hasFrontmatter
+    ? formatMobileReleaseNotes(parsed)
+    : formatMobileReleaseNotes(parsed) || raw.trim()
+
+  if (!mobileNotes) {
+    throw new Error(`Release notes file is empty: ${targetFile}`)
+  }
+  return mobileNotes
+}
 
 export function parseEnvContent(text) {
   const result = {}
@@ -161,6 +380,7 @@ export async function publishAndroidRelease(options, deps = {}) {
     versionCode,
     releaseNotes = '',
     publishedAt,
+    changelogIndex = null,
     bucket,
     region,
     prefix = 'koda-releases/android',
@@ -185,9 +405,11 @@ export async function publishAndroidRelease(options, deps = {}) {
   const cleanPrefix = normalizePrefix(prefix)
   const apkFileName = `koda-v${versionName}-b${versionCode}-arm64.apk`
   const apkKey = `${cleanPrefix}/${apkFileName}`
+  const changelogKey = `${cleanPrefix}/changelog.json`
   const manifestKey = `${cleanPrefix}/latest.json`
   const baseUrl = `https://${bucket}.${region}.aliyuncs.com`
   const apkUrl = `${baseUrl}/${apkKey}`
+  const changelogUrl = `${baseUrl}/${changelogKey}`
   const manifestUrl = `${baseUrl}/${manifestKey}`
 
   const { sha256, md5Base64, sizeBytes } = await computeFileDigests(apkPath)
@@ -207,11 +429,22 @@ export async function publishAndroidRelease(options, deps = {}) {
   const manifestBytes = Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`, 'utf8')
   const manifestMd5Base64 = crypto.createHash('md5').update(manifestBytes).digest('base64')
 
+  const hasChangelog = changelogIndex && Array.isArray(changelogIndex.entries)
+  const changelogBytes = hasChangelog
+    ? Buffer.from(`${JSON.stringify(changelogIndex, null, 2)}\n`, 'utf8')
+    : null
+  const changelogMd5Base64 = changelogBytes
+    ? crypto.createHash('md5').update(changelogBytes).digest('base64')
+    : ''
+
   if (dryRun) {
     return {
       dryRun: true,
       apkKey,
       apkUrl,
+      changelogKey: hasChangelog ? changelogKey : null,
+      changelogUrl: hasChangelog ? changelogUrl : null,
+      changelogIndex: hasChangelog ? changelogIndex : null,
       manifestKey,
       manifestUrl,
       sha256,
@@ -236,7 +469,7 @@ export async function publishAndroidRelease(options, deps = {}) {
     accessKeySecret,
   })
 
-  // Step 2: Verify anonymous HEAD reachability & size before touching latest.json
+  // Step 2: Verify anonymous HEAD reachability & size before touching JSON metadata
   const headRes = await fetchImpl(apkUrl, { method: 'HEAD' })
   const headLength = Number.parseInt(headRes.headers.get('content-length') || '0', 10)
   if (!headRes.ok || headLength !== sizeBytes) {
@@ -245,7 +478,39 @@ export async function publishAndroidRelease(options, deps = {}) {
     )
   }
 
-  // Step 3: Atomically update latest.json only after APK is verified live
+  // Step 3 (optional): Upload & verify concise changelog.json before latest.json
+  if (hasChangelog && changelogBytes) {
+    await putOssObject({
+      fetchImpl,
+      bucket,
+      region,
+      objectKey: changelogKey,
+      body: changelogBytes,
+      contentType: 'application/json; charset=utf-8',
+      cacheControl: 'no-cache, max-age=300',
+      contentMd5: changelogMd5Base64,
+      accessKeyId,
+      accessKeySecret,
+    })
+
+    const changelogGetRes = await fetchImpl(changelogUrl, {
+      method: 'GET',
+      headers: { 'Cache-Control': 'no-cache' },
+    })
+    if (!changelogGetRes.ok) {
+      throw new Error(`Changelog anonymous GET verification failed (HTTP ${changelogGetRes.status})`)
+    }
+    const remoteChangelog = JSON.parse(await changelogGetRes.text())
+    if (
+      remoteChangelog.schemaVersion !== 1 ||
+      !Array.isArray(remoteChangelog.entries) ||
+      remoteChangelog.entries.length !== changelogIndex.entries.length
+    ) {
+      throw new Error('Changelog anonymous GET verification mismatch')
+    }
+  }
+
+  // Step 4: Atomically update latest.json only after APK (& changelog) are verified live
   await putOssObject({
     fetchImpl,
     bucket,
@@ -259,7 +524,7 @@ export async function publishAndroidRelease(options, deps = {}) {
     accessKeySecret,
   })
 
-  // Step 4: Verify anonymous GET on latest.json
+  // Step 5: Verify anonymous GET on latest.json
   const getRes = await fetchImpl(manifestUrl, {
     method: 'GET',
     headers: { 'Cache-Control': 'no-cache' },
@@ -279,6 +544,9 @@ export async function publishAndroidRelease(options, deps = {}) {
     dryRun: false,
     apkKey,
     apkUrl,
+    changelogKey: hasChangelog ? changelogKey : null,
+    changelogUrl: hasChangelog ? changelogUrl : null,
+    changelogIndex: hasChangelog ? changelogIndex : null,
     manifestKey,
     manifestUrl,
     sha256,
@@ -291,16 +559,20 @@ function parseCliArgs(argv) {
   const args = {
     apk: '',
     notes: '',
+    notesFile: '',
     build: false,
     dryRun: false,
+    syncChangelog: false,
     envFile: path.join(ROOT_DIR, '.env.oss.local'),
   }
   for (let i = 0; i < argv.length; i += 1) {
     const token = argv[i]
     if (token === '--build') args.build = true
     else if (token === '--dry-run') args.dryRun = true
+    else if (token === '--sync-changelog') args.syncChangelog = true
     else if (token === '--apk' && argv[i + 1]) args.apk = argv[++i]
     else if (token === '--notes' && argv[i + 1]) args.notes = argv[++i]
+    else if (token === '--notes-file' && argv[i + 1]) args.notesFile = argv[++i]
     else if (token === '--env-file' && argv[i + 1]) args.envFile = argv[++i]
   }
   return args
@@ -308,10 +580,21 @@ function parseCliArgs(argv) {
 
 async function runCli() {
   const args = parseCliArgs(process.argv.slice(2))
+
+  if (args.syncChangelog) {
+    const index = syncBundledChangelog()
+    console.log(
+      `==> Synced bundled changelog (${index.entries.length} versions) -> ${path.relative(ROOT_DIR, DEFAULT_BUNDLED_CHANGELOG_PATH)}`,
+    )
+    return
+  }
+
   const fileEnv = fs.existsSync(args.envFile)
     ? parseEnvContent(fs.readFileSync(args.envFile, 'utf8'))
     : {}
   const mergedEnv = { ...fileEnv, ...process.env }
+
+  const changelogIndex = syncBundledChangelog()
 
   if (args.build) {
     console.log('==> Building Android Release APK before publishing...')
@@ -322,6 +605,11 @@ async function runCli() {
   }
 
   const { versionName, versionCode } = readPubspecVersion()
+  const releaseNotes = resolveReleaseNotesForVersion({
+    versionName,
+    notes: args.notes,
+    notesFile: args.notesFile,
+  })
   const apkPath =
     args.apk || path.join(ROOT_DIR, 'build', `koda-v${versionName}-android-arm64.apk`)
 
@@ -329,7 +617,8 @@ async function runCli() {
     apkPath,
     versionName,
     versionCode,
-    releaseNotes: args.notes || `Koda Android v${versionName} 更新`,
+    releaseNotes,
+    changelogIndex,
     bucket: mergedEnv.OSS_BUCKET || 'shaolongfei',
     region: mergedEnv.OSS_REGION || 'oss-cn-beijing',
     prefix: mergedEnv.OSS_PREFIX || 'koda-releases/android',
@@ -339,11 +628,14 @@ async function runCli() {
   })
 
   console.log(result.dryRun ? '==> Dry-run summary:' : '==> Published to Aliyun OSS:')
-  console.log(`    APK URL:      ${result.apkUrl}`)
-  console.log(`    Manifest URL: ${result.manifestUrl}`)
-  console.log(`    Version:      v${versionName}+${versionCode}`)
-  console.log(`    Size:         ${(result.sizeBytes / (1024 * 1024)).toFixed(2)} MB (${result.sizeBytes} bytes)`)
-  console.log(`    SHA-256:      ${result.sha256}`)
+  console.log(`    APK URL:       ${result.apkUrl}`)
+  if (result.changelogUrl) {
+    console.log(`    Changelog URL: ${result.changelogUrl} (${changelogIndex.entries.length} versions)`)
+  }
+  console.log(`    Manifest URL:  ${result.manifestUrl}`)
+  console.log(`    Version:       v${versionName}+${versionCode}`)
+  console.log(`    Size:          ${(result.sizeBytes / (1024 * 1024)).toFixed(2)} MB (${result.sizeBytes} bytes)`)
+  console.log(`    SHA-256:       ${result.sha256}`)
   if (result.dryRun) {
     console.log('    Manifest JSON:')
     console.log(JSON.stringify(result.manifest, null, 2))

@@ -15,8 +15,9 @@ else
 fi
 BUILD_TIME="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
 
-echo "==> 1. Syncing & verifying shared engine assets..."
+echo "==> 1. Syncing & verifying shared engine assets and bundled changelog..."
 node "$SCRIPT_DIR/sync-engine-assets.mjs"
+node "$SCRIPT_DIR/publish-android-oss.mjs" --sync-changelog
 
 echo "==> 2. Building Flutter Android Release APK (arm64-v8a, v${VERSION}+${BUILD_CODE} @ ${GIT_SHA})..."
 (

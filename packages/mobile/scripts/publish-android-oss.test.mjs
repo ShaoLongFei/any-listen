@@ -6,10 +6,16 @@ import path from 'node:path'
 import test from 'node:test'
 
 import {
+  buildChangelogIndex,
   buildLatestManifest,
   buildOssV1Authorization,
+  compareSemverDesc,
+  formatMobileReleaseNotes,
   parseEnvContent,
+  parseReleaseMarkdown,
   publishAndroidRelease,
+  resolveReleaseNotesForVersion,
+  syncBundledChangelog,
 } from './publish-android-oss.mjs'
 
 test('buildOssV1Authorization signs canonical OSS V1 string with HMAC-SHA1', () => {
@@ -216,6 +222,205 @@ test('publishAndroidRelease rejects missing credentials without leaking secret',
         return true
       },
     )
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true })
+  }
+})
+
+test('parseReleaseMarkdown extracts concise frontmatter and excludes detailed body from mobile notes', () => {
+  const raw = [
+    '---',
+    'version: "1.4.0"',
+    'date: 2027-01-02',
+    'summary: 品牌焕新 Koda：新增双极光主题与自动更新',
+    'highlights:',
+    '  - "**极光皮肤**：新增极光夜幕与极光晨曦"',
+    '  - **自动更新**：支持后台静默下载与 SHA-256 校验',
+    '  - 修复 `QQ` 音源搜索异常',
+    '---',
+    '',
+    '## 详细技术归档',
+    '',
+    '这里是很长的桌面端、Web Server 与 CI 内部实现细节，绝对不能出现在手机端精简文案里。',
+  ].join('\r\n')
+
+  const parsed = parseReleaseMarkdown(raw, '1.4.0')
+  assert.equal(parsed.version, '1.4.0')
+  assert.equal(parsed.date, '2027-01-02')
+  assert.equal(parsed.summary, '品牌焕新 Koda：新增双极光主题与自动更新')
+  assert.deepEqual(parsed.highlights, [
+    '**极光皮肤**：新增极光夜幕与极光晨曦',
+    '**自动更新**：支持后台静默下载与 SHA-256 校验',
+    '修复 `QQ` 音源搜索异常',
+  ])
+  assert.match(parsed.body, /详细技术归档/)
+
+  const mobileNotes = formatMobileReleaseNotes(parsed)
+  assert.match(mobileNotes, /品牌焕新 Koda/)
+  assert.match(mobileNotes, /- \*\*极光皮肤\*\*/)
+  assert.doesNotMatch(mobileNotes, /详细技术归档/)
+  assert.doesNotMatch(mobileNotes, /CI 内部实现细节/)
+})
+
+test('buildChangelogIndex sorts versions by numeric semver descending, skips TEMPLATE.md, and strips body', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'koda-changelog-'))
+  try {
+    fs.writeFileSync(
+      path.join(tmpDir, 'TEMPLATE.md'),
+      '---\nversion: X.Y.Z\ndate: YYYY-MM-DD\nsummary: 模板\nhighlights:\n  - 模板项\n---\n正文\n',
+    )
+    fs.writeFileSync(
+      path.join(tmpDir, 'v1.2.0.md'),
+      '---\nversion: 1.2.0\ndate: 2026-12-29\nsummary: 换肤升级\nhighlights:\n  - 17 套皮肤\n---\n非常长的正文 A\n',
+    )
+    fs.writeFileSync(
+      path.join(tmpDir, 'v1.10.0.md'),
+      '---\nversion: 1.10.0\ndate: 2027-03-01\nsummary: 第十版\nhighlights:\n  - 新特性\n---\n非常长的正文 B\n',
+    )
+    fs.writeFileSync(
+      path.join(tmpDir, 'v1.3.0.md'),
+      '---\nversion: 1.3.0\ndate: 2026-12-31\nsummary: 离线下载\nhighlights:\n  - 离线保存\n---\n非常长的正文 C\n',
+    )
+
+    assert.ok(compareSemverDesc('1.10.0', '1.3.0') < 0)
+
+    const index = buildChangelogIndex(tmpDir)
+    assert.equal(index.schemaVersion, 1)
+    assert.deepEqual(
+      index.entries.map((e) => e.version),
+      ['1.10.0', '1.3.0', '1.2.0'],
+    )
+    for (const entry of index.entries) {
+      assert.equal('body' in entry, false)
+    }
+
+    const outPath = path.join(tmpDir, 'assets', 'changelog.json')
+    syncBundledChangelog({ releasesDir: tmpDir, outPath })
+    const written = JSON.parse(fs.readFileSync(outPath, 'utf8'))
+    assert.deepEqual(written, index)
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true })
+  }
+})
+
+test('resolveReleaseNotesForVersion loads releases/v<ver>.md, supports override, and fails when missing', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'koda-resolve-notes-'))
+  try {
+    fs.writeFileSync(
+      path.join(tmpDir, 'v1.3.0.md'),
+      '---\nversion: 1.3.0\ndate: 2026-12-31\nsummary: 离线下载系统\nhighlights:\n  - 支持单曲离线\n---\n## 详版正文\n超长正文\n',
+    )
+
+    const fromDir = resolveReleaseNotesForVersion({
+      versionName: '1.3.0',
+      releasesDir: tmpDir,
+    })
+    assert.match(fromDir, /离线下载系统/)
+    assert.match(fromDir, /- 支持单曲离线/)
+    assert.doesNotMatch(fromDir, /超长正文/)
+
+    const overridden = resolveReleaseNotesForVersion({
+      versionName: '1.9.9',
+      notes: '临时紧急热修',
+      releasesDir: tmpDir,
+    })
+    assert.equal(overridden, '临时紧急热修')
+
+    assert.throws(
+      () =>
+        resolveReleaseNotesForVersion({
+          versionName: '1.4.0',
+          releasesDir: tmpDir,
+        }),
+      /v1\.4\.0\.md/,
+    )
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true })
+  }
+})
+
+test('publishAndroidRelease uploads changelog.json and verifies GET before latest.json when provided', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'koda-oss-changelog-'))
+  try {
+    const apkPath = path.join(tmpDir, 'app.apk')
+    const apkBytes = Buffer.from('APK_PAYLOAD_WITH_CHANGELOG')
+    fs.writeFileSync(apkPath, apkBytes)
+
+    const calls = []
+    let uploadedChangelog = ''
+    let uploadedManifest = ''
+
+    const fakeFetch = async (url, init = {}) => {
+      const method = init.method || 'GET'
+      const headers = init.headers || {}
+      calls.push(`${method} ${new URL(url).pathname}`)
+
+      if (method === 'PUT' && url.endsWith('.apk')) return new Response('', { status: 200 })
+      if (method === 'HEAD' && url.endsWith('.apk')) {
+        return new Response('', {
+          status: 200,
+          headers: { 'Content-Length': String(apkBytes.length) },
+        })
+      }
+      if (method === 'PUT' && url.endsWith('/changelog.json')) {
+        assert.equal(headers['Cache-Control'], 'no-cache, max-age=300')
+        uploadedChangelog = Buffer.from(init.body).toString('utf8')
+        return new Response('', { status: 200 })
+      }
+      if (method === 'GET' && url.endsWith('/changelog.json')) {
+        assert.equal(headers.Authorization, undefined)
+        return new Response(uploadedChangelog, { status: 200 })
+      }
+      if (method === 'PUT' && url.endsWith('/latest.json')) {
+        uploadedManifest = Buffer.from(init.body).toString('utf8')
+        return new Response('', { status: 200 })
+      }
+      if (method === 'GET' && url.endsWith('/latest.json')) {
+        return new Response(uploadedManifest, { status: 200 })
+      }
+      throw new Error(`Unexpected: ${method} ${url}`)
+    }
+
+    const changelogIndex = {
+      schemaVersion: 1,
+      entries: [
+        {
+          version: '1.4.0',
+          date: '2027-01-02',
+          summary: '自动更新上线',
+          highlights: ['后台静默更新'],
+        },
+      ],
+    }
+
+    const res = await publishAndroidRelease(
+      {
+        apkPath,
+        versionName: '1.4.0',
+        versionCode: 140,
+        releaseNotes: '自动更新上线\n- 后台静默更新',
+        changelogIndex,
+        bucket: 'shaolongfei',
+        region: 'oss-cn-beijing',
+        prefix: 'koda-releases/android',
+        accessKeyId: 'AK_TEST',
+        accessKeySecret: 'SK_TEST',
+      },
+      { fetchImpl: fakeFetch },
+    )
+
+    assert.equal(
+      res.changelogUrl,
+      'https://shaolongfei.oss-cn-beijing.aliyuncs.com/koda-releases/android/changelog.json',
+    )
+    assert.deepEqual(calls, [
+      'PUT /koda-releases/android/koda-v1.4.0-b140-arm64.apk',
+      'HEAD /koda-releases/android/koda-v1.4.0-b140-arm64.apk',
+      'PUT /koda-releases/android/changelog.json',
+      'GET /koda-releases/android/changelog.json',
+      'PUT /koda-releases/android/latest.json',
+      'GET /koda-releases/android/latest.json',
+    ])
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true })
   }
