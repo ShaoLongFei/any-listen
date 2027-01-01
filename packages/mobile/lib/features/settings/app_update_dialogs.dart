@@ -106,7 +106,8 @@ Future<void> showSilentUpdateReadyDialog(
 }
 
 /// One-time guidance when Android requires enabling "Install unknown apps" for Koda.
-Future<void> showInstallPermissionGuideDialog(
+/// Returns `true` if user agreed to open system settings, `false` if cancelled.
+Future<bool> showInstallPermissionGuideDialog(
   BuildContext context, {
   required VoidCallback onOpenSettings,
 }) async {
@@ -140,5 +141,7 @@ Future<void> showInstallPermissionGuideDialog(
 
   if (confirmed == true) {
     onOpenSettings();
+    return true;
   }
+  return false;
 }

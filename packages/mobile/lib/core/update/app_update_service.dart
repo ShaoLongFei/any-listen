@@ -55,7 +55,8 @@ class AppUpdateService {
   static const String _kSettingSkippedVersion = 'app_update_skipped_version_code';
   static const String _kSettingManifestCache = 'app_update_manifest_cache';
   static const int _kMinFreeSpaceMarginBytes = 80 * 1024 * 1024; // 80 MiB
-  static final RegExp _versionCodeInFileRe = RegExp(r'-b(\d+)-');
+  static final RegExp _versionCodeInFileRe =
+      RegExp(r'-b(\d+)-arm64\.apk(?:\.part)?$');
 
   final MobileDatabase db;
   final Directory updatesDir;
@@ -79,13 +80,17 @@ class AppUpdateService {
   bool Function()? isForegroundCheck;
   Future<void> Function(AppUpdateManifest manifest, String apkPath)?
       onSilentReadyToPrompt;
-  Future<void> Function(AppUpdateManifest manifest)?
-      onInstallPermissionRequired;
 
-  Future<void>? _activeDownloadFuture;
+  /// Returns `true` if the user agreed to open system settings for install permission,
+  /// or `false` if the user cancelled so pending auto-install on resume is cleared.
+  Future<bool> Function(AppUpdateManifest manifest)? onInstallPermissionRequired;
+
+  Future<_DownloadCompletion?>? _activeDownloadFuture;
+  Future<void>? _activeManualCheckFuture;
   CancelToken? _activeCancelToken;
+  bool _userCancelled = false;
   AppUpdateMode _activeMode = AppUpdateMode.silent;
-  bool _checkingManifest = false;
+  bool _checkingSilentManifest = false;
   bool _disposed = false;
 
   int? _promptedVersionCodeThisSession;
@@ -127,40 +132,53 @@ class AppUpdateService {
     _pendingSilentPromptApkPath = null;
   }
 
-  File apkFileFor(AppUpdateManifest manifest) => File(
-        p.join(
-          updatesDir.path,
-          'koda-v${manifest.versionName}-b${manifest.versionCode}-arm64.apk',
-        ),
-      );
+  File apkFileFor(AppUpdateManifest manifest) {
+    final safeVersion =
+        manifest.versionName.replaceAll(RegExp(r'[^0-9A-Za-z._-]'), '_');
+    return File(
+      p.join(
+        updatesDir.path,
+        'koda-v$safeVersion-b${manifest.versionCode}-arm64.apk',
+      ),
+    );
+  }
 
   File partFileFor(AppUpdateManifest manifest) =>
       File('${apkFileFor(manifest).path}.part');
 
   Future<void> runSilentCheckIfNeeded({bool force = false}) async {
     if (_disposed) return;
+    // Never race with an active manual check or active download.
+    if (_activeManualCheckFuture != null) return;
+    if (_activeDownloadFuture != null) {
+      await _activeDownloadFuture;
+      return;
+    }
+    if (_checkingSilentManifest) return;
+
     final buildInfo = await _getBuildInfo();
-    if (_disposed) return;
+    if (_disposed || _activeManualCheckFuture != null) return;
 
     await _cleanupInstalledOrObsoleteFiles(buildInfo.versionCode);
 
-    // If a download is already running, let it finish.
     if (_activeDownloadFuture != null) {
       await _activeDownloadFuture;
       return;
     }
 
-    // Check if we already have a verified APK cached offline for a newer manifest.
     final cachedManifest = _readCachedManifest();
+    final skipped = skippedVersionCode;
     final hasCachedNewer =
         cachedManifest != null && cachedManifest.isNewerThan(buildInfo.versionCode);
-    final hasUnfinishedPart = _hasAnyPartFileNewerThan(buildInfo.versionCode);
-    final hasReadyApk = hasCachedNewer && apkFileFor(cachedManifest).existsSync();
+    final hasUnpromptedReadyApk = hasCachedNewer &&
+        skipped != cachedManifest.versionCode &&
+        _promptedVersionCodeThisSession != cachedManifest.versionCode &&
+        apkFileFor(cachedManifest).existsSync();
+    final hasActionablePart =
+        autoDownloadEnabled && _hasActionablePartNewerThan(buildInfo.versionCode, skipped);
 
     if (_getTransport() == NetworkTransport.offline) {
-      // Offline: if an APK was already verified earlier, we can still prompt once.
-      if (hasReadyApk &&
-          skippedVersionCode != cachedManifest.versionCode &&
+      if (hasUnpromptedReadyApk &&
           await _verifyFileIntegrity(
             apkFileFor(cachedManifest),
             cachedManifest.apk.sizeBytes,
@@ -184,7 +202,7 @@ class AppUpdateService {
       return;
     }
 
-    if (!force && !hasUnfinishedPart && !hasReadyApk) {
+    if (!force && !hasActionablePart && !hasUnpromptedReadyApk) {
       final lastCheckMs =
           int.tryParse(db.getSetting(_kSettingLastCheckMs) ?? '') ?? 0;
       final nowMs = DateTime.now().millisecondsSinceEpoch;
@@ -194,8 +212,16 @@ class AppUpdateService {
       }
     }
 
-    final manifest = await _fetchManifest(silent: true);
-    if (_disposed || manifest == null) return;
+    _checkingSilentManifest = true;
+    AppUpdateManifest? manifest;
+    try {
+      manifest = await _fetchManifest(silent: true);
+    } finally {
+      _checkingSilentManifest = false;
+    }
+    if (_disposed || manifest == null || _activeManualCheckFuture != null) {
+      return;
+    }
 
     db.setSetting(
       _kSettingLastCheckMs,
@@ -213,9 +239,12 @@ class AppUpdateService {
       return;
     }
 
+    if (_activeDownloadFuture != null) {
+      await _activeDownloadFuture;
+      return;
+    }
     await _cleanupFilesOtherThan(manifest.versionCode);
 
-    // Check if already downloaded and valid.
     final apkFile = apkFileFor(manifest);
     if (apkFile.existsSync() &&
         await _verifyFileIntegrity(
@@ -223,6 +252,7 @@ class AppUpdateService {
           manifest.apk.sizeBytes,
           manifest.apk.sha256,
         )) {
+      if (_disposed || _activeManualCheckFuture != null) return;
       _emit(
         state.value.copyWith(
           stage: AppUpdateStage.readyToInstall,
@@ -257,11 +287,44 @@ class AppUpdateService {
     await _startOrJoinDownload(manifest, mode: AppUpdateMode.silent);
   }
 
-  Future<void> checkAndDownloadManually() async {
+  Future<void> checkAndDownloadManually() {
+    if (_disposed) return Future.value();
+
+    // Single-flight promotion: if a silent download is already actively streaming,
+    // promote it to manual mode seamlessly without duplicating the HTTP stream!
+    if (_activeDownloadFuture != null) {
+      _activeMode = AppUpdateMode.manual;
+      _emit(
+        state.value.copyWith(
+          mode: AppUpdateMode.manual,
+          clearErrorKind: true,
+          clearErrorMessage: true,
+        ),
+      );
+      return _activeDownloadFuture!.then((_) {});
+    }
+
+    // Deduplicate rapid double-taps on "检查更新".
+    if (_activeManualCheckFuture != null) {
+      return _activeManualCheckFuture!;
+    }
+
+    final future = _runManualCheck();
+    _activeManualCheckFuture = future;
+    return future.whenComplete(() {
+      if (identical(_activeManualCheckFuture, future)) {
+        _activeManualCheckFuture = null;
+      }
+    });
+  }
+
+  Future<void> _runManualCheck() async {
+    final buildInfo = await _getBuildInfo();
     if (_disposed) return;
 
-    // Single-flight promotion: if a silent download is already running, promote
-    // it to manual mode seamlessly without duplicating the HTTP stream!
+    await _cleanupInstalledOrObsoleteFiles(buildInfo.versionCode);
+
+    // Re-check in case a silent download started while awaiting buildInfo.
     if (_activeDownloadFuture != null) {
       _activeMode = AppUpdateMode.manual;
       _emit(
@@ -274,11 +337,6 @@ class AppUpdateService {
       await _activeDownloadFuture;
       return;
     }
-
-    final buildInfo = await _getBuildInfo();
-    if (_disposed) return;
-
-    await _cleanupInstalledOrObsoleteFiles(buildInfo.versionCode);
 
     _emit(
       state.value.copyWith(
@@ -313,9 +371,11 @@ class AppUpdateService {
     }
 
     db.setSetting(_kSettingManifestCache, jsonEncode(manifest.toJson()));
-    await _cleanupFilesOtherThan(manifest.versionCode);
+    if (_activeDownloadFuture == null) {
+      await _cleanupFilesOtherThan(manifest.versionCode);
+    }
 
-    // If silent download already verified the APK, install directly without re-downloading or prompting.
+    // If silent download already verified the APK, install directly without prompting.
     final apkFile = apkFileFor(manifest);
     if (apkFile.existsSync() &&
         await _verifyFileIntegrity(
@@ -344,6 +404,7 @@ class AppUpdateService {
   }
 
   Future<void> cancelDownload() async {
+    _userCancelled = true;
     final token = _activeCancelToken;
     if (token != null && !token.isCancelled) {
       token.cancel('user_cancelled');
@@ -375,6 +436,11 @@ class AppUpdateService {
       return false;
     }
 
+    // Suppress redundant silent prompt for this session once user explicitly triggers install.
+    _promptedVersionCodeThisSession = manifest.versionCode;
+    _pendingSilentPromptManifest = null;
+    _pendingSilentPromptApkPath = null;
+
     final canInstall = await installer.canRequestPackageInstalls();
     if (_disposed) return false;
     if (!canInstall) {
@@ -388,7 +454,11 @@ class AppUpdateService {
         ),
       );
       if (onInstallPermissionRequired != null) {
-        await onInstallPermissionRequired!(manifest);
+        final proceeded = await onInstallPermissionRequired!(manifest);
+        if (!proceeded) {
+          _pendingPermissionManifest = null;
+          _pendingPermissionApkPath = null;
+        }
       } else {
         await installer.openInstallPermissionSettings();
       }
@@ -399,8 +469,6 @@ class AppUpdateService {
     _pendingPermissionApkPath = null;
     _pendingManualInstallManifest = null;
     _pendingManualInstallApkPath = null;
-    _pendingSilentPromptManifest = null;
-    _pendingSilentPromptApkPath = null;
 
     _emit(
       state.value.copyWith(
@@ -425,7 +493,6 @@ class AppUpdateService {
       return false;
     }
 
-    // Return to readyToInstall so user can tap install again if they dismiss Android's installer sheet.
     _emit(
       state.value.copyWith(
         stage: AppUpdateStage.readyToInstall,
@@ -465,6 +532,8 @@ class AppUpdateService {
         await triggerInstall(fromManual: true);
         return;
       }
+      // User returned without enabling permission; keep ready state cleanly without spawning a silent prompt.
+      return;
     }
 
     // 2. If a manual download finished while backgrounded, install directly now.
@@ -497,13 +566,11 @@ class AppUpdateService {
       return;
     }
 
-    // 4. Otherwise trigger normal throttled silent check / resume unfinished .part.
+    // 4. Otherwise run throttled silent check / resume unfinished actionable .part.
     await runSilentCheckIfNeeded();
   }
 
   Future<AppUpdateManifest?> _fetchManifest({required bool silent}) async {
-    if (_checkingManifest && silent) return null;
-    _checkingManifest = true;
     try {
       final res = await _dio.get<dynamic>(
         manifestUrl,
@@ -541,6 +608,20 @@ class AppUpdateService {
         return null;
       }
       return manifest;
+    } on FormatException catch (e) {
+      onLog?.call('warn', '[update] malformed manifest JSON: $e');
+      if (!silent) {
+        _emit(
+          state.value.copyWith(
+            stage: AppUpdateStage.error,
+            mode: AppUpdateMode.manual,
+            errorKind: AppUpdateErrorKind.manifestInvalid,
+            errorMessage: '更新清单格式异常，请稍后重试',
+            clearStatusMessage: true,
+          ),
+        );
+      }
+      return null;
     } catch (e) {
       onLog?.call('warn', '[update] fetch manifest failed: $e');
       if (!silent) {
@@ -555,8 +636,6 @@ class AppUpdateService {
         );
       }
       return null;
-    } finally {
-      _checkingManifest = false;
     }
   }
 
@@ -574,19 +653,38 @@ class AppUpdateService {
     }
 
     _activeMode = mode;
+    _userCancelled = false;
     final future = _runDownloadLoop(manifest);
     _activeDownloadFuture = future;
+    _DownloadCompletion? completion;
     try {
-      await future;
+      completion = await future;
     } finally {
+      // Release download slot BEFORE showing UI or invoking installer so a concurrent
+      // manual check during an open silent confirmation dialog is never blocked!
       if (identical(_activeDownloadFuture, future)) {
         _activeDownloadFuture = null;
         _activeCancelToken = null;
       }
     }
+
+    if (completion == null || _disposed) return;
+
+    if (completion.mode == AppUpdateMode.manual) {
+      if (_isForeground) {
+        await triggerInstall(fromManual: true);
+      } else {
+        _pendingManualInstallManifest = completion.manifest;
+        _pendingManualInstallApkPath = completion.apkPath;
+      }
+    } else {
+      await _promptSilentIfForeground(completion.manifest, completion.apkPath);
+    }
   }
 
-  Future<void> _runDownloadLoop(AppUpdateManifest manifest) async {
+  Future<_DownloadCompletion?> _runDownloadLoop(
+    AppUpdateManifest manifest,
+  ) async {
     if (!updatesDir.existsSync()) {
       updatesDir.createSync(recursive: true);
     }
@@ -597,7 +695,7 @@ class AppUpdateService {
       expectedSize + _kMinFreeSpaceMarginBytes,
     );
     final freeBytes = await installer.getFreeDiskBytes(updatesDir.path);
-    if (_disposed) return;
+    if (_disposed) return null;
     if (freeBytes != null && freeBytes < requiredFreeBytes) {
       onLog?.call(
         'warn',
@@ -623,7 +721,7 @@ class AppUpdateService {
           ),
         );
       }
-      return;
+      return null;
     }
 
     final apkFile = apkFileFor(manifest);
@@ -633,12 +731,11 @@ class AppUpdateService {
     var shaRetries = 0;
     var rangeResets = 0;
 
-    while (!_disposed) {
+    while (!_disposed && !_userCancelled) {
       final cancelToken = CancelToken();
       _activeCancelToken = cancelToken;
 
       try {
-        // Ensure .part is never larger than expectedSize before requesting Range.
         var existingBytes = 0;
         if (partFile.existsSync()) {
           existingBytes = partFile.lengthSync();
@@ -656,6 +753,7 @@ class AppUpdateService {
             downloadedBytes: existingBytes,
             totalBytes: expectedSize,
             retryAttempt: shaRetries,
+            clearReadyApkPath: true,
             statusMessage: shaRetries > 0
                 ? '校验未通过，正在重新下载（第 $shaRetries 次）…'
                 : '正在下载 v${manifest.versionName}…',
@@ -671,36 +769,55 @@ class AppUpdateService {
             resumeOffset: existingBytes,
             cancelToken: cancelToken,
           );
-          if (_disposed) return;
+          if (_disposed) return null;
 
+          if (outcome == _StreamAttemptOutcome.cancelled || _userCancelled) {
+            _emitPausedOnCancel(manifest, partFile);
+            return null;
+          }
+          if (outcome == _StreamAttemptOutcome.oversizedBody) {
+            _safeDelete(partFile);
+            if (_activeMode == AppUpdateMode.manual) {
+              _emit(
+                state.value.copyWith(
+                  stage: AppUpdateStage.error,
+                  mode: AppUpdateMode.manual,
+                  manifest: manifest,
+                  downloadedBytes: 0,
+                  totalBytes: expectedSize,
+                  errorKind: AppUpdateErrorKind.checksumMismatch,
+                  errorMessage: '安装包体积与清单不一致，请重试或用浏览器下载',
+                  clearStatusMessage: true,
+                ),
+              );
+            } else {
+              _emit(
+                state.value.copyWith(
+                  stage: AppUpdateStage.idle,
+                  mode: AppUpdateMode.silent,
+                  downloadedBytes: 0,
+                  clearStatusMessage: true,
+                ),
+              );
+            }
+            return null;
+          }
           if (outcome == _StreamAttemptOutcome.rangeResetNeeded) {
             _safeDelete(partFile);
             rangeResets += 1;
             if (rangeResets <= 2) {
               continue;
             }
-            throw const HttpException('Repeated HTTP 416 / invalid Content-Range');
-          }
-          if (outcome == _StreamAttemptOutcome.cancelled) {
-            // Preserve .part so next retry resumes cleanly!
-            final keptBytes = partFile.existsSync() ? partFile.lengthSync() : 0;
-            _emit(
-              state.value.copyWith(
-                stage: AppUpdateStage.available,
-                mode: _activeMode,
-                manifest: manifest,
-                downloadedBytes: keptBytes,
-                totalBytes: expectedSize,
-                statusMessage: '已暂停下载，可随时断点续传',
-                clearErrorKind: true,
-                clearErrorMessage: true,
-              ),
-            );
-            return;
+            _handleTerminalNetworkFailure(manifest, partFile);
+            return null;
           }
         }
 
-        // Verify exact size + streaming SHA-256
+        if (_userCancelled || _disposed) {
+          _emitPausedOnCancel(manifest, partFile);
+          return null;
+        }
+
         _emit(
           state.value.copyWith(
             stage: AppUpdateStage.verifying,
@@ -719,7 +836,11 @@ class AppUpdateService {
           expectedSize,
           manifest.apk.sha256,
         );
-        if (_disposed) return;
+        if (_disposed) return null;
+        if (_userCancelled) {
+          _emitPausedOnCancel(manifest, partFile);
+          return null;
+        }
 
         if (!valid) {
           onLog?.call(
@@ -737,12 +858,18 @@ class AppUpdateService {
                 downloadedBytes: 0,
                 totalBytes: expectedSize,
                 retryAttempt: shaRetries,
+                clearReadyApkPath: true,
                 statusMessage: '校验未通过，正在重新下载（第 $shaRetries 次）…',
                 clearErrorKind: true,
                 clearErrorMessage: true,
               ),
             );
-            await Future<void>.delayed(shaMismatchBackoff);
+            final okToContinue =
+                await _sleepCancellable(shaMismatchBackoff, cancelToken);
+            if (!okToContinue || _userCancelled || _disposed) {
+              _emitPausedOnCancel(manifest, partFile);
+              return null;
+            }
             continue;
           }
 
@@ -754,6 +881,7 @@ class AppUpdateService {
                 manifest: manifest,
                 downloadedBytes: 0,
                 totalBytes: expectedSize,
+                clearReadyApkPath: true,
                 errorKind: AppUpdateErrorKind.checksumMismatch,
                 errorMessage: '安装包完整性校验未通过，请重试或用浏览器下载',
                 clearStatusMessage: true,
@@ -765,13 +893,14 @@ class AppUpdateService {
                 stage: AppUpdateStage.idle,
                 mode: AppUpdateMode.silent,
                 downloadedBytes: 0,
+                clearReadyApkPath: true,
                 clearStatusMessage: true,
                 clearErrorKind: true,
                 clearErrorMessage: true,
               ),
             );
           }
-          return;
+          return null;
         }
 
         // Validated! Atomically promote .part -> .apk
@@ -796,73 +925,91 @@ class AppUpdateService {
           ),
         );
 
-        if (finalMode == AppUpdateMode.manual) {
-          if (_isForeground) {
-            await triggerInstall(fromManual: true);
-          } else {
-            _pendingManualInstallManifest = manifest;
-            _pendingManualInstallApkPath = apkFile.path;
-          }
-        } else {
-          await _promptSilentIfForeground(manifest, apkFile.path);
-        }
-        return;
+        return _DownloadCompletion(
+          manifest: manifest,
+          apkPath: apkFile.path,
+          mode: finalMode,
+        );
       } on DioException catch (e) {
-        if (CancelToken.isCancel(e)) {
-          final keptBytes = partFile.existsSync() ? partFile.lengthSync() : 0;
-          _emit(
-            state.value.copyWith(
-              stage: AppUpdateStage.available,
-              mode: _activeMode,
-              manifest: manifest,
-              downloadedBytes: keptBytes,
-              totalBytes: expectedSize,
-              statusMessage: '已暂停下载，可随时断点续传',
-              clearErrorKind: true,
-              clearErrorMessage: true,
-            ),
-          );
-          return;
+        if (CancelToken.isCancel(e) || _userCancelled) {
+          _emitPausedOnCancel(manifest, partFile);
+          return null;
         }
         onLog?.call('warn', '[update] download network error: $e');
         if (networkRetries < maxNetworkRetries) {
           final delay = retryBackoffs[
               math.min(networkRetries, retryBackoffs.length - 1)];
           networkRetries += 1;
-          await Future<void>.delayed(delay);
+          final okToContinue = await _sleepCancellable(delay, cancelToken);
+          if (!okToContinue || _userCancelled || _disposed) {
+            _emitPausedOnCancel(manifest, partFile);
+            return null;
+          }
           continue;
         }
         _handleTerminalNetworkFailure(manifest, partFile);
-        return;
+        return null;
       } catch (e) {
-        if (cancelToken.isCancelled) {
-          final keptBytes = partFile.existsSync() ? partFile.lengthSync() : 0;
-          _emit(
-            state.value.copyWith(
-              stage: AppUpdateStage.available,
-              mode: _activeMode,
-              manifest: manifest,
-              downloadedBytes: keptBytes,
-              totalBytes: expectedSize,
-              statusMessage: '已暂停下载，可随时断点续传',
-              clearErrorKind: true,
-              clearErrorMessage: true,
-            ),
-          );
-          return;
+        if (cancelToken.isCancelled || _userCancelled) {
+          _emitPausedOnCancel(manifest, partFile);
+          return null;
         }
         onLog?.call('warn', '[update] download stream error: $e');
         if (networkRetries < maxNetworkRetries) {
           final delay = retryBackoffs[
               math.min(networkRetries, retryBackoffs.length - 1)];
           networkRetries += 1;
-          await Future<void>.delayed(delay);
+          final okToContinue = await _sleepCancellable(delay, cancelToken);
+          if (!okToContinue || _userCancelled || _disposed) {
+            _emitPausedOnCancel(manifest, partFile);
+            return null;
+          }
           continue;
         }
         _handleTerminalNetworkFailure(manifest, partFile);
-        return;
+        return null;
       }
     }
+
+    if (_userCancelled && !_disposed) {
+      _emitPausedOnCancel(manifest, partFile);
+    }
+    return null;
+  }
+
+  Future<bool> _sleepCancellable(
+    Duration duration,
+    CancelToken cancelToken,
+  ) async {
+    if (_disposed || _userCancelled || cancelToken.isCancelled) return false;
+    if (duration <= Duration.zero) return true;
+    final completer = Completer<bool>();
+    final timer = Timer(duration, () {
+      if (!completer.isCompleted) completer.complete(true);
+    });
+    unawaited(
+      cancelToken.whenCancel.then((_) {
+        timer.cancel();
+        if (!completer.isCompleted) completer.complete(false);
+      }),
+    );
+    return completer.future;
+  }
+
+  void _emitPausedOnCancel(AppUpdateManifest manifest, File partFile) {
+    final keptBytes = partFile.existsSync() ? partFile.lengthSync() : 0;
+    _emit(
+      state.value.copyWith(
+        stage: AppUpdateStage.available,
+        mode: _activeMode,
+        manifest: manifest,
+        downloadedBytes: keptBytes,
+        totalBytes: manifest.apk.sizeBytes,
+        statusMessage: '已暂停下载，可随时断点续传',
+        clearErrorKind: true,
+        clearErrorMessage: true,
+      ),
+    );
   }
 
   Future<_StreamAttemptOutcome> _streamDownloadAttempt({
@@ -888,8 +1035,18 @@ class AppUpdateService {
       ),
     );
 
+    final body = response.data;
     final statusCode = response.statusCode ?? 0;
+
+    Future<void> discardBody() async {
+      if (body == null) return;
+      try {
+        await body.stream.listen((_) {}).cancel();
+      } catch (_) {}
+    }
+
     if (statusCode == 416) {
+      await discardBody();
       return _StreamAttemptOutcome.rangeResetNeeded;
     }
 
@@ -899,10 +1056,16 @@ class AppUpdateService {
     if (statusCode == 206 && resumeOffset > 0) {
       final contentRange =
           response.headers.value(HttpHeaders.contentRangeHeader) ?? '';
-      if (contentRange.startsWith('bytes $resumeOffset-')) {
+      final expectedStart = 'bytes $resumeOffset-';
+      final slashIdx = contentRange.lastIndexOf('/');
+      final rangeTotal =
+          slashIdx > 0 ? int.tryParse(contentRange.substring(slashIdx + 1)) : null;
+      final totalOk = rangeTotal == null || rangeTotal == manifest.apk.sizeBytes;
+      if (contentRange.startsWith(expectedStart) && totalOk) {
         appendMode = true;
         writtenBytes = resumeOffset;
       } else {
+        await discardBody();
         return _StreamAttemptOutcome.rangeResetNeeded;
       }
     } else {
@@ -910,26 +1073,31 @@ class AppUpdateService {
       writtenBytes = 0;
     }
 
-    final body = response.data;
     if (body == null) {
       throw const HttpException('Empty response stream');
     }
 
-    final raf = partFile.openSync(
+    final raf = await partFile.open(
       mode: appendMode ? FileMode.append : FileMode.write,
     );
     var lastEmitBytes = writtenBytes;
     var lastFlushBytes = writtenBytes;
+    var outcome = _StreamAttemptOutcome.completed;
     try {
       await for (final chunk in body.stream) {
-        if (cancelToken.isCancelled || _disposed) {
-          return _StreamAttemptOutcome.cancelled;
+        if (cancelToken.isCancelled || _userCancelled || _disposed) {
+          outcome = _StreamAttemptOutcome.cancelled;
+          break;
         }
         if (chunk.isEmpty) continue;
-        raf.writeFromSync(chunk);
+        if (writtenBytes + chunk.length > manifest.apk.sizeBytes) {
+          outcome = _StreamAttemptOutcome.oversizedBody;
+          break;
+        }
+        await raf.writeFrom(chunk);
         writtenBytes += chunk.length;
-        if (writtenBytes - lastFlushBytes >= 256 * 1024) {
-          raf.flushSync();
+        if (writtenBytes - lastFlushBytes >= 1024 * 1024) {
+          await raf.flush();
           lastFlushBytes = writtenBytes;
         }
         if (writtenBytes - lastEmitBytes >= 64 * 1024 ||
@@ -946,14 +1114,19 @@ class AppUpdateService {
           );
         }
       }
-      raf.flushSync();
+      if (outcome == _StreamAttemptOutcome.completed) {
+        await raf.flush();
+      }
     } finally {
       try {
-        raf.closeSync();
+        await raf.close();
       } catch (_) {}
     }
 
-    if (cancelToken.isCancelled) {
+    if (outcome != _StreamAttemptOutcome.completed) {
+      return outcome;
+    }
+    if (cancelToken.isCancelled || _userCancelled) {
       return _StreamAttemptOutcome.cancelled;
     }
     if (writtenBytes < manifest.apk.sizeBytes) {
@@ -983,7 +1156,6 @@ class AppUpdateService {
         ),
       );
     } else {
-      // Silent failure: keep .part on disk for next launch/resume, never disturb user.
       _emit(
         state.value.copyWith(
           stage: AppUpdateStage.available,
@@ -1053,13 +1225,17 @@ class AppUpdateService {
     }
   }
 
-  bool _hasAnyPartFileNewerThan(int currentVersionCode) {
+  bool _hasActionablePartNewerThan(int currentVersionCode, int? skippedCode) {
     if (!updatesDir.existsSync()) return false;
     try {
       for (final entity in updatesDir.listSync()) {
         if (entity is! File || !entity.path.endsWith('.apk.part')) continue;
         final code = _extractVersionCode(p.basename(entity.path));
-        if (code != null && code > currentVersionCode) return true;
+        if (code != null &&
+            code > currentVersionCode &&
+            (skippedCode == null || code != skippedCode)) {
+          return true;
+        }
       }
     } catch (_) {}
     return false;
@@ -1115,6 +1291,7 @@ class AppUpdateService {
 
   void dispose() {
     _disposed = true;
+    _userCancelled = true;
     final token = _activeCancelToken;
     if (token != null && !token.isCancelled) {
       token.cancel('disposed');
@@ -1124,8 +1301,21 @@ class AppUpdateService {
   }
 }
 
+class _DownloadCompletion {
+  const _DownloadCompletion({
+    required this.manifest,
+    required this.apkPath,
+    required this.mode,
+  });
+
+  final AppUpdateManifest manifest;
+  final String apkPath;
+  final AppUpdateMode mode;
+}
+
 enum _StreamAttemptOutcome {
   completed,
   cancelled,
   rangeResetNeeded,
+  oversizedBody,
 }

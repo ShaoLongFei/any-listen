@@ -127,15 +127,15 @@ class _AnyListenMobileAppState extends ConsumerState<AnyListenMobileApp>
       }
     };
     appUpdate.onInstallPermissionRequired = (_) async {
-      if (_installPermissionDialogOpen) return;
+      if (_installPermissionDialogOpen) return false;
       final navCtx = rootNavigatorKey.currentContext;
       if (navCtx == null || !navCtx.mounted) {
         await appUpdate.installer.openInstallPermissionSettings();
-        return;
+        return true;
       }
       _installPermissionDialogOpen = true;
       try {
-        await showInstallPermissionGuideDialog(
+        return await showInstallPermissionGuideDialog(
           navCtx,
           onOpenSettings: () =>
               unawaited(appUpdate.installer.openInstallPermissionSettings()),

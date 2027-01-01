@@ -548,6 +548,7 @@ void main() {
     svc.onInstallPermissionRequired = (_) async {
       permPromptCount += 1;
       await installer.openInstallPermissionSettings();
+      return true;
     };
 
     await svc.checkAndDownloadManually();
@@ -643,6 +644,169 @@ void main() {
     expect(attempts, 2);
     expect(prompted, [140]);
     expect(svc.state.value.stage, AppUpdateStage.readyToInstall);
+    svc.dispose();
+  });
+
+  test('14. [Review #1] cancelDownload aborts immediately during retry backoff without starting another attempt', () async {
+    final apk = _makePayload(8 * 1024);
+    final manifest = manifestMap(apkBytes: apk);
+    var apkAttempts = 0;
+    final firstAttemptFailed = Completer<void>();
+
+    handler = (req) async {
+      if (req.uri.path.endsWith('/latest.json')) {
+        req.response.headers.contentType = ContentType.json;
+        req.response.write(jsonEncode(manifest));
+        await req.response.close();
+        return;
+      }
+      apkAttempts += 1;
+      req.response.statusCode = 500;
+      await req.response.close();
+      if (!firstAttemptFailed.isCompleted) firstAttemptFailed.complete();
+    };
+
+    final svc = AppUpdateService(
+      db: db,
+      updatesDir: updatesDir,
+      installer: installer,
+      getBuildInfo: () async => _buildInfo(130),
+      getTransport: () => NetworkTransport.wifi,
+      manifestUrl: '${baseUrl()}/latest.json',
+      allowedHost: '127.0.0.1',
+      allowedPathPrefix: '/koda-releases/',
+      allowHttpForTesting: true,
+      retryBackoffs: const [Duration(seconds: 10), Duration(seconds: 10)],
+      shaMismatchBackoff: const Duration(seconds: 10),
+    );
+
+    final sw = Stopwatch()..start();
+    final runFuture = svc.checkAndDownloadManually();
+    await firstAttemptFailed.future;
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    await svc.cancelDownload();
+    await runFuture;
+    sw.stop();
+
+    expect(sw.elapsedMilliseconds, lessThan(2000));
+    expect(apkAttempts, 1);
+    expect(svc.state.value.stage, AppUpdateStage.available);
+    svc.dispose();
+  });
+
+  test('15. [Review #2 & #3] onAppResumed does not re-prompt or re-fetch after manual install or session defer', () async {
+    final apk = _makePayload(8 * 1024);
+    final manifest = manifestMap(apkBytes: apk);
+    var manifestFetches = 0;
+
+    handler = (req) async {
+      if (req.uri.path.endsWith('/latest.json')) {
+        manifestFetches += 1;
+        req.response.headers.contentType = ContentType.json;
+        req.response.write(jsonEncode(manifest));
+        await req.response.close();
+        return;
+      }
+      await serveBytesWithRange(req, apk);
+    };
+
+    var silentPrompts = 0;
+    final svc = createService();
+    svc.onSilentReadyToPrompt = (_, _) async => silentPrompts += 1;
+
+    // User triggers manual install, then cancels Android system installer and returns to app
+    await svc.checkAndDownloadManually();
+    expect(installer.installedApkPaths.length, 1);
+    expect(manifestFetches, 1);
+
+    await svc.onAppResumed();
+    expect(silentPrompts, 0);
+    expect(manifestFetches, 1); // Throttled, did not re-fetch or re-hash!
+    svc.dispose();
+  });
+
+  test('16. [Review #2] cancelling install permission guide clears pending install on future resume', () async {
+    final apk = _makePayload(6 * 1024);
+    final manifest = manifestMap(apkBytes: apk);
+    handler = (req) async {
+      if (req.uri.path.endsWith('/latest.json')) {
+        req.response.headers.contentType = ContentType.json;
+        req.response.write(jsonEncode(manifest));
+        await req.response.close();
+        return;
+      }
+      await serveBytesWithRange(req, apk);
+    };
+
+    installer.canInstall = false;
+    final svc = createService();
+    svc.onInstallPermissionRequired = (_) async => false; // User tapped Cancel!
+
+    await svc.checkAndDownloadManually();
+    expect(installer.installedApkPaths, isEmpty);
+
+    // Later user grants permission externally and returns to Koda -> should NOT auto-install
+    installer.canInstall = true;
+    await svc.onAppResumed();
+    expect(installer.installedApkPaths, isEmpty);
+    svc.dispose();
+  });
+
+  test('17. [Review #4] manual check during open silent confirmation dialog installs directly', () async {
+    final apk = _makePayload(6 * 1024);
+    final manifest = manifestMap(apkBytes: apk);
+    handler = (req) async {
+      if (req.uri.path.endsWith('/latest.json')) {
+        req.response.headers.contentType = ContentType.json;
+        req.response.write(jsonEncode(manifest));
+        await req.response.close();
+        return;
+      }
+      await serveBytesWithRange(req, apk);
+    };
+
+    final dialogOpen = Completer<void>();
+    final closeDialog = Completer<void>();
+    final svc = createService();
+    svc.onSilentReadyToPrompt = (_, _) async {
+      dialogOpen.complete();
+      await closeDialog.future;
+    };
+
+    final silentRun = svc.runSilentCheckIfNeeded();
+    await dialogOpen.future;
+
+    // While silent confirmation dialog is open, manual check should NOT be blocked by _activeDownloadFuture
+    await svc.checkAndDownloadManually();
+    expect(installer.installedApkPaths.length, 1);
+
+    closeDialog.complete();
+    await silentRun;
+    svc.dispose();
+  });
+
+  test('18. [Review #5] oversized response body aborts immediately instead of writing unbounded bytes', () async {
+    final apk = _makePayload(4 * 1024);
+    final oversized = _makePayload(256 * 1024);
+    final manifest = manifestMap(apkBytes: apk);
+
+    handler = (req) async {
+      if (req.uri.path.endsWith('/latest.json')) {
+        req.response.headers.contentType = ContentType.json;
+        req.response.write(jsonEncode(manifest));
+        await req.response.close();
+        return;
+      }
+      req.response.statusCode = 200;
+      req.response.add(oversized);
+      await req.response.close();
+    };
+
+    final svc = createService();
+    await svc.checkAndDownloadManually();
+    expect(svc.state.value.stage, AppUpdateStage.error);
+    final partFile = File(p.join(updatesDir.path, 'koda-v1.4.0-b140-arm64.apk.part'));
+    expect(partFile.existsSync(), isFalse);
     svc.dispose();
   });
 }
