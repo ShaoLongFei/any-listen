@@ -5,8 +5,11 @@ import path from 'node:path'
 let atomicSeq = 0
 const writeQueues = new Map<string, Promise<void>>()
 
-export interface WriteJsonAtomicOptions {
+export interface WriteFileAtomicOptions {
   mode?: number
+}
+
+export interface WriteJsonAtomicOptions extends WriteFileAtomicOptions {
   space?: string | number
 }
 
@@ -55,15 +58,14 @@ export const writeJsonAtomic = async (
 }
 
 /**
- * Crash-safe synchronous JSON writer: ensures parent directory exists, writes to a unique temp file
+ * Crash-safe synchronous file writer: ensures parent directory exists, writes to a unique temp file
  * with fsyncSync, and atomically renames into place.
  */
-export const writeJsonAtomicSync = (
+export const writeFileAtomicSync = (
   filePath: string,
-  data: unknown,
-  options: WriteJsonAtomicOptions = {}
+  data: string | Buffer | Uint8Array,
+  options: WriteFileAtomicOptions = {}
 ): void => {
-  const payload = JSON.stringify(data, null, options.space)
   const mode = options.mode ?? 0o600
   const resolved = path.resolve(filePath)
   fs.mkdirSync(path.dirname(resolved), { recursive: true })
@@ -71,7 +73,11 @@ export const writeJsonAtomicSync = (
   let fd: number | null = null
   try {
     fd = fs.openSync(tmpPath, 'w', mode)
-    fs.writeFileSync(fd, payload, 'utf8')
+    if (typeof data === 'string') {
+      fs.writeFileSync(fd, data, 'utf8')
+    } else {
+      fs.writeFileSync(fd, data)
+    }
     fs.fsyncSync(fd)
     fs.closeSync(fd)
     fd = null
@@ -87,4 +93,17 @@ export const writeJsonAtomicSync = (
     } catch {}
     throw err
   }
+}
+
+/**
+ * Crash-safe synchronous JSON writer: serializes JSON and delegates atomic write + fsync + rename
+ * to writeFileAtomicSync.
+ */
+export const writeJsonAtomicSync = (
+  filePath: string,
+  data: unknown,
+  options: WriteJsonAtomicOptions = {}
+): void => {
+  const payload = JSON.stringify(data, null, options.space)
+  writeFileAtomicSync(filePath, payload, { mode: options.mode })
 }

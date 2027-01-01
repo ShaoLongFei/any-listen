@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url'
 import { gunzip, gzip } from 'node:zlib'
 
 import { isUrl } from '@koda/common/common'
-import { CONFIG_FILE_EXT, NATIVE_VERSION } from '@koda/common/constants'
+import { NATIVE_VERSION } from '@koda/common/constants'
 
 // 重命名 process 防止 vite 转换
 export const nodeProcess = process
@@ -155,29 +155,6 @@ export const gunzipData = async (buf: Buffer): Promise<string> => {
       resolve(result.toString())
     })
   })
-}
-
-/**
- * 保存配置文件
- * @param path 保存路径
- * @param data 数据
- */
-export const saveAnyListenConfigFile = async (path: string, data: unknown) => {
-  if (!path.endsWith(CONFIG_FILE_EXT)) path += CONFIG_FILE_EXT
-  await fs.promises.writeFile(path, await gzipData(JSON.stringify(data)))
-}
-
-/**
- * 读取配置文件
- * @param path 文件路径
- * @returns 数据
- */
-export const readAnyListenConfigFile = async <T>(path: string): Promise<T> => {
-  let isJSON = path.endsWith('.json')
-  let data: string | Buffer = await fs.promises.readFile(path, isJSON ? 'utf8' : 'binary')
-  if (!data) return data as T
-  if (!isJSON) data = await gunzipData(Buffer.from(data, 'binary'))
-  return JSON.parse(data) as T
 }
 
 export const saveStrToFile = async (path: string, str: string | Buffer): Promise<void> => {

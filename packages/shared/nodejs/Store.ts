@@ -2,20 +2,20 @@ import SafeFS from './SafeFS'
 
 export default class Store {
   private store: Record<string, unknown>
-  private readonly safaFS: SafeFS
+  private readonly safeFS: SafeFS
 
   private writeFile() {
-    this.safaFS.writeFile(this.store)
+    this.safeFS.writeFile(this.store)
   }
 
-  private readStore() {
-    const data = this.safaFS.readFile()
-    return data ? (JSON.parse(data.toString()) as Record<string, unknown>) : {}
+  private readStore(): unknown {
+    const data = this.safeFS.readFile()
+    return data ? (JSON.parse(data.toString()) as unknown) : {}
   }
   constructor(filePath: string, clearInvalidConfig = false, batch = false) {
-    this.safaFS = new SafeFS(filePath, batch)
+    this.safeFS = new SafeFS(filePath, batch)
 
-    let store: Record<string, unknown>
+    let store: unknown
     if (clearInvalidConfig) {
       try {
         store = this.readStore()
@@ -29,7 +29,7 @@ export default class Store {
       if (clearInvalidConfig) store = {}
       else throw new Error(`parse data error: ${String(store)}`)
     }
-    this.store = store
+    this.store = store as Record<string, unknown>
   }
 
   get<V>(key: string): V | null {
