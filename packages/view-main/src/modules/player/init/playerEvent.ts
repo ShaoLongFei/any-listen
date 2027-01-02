@@ -9,6 +9,7 @@ import {
   onLoadstart,
   onPause,
   onPlaying,
+  onSeeked,
   onWaiting,
 } from '@/plugins/player'
 import { createUnsubscriptionSet } from '@/shared'
@@ -81,6 +82,11 @@ export const initPlayerEvent = () => {
           markTrace('waiting')
           playerEvent.pause()
           playerEvent.playerWaiting()
+        })
+      )
+      unregistered.add(
+        onSeeked(() => {
+          playerEvent.playerSeeked()
         })
       )
     })

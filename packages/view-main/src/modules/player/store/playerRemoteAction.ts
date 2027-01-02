@@ -8,7 +8,6 @@ import { lyricEvent } from '@/modules/lyric/store/event'
 import { emitLyricWindowSnapshot } from '@/modules/lyric/windowSnapshot'
 import { updateListMusic } from '@/modules/musicLibrary/store/actions'
 import { settingState } from '@/modules/setting/store/state'
-import { onSeeked } from '@/plugins/player'
 import { buildCacheKey, createClientResourceCache } from '@/shared/cache/clientResourceCache'
 import { getMusicPic as getMusicPicFromRemote, getMusicUrl as getMusicUrlFromRemote } from '@/shared/ipc/music'
 import { sendPlayerEvent as sendRemotePlayerEvent, sendPlayHistoryListAction } from '@/shared/ipc/player'
@@ -299,7 +298,7 @@ export const registerLocalPlayerAction = () => {
     })
   )
   unregistereds.add(
-    onSeeked(() => {
+    playerEvent.on('playerSeeked', () => {
       emitLyricWindowSnapshot()
     })
   )

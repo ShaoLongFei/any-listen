@@ -9,6 +9,7 @@ export const tsxBin = path.join(rootDir, 'packages/shared/scripts/node_modules/.
 export const tsxTests = [
   'packages/desktop/src/app/userDataMigration.test.ts',
   'packages/desktop/src/shared/ipc/main.test.ts',
+  'packages/web-server/build-config/vite.config.web.test.ts',
   'packages/web-server/src/app/shared/store.test.ts',
   'packages/web-server/src/middleware/security.test.ts',
   'packages/web-server/src/middleware/shared/stream-file.test.ts',
@@ -56,6 +57,7 @@ export const tsxTests = [
   'packages/view-main/src/modules/player/store/playlistLoader.test.ts',
   'packages/view-main/src/modules/player/store/queueNavigation.test.mjs',
   'packages/view-main/src/modules/player/store/successors.test.mjs',
+  'packages/view-main/src/modules/player/init/playerSeekedEvent.test.ts',
   'packages/view-main/src/modules/player/playerState.test.ts',
   'packages/view-main/src/modules/setting/settingCommit.test.ts',
   'packages/view-main/src/stores/entities.test.ts',

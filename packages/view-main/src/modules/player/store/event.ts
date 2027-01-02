@@ -204,6 +204,10 @@ class Event extends _Event {
     this.emitEvent('playerWaiting')
   }
 
+  playerSeeked() {
+    this.emitEvent('playerSeeked')
+  }
+
   activePlayProgressTransition() {
     this.emitEvent('activePlayProgressTransition')
   }
