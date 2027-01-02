@@ -36,6 +36,8 @@ export interface PlaybackFsmState {
   enginePlaying: boolean
   mediaLoadTimedOutTrackId: string | null
   errorRefreshCount: number
+  consecutiveErrorCount: number
+  errorVisitedTrackIds: readonly string[]
 }
 
 export type PlaybackFsmEvent =
@@ -46,6 +48,7 @@ export type PlaybackFsmEvent =
       prewarmedUrl?: string | null
       autoSkipOnError?: boolean
       isRefresh?: boolean
+      fromErrorSkip?: boolean
     }
   | {
       type: 'RESOLVE_REQUEST'
@@ -96,7 +99,7 @@ export type PlaybackFsmEffect =
   | { type: 'MARK_TRACE'; name: 'url' | 'resolve-error'; traceId: string }
   | { type: 'EMIT_PLAYER_ERROR' }
   | { type: 'EMIT_PLAYER_STOP' }
-  | { type: 'SKIP_NEXT'; auto: boolean }
+  | { type: 'SKIP_NEXT'; auto: boolean; reason?: 'ended' | 'error' }
   | { type: 'START_TIMER'; key: PlaybackTimerKey; ms: number }
   | { type: 'CANCEL_TIMER'; key: PlaybackTimerKey }
   | { type: 'CANCEL_ALL_TIMERS' }
@@ -108,9 +111,11 @@ export interface PlaybackFsmTransition {
 
 export interface PlaybackFsmOptions {
   maxErrorRefreshes?: number
+  maxConsecutiveErrors?: number
 }
 
 const DEFAULT_MAX_ERROR_REFRESHES = 2
+const DEFAULT_MAX_CONSECUTIVE_ERRORS = 5
 const TIMEOUT_ERROR_RE = /timeout|deadline/i
 
 export function createInitialPlaybackFsmState(): PlaybackFsmState {
@@ -125,6 +130,28 @@ export function createInitialPlaybackFsmState(): PlaybackFsmState {
     enginePlaying: false,
     mediaLoadTimedOutTrackId: null,
     errorRefreshCount: 0,
+    consecutiveErrorCount: 0,
+    errorVisitedTrackIds: [],
+  }
+}
+
+function recordErrorFailure(
+  state: PlaybackFsmState,
+  maxConsecutiveErrors: number
+): {
+  canSkip: boolean
+  consecutiveErrorCount: number
+  errorVisitedTrackIds: readonly string[]
+} {
+  const consecutiveErrorCount = state.consecutiveErrorCount + 1
+  const errorVisitedTrackIds =
+    state.trackId && !state.errorVisitedTrackIds.includes(state.trackId)
+      ? [...state.errorVisitedTrackIds, state.trackId]
+      : state.errorVisitedTrackIds
+  return {
+    canSkip: consecutiveErrorCount < maxConsecutiveErrors,
+    consecutiveErrorCount,
+    errorVisitedTrackIds,
   }
 }
 
@@ -186,9 +213,40 @@ export function transitionPlaybackFsm(
   opts?: PlaybackFsmOptions
 ): PlaybackFsmTransition {
   const maxErrorRefreshes = opts?.maxErrorRefreshes ?? DEFAULT_MAX_ERROR_REFRESHES
+  const maxConsecutiveErrors = opts?.maxConsecutiveErrors ?? DEFAULT_MAX_CONSECUTIVE_ERRORS
 
   switch (event.type) {
     case 'PLAY_TRACK': {
+      const fromErrorSkip = Boolean(event.fromErrorSkip)
+      if (
+        fromErrorSkip &&
+        (state.consecutiveErrorCount >= maxConsecutiveErrors ||
+          state.errorVisitedTrackIds.includes(event.trackId))
+      ) {
+        return {
+          state: {
+            ...state,
+            phase: 'error_cooldown',
+            trackId: event.trackId,
+            traceId: null,
+            resolveStage: 'primary',
+            fromCache: false,
+            isRefresh: false,
+            intentPlaying: false,
+            enginePlaying: false,
+            mediaLoadTimedOutTrackId: null,
+            errorRefreshCount: 0,
+          },
+          effects: [
+            { type: 'CANCEL_ALL_TIMERS' },
+            { type: 'ENGINE_STOP' },
+            { type: 'SET_INTENT_PLAYING', value: false },
+            { type: 'SET_ENGINE_PLAYING', value: false },
+            { type: 'SET_STATUS_KEY', key: 'player__error' },
+          ],
+        }
+      }
+
       const effects: PlaybackFsmEffect[] = [
         { type: 'CANCEL_ALL_TIMERS' },
         { type: 'ENGINE_STOP' },
@@ -202,6 +260,8 @@ export function transitionPlaybackFsm(
           enginePlaying: false,
           mediaLoadTimedOutTrackId: null,
           errorRefreshCount: 0,
+          consecutiveErrorCount: fromErrorSkip ? state.consecutiveErrorCount : 0,
+          errorVisitedTrackIds: fromErrorSkip ? state.errorVisitedTrackIds : [],
         },
         event,
         effects
@@ -267,8 +327,10 @@ export function transitionPlaybackFsm(
         { type: 'MARK_TRACE', name: 'resolve-error', traceId: event.traceId },
         { type: 'SET_ENGINE_PLAYING', value: false },
       ]
+      const failure = recordErrorFailure(state, maxConsecutiveErrors)
+      const willAutoSkip = Boolean(event.autoSkipOnError) && failure.canSkip
       if (isTimeout) {
-        if (event.autoSkipOnError) {
+        if (willAutoSkip) {
           effects.push(
             { type: 'SET_STATUS_KEY', key: 'player__resolve_timeout_skip' },
             { type: 'EMIT_PLAYER_ERROR' },
@@ -276,18 +338,29 @@ export function transitionPlaybackFsm(
           )
         } else {
           effects.push(
+            { type: 'SET_INTENT_PLAYING', value: false },
             { type: 'SET_STATUS_KEY', key: 'player__resolve_timeout' },
             { type: 'EMIT_PLAYER_ERROR' }
           )
         }
       } else {
+        if (!willAutoSkip) {
+          effects.push({ type: 'SET_INTENT_PLAYING', value: false })
+        }
         effects.push({ type: 'SET_STATUS_RAW', text: event.message }, { type: 'EMIT_PLAYER_ERROR' })
-        if (event.autoSkipOnError) {
+        if (willAutoSkip) {
           effects.push({ type: 'START_TIMER', key: 'resolveErrorSkip', ms: PLAYBACK_TIMER_MS.resolveErrorSkip })
         }
       }
       return {
-        state: { ...state, phase: 'error_cooldown', enginePlaying: false },
+        state: {
+          ...state,
+          phase: 'error_cooldown',
+          intentPlaying: willAutoSkip,
+          enginePlaying: false,
+          consecutiveErrorCount: failure.consecutiveErrorCount,
+          errorVisitedTrackIds: failure.errorVisitedTrackIds,
+        },
         effects,
       }
     }
@@ -335,7 +408,13 @@ export function transitionPlaybackFsm(
         { type: 'SET_STATUS_KEY', key: 'player__playing' }
       )
       return {
-        state: { ...state, phase: 'playing', enginePlaying: true },
+        state: {
+          ...state,
+          phase: 'playing',
+          enginePlaying: true,
+          consecutiveErrorCount: 0,
+          errorVisitedTrackIds: [],
+        },
         effects,
       }
     }
@@ -380,7 +459,7 @@ export function transitionPlaybackFsm(
           { type: 'CANCEL_TIMER', key: 'mediaErrorSkip' },
           { type: 'SET_ENGINE_PLAYING', value: false },
           { type: 'SET_STATUS_KEY', key: 'player__end' },
-          { type: 'SKIP_NEXT', auto: true },
+          { type: 'SKIP_NEXT', auto: true, reason: 'ended' },
         ],
       }
     }
@@ -438,18 +517,32 @@ export function transitionPlaybackFsm(
         }
       }
 
-      if (event.autoSkipOnError) {
+      const failure = recordErrorFailure(state, maxConsecutiveErrors)
+      const willAutoSkip = Boolean(event.autoSkipOnError) && failure.canSkip
+      if (willAutoSkip) {
         if (event.documentHidden) {
-          effects.push({ type: 'SKIP_NEXT', auto: true })
+          effects.push({ type: 'SKIP_NEXT', auto: true, reason: 'error' })
         } else {
           effects.push(
             { type: 'SET_STATUS_KEY', key: 'player__error' },
             { type: 'START_TIMER', key: 'mediaErrorSkip', ms: PLAYBACK_TIMER_MS.mediaErrorSkip }
           )
         }
+      } else {
+        effects.push(
+          { type: 'SET_INTENT_PLAYING', value: false },
+          { type: 'SET_STATUS_KEY', key: 'player__error' }
+        )
       }
       return {
-        state: { ...state, phase: 'error_cooldown', enginePlaying: false },
+        state: {
+          ...state,
+          phase: 'error_cooldown',
+          intentPlaying: willAutoSkip,
+          enginePlaying: false,
+          consecutiveErrorCount: failure.consecutiveErrorCount,
+          errorVisitedTrackIds: failure.errorVisitedTrackIds,
+        },
         effects,
       }
     }
@@ -468,6 +561,8 @@ export function transitionPlaybackFsm(
             enginePlaying: false,
             mediaLoadTimedOutTrackId: null,
             errorRefreshCount: 0,
+            consecutiveErrorCount: 0,
+            errorVisitedTrackIds: [],
           },
           effects: [{ type: 'CANCEL_ALL_TIMERS' }],
         }
@@ -496,7 +591,12 @@ export function transitionPlaybackFsm(
         { type: 'CANCEL_TIMER', key: 'mediaErrorSkip' },
         { type: 'SET_INTENT_PLAYING', value: true },
       ]
-      const nextState: PlaybackFsmState = { ...state, intentPlaying: true }
+      const nextState: PlaybackFsmState = {
+        ...state,
+        intentPlaying: true,
+        consecutiveErrorCount: 0,
+        errorVisitedTrackIds: [],
+      }
       if (event.isEngineEmpty) {
         if (state.phase === 'resolving') {
           return { state: nextState, effects }
@@ -540,6 +640,8 @@ export function transitionPlaybackFsm(
           traceId: null,
           intentPlaying: false,
           enginePlaying: false,
+          consecutiveErrorCount: 0,
+          errorVisitedTrackIds: [],
         },
         effects: [
           { type: 'CANCEL_ALL_TIMERS' },
@@ -561,6 +663,8 @@ export function transitionPlaybackFsm(
           isRefresh: false,
           intentPlaying: false,
           enginePlaying: false,
+          consecutiveErrorCount: 0,
+          errorVisitedTrackIds: [],
         },
         effects: [
           { type: 'CANCEL_ALL_TIMERS' },
@@ -583,6 +687,8 @@ export function transitionPlaybackFsm(
           traceId: null,
           intentPlaying: false,
           enginePlaying: false,
+          consecutiveErrorCount: 0,
+          errorVisitedTrackIds: [],
         },
         effects: [
           { type: 'CANCEL_ALL_TIMERS' },
@@ -595,12 +701,38 @@ export function transitionPlaybackFsm(
       switch (event.key) {
         case 'resolveLoad': {
           if (!state.intentPlaying || state.phase !== 'resolving') return { state, effects: [] }
-          return { state, effects: [{ type: 'SKIP_NEXT', auto: true }] }
+          const failure = recordErrorFailure(state, maxConsecutiveErrors)
+          if (!failure.canSkip) {
+            return {
+              state: {
+                ...state,
+                phase: 'error_cooldown',
+                intentPlaying: false,
+                enginePlaying: false,
+                consecutiveErrorCount: failure.consecutiveErrorCount,
+                errorVisitedTrackIds: failure.errorVisitedTrackIds,
+              },
+              effects: [
+                { type: 'CANCEL_ALL_TIMERS' },
+                { type: 'SET_INTENT_PLAYING', value: false },
+                { type: 'SET_ENGINE_PLAYING', value: false },
+                { type: 'SET_STATUS_KEY', key: 'player__resolve_timeout' },
+              ],
+            }
+          }
+          return {
+            state: {
+              ...state,
+              consecutiveErrorCount: failure.consecutiveErrorCount,
+              errorVisitedTrackIds: failure.errorVisitedTrackIds,
+            },
+            effects: [{ type: 'SKIP_NEXT', auto: true, reason: 'error' }],
+          }
         }
         case 'resolveTimeoutSkip':
         case 'resolveErrorSkip': {
           if (!state.intentPlaying || state.phase !== 'error_cooldown') return { state, effects: [] }
-          return { state, effects: [{ type: 'SKIP_NEXT', auto: true }] }
+          return { state, effects: [{ type: 'SKIP_NEXT', auto: true, reason: 'error' }] }
         }
         case 'mediaLoad': {
           if (!state.intentPlaying) {
@@ -608,9 +740,34 @@ export function transitionPlaybackFsm(
           }
           if (!state.trackId) return { state, effects: [] }
           if (state.mediaLoadTimedOutTrackId === state.trackId) {
+            const failure = recordErrorFailure(state, maxConsecutiveErrors)
+            if (!failure.canSkip) {
+              return {
+                state: {
+                  ...state,
+                  phase: 'error_cooldown',
+                  intentPlaying: false,
+                  enginePlaying: false,
+                  mediaLoadTimedOutTrackId: null,
+                  consecutiveErrorCount: failure.consecutiveErrorCount,
+                  errorVisitedTrackIds: failure.errorVisitedTrackIds,
+                },
+                effects: [
+                  { type: 'CANCEL_ALL_TIMERS' },
+                  { type: 'SET_INTENT_PLAYING', value: false },
+                  { type: 'SET_ENGINE_PLAYING', value: false },
+                  { type: 'SET_STATUS_KEY', key: 'player__error' },
+                ],
+              }
+            }
             return {
-              state: { ...state, mediaLoadTimedOutTrackId: null },
-              effects: [{ type: 'SKIP_NEXT', auto: true }],
+              state: {
+                ...state,
+                mediaLoadTimedOutTrackId: null,
+                consecutiveErrorCount: failure.consecutiveErrorCount,
+                errorVisitedTrackIds: failure.errorVisitedTrackIds,
+              },
+              effects: [{ type: 'SKIP_NEXT', auto: true, reason: 'error' }],
             }
           }
           const leavingResolving = state.phase === 'resolving'
@@ -633,7 +790,7 @@ export function transitionPlaybackFsm(
         case 'mediaErrorSkip': {
           if (event.trackId !== undefined && event.trackId !== state.trackId) return { state, effects: [] }
           if (!state.intentPlaying || state.phase !== 'error_cooldown') return { state, effects: [] }
-          return { state, effects: [{ type: 'SKIP_NEXT', auto: true }] }
+          return { state, effects: [{ type: 'SKIP_NEXT', auto: true, reason: 'error' }] }
         }
       }
     }

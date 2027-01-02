@@ -156,3 +156,59 @@ test('writeWinnerToCache forwards contentLength to beginWriter so partial entry 
   assert.equal(entry.status, 'complete')
   assert.equal(entry.bytesWritten, wav.byteLength)
 })
+
+test('writeWinnerToCache with refresh=true bypasses recoveredHigherTrackWinner and replaces corrupted deterministic cache entry', async (t) => {
+  await fixture(t)
+  const corrupt = new TextEncoder().encode('RIFFxxxxWAVEcorrupt')
+  const fresh = new TextEncoder().encode('RIFFxxxxWAVEfresh!!')
+
+  // Store a corrupted flac copy and a same-quality entry
+  const initial = await writeWinnerToCache('https://cdn.test/song.wav?sig=1', new Response(corrupt).body, {
+    requestKey: 'reqrefresh01',
+    contentId: 'song-ref',
+    trackKey: 'tx:song-ref',
+    source: 'tx',
+    quality: 'flac',
+    ext: 'wav',
+  })
+  await initial.completed
+
+  // Pin an active reader on the corrupted entry to simulate a still-closing <audio> socket
+  const oldKey = [...proxyServerState.sharedCache.entries.keys()][0]
+  const pinnedStream = await proxyServerState.sharedCache.read(oldKey)
+  assert.ok(pinnedStream)
+
+  // Refresh with a lower quality (320k) must NOT return the corrupted flac copy, and must replace it with fresh bytes
+  const refreshedLower = await writeWinnerToCache('https://cdn.test/song.wav?sig=2', new Response(fresh).body, {
+    requestKey: 'reqrefresh01',
+    contentId: 'song-ref',
+    trackKey: 'tx:song-ref',
+    source: 'tx',
+    quality: '320k',
+    ext: 'wav',
+    refresh: true,
+  })
+  await refreshedLower.completed
+  assert.equal(refreshedLower.quality, '320k')
+  assert.equal(proxyServerState.sharedCache.entries.size, 1)
+
+  const newEntry = [...proxyServerState.sharedCache.entries.values()][0]
+  assert.equal(await fs.readFile(newEntry.filePath, 'utf8'), 'RIFFxxxxWAVEfresh!!')
+
+  // Refreshing the exact same deterministic key must also overwrite with new bytes
+  const fresh2 = new TextEncoder().encode('RIFFxxxxWAVEfresh02')
+  const refreshedSame = await writeWinnerToCache('https://cdn.test/song.wav?sig=3', new Response(fresh2).body, {
+    requestKey: 'reqrefresh01',
+    contentId: 'song-ref',
+    trackKey: 'tx:song-ref',
+    source: 'tx',
+    quality: '320k',
+    ext: 'wav',
+    refresh: true,
+  })
+  await refreshedSame.completed
+  const replacedEntry = [...proxyServerState.sharedCache.entries.values()][0]
+  assert.equal(await fs.readFile(replacedEntry.filePath, 'utf8'), 'RIFFxxxxWAVEfresh02')
+
+  pinnedStream.destroy()
+})

@@ -2,6 +2,7 @@ import { buildMusicName } from '@koda/common/tools'
 
 import { onRelease } from '@/modules/app/shared'
 import { settingState } from '@/modules/setting/store/state'
+import { completeCrossfadeIfActive } from '@/plugins/player'
 import { createUnsubscriptionSet } from '@/shared'
 
 import { onPlayerCreated } from '../shared'
@@ -66,6 +67,7 @@ export const initPlayStatus = () => {
       )
       unregistered.add(
         playerEvent.on('playerEnded', () => {
+          completeCrossfadeIfActive()
           playbackDriver.dispatch({ type: 'AUDIO_ENDED' })
         })
       )

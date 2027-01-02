@@ -275,8 +275,7 @@ export const releasePlayer = async () => {
   deckGains?.[1].disconnect()
   deckGains = null
 
-  await audioContext!.close().catch(() => {})
-  // eslint-disable-next-line require-atomic-updates
+  const ctxToClose = audioContext
   audioContext = null
 
   if (jamesDspIrDebounceTimer) {
@@ -305,8 +304,13 @@ export const releasePlayer = async () => {
     loudnessStage = null
     gainNode.disconnect()
     gainNode = null
-    pitchShifterNode?.disconnect()
-    pitchShifterNode = null
+    if (pitchShifterNode) {
+      try {
+        pitchShifterNode.port.postMessage({ type: 'dispose' })
+      } catch {}
+      pitchShifterNode.disconnect()
+      pitchShifterNode = null
+    }
     pitchShifterNodePitchFactor = null
     pitchShifterNodeLoadStatus = 'none'
     pitchShifterNodeTempValue = 1
@@ -316,6 +320,10 @@ export const releasePlayer = async () => {
   if (audioOutput) {
     audioOutput.srcObject = null
     audioOutput = null
+  }
+
+  if (ctxToClose) {
+    await ctxToClose.close().catch(() => {})
   }
 }
 
@@ -821,7 +829,9 @@ export const startCrossfade = (src: string, durationSec: number, onComplete?: ()
       state.onComplete = undefined
       cb?.()
       if (crossfadeState === state) {
-        crossfadeState = null
+        // onComplete did not hand off via setResource() (e.g. stop_after_current, idle_end, noop);
+        // cancel crossfade cleanly so standby never leaks as full-volume ghost audio.
+        cancelCrossfade(false)
       }
       return
     }
@@ -903,7 +913,7 @@ export const setPlay = () => {
 }
 
 export const setPause = () => {
-  if (!crossfadeState?.completing) cancelCrossfade(false)
+  cancelCrossfade(false)
   activeAudio()?.pause()
 }
 

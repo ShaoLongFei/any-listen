@@ -68,11 +68,26 @@ export interface PrewarmGuardState {
   prewarmedUrl: string | null
 }
 
+export interface PrewarmGuardOptions {
+  failCooldownMs?: number
+  maxFailAttempts?: number
+  now?: () => number
+}
+
+const DEFAULT_PREWARM_FAIL_COOLDOWN_MS = 15_000
+const DEFAULT_PREWARM_MAX_FAIL_ATTEMPTS = 2
+
 /**
  * Generation-fenced guard that prevents stale async next-track preloads from
- * polluting the standby `<audio>` deck after queue/track/mode changes.
+ * polluting the standby `<audio>` deck after queue/track/mode changes, and
+ * suppresses tight retry storms when a candidate next track fails to resolve.
  */
-export function createPrewarmGuard() {
+export function createPrewarmGuard(options: PrewarmGuardOptions = {}) {
+  const failCooldownMs = options.failCooldownMs ?? DEFAULT_PREWARM_FAIL_COOLDOWN_MS
+  const maxFailAttempts = options.maxFailAttempts ?? DEFAULT_PREWARM_MAX_FAIL_ATTEMPTS
+  const now = options.now ?? (() => Date.now())
+  const failures = new Map<string, { count: number; nextRetryAt: number }>()
+
   const state: PrewarmGuardState = {
     generation: 0,
     inFlightTrackId: null,
@@ -93,6 +108,13 @@ export function createPrewarmGuard() {
     invalidate(keepTrackId?: string | null): boolean {
       state.generation++
       state.inFlightTrackId = null
+      if (!keepTrackId) {
+        failures.clear()
+      } else {
+        for (const id of failures.keys()) {
+          if (id !== keepTrackId) failures.delete(id)
+        }
+      }
       if (keepTrackId && state.prewarmedTrackId === keepTrackId && state.prewarmedUrl) {
         return false
       }
@@ -104,12 +126,17 @@ export function createPrewarmGuard() {
 
     /**
      * Begin an async prewarm attempt for `trackId`.
-     * Returns `null` if this track is already in-flight or already prewarmed.
+     * Returns `null` if this track is already in-flight, already prewarmed,
+     * or currently suppressed by failure backoff/cap.
      */
     begin(trackId: string): number | null {
       if (!trackId) return null
       if (state.inFlightTrackId === trackId) return null
       if (state.prewarmedTrackId === trackId && state.prewarmedUrl) return null
+      const failed = failures.get(trackId)
+      if (failed && (failed.count >= maxFailAttempts || now() < failed.nextRetryAt)) {
+        return null
+      }
       state.generation++
       state.inFlightTrackId = trackId
       return state.generation
@@ -124,6 +151,7 @@ export function createPrewarmGuard() {
      */
     commit(token: number, trackId: string, url: string): boolean {
       if (!this.isCurrent(token, trackId) || !url) return false
+      failures.delete(trackId)
       state.inFlightTrackId = null
       state.prewarmedTrackId = trackId
       state.prewarmedUrl = url
@@ -133,6 +161,9 @@ export function createPrewarmGuard() {
     fail(token: number, trackId: string): void {
       if (this.isCurrent(token, trackId)) {
         state.inFlightTrackId = null
+        const prev = failures.get(trackId)
+        const count = (prev?.count ?? 0) + 1
+        failures.set(trackId, { count, nextRetryAt: now() + failCooldownMs })
       }
     },
 

@@ -65,6 +65,7 @@ const invalidateStalePrewarm = (keepTrackId?: string | null) => {
  */
 const prewarmNextTrack = async (track: Koda.Music.MusicInfo, allowDirectResolve: boolean) => {
   if (!playerState.playing || !track.id) return
+  if (!settingState.setting['player.audioPrefetch']) return
   if (settingState.setting['player.togglePlayMethod'] === 'singleLoop') return
   if (playerState.musicInfo.id === track.id) return
 
@@ -103,6 +104,7 @@ const prewarmNextTrack = async (track: Koda.Music.MusicInfo, allowDirectResolve:
 let predictiveResolveInFlight = false
 const triggerPredictivePrewarm = async () => {
   if (predictiveResolveInFlight || !playerState.playing) return
+  if (!settingState.setting['player.audioPrefetch']) return
   if (settingState.setting['player.togglePlayMethod'] === 'singleLoop') return
   predictiveResolveInFlight = true
   try {
@@ -135,6 +137,7 @@ const resetPreloadInfo = () => {
 }
 
 const evaluatePredictiveWindow = (time: number, duration: number) => {
+  if (!settingState.setting['player.audioPrefetch']) return
   if (!shouldTriggerPredictivePrefetch({ currentTime: time, duration, isPlaying: playerState.playing })) {
     return
   }
@@ -207,7 +210,11 @@ export const initPreloadNextMusic = () => {
       )
       unregistered.add(
         settingEvent.on('updated', (keys) => {
-          if (keys.includes('player.togglePlayMethod') || keys.includes('player.playQuality')) {
+          if (
+            keys.includes('player.togglePlayMethod') ||
+            keys.includes('player.playQuality') ||
+            keys.includes('player.audioPrefetch')
+          ) {
             if (keys.includes('player.togglePlayMethod')) resetRandomNextMusicInfo()
             invalidateStalePrewarm(null)
           }

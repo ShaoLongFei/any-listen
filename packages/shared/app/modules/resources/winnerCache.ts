@@ -25,6 +25,7 @@ type WinnerMetadata = Record<string, unknown> & {
   ext?: unknown
   fileType?: unknown
   requestKey?: string
+  refresh?: boolean
   minBytes?: number
   expectedSeconds?: number
   contentLength?: number
@@ -166,9 +167,11 @@ export const writeWinnerToCache = async (url: string, stream: RaceStream, metada
     text(metadata.trackKey) ||
     (metadata.source && (metadata.musicId || metadata.id) ? `${text(metadata.source)}:${text(metadata.musicId ?? metadata.id)}` : '')
   const wonQuality = text(metadata.quality)
+  const isRefresh = Boolean(metadata.refresh)
 
-  // Never cache a lower-quality copy if a strictly higher-quality copy of the same track is already complete on disk.
-  if (trackKey && wonQuality) {
+  // Never cache a lower-quality copy if a strictly higher-quality copy of the same track is already complete on disk,
+  // unless an explicit refresh was requested (e.g. recovering from a corrupted cached file).
+  if (!isRefresh && trackKey && wonQuality) {
     const existingHigher = recoveredHigherTrackWinner(trackKey, wonQuality)
     if (existingHigher) {
       await ('cancel' in stream ? stream.cancel().catch(() => {}) : Promise.resolve())
@@ -178,6 +181,21 @@ export const writeWinnerToCache = async (url: string, stream: RaceStream, metada
 
   const key = winnerCacheKey(url, metadata)
   const cache = proxyServerState.sharedCache
+  if (isRefresh) {
+    const keysToInvalidate = new Set<string>([key])
+    for (const entry of cache.entries.values()) {
+      if (entry.status !== 'complete') continue
+      if (
+        (metadata.requestKey && entry.key.startsWith(`${metadata.requestKey}.`)) ||
+        (trackKey && entry.meta?.trackKey === trackKey)
+      ) {
+        keysToInvalidate.add(entry.key)
+      }
+    }
+    for (const staleKey of keysToInvalidate) {
+      await cache.invalidateEntry(staleKey).catch(() => {})
+    }
+  }
   const cacheMeta: SharedCacheMeta | undefined =
     metadata.name || metadata.singer || metadata.source || metadata.quality || trackKey || metadata.id
       ? {

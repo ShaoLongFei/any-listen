@@ -177,9 +177,10 @@ class OLAProcessor extends globalThis.AudioWorkletProcessor {
     // this.reallocateChannelsIfNeeded(inputs, outputs);
     // if (inputs[0][0].some(this.checkForNotSilence) || inputs[0][1].some(this.checkForNotSilence))
     // console.log(inputs[0].length)
-    if (inputs[0].length < 2) {
+    const isMonoActive =
+      inputs[0].length === 1 && inputs[0][0].length > 0 && inputs[0][0].some(this.checkForNotSilence)
+    if (inputs[0].length < 2 && !isMonoActive) {
       // DUE TO CHROME BUG/INCONSISTENCY, WHEN INACTIVE SILENT NODE IS CONNECTED, inputs[0] IS EITHER EMPTY OR CONTAINS 1 CHANNEL OF SILENT AUDIO DATA, REQUIRES SPECIAL HANDLING
-      // if (inputs[0][0].some(this.checkForNotSilence)) console.warn("single channel not silence exception!");
       if (this.lastSilencedHopCount < this.nbOverlaps2x) {
         // ALLOW nbOverlaps2x BLOCKS OF SILENCE TO COME THROUGH TO ACCOMODATE LATENCY TAIL
         this.lastSilencedHopCount++
@@ -195,6 +196,10 @@ class OLAProcessor extends globalThis.AudioWorkletProcessor {
         this.processNow = false // ENABLES SKIPPING UNNEEDED PROCESSING OF SILENT INPUT
       }
     } else {
+      if (isMonoActive) {
+        // Duplicate active mono channel to stereo so 2-channel OLA buffers process mono tracks cleanly.
+        inputs = [[inputs[0][0], inputs[0][0]]]
+      }
       if (this.lastSilencedHopCount) {
         this.lastSilencedHopCount = 0
         // this.reallocateChannelsIfNeeded(inputs, outputs, true);

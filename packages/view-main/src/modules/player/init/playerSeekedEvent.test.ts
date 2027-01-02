@@ -49,3 +49,40 @@ test('registerLocalPlayerAction does not subscribe to raw audio deck events befo
     'init/playerEvent.ts should emit playerEvent.playerSeeked() when the deck fires seeked'
   )
 })
+
+test('init/index.ts guards re-init idempotency and registers initPreloadNextMusic before initPlayStatus', async () => {
+  const initIndexSource = await readFile(new URL('./index.ts', import.meta.url), 'utf8')
+  const playStatusSource = await readFile(new URL('./playStatus.ts', import.meta.url), 'utf8')
+
+  assert.match(initIndexSource, /if \(modulesInitialized\) return/, 'initPlayer() must guard against duplicate module init on reconnect')
+  const preloadPos = initIndexSource.indexOf('initPreloadNextMusic()')
+  const statusPos = initIndexSource.indexOf('initPlayStatus()')
+  assert.ok(preloadPos > 0 && statusPos > 0 && preloadPos < statusPos, 'initPreloadNextMusic() must be registered before initPlayStatus()')
+  assert.match(
+    playStatusSource,
+    /completeCrossfadeIfActive\(\)\s*playbackDriver\.dispatch\(\{ type: 'AUDIO_ENDED' \}\)/,
+    'playStatus playerEnded handler must defensively call completeCrossfadeIfActive() before AUDIO_ENDED'
+  )
+})
+
+test('mediaSessionInfo.ts normalizes cover URL, avoids artwork flicker/stale overwrite, and catches emptyAudio.play()', async () => {
+  const src = await readFile(new URL('./mediaSessionInfo.ts', import.meta.url), 'utf8')
+  assert.match(src, /normalizeCoverUrl\(playerState\.musicInfo\.pic\)/, 'must normalize cover URL before buildUrl')
+  assert.match(src, /resolvedUrl === verifiedPicUrl/, 'must reuse verified artwork synchronously without clearing to []')
+  assert.match(src, /playerState\.musicInfo\.id !== latestTextMeta\.trackId/, 'must guard async checkPicUrl callback against stale track and use latestTextMeta')
+  assert.match(src, /emptyAudio\s*\.play\(\)\s*\.catch\(\(\) => \{\}\)\s*\.finally\(/, 'must catch emptyAudio.play() rejections before finally')
+})
+
+test('watchList.ts does not auto-start playback when active track is deleted while paused', async () => {
+  const src = await readFile(new URL('./watchList.ts', import.meta.url), 'utf8')
+  assert.match(
+    src,
+    /if \(index < 0 && playerState\.playMusicInfo\) \{\s*if \(playerState\.playing\) \{\s*void skipNext\(true\)/,
+    'playListMusicChanged must check playerState.playing before calling skipNext(true)'
+  )
+  assert.match(
+    src,
+    /listMusicRemovedBefore[\s\S]*if \(playerState\.playing\) \{\s*void skipNext\(true\)/,
+    'listMusicRemovedBefore must check playerState.playing before calling skipNext(true)'
+  )
+})

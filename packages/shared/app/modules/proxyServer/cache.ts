@@ -46,6 +46,7 @@ export interface SharedCacheEntry {
   tempPath: string
   status: CacheStatus
   bytesWritten: number
+  pendingBytes?: number
   size?: number
   priority: number
   refs: number
@@ -53,6 +54,7 @@ export interface SharedCacheEntry {
   createdAt?: number
   meta?: SharedCacheMeta
   tailRange?: SharedCacheTailRange
+  evictOnRelease?: boolean
 }
 export interface SharedCacheEntrySummary {
   key: string
@@ -305,7 +307,7 @@ export class SharedDownloadCache {
 
   private async makeRoom(extra: number, quota = this.quotaBytes) {
     const all = [...this.entries.values()]
-    let needed = all.reduce((n, e) => n + (e.size ?? e.bytesWritten), extra) - quota
+    let needed = all.reduce((n, e) => n + (e.size ?? (e.bytesWritten + (e.pendingBytes ?? 0))), extra) - quota
     if (needed <= 0) return
     const candidates = all
       .filter((e) => e.status === 'complete' && !e.refs)
@@ -480,22 +482,48 @@ export class SharedDownloadCache {
 
   release(ref: SharedCacheEntry | string) {
     const e = typeof ref === 'string' ? this.get(ref) : ref
-    if (e) e.refs = Math.max(0, e.refs - 1)
+    if (!e) return
+    e.refs = Math.max(0, e.refs - 1)
+    if (e.refs === 0 && e.evictOnRelease) {
+      e.evictOnRelease = false
+      if (this.get(e.key) !== e) {
+        void fs.unlink(e.filePath).catch(() => {})
+      }
+    }
   }
 
   private assertWriter(e: SharedCacheEntry) {
     if (this.get(e.key) !== e || e.status !== 'partial') throw new Error('Cache writer no longer active')
   }
 
-  append(e: SharedCacheEntry, chunk: Uint8Array) {
+  async append(e: SharedCacheEntry, chunk: Uint8Array) {
     if (e.size === undefined) {
-      return this.run(async () => {
+      // Reserve quota briefly under the global mutation lock, then perform disk I/O
+      // on the per-entry writer queue so concurrent cache reads are never blocked.
+      await this.run(async () => {
         this.assertWriter(e)
         await this.makeRoom(chunk.byteLength)
-        await fs.appendFile(e.tempPath, chunk)
-        e.bytesWritten += chunk.byteLength
-        this.notifyProgress(e)
+        e.pendingBytes = (e.pendingBytes ?? 0) + chunk.byteLength
       })
+      const prev = this.writerQueues.get(e) ?? Promise.resolve()
+      const nextOp = prev.then(async () => {
+        try {
+          this.assertWriter(e)
+          await fs.appendFile(e.tempPath, chunk)
+          e.bytesWritten += chunk.byteLength
+          this.notifyProgress(e)
+        } finally {
+          e.pendingBytes = Math.max(0, (e.pendingBytes ?? 0) - chunk.byteLength)
+        }
+      })
+      this.writerQueues.set(
+        e,
+        nextOp.then(
+          () => {},
+          () => {}
+        )
+      )
+      return nextOp
     }
     const prev = this.writerQueues.get(e) ?? Promise.resolve()
     const nextOp = prev.then(async () => {
@@ -576,6 +604,30 @@ export class SharedDownloadCache {
       this.metaIndex.delete(key)
       await this.deleteEntriesFromDb([key])
       await this.persistIndexNow()
+      try {
+        this.options.onEvicted?.([e])
+      } catch {}
+      return true
+    })
+  }
+
+  /**
+   * Force-invalidate a completed entry (e.g. on explicit refresh after MEDIA_ERR_DECODE),
+   * detaching it from the active index even if an old reader is still closing so a fresh
+   * download can immediately replace the corrupted file.
+   */
+  invalidateEntry(key: string) {
+    return this.run(async () => {
+      const e = this.entries.get(key)
+      if (!e || e.status !== 'complete') return false
+      this.entries.delete(key)
+      this.metaIndex.delete(key)
+      if (e.refs > 0) {
+        e.evictOnRelease = true
+      }
+      await fs.unlink(e.filePath).catch(() => {})
+      await this.deleteEntriesFromDb([key])
+      this.schedulePersistIndex()
       try {
         this.options.onEvicted?.([e])
       } catch {}

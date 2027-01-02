@@ -53,7 +53,7 @@ const resolveStatusKey = (key: string): string | null => {
   }
 }
 
-export type SkipNextHandler = (isAuto: boolean) => void | Promise<void>
+export type SkipNextHandler = (isAuto: boolean, isErrorSkip?: boolean) => void | Promise<void>
 
 export function createPlaybackDriver() {
   let state: PlaybackFsmState = createInitialPlaybackFsmState()
@@ -180,7 +180,7 @@ export function createPlaybackDriver() {
         playerEvent.stop()
         break
       case 'SKIP_NEXT':
-        if (skipNextHandler) void skipNextHandler(effect.auto)
+        if (skipNextHandler) void skipNextHandler(effect.auto, effect.reason === 'error')
         break
       case 'START_TIMER': {
         const scheduledTrackId = state.trackId
@@ -233,7 +233,7 @@ export function createPlaybackDriver() {
       if (!state.intentPlaying && state.phase !== 'error_cooldown') return
       const traceId = beginTrace()
       dispatch({
-        type: 'RESOLVE_REQUEST',
+        type: 'PLAY_TRACK',
         trackId: playMusicInfo.musicInfo.id,
         traceId,
         prewarmedUrl: null,
@@ -243,7 +243,7 @@ export function createPlaybackDriver() {
     })
   }
 
-  const startTrackPlayback = (musicInfo: Koda.Music.MusicInfo) => {
+  const startTrackPlayback = (musicInfo: Koda.Music.MusicInfo, fromErrorSkip = false) => {
     const prewarmedUrl = peekPrewarmedUrl(musicInfo.id)
     const traceId = beginTrace()
     dispatch({
@@ -252,6 +252,7 @@ export function createPlaybackDriver() {
       traceId,
       prewarmedUrl,
       autoSkipOnError: isAutoSkipOnError(),
+      fromErrorSkip,
     })
   }
 

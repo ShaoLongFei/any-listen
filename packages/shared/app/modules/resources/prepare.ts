@@ -151,7 +151,30 @@ export const createAudioScheduler = (resolve: Resolve, bytesPerSecond = 32 * 102
       if (!task?.members.has(scope)) return null
       if (task.status !== 'ready' && task.status !== 'buffering') return null
       if (task.media?.isAvailable && !task.media.isAvailable()) return null
+      if (task.status === 'buffering') {
+        // The client has claimed this streaming URL for prewarm/handoff; retain across brief queue shifts.
+        task.retainsGrace = true
+      }
       return task.media?.url ?? null
+    },
+    /**
+     * Synchronously pin an existing in-progress task while async pre-checks (e.g. local download DB lookup)
+     * run before `play()`, preventing a concurrent `set('queue', ...)` from aborting the active stream.
+     */
+    pin(scope: string, track: Track, quality: string): () => void {
+      const key = keyOf(scope, track, quality)
+      const task = tasks.get(key)
+      if (!task) return () => {}
+      clearDropTimer(task)
+      task.members.add(scope)
+      task.foregroundRefs++
+      let released = false
+      return () => {
+        if (released) return
+        released = true
+        task.foregroundRefs = Math.max(0, task.foregroundRefs - 1)
+        tidy(key, task, scope)
+      }
     },
     async play(scope: string, track: Track, quality: string, traceId?: string, refresh = false, onStage?: (stage: AudioResolveStage) => void) {
       const key = keyOf(scope, track, quality)

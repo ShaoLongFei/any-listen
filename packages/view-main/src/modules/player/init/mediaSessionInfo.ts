@@ -1,3 +1,4 @@
+import { normalizeCoverUrl } from '@koda/common/coverUrl'
 import { buildUrl, checkPicUrl } from '@koda/web'
 
 import emptyAudioSource from '@/assets/medias/Silence02s.mp3'
@@ -18,7 +19,6 @@ import { playerState } from '../store/state'
 let unregistered = createUnsubscriptionSet()
 export const initMediaSessionInfo = () => {
   if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return
-  onRelease(unregistered.clear.bind(unregistered))
   // 创建一个空白音频以保持对 Media Session 的注册
   const emptyAudio = new Audio()
   emptyAudio.autoplay = false
@@ -30,40 +30,77 @@ export const initMediaSessionInfo = () => {
   }
   void emptyAudio.play().catch(() => {})
   let prevPicUrl = ''
+  let verifiedPicUrl = ''
+  let latestTextMeta: {
+    trackId: string
+    title: string
+    artist: string
+    album: string
+  } | null = null
+
+  onRelease(() => {
+    prevPicUrl = ''
+    verifiedPicUrl = ''
+    latestTextMeta = null
+    emptyAudio.pause()
+    unregistered.clear()
+  })
 
   const updateMediaSessionInfo = (lrc?: string) => {
-    if (playerState.musicInfo.id == null) {
+    const trackId = playerState.musicInfo.id
+    if (trackId == null) {
+      prevPicUrl = ''
+      verifiedPicUrl = ''
+      latestTextMeta = null
       navigator.mediaSession.metadata = null
       return
     }
-    const mediaMetadata: MediaMetadata = {
-      title: playerState.musicInfo.name,
-      artist: playerState.musicInfo.singer,
-      album: playerState.musicInfo.album,
-      artwork: [],
+    const title = lrc != null ? lrc : playerState.musicInfo.name
+    const artist = lrc != null ? playerState.title || '' : playerState.musicInfo.singer
+    const album = playerState.musicInfo.album
+    latestTextMeta = { trackId, title, artist, album }
+
+    const normalizedPic = normalizeCoverUrl(playerState.musicInfo.pic)
+    const resolvedUrl = normalizedPic
+      ? buildUrl(normalizedPic, settingState.setting['network.proxyAllResources'], appState.proxyServerHost)
+      : ''
+
+    let artwork: MediaImage[] = []
+    if (resolvedUrl) {
+      if (resolvedUrl === verifiedPicUrl) {
+        artwork = [{ src: resolvedUrl }]
+        prevPicUrl = resolvedUrl
+      } else if (prevPicUrl !== resolvedUrl) {
+        prevPicUrl = resolvedUrl
+        void checkPicUrl(resolvedUrl, settingState.setting['network.proxyAllResources'], appState.proxyServerHost)
+          .then((valid) => {
+            if (!valid || prevPicUrl !== resolvedUrl) return
+            verifiedPicUrl = resolvedUrl
+            if (!latestTextMeta || playerState.musicInfo.id !== latestTextMeta.trackId) return
+            navigator.mediaSession.metadata = new window.MediaMetadata({
+              title: latestTextMeta.title,
+              artist: latestTextMeta.artist,
+              album: latestTextMeta.album,
+              artwork: [{ src: resolvedUrl }],
+            })
+          })
+          .catch(() => {})
+      }
+    } else {
+      prevPicUrl = ''
+      verifiedPicUrl = ''
     }
-    if (lrc != null) {
-      mediaMetadata.title = lrc
-      mediaMetadata.artist = playerState.title || ''
-    }
-    if (playerState.musicInfo.pic) {
-      const url = buildUrl(playerState.musicInfo.pic, settingState.setting['network.proxyAllResources'], appState.proxyServerHost)
-      prevPicUrl = url
-      void checkPicUrl(prevPicUrl, settingState.setting['network.proxyAllResources'], appState.proxyServerHost).then((vaild) => {
-        if (vaild && prevPicUrl == url) {
-          mediaMetadata.artwork = [{ src: url }]
-          // @ts-expect-error
-          navigator.mediaSession.metadata = new window.MediaMetadata(mediaMetadata)
-        }
-      })
-    } else prevPicUrl = ''
 
     // https://github.com/any-listen/any-listen/issues/256
     if (import.meta.env.VITE_IS_MAC) updatePositionState()
     if (import.meta.env.VITE_IS_WEB) if (window.os === 'mac') updatePositionState()
 
-    // @ts-expect-error
-    navigator.mediaSession.metadata = new window.MediaMetadata(mediaMetadata)
+    navigator.mediaSession.metadata = new window.MediaMetadata({
+      title,
+      artist,
+      album,
+      artwork,
+    })
   }
 
   let lastPosition = NaN
@@ -99,18 +136,21 @@ export const initMediaSessionInfo = () => {
     navigator.mediaSession.playbackState = 'paused'
   }
   const handleSetPlayInfo = () => {
-    void emptyAudio.play().finally(() => {
-      updateMediaSessionInfo()
-      updatePositionState({
-        position: playerState.progress.nowPlayTime,
-        duration: playerState.progress.maxPlayTime,
+    void emptyAudio
+      .play()
+      .catch(() => {})
+      .finally(() => {
+        updateMediaSessionInfo()
+        updatePositionState({
+          position: playerState.progress.nowPlayTime,
+          duration: playerState.progress.maxPlayTime,
+        })
+        if (!playerState.playerPlaying) {
+          handlePause()
+        } else {
+          navigator.mediaSession.playbackState = 'playing'
+        }
       })
-      if (!playerState.playerPlaying) {
-        handlePause()
-      } else {
-        navigator.mediaSession.playbackState = 'playing'
-      }
-    })
   }
 
   onPlayerCreated(() => {

@@ -18,9 +18,13 @@ import { initVolume } from './volume'
 import { initWatchList } from './watchList'
 import { initRoamPlayerBridge } from '@/modules/roam/index.svelte'
 
+let modulesInitialized = false
+
 export const initPlayer = () => {
   createAudio()
-  playbackDriver.setSkipNextHandler((isAuto) => skipNext(isAuto))
+  playbackDriver.setSkipNextHandler((isAuto, isErrorSkip) => skipNext(isAuto, isErrorSkip))
+  if (modulesInitialized) return
+  modulesInitialized = true
 
   initPlayerEvent()
   initSoundEffect()
@@ -28,12 +32,12 @@ export const initPlayer = () => {
   initPlayerAudioContext()
   initMediaSessionInfo()
   initPlayErrorHandler()
+  initPreloadNextMusic()
   initPlayStatus()
   initPlayCmdAction()
   initVolume()
   initPlaybackRate()
   initProgress()
-  initPreloadNextMusic()
   initWatchList()
   initRoamPlayerBridge()
 

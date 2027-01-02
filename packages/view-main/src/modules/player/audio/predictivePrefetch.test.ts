@@ -85,3 +85,26 @@ test('createPrewarmGuard rejects stale async completions after track/queue inval
   assert.equal(guard.invalidate('track-C'), true)
   assert.equal(guard.peek('track-B'), null)
 })
+
+test('createPrewarmGuard applies failure cooldown and retry cap to prevent timeupdate retry storms', () => {
+  let clock = 1000
+  const guard = createPrewarmGuard({ failCooldownMs: 15_000, maxFailAttempts: 2, now: () => clock })
+
+  // Attempt 1 fails -> suppressed during cooldown
+  const t1 = guard.begin('broken-track')
+  assert.notEqual(t1, null)
+  guard.fail(t1!, 'broken-track')
+  assert.equal(guard.begin('broken-track'), null)
+
+  // After cooldown expires -> attempt 2 allowed, fails -> hits maxFailAttempts cap permanently until reset
+  clock += 15_000
+  const t2 = guard.begin('broken-track')
+  assert.notEqual(t2, null)
+  guard.fail(t2!, 'broken-track')
+  clock += 60_000
+  assert.equal(guard.begin('broken-track'), null)
+
+  // Full invalidation (track/setting change) clears failure memory
+  guard.invalidate(null)
+  assert.notEqual(guard.begin('broken-track'), null)
+})

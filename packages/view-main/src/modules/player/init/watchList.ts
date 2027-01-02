@@ -8,6 +8,7 @@ import { extensionEvent } from '@/modules/extension/store/event'
 import { getListMusics } from '@/modules/musicLibrary/store/actions'
 import { musicLibraryEvent } from '@/modules/musicLibrary/store/event'
 import { onSettingChanged } from '@/modules/setting/shared'
+import { settingState } from '@/modules/setting/store/state'
 import { createUnsubscriptionSet, generateId, throttle } from '@/shared'
 import { entityStore, resolveCanonicalTrackId } from '@/stores/entities.svelte'
 import { workers } from '@/worker'
@@ -19,7 +20,9 @@ import {
   setIsLinkedList,
   setMusicInfo,
   setPlayListMusic,
+  setPlayMusicInfo,
   skipNext,
+  stop,
   updatePlayHistoryIndex,
   updatePlayIndex,
 } from '../store/actions'
@@ -27,6 +30,7 @@ import { playerEvent } from '../store/event'
 import { loadImageUrl, loadMusicLyric } from '../store/playerActions'
 import { computeHistoryIndexAfterRemoval } from '../store/queueHistory'
 import { isLibraryOrigin, isLinkedLibraryOrigin } from '../store/queueOrigin'
+import { peekNextTrack } from '../store/queueNavigation'
 import { playerState } from '../store/state'
 
 let syncId = ''
@@ -169,7 +173,13 @@ export const initWatchList = () => {
             }
 
             if (index < 0 && playerState.playMusicInfo) {
-              void skipNext(true)
+              if (playerState.playing) {
+                void skipNext(true)
+              } else {
+                stop()
+                const next = peekNextTrack(playerState, settingState.setting['player.togglePlayMethod'])
+                setPlayMusicInfo(next, null)
+              }
             } else if (index != playerState.playInfo.index) {
               updatePlayIndex(index)
             }
@@ -240,7 +250,9 @@ export const initWatchList = () => {
           if (!playerState.playMusicInfo || !isLinkedLibraryOrigin(playerState.queueOrigin)) return
           if (!playerState.queueOrigin || playerState.queueOrigin.kind !== 'library') return
           if (listId != playerState.queueOrigin.playlistId || !musicIds.includes(playerState.playMusicInfo.musicInfo.id)) return
-          void skipNext(true)
+          if (playerState.playing) {
+            void skipNext(true)
+          }
         })
       )
 

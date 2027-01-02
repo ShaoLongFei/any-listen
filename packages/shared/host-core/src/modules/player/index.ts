@@ -149,15 +149,19 @@ export const createPlayerModule = (host: HostAdapter, deps: PlayerModuleDeps = {
     const getCollectKey = () => host.getAccountId() ?? DEFAULT_ACCOUNT_KEY
     let disposed = false
 
+    let musicChangedSeq = 0
     const handleMusicChanged = async (index: number, historyIndex: number, lastTrackId?: string | null) => {
-      void setPlayMusicFn(index, historyIndex, lastTrackId)
+      const seq = ++musicChangedSeq
       const prevMusic = getPlayMusicInfoFn()
+      await setPlayMusicFn(index, historyIndex, lastTrackId)
       const targetMusic = await getPlayerMusic()
+      if (disposed || seq !== musicChangedSeq) return
       setPlayMusicInfoFn(targetMusic)
       if (targetMusic) {
         void updateLatestPlayList(targetMusic)
         const collectKey = getCollectKey()
         void checkCollect(targetMusic).then((isCollect) => {
+          if (disposed || seq !== musicChangedSeq) return
           prevCollectStatusMap.set(collectKey, isCollect)
           playerEvent.collectStatus(isCollect)
         })

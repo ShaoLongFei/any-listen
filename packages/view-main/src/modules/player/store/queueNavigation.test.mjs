@@ -292,3 +292,15 @@ test('single remaining disliked track triggers toggle_stop on peek, next, and pr
   assert.deepEqual(resolveNextTrack(state, { mode: 'listLoop', isAutoSkip: true }), { kind: 'toggle_stop' })
   assert.deepEqual(resolvePrevTrack(state, { mode: 'listLoop', isAutoSkip: false }), { kind: 'toggle_stop' })
 })
+
+test('singleLoop auto error-skip returns idle_end instead of endlessly re-selecting the failing track', () => {
+  const items = ['a', 'b'].map((id) => makeTrack(id))
+  const state = makeState({ items, playMusicInfo: items[0], playerPlaying: false })
+
+  const normalReplay = resolveNextTrack(state, { mode: 'singleLoop', isAutoSkip: true })
+  assert.equal(normalReplay.kind, 'play')
+  assert.equal(normalReplay.info.itemId, 'a')
+
+  const errorSkip = resolveNextTrack(state, { mode: 'singleLoop', isAutoSkip: true, isErrorSkip: true })
+  assert.deepEqual(errorSkip, { kind: 'idle_end' })
+})

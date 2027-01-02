@@ -114,6 +114,7 @@ const raceTrackPlatform = async ({
   allCandidates,
   store,
   urgent = true,
+  refresh = false,
   hedgeDelayMs = URGENT_HEDGE_DELAY_MS,
   timeoutMs,
   expectedInterval,
@@ -129,6 +130,7 @@ const raceTrackPlatform = async ({
   allCandidates: Awaited<ReturnType<typeof services.extensionService.getEnabledMusicUrlCandidates>>
   store: Awaited<ReturnType<typeof getSourceScores>>
   urgent?: boolean
+  refresh?: boolean
   hedgeDelayMs?: number
   timeoutMs?: () => number
   expectedInterval?: string | null
@@ -198,7 +200,7 @@ const raceTrackPlatform = async ({
       const wonTier = typeof metadata.qualityTier === 'string' ? metadata.qualityTier : tiersToTry[0]
       const versioned = result as typeof result & { contentVersion?: string; version?: string; versionId?: string }
       const cached = await writeWinnerToCache(result.url, stream, {
-        ...metadata, requestKey, id: musicInfo.id, trackKey: `${musicInfo.meta.source}:${musicInfo.meta.musicId || musicInfo.id}`,
+        ...metadata, requestKey, refresh, id: musicInfo.id, trackKey: `${musicInfo.meta.source}:${musicInfo.meta.musicId || musicInfo.id}`,
         source: musicInfo.meta.source, musicId: musicInfo.meta.musicId || musicInfo.id,
         name: musicInfo.name, singer: musicInfo.singer, minBytes, expectedSeconds,
         version: versioned.contentVersion ?? versioned.version ?? versioned.versionId,
@@ -351,7 +353,7 @@ export const prepareMusicUrl = async ({
   const prepare = async (result: Koda.IPCExtension.MusicUrlInfo, stream: ReadableStream<Uint8Array>, metadata: Record<string, unknown>) => {
     const versioned = result as typeof result & { contentVersion?: string; version?: string; versionId?: string }
     const cached = await writeWinnerToCache(result.url, stream, {
-      ...metadata, requestKey, id: musicInfo.id, trackKey,
+      ...metadata, requestKey, refresh, id: musicInfo.id, trackKey,
       source: musicInfo.meta.source, musicId: musicInfo.meta.musicId || musicInfo.id,
       name: musicInfo.name, singer: musicInfo.singer, minBytes, expectedSeconds,
       version: versioned.contentVersion ?? versioned.version ?? versioned.versionId,
@@ -450,6 +452,7 @@ export const prepareMusicUrl = async ({
         allCandidates,
         store,
         urgent,
+        refresh,
         hedgeDelayMs,
         timeoutMs: remainingMs,
         expectedInterval: musicInfo.interval,

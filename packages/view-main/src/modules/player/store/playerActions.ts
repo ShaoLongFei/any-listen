@@ -4,7 +4,7 @@ import { executeLocalCommand } from '@/modules/command/actions'
 import { addInfo } from '@/modules/dislikeList/actions'
 import { addListMusics, removeListMusics } from '@/modules/musicLibrary/store/actions'
 import { settingState } from '@/modules/setting/store/state'
-import { releasePlayer } from '@/plugins/player'
+import { cancelCrossfade, releasePlayer } from '@/plugins/player'
 import { parseInterval } from '@/shared'
 
 import * as commit from './commit'
@@ -35,7 +35,7 @@ let skipNextRegistered = false
 const ensureSkipNextHandler = () => {
   if (skipNextRegistered) return
   skipNextRegistered = true
-  playbackDriver.setSkipNextHandler((isAuto) => skipNext(isAuto))
+  playbackDriver.setSkipNextHandler((isAuto, isErrorSkip) => skipNext(isAuto, isErrorSkip))
 }
 
 export const setMusicUrl = (musicInfo: Koda.Music.MusicInfo, isRefresh?: boolean) => {
@@ -91,19 +91,19 @@ export const resetRandomNextMusicInfo = () => {
   }
 }
 
-const handlePlay = () => {
+const handlePlay = (fromErrorSkip = false) => {
   ensureSkipNextHandler()
   if (settingState.setting['player.togglePlayMethod'] === 'random') {
     commit.ensureShuffleOrder()
   }
   const playMusicInfo = playerState.playMusicInfo
   if (!playMusicInfo) return
-  playbackDriver.startTrackPlayback(playMusicInfo.musicInfo)
+  playbackDriver.startTrackPlayback(playMusicInfo.musicInfo, fromErrorSkip)
 }
 
-const handlePlayMusicInfo = (info: Koda.Player.PlayMusicInfo, historyListIndex = -1) => {
+const handlePlayMusicInfo = (info: Koda.Player.PlayMusicInfo, historyListIndex = -1, fromErrorSkip = false) => {
   setPlayMusicInfo(info, null, historyListIndex)
-  handlePlay()
+  handlePlay(fromErrorSkip)
 }
 
 const handleToggleStop = () => {
@@ -138,7 +138,7 @@ export const getNextPlayMusicInfo = async (): Promise<Koda.Player.PlayMusicInfo 
   return peekNextTrack(playerState, mode)
 }
 
-const applyNavDecision = (decision: QueueNavDecision) => {
+const applyNavDecision = (decision: QueueNavDecision, isErrorSkip = false) => {
   if (decision.kind !== 'stop_after_current' && decision.clearPlayedStop) {
     commit.setPlayedStop(false)
   }
@@ -147,9 +147,10 @@ const applyNavDecision = (decision: QueueNavDecision) => {
       if (decision.wrappedCycle && settingState.setting['player.togglePlayMethod'] === 'random') {
         commit.advanceShuffleCycle(decision.info.itemId, playerState.currentItemId)
       }
-      handlePlayMusicInfo(decision.info, decision.historyIndex)
+      handlePlayMusicInfo(decision.info, decision.historyIndex, isErrorSkip)
       break
     case 'stop_after_current':
+      cancelCrossfade(false)
       playerEvent.pause()
       playbackDriver.handlePauseCommand()
       break
@@ -157,14 +158,16 @@ const applyNavDecision = (decision: QueueNavDecision) => {
       handleToggleStop()
       break
     case 'idle_end':
+      cancelCrossfade(false)
       if (!playerState.playerPlaying) playbackDriver.handleQueueEnded()
       break
     case 'noop':
+      cancelCrossfade(false)
       break
   }
 }
 
-export const skipNext = async (isAutoSkip = false): Promise<void> => {
+export const skipNext = async (isAutoSkip = false, isErrorSkip = false): Promise<void> => {
   const mode = settingState.setting['player.togglePlayMethod']
   if (mode === 'random') {
     commit.ensureShuffleOrder()
@@ -172,8 +175,9 @@ export const skipNext = async (isAutoSkip = false): Promise<void> => {
   const decision = resolveNextTrack(playerState, {
     mode,
     isAutoSkip,
+    isErrorSkip,
   })
-  applyNavDecision(decision)
+  applyNavDecision(decision, isErrorSkip)
 }
 
 export const skipPrev = async (isAutoSkip = false): Promise<void> => {

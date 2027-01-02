@@ -89,39 +89,25 @@ export const sessionMusicUrl = async (
       durationMs: Math.max(0, Date.now() - startedAt),
     })
   }
-  if (!info.isRefresh) {
-    const downloaded = await resolveDownloadedPlaybackUrl(info.musicInfo)
-    if (downloaded) {
-      recordPlaybackOutcome(true)
-      return {
-        url: downloaded.url,
-        quality: normalizeMusicQuality(downloaded.quality, requestedQuality),
-        isFromCache: true,
-        ...(info.traceId ? { traceId: info.traceId } : {}),
-      }
-    }
-  }
-  const endForegroundPlayback = beginForegroundPlayback()
+  const unpinTask = !info.isRefresh ? scheduler.pin(scope, info.musicInfo, requestedQuality) : () => {}
   try {
-    if (settings['player.sourceRacing']) {
-      // Source racing handles primary + parallel cross-platform alternatives within a 10s budget.
-      // Never fall back to the legacy 10s-per-source serial chain when source racing is enabled.
-      const res = await scheduler.play(
-        scope,
-        info.musicInfo,
-        requestedQuality,
-        info.traceId,
-        info.isRefresh,
-        onStage
-      )
-      recordPlaybackOutcome(true)
-      return {
-        ...res,
-        quality: normalizeMusicQuality(res.quality, requestedQuality),
+    if (!info.isRefresh) {
+      const downloaded = await resolveDownloadedPlaybackUrl(info.musicInfo)
+      if (downloaded) {
+        recordPlaybackOutcome(true)
+        return {
+          url: downloaded.url,
+          quality: normalizeMusicQuality(downloaded.quality, requestedQuality),
+          isFromCache: true,
+          ...(info.traceId ? { traceId: info.traceId } : {}),
+        }
       }
     }
-    if (!info.isRefresh && settings['player.audioPrefetch']) {
-      try {
+    const endForegroundPlayback = beginForegroundPlayback()
+    try {
+      if (settings['player.sourceRacing']) {
+        // Source racing handles primary + parallel cross-platform alternatives within a 10s budget.
+        // Never fall back to the legacy 10s-per-source serial chain when source racing is enabled.
         const res = await scheduler.play(
           scope,
           info.musicInfo,
@@ -135,18 +121,37 @@ export const sessionMusicUrl = async (
           ...res,
           quality: normalizeMusicQuality(res.quality, requestedQuality),
         }
-      } catch {
-        // Non-racing prefetch mode keeps legacy fallback for unsupported stream formats.
       }
+      if (!info.isRefresh && settings['player.audioPrefetch']) {
+        try {
+          const res = await scheduler.play(
+            scope,
+            info.musicInfo,
+            requestedQuality,
+            info.traceId,
+            info.isRefresh,
+            onStage
+          )
+          recordPlaybackOutcome(true)
+          return {
+            ...res,
+            quality: normalizeMusicQuality(res.quality, requestedQuality),
+          }
+        } catch {
+          // Non-racing prefetch mode keeps legacy fallback for unsupported stream formats.
+        }
+      }
+      const result = await fallback(info)
+      recordPlaybackOutcome(true)
+      return info.traceId ? { ...result, traceId: info.traceId } : result
+    } catch (err) {
+      const isAbort = err instanceof Error && err.name === 'AbortError'
+      if (!isAbort) recordPlaybackOutcome(false)
+      throw err
+    } finally {
+      endForegroundPlayback()
     }
-    const result = await fallback(info)
-    recordPlaybackOutcome(true)
-    return info.traceId ? { ...result, traceId: info.traceId } : result
-  } catch (err) {
-    const isAbort = err instanceof Error && err.name === 'AbortError'
-    if (!isAbort) recordPlaybackOutcome(false)
-    throw err
   } finally {
-    endForegroundPlayback()
+    unpinTask()
   }
 }

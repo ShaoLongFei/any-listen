@@ -1086,3 +1086,111 @@ test('createSharedHostModules and createSharedMainHandlers fail fast when host i
     /host adapter is required/
   )
 })
+
+test('player module handleMusicChanged awaits setPlayMusic and ignores stale concurrent track switches', async (t) => {
+  const tracks = [
+    createPlayMusicInfo('item-1', 'song-1'),
+    createPlayMusicInfo('item-2', 'song-2'),
+  ]
+  let currentIndex = 0
+  let playMusicInfoState: Koda.Player.PlayMusicInfo | null = null
+  const collectStatuses: boolean[] = []
+
+  let resolveFirstSetPlayMusic!: () => void
+  const firstSetPlayMusicGate = new Promise<void>((resolve) => {
+    resolveFirstSetPlayMusic = resolve
+  })
+  let setPlayMusicCalls = 0
+
+  let resolveFirstCheckCollect!: (val: boolean) => void
+  const firstCheckCollectGate = new Promise<boolean>((resolve) => {
+    resolveFirstCheckCollect = resolve
+  })
+
+  const fakePlayerEmitter = new EventEmitter()
+  const fakePlayerEvent = Object.assign(fakePlayerEmitter, {
+    collectStatus(status: boolean) {
+      collectStatuses.push(status)
+      fakePlayerEmitter.emit('collectStatus', status)
+    },
+    async playListAction(action: Koda.IPCPlayer.PlayListAction) {
+      fakePlayerEmitter.emit('playListAction', action)
+    },
+    async playHistoryListAction(action: Koda.IPCPlayer.PlayHistoryListAction) {
+      fakePlayerEmitter.emit('playHistoryListAction', action)
+    },
+  })
+  const fakeMusicListEvent = new EventEmitter()
+
+  const harness = createMockHostAdapter({
+    accountId: 'acct-race',
+    setting: {
+      'player.isSavePlayTime': false,
+      'list.addMusicLocationType': 'top',
+    } as Partial<Koda.AppSetting>,
+    workers: {
+      dbService: {
+        getPlayList: async () => tracks,
+        getListMusics: async () => [],
+        checkListExistMusic: async (_listId: string, musicId: string) => {
+          if (musicId === 'song-1') return firstCheckCollectGate
+          return false
+        },
+        queryMetadataPlayListInfo: async () => ({ listId: LIST_IDS.DEFAULT, source: null }),
+        queryMetadataPlayHistoryList: async () => [],
+      } as unknown as DBServiceTypes,
+    },
+  })
+
+  const player = createPlayerModule(harness.adapter, {
+    initPlayerModule: () => {},
+    getPlayInfo: async () => ({
+      index: currentIndex,
+      time: 0,
+      maxTime: 180,
+      historyIndex: -1,
+      lastTrackId: null,
+      isLinkedList: false,
+    }),
+    getPlayMusicInfo: () => playMusicInfoState,
+    setPlayMusicInfo: (info) => {
+      playMusicInfoState = info
+    },
+    setPlayMusic: async (index: number) => {
+      setPlayMusicCalls++
+      if (setPlayMusicCalls === 1) {
+        await firstSetPlayMusicGate
+        currentIndex = index
+        return
+      }
+      currentIndex = index
+    },
+    setPlayInfo: async () => {},
+    setPlayTime: async () => {},
+    playerEvent: fakePlayerEvent as unknown as typeof player.playerEvent,
+    musicListEvent: fakeMusicListEvent as unknown as NonNullable<Parameters<typeof createPlayerModule>[1]>['musicListEvent'],
+    sendMusicListAction: async () => {},
+  })
+
+  const cleanup = await player.initPlayer()
+  t.after(cleanup)
+
+  const getPlayMusicInfoState = () => playMusicInfoState
+
+  // Emit track switch #1 (slow setPlayMusic), then track switch #2 immediately
+  fakePlayerEvent.emit('musicChanged', 0, -1, 'song-1')
+  fakePlayerEvent.emit('musicChanged', 1, -1, 'song-2')
+  await new Promise((resolve) => setTimeout(resolve, 10))
+
+  // Switch #2 already completed cleanly with song-2
+  assert.equal(getPlayMusicInfoState()?.musicInfo.id, 'song-2')
+  assert.deepEqual(collectStatuses, [false])
+
+  // Now release slow switch #1 and its slow checkCollect -> MUST be ignored as stale!
+  resolveFirstSetPlayMusic()
+  resolveFirstCheckCollect(true)
+  await new Promise((resolve) => setTimeout(resolve, 15))
+
+  assert.equal(getPlayMusicInfoState()?.musicInfo.id, 'song-2')
+  assert.deepEqual(collectStatuses, [false])
+})

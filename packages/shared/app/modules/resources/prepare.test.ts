@@ -138,3 +138,43 @@ test('graceMs preserves in-progress buffering download across brief owner transi
   assert.equal(aborted, true)
   finish()
 })
+
+test('peek retains buffering queue download across queue advance and pin protects against concurrent setAudioPrefetch', async () => {
+  let aborted = false
+  let finish!: () => void
+  const completed = new Promise<void>((resolve) => { finish = resolve })
+  const scheduler = createAudioScheduler(async ({ signal }) => {
+    signal.addEventListener('abort', () => { aborted = true })
+    return media(completed)
+  }, undefined, undefined, undefined, 50)
+
+  const songB = track('track-b')
+  const songC = track('track-c')
+  scheduler.set('tab', 'queue', [songB], '128k')
+  await setImmediate()
+
+  // Client peeks buffering URL for standby prewarm -> marks retainsGrace
+  assert.equal(scheduler.peek('tab', songB, '128k'), '/partial')
+  // Queue shifts to Track C BEFORE foreground play() arrives
+  scheduler.set('tab', 'queue', [songC], '128k')
+  assert.equal(aborted, false)
+
+  // Now test pin() with graceMs = 0 (simulating sessionMusicUrl awaiting async DB lookup before scheduler.play)
+  let pinAborted = false
+  const zeroGraceScheduler = createAudioScheduler(async ({ signal }) => {
+    signal.addEventListener('abort', () => { pinAborted = true })
+    return media(completed)
+  }, undefined, undefined, undefined, 0)
+  zeroGraceScheduler.set('tab', 'queue', [songB], '128k')
+  await setImmediate()
+
+  const unpin = zeroGraceScheduler.pin('tab', songB, '128k')
+  // Concurrent setAudioPrefetch('queue', [songC]) must NOT abort pinned buffering task
+  zeroGraceScheduler.set('tab', 'queue', [songC], '128k')
+  assert.equal(pinAborted, false)
+  // Foreground play takes over cleanly
+  await zeroGraceScheduler.play('tab', songB, '128k')
+  unpin()
+  assert.equal(pinAborted, false)
+  finish()
+})

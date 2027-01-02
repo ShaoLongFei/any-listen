@@ -123,3 +123,50 @@ test('persists metadata index, reports total size/entries, deletes inactive item
 test('recognizes known 185KB anti-hotlink placeholder hash', () => {
   assert.equal(isKnownPlaceholderAudioHash('f1e084c8fb00d0d543ae5264f8265b3821f836672d6561b6eb97a98de9584bb5'), true)
 })
+
+test('invalidateEntry detaches a pinned complete entry so refresh can immediately replace it', async (t) => {
+  const { cache } = await fixture(t, 64)
+  const w1 = await cache.beginWriter('corrupt.mp3')
+  await cache.append(w1.entry, Buffer.from('bad'))
+  await cache.complete(w1.entry)
+  cache.release(w1.entry)
+
+  const reader = await cache.read('corrupt.mp3')
+  assert.ok(reader)
+  assert.equal(cache.get('corrupt.mp3')?.refs, 1)
+  // Normal deleteEntry refuses pinned entry, but invalidateEntry detaches it for refresh
+  assert.equal(await cache.deleteEntry('corrupt.mp3'), false)
+  assert.equal(await cache.invalidateEntry('corrupt.mp3'), true)
+  assert.equal(cache.get('corrupt.mp3'), undefined)
+
+  const w2 = await cache.beginWriter('corrupt.mp3')
+  assert.equal(w2.writer, true)
+  await cache.append(w2.entry, Buffer.from('good'))
+  await cache.complete(w2.entry)
+  cache.release(w2.entry)
+  assert.equal(await fs.readFile(w2.entry.filePath, 'utf8'), 'good')
+
+  reader.destroy()
+})
+
+test('unknown-length append reserves quota without blocking concurrent reads and completes cleanly', async (t) => {
+  const { cache } = await fixture(t, 128)
+  const ready = await cache.beginWriter('ready.mp3')
+  await cache.append(ready.entry, Buffer.from('hello'))
+  await cache.complete(ready.entry)
+  cache.release(ready.entry)
+
+  const chunked = await cache.beginWriter('chunked.mp3')
+  const append1 = cache.append(chunked.entry, Buffer.from('1234'))
+  const append2 = cache.append(chunked.entry, Buffer.from('5678'))
+  const readStream = await cache.read('ready.mp3')
+  assert.ok(readStream)
+  assert.equal((await buffer(readStream)).toString(), 'hello')
+
+  await Promise.all([append1, append2])
+  await cache.complete(chunked.entry)
+  cache.release(chunked.entry)
+  const chunkedStream = await cache.read('chunked.mp3')
+  assert.ok(chunkedStream)
+  assert.equal((await buffer(chunkedStream)).toString(), '12345678')
+})

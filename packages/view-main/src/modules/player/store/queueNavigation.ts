@@ -189,6 +189,7 @@ export function resolveNextTrack(
   opts: {
     readonly mode: TogglePlayMethod
     readonly isAutoSkip: boolean
+    readonly isErrorSkip?: boolean
   }
 ): QueueNavDecision {
   let clearPlayedStop = false
@@ -199,6 +200,10 @@ export function resolveNextTrack(
   }
   const withClear = <T extends Exclude<QueueNavDecision, { kind: 'stop_after_current' }>>(decision: T): T =>
     clearPlayedStop ? { ...decision, clearPlayedStop: true } : decision
+
+  if (opts.isAutoSkip && opts.isErrorSkip && opts.mode === 'singleLoop') {
+    return withClear({ kind: 'idle_end' })
+  }
 
   const upNextTarget = resolveUpNextTarget(state.upNext, state.playMusicInfo, 'next')
   if (upNextTarget) {

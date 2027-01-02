@@ -454,8 +454,143 @@ test('AUDIO_ERROR ignores code 1 and !intentPlaying, refreshes twice, then skips
     autoSkipOnError: false,
     documentHidden: false,
   })
+  assert.equal(rNoAutoSkip.state.intentPlaying, false)
   assert.ok(!rNoAutoSkip.effects.some((e) => e.type === 'SKIP_NEXT'))
   assert.ok(!rNoAutoSkip.effects.some((e) => e.type === 'START_TIMER' && e.key === 'mediaErrorSkip'))
+  assert.ok(rNoAutoSkip.effects.some((e) => e.type === 'SET_INTENT_PLAYING' && e.value === false))
+  assert.ok(rNoAutoSkip.effects.some((e) => e.type === 'SET_STATUS_KEY' && e.key === 'player__error'))
+})
+
+test('RESOLVE_FAILED without autoSkipOnError clears intentPlaying so UI play/pause stays in sync', () => {
+  const sResolving = transitionPlaybackFsm(createInitialPlaybackFsmState(), {
+    type: 'PLAY_TRACK',
+    trackId: 't1',
+    traceId: 'tr1',
+    autoSkipOnError: false,
+  }).state
+
+  const rFail = transitionPlaybackFsm(sResolving, {
+    type: 'RESOLVE_FAILED',
+    traceId: 'tr1',
+    message: 'Get url failed',
+    autoSkipOnError: false,
+  })
+  assert.equal(rFail.state.phase, 'error_cooldown')
+  assert.equal(rFail.state.intentPlaying, false)
+  assert.ok(rFail.effects.some((e) => e.type === 'SET_INTENT_PLAYING' && e.value === false))
+
+  const rTimeout = transitionPlaybackFsm(sResolving, {
+    type: 'RESOLVE_FAILED',
+    traceId: 'tr1',
+    message: 'Audio resolution timeout',
+    autoSkipOnError: false,
+  })
+  assert.equal(rTimeout.state.phase, 'error_cooldown')
+  assert.equal(rTimeout.state.intentPlaying, false)
+  assert.ok(rTimeout.effects.some((e) => e.type === 'SET_INTENT_PLAYING' && e.value === false))
+})
+
+test('consecutive auto-error skips cap out and cycle-guard stops wrapping back to failed tracks', () => {
+  // 1. Cycle guard: 2-track listLoop wraps t1 -> t2 -> t1 and stops cleanly on t1
+  let s = transitionPlaybackFsm(createInitialPlaybackFsmState(), {
+    type: 'PLAY_TRACK',
+    trackId: 't1',
+    traceId: 'tr1',
+    autoSkipOnError: true,
+  }).state
+  let r = transitionPlaybackFsm(s, {
+    type: 'RESOLVE_FAILED',
+    traceId: 'tr1',
+    message: 'Get url failed',
+    autoSkipOnError: true,
+  })
+  assert.equal(r.state.consecutiveErrorCount, 1)
+  assert.deepEqual(r.state.errorVisitedTrackIds, ['t1'])
+  r = transitionPlaybackFsm(r.state, { type: 'TIMER_FIRED', key: 'resolveErrorSkip' })
+  assert.ok(r.effects.some((e) => e.type === 'SKIP_NEXT' && e.auto === true && e.reason === 'error'))
+
+  // Auto-skip advances to t2 (preserves consecutiveErrorCount & visited set)
+  s = transitionPlaybackFsm(r.state, {
+    type: 'TRACK_CHANGED',
+    trackId: 't2',
+  }).state
+  s = transitionPlaybackFsm(s, {
+    type: 'PLAY_TRACK',
+    trackId: 't2',
+    traceId: 'tr2',
+    autoSkipOnError: true,
+    fromErrorSkip: true,
+  }).state
+  assert.equal(s.phase, 'resolving')
+  assert.equal(s.consecutiveErrorCount, 1)
+
+  r = transitionPlaybackFsm(s, {
+    type: 'RESOLVE_FAILED',
+    traceId: 'tr2',
+    message: 'Get url failed',
+    autoSkipOnError: true,
+  })
+  assert.equal(r.state.consecutiveErrorCount, 2)
+  assert.deepEqual(r.state.errorVisitedTrackIds, ['t1', 't2'])
+
+  // Wrapping back to already-failed t1 via fromErrorSkip MUST halt immediately
+  const rWrap = transitionPlaybackFsm(r.state, {
+    type: 'PLAY_TRACK',
+    trackId: 't1',
+    traceId: 'tr3',
+    autoSkipOnError: true,
+    fromErrorSkip: true,
+  })
+  assert.equal(rWrap.state.phase, 'error_cooldown')
+  assert.equal(rWrap.state.intentPlaying, false)
+  assert.ok(rWrap.effects.some((e) => e.type === 'SET_INTENT_PLAYING' && e.value === false))
+  assert.ok(!rWrap.effects.some((e) => e.type === 'START_RESOLVE'))
+
+  // 2. Max consecutive error cap (opts.maxConsecutiveErrors = 3) stops on 3rd distinct failing track
+  let sCap = createInitialPlaybackFsmState()
+  for (let i = 1; i <= 3; i++) {
+    const id = `track-${i}`
+    const traceId = `tr-cap-${i}`
+    sCap = transitionPlaybackFsm(
+      sCap,
+      { type: 'PLAY_TRACK', trackId: id, traceId, autoSkipOnError: true, fromErrorSkip: i > 1 },
+      { maxConsecutiveErrors: 3 }
+    ).state
+    const failed = transitionPlaybackFsm(
+      sCap,
+      { type: 'RESOLVE_FAILED', traceId, message: 'Get url failed', autoSkipOnError: true },
+      { maxConsecutiveErrors: 3 }
+    )
+    sCap = failed.state
+    if (i < 3) {
+      assert.equal(sCap.intentPlaying, true)
+      assert.ok(failed.effects.some((e) => e.type === 'START_TIMER' && e.key === 'resolveErrorSkip'))
+    } else {
+      assert.equal(sCap.intentPlaying, false)
+      assert.ok(failed.effects.some((e) => e.type === 'SET_INTENT_PLAYING' && e.value === false))
+      assert.ok(!failed.effects.some((e) => e.type === 'START_TIMER' && e.key === 'resolveErrorSkip'))
+    }
+  }
+
+  // 3. Successful AUDIO_PLAYING or manual PLAY_TRACK resets error streak
+  const sManual = transitionPlaybackFsm(sCap, {
+    type: 'PLAY_TRACK',
+    trackId: 't1',
+    traceId: 'tr-manual',
+    autoSkipOnError: true,
+    fromErrorSkip: false,
+  }).state
+  assert.equal(sManual.consecutiveErrorCount, 0)
+  assert.deepEqual(sManual.errorVisitedTrackIds, [])
+
+  const sMidStreak = {
+    ...sManual,
+    consecutiveErrorCount: 2,
+    errorVisitedTrackIds: ['t0', 't1'],
+  }
+  const sPlaying = transitionPlaybackFsm(sMidStreak, { type: 'AUDIO_PLAYING' }).state
+  assert.equal(sPlaying.consecutiveErrorCount, 0)
+  assert.deepEqual(sPlaying.errorVisitedTrackIds, [])
 })
 
 test('AUDIO_WAITING, AUDIO_LOADEDDATA, AUDIO_EMPTIED, AUDIO_ENDED, TRACK_CHANGED, and TIMER_FIRED guardrails behave cleanly', () => {
