@@ -147,7 +147,7 @@ class TrackLoadCoordinator {
       artUri: _resolveMediaArtUri?.call(track) ??
           (fallbackArtUrl != null ? Uri.tryParse(fallbackArtUrl) : null),
     ));
-    unawaited(loadMetadataAsync(track, index));
+    unawaited(loadMetadataAsync(track, index, expectedGeneration: gen));
     final upcoming = _queueController.peekUpcomingTracks(TrackResolver.queuePrefetchLookahead);
     _resolver.prefetchUpcoming(List<MusicTrack>.from(queue), index, upcomingOverride: upcoming);
 
@@ -247,16 +247,25 @@ class TrackLoadCoordinator {
     }
   }
 
-  Future<void> loadMetadataAsync(MusicTrack track, int expectedIndex) async {
-    bool matches() =>
-        !_isDisposed() &&
-        _queueController.currentIndex == expectedIndex &&
-        expectedIndex >= 0 &&
-        expectedIndex < _queueController.queue.length &&
-        _queueController.queue[expectedIndex].id == track.id;
+  Future<void> loadMetadataAsync(
+    MusicTrack track,
+    int expectedIndex, {
+    int? expectedGeneration,
+  }) async {
+    final generation = expectedGeneration ?? _fsm.state.switchGeneration;
+    int? activeTrackIndex() {
+      if (_isDisposed()) return null;
+      if (_fsm.state.switchGeneration != generation) return null;
+      final curIdx = _queueController.currentIndex;
+      final q = _queueController.queue;
+      if (curIdx >= 0 && curIdx < q.length && q[curIdx].id == track.id) {
+        return curIdx;
+      }
+      return null;
+    }
 
     final lyric = await _resolver.resolveLyric(track);
-    if (matches()) {
+    if (activeTrackIndex() != null) {
       _emitSnapshot(_getSnapshot().copyWith(
         lyric: lyric,
         clearLyric: lyric == null,
@@ -266,10 +275,11 @@ class TrackLoadCoordinator {
     if (CoverUrlUtils.normalizeUrl(track.picUrl) == null) {
       final pic = _resolver.peekHydratedCoverUrl(track.trackKey) ??
           await _resolver.resolveCoverUrl(track);
-      if (pic != null && matches()) {
+      final matchedIdx = activeTrackIndex();
+      if (pic != null && matchedIdx != null) {
         _db.updateTrackCover(track.trackKey, pic);
-        final updated = _queueController.queue[expectedIndex].copyWith(picUrl: pic);
-        if (_queueController.updateTrackAt(expectedIndex, updated)) {
+        final updated = _queueController.queue[matchedIdx].copyWith(picUrl: pic);
+        if (_queueController.updateTrackAt(matchedIdx, updated)) {
           _syncQueue();
           final cur = _getMediaItem();
           if (cur != null && cur.id == track.id) {

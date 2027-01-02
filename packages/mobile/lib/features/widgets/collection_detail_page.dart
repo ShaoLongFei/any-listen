@@ -24,6 +24,7 @@ class CollectionDetailPage extends ConsumerStatefulWidget {
     super.key,
     required this.title,
     required this.loader,
+    this.pageLoader,
     this.initialTracks,
     this.subtitle,
     this.description,
@@ -49,12 +50,21 @@ class CollectionDetailPage extends ConsumerStatefulWidget {
   final String? sourceListId;
   final Future<List<MusicTrack>> Function() loader;
 
+  /// Optional paginated loader (`page` starts at 1) enabling pull-to-refresh
+  /// and loading page 2+ of large online songlists/charts.
+  final Future<List<MusicTrack>> Function(int page, bool forceRefresh)?
+      pageLoader;
+
   @override
   ConsumerState<CollectionDetailPage> createState() => _CollectionDetailPageState();
 }
 
 class _CollectionDetailPageState extends ConsumerState<CollectionDetailPage> {
   bool _loading = true;
+  bool _loadingMore = false;
+  bool _hasMore = false;
+  int _page = 1;
+  int _loadSeq = 0;
   String? _error;
   List<MusicTrack> _tracks = const [];
 
@@ -71,6 +81,9 @@ class _CollectionDetailPageState extends ConsumerState<CollectionDetailPage> {
       _tracks = seeded;
       _loading = false;
       _resolver.claimPagePrefetch(_prefetchOwner, seeded, limit: 10);
+      // Stale-while-revalidate: always refresh in background so truncated SQLite
+      // snapshots upgrade to the full fresh track list without blocking first paint.
+      unawaited(_load(silent: true));
     } else {
       _load();
     }
@@ -82,17 +95,39 @@ class _CollectionDetailPageState extends ConsumerState<CollectionDetailPage> {
     super.dispose();
   }
 
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+  bool _inferHasMore(List<MusicTrack> pageItems, int totalLoaded) {
+    if (widget.pageLoader == null) return false;
+    final expectedTotal = widget.songlistSummary?.total;
+    if (expectedTotal != null && expectedTotal > 0) {
+      return totalLoaded < expectedTotal && pageItems.isNotEmpty;
+    }
+    return pageItems.length >= 25;
+  }
+
+  Future<void> _load({bool silent = false, bool forceRefresh = false}) async {
+    final seq = ++_loadSeq;
+    if (!silent) {
+      setState(() {
+        _loading = true;
+        _loadingMore = false;
+        _error = null;
+      });
+    }
     try {
-      final list = await widget.loader();
-      if (!mounted) return;
+      final list = widget.pageLoader != null
+          ? await widget.pageLoader!(1, forceRefresh)
+          : await widget.loader();
+      if (!mounted || seq != _loadSeq) return;
+      if (silent && list.isEmpty && _tracks.isNotEmpty) {
+        return;
+      }
       setState(() {
         _tracks = list;
+        _page = 1;
         _loading = false;
+        _loadingMore = false;
+        _error = null;
+        _hasMore = _inferHasMore(list, list.length);
       });
       // Desktop-aligned aggressive prefetch: warm up top 10 tracks of opened playlist/chart
       if (list.isNotEmpty) {
@@ -103,7 +138,10 @@ class _CollectionDetailPageState extends ConsumerState<CollectionDetailPage> {
             );
       }
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || seq != _loadSeq) return;
+      if (silent && _tracks.isNotEmpty) {
+        return;
+      }
       final msg = FriendlyError.report(
         e,
         scope: 'collection',
@@ -113,7 +151,35 @@ class _CollectionDetailPageState extends ConsumerState<CollectionDetailPage> {
       setState(() {
         _error = msg;
         _loading = false;
+        _loadingMore = false;
       });
+    }
+  }
+
+  Future<void> _loadMore() async {
+    final loader = widget.pageLoader;
+    if (loader == null || _loadingMore || !_hasMore) return;
+    final seq = _loadSeq;
+    final nextPage = _page + 1;
+    setState(() => _loadingMore = true);
+    try {
+      final more = await loader(nextPage, false);
+      if (!mounted || seq != _loadSeq) return;
+      final existingIds = _tracks.map((t) => t.id).toSet();
+      final fresh = more.where((t) => existingIds.add(t.id)).toList();
+      final combined = fresh.isEmpty ? _tracks : [..._tracks, ...fresh];
+      setState(() {
+        if (fresh.isNotEmpty) {
+          _page = nextPage;
+          _tracks = combined;
+        }
+        _hasMore = fresh.isNotEmpty && _inferHasMore(more, combined.length);
+        _loadingMore = false;
+      });
+    } catch (_) {
+      if (mounted && seq == _loadSeq) {
+        setState(() => _loadingMore = false);
+      }
     }
   }
 
@@ -215,8 +281,12 @@ class _CollectionDetailPageState extends ConsumerState<CollectionDetailPage> {
                     ),
                   ),
                 )
-              : CustomScrollView(
-                  slivers: [
+              : RefreshIndicator(
+                  color: cs.primary,
+                  onRefresh: () => _load(forceRefresh: true),
+                  child: CustomScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    slivers: [
                     SliverToBoxAdapter(
                       child: Container(
                         padding: const EdgeInsets.fromLTRB(16, 14, 16, 18),
@@ -398,9 +468,31 @@ class _CollectionDetailPageState extends ConsumerState<CollectionDetailPage> {
                         );
                       },
                     ),
+                    if (_hasMore)
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          child: Center(
+                            child: _loadingMore
+                                ? SizedBox(
+                                    width: 22,
+                                    height: 22,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: cs.primary,
+                                    ),
+                                  )
+                                : OutlinedButton(
+                                    onPressed: _loadMore,
+                                    child: const Text('加载更多歌曲'),
+                                  ),
+                          ),
+                        ),
+                      ),
                     const SliverToBoxAdapter(child: SizedBox(height: 24)),
                   ],
                 ),
+              ),
       ),
     );
   }

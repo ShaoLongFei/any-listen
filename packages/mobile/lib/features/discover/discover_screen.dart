@@ -283,6 +283,18 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                                   );
                               return tracks;
                             },
+                            pageLoader: (page, forceRefresh) async {
+                              final (_, tracks) = await ref
+                                  .read(mobileServicesProvider)
+                                  .catalog
+                                  .getSonglistDetail(
+                                    source: item.source,
+                                    id: item.id,
+                                    page: page,
+                                    forceRefresh: forceRefresh,
+                                  );
+                              return tracks;
+                            },
                           ),
                         ),
                       ),
@@ -325,6 +337,15 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                                 .getTopSongsDetail(
                                   source: board.source,
                                   boardId: board.id,
+                                ),
+                            pageLoader: (page, forceRefresh) => ref
+                                .read(mobileServicesProvider)
+                                .catalog
+                                .getTopSongsDetail(
+                                  source: board.source,
+                                  boardId: board.id,
+                                  page: page,
+                                  forceRefresh: forceRefresh,
                                 ),
                           ),
                         ),

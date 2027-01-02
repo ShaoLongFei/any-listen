@@ -244,8 +244,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             )
           else
             ...userLists.map((pl) {
-              final tracks = services.db.getPlaylistTracks(pl.id);
-              final coverUrl = tracks.isNotEmpty ? tracks.first.picUrl : null;
+              final coverUrl = pl.coverUrl;
               final colId = 'user:${pl.id}';
               final isSynced = syncedCollectionIds.contains(colId);
               return Padding(
@@ -402,10 +401,23 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                           coverUrl: item.img,
                           playCount: item.playCount,
                           songlistSummary: item,
+                          initialTracks: services.catalog.peekSonglistDetail(
+                            item.source,
+                            item.id,
+                          ),
                           loader: () async {
                             final (_, tracks) = await services.catalog.getSonglistDetail(
                               source: item.source,
                               id: item.id,
+                            );
+                            return tracks;
+                          },
+                          pageLoader: (page, forceRefresh) async {
+                            final (_, tracks) = await services.catalog.getSonglistDetail(
+                              source: item.source,
+                              id: item.id,
+                              page: page,
+                              forceRefresh: forceRefresh,
                             );
                             return tracks;
                           },
@@ -789,11 +801,7 @@ class _PlaylistDetailPageState extends ConsumerState<_PlaylistDetailPage> {
                 child: ReorderableListView.builder(
                   itemCount: tracks.length,
                   onReorder: (oldIndex, newIndex) {
-                    if (oldIndex < newIndex) newIndex -= 1;
-                    final copy = List<MusicTrack>.from(tracks);
-                    final moved = copy.removeAt(oldIndex);
-                    copy.insert(newIndex, moved);
-                    services.db.reorderPlaylistTracks(playlist.id, copy);
+                    services.db.movePlaylistTrack(playlist.id, oldIndex, newIndex);
                     ref.read(libraryRevisionProvider.notifier).bump();
                   },
                   itemBuilder: (ctx, idx) {

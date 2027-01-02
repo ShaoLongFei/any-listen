@@ -21,6 +21,7 @@ class NetEaseLyricsView extends StatefulWidget {
     required this.onSeekAndPlay,
     required this.onTapBackground,
     this.isLoading = false,
+    this.activeIndexOverride,
   });
 
   final LyricData? lyric;
@@ -28,6 +29,27 @@ class NetEaseLyricsView extends StatefulWidget {
   final Future<void> Function(Duration target) onSeekAndPlay;
   final VoidCallback onTapBackground;
   final bool isLoading;
+
+  /// Optional pre-computed active line index (allows callers to subscribe via
+  /// `.select(...)` so 5 Hz position ticks only rebuild when the line changes).
+  final int? activeIndexOverride;
+
+  /// O(log N) active lyric line lookup for [pos].
+  static int computeActiveIndex(List<LyricLine> lines, Duration pos) {
+    if (lines.isEmpty) return 0;
+    if (pos < lines.first.time) return 0;
+    var lo = 0;
+    var hi = lines.length - 1;
+    while (lo < hi) {
+      final mid = (lo + hi + 1) >> 1;
+      if (lines[mid].time <= pos) {
+        lo = mid;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    return lo;
+  }
 
   @override
   State<NetEaseLyricsView> createState() => _NetEaseLyricsViewState();
@@ -43,7 +65,9 @@ class _NetEaseLyricsViewState extends State<NetEaseLyricsView> {
   bool _isUserScrolling = false;
   bool _isSnapping = false;
   int _focusedIndex = 0;
+  int? _pendingSeekIndex;
   Timer? _hideGuideTimer;
+  Timer? _pendingSeekTimer;
 
   @override
   void initState() {
@@ -61,7 +85,9 @@ class _NetEaseLyricsViewState extends State<NetEaseLyricsView> {
       _hasInitialCentered = false;
       _isUserScrolling = false;
       _isSnapping = false;
+      _pendingSeekIndex = null;
       _hideGuideTimer?.cancel();
+      _pendingSeekTimer?.cancel();
     }
   }
 
@@ -76,21 +102,18 @@ class _NetEaseLyricsViewState extends State<NetEaseLyricsView> {
   @override
   void dispose() {
     _hideGuideTimer?.cancel();
+    _pendingSeekTimer?.cancel();
     _scrollController.dispose();
     super.dispose();
   }
 
   int _computeActiveIndex(List<LyricLine> lines, Duration pos) {
     if (lines.isEmpty) return 0;
-    var active = 0;
-    for (var i = 0; i < lines.length; i++) {
-      if (pos >= lines[i].time) {
-        active = i;
-      } else {
-        break;
-      }
+    final override = widget.activeIndexOverride;
+    if (override != null) {
+      return override.clamp(0, lines.length - 1);
     }
-    return active;
+    return NetEaseLyricsView.computeActiveIndex(lines, pos);
   }
 
   bool _centerLine(int index, {required bool animate}) {
@@ -137,18 +160,56 @@ class _NetEaseLyricsViewState extends State<NetEaseLyricsView> {
     if (viewportBox == null || !viewportBox.hasSize) return;
 
     final centerY = viewportBox.size.height / 2;
+
+    double? lineCenterAt(int idx) {
+      if (idx < 0 || idx >= _lineKeys.length) return null;
+      final lineBox =
+          _lineKeys[idx].currentContext?.findRenderObject() as RenderBox?;
+      if (lineBox == null || !lineBox.hasSize) return null;
+      final localTop = lineBox.localToGlobal(Offset.zero, ancestor: viewportBox).dy;
+      return localTop + lineBox.size.height / 2;
+    }
+
+    // O(log N) binary search over monotonically ordered Column rows.
+    var lo = 0;
+    var hi = _lineKeys.length - 1;
+    var binaryOk = true;
+    while (lo < hi) {
+      final mid = (lo + hi) >> 1;
+      final cy = lineCenterAt(mid);
+      if (cy == null) {
+        binaryOk = false;
+        break;
+      }
+      if (cy < centerY) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
+      }
+    }
+
     var closestIdx = _focusedIndex;
     var bestDist = double.infinity;
 
-    for (var i = 0; i < _lineKeys.length; i++) {
-      final lineBox = _lineKeys[i].currentContext?.findRenderObject() as RenderBox?;
-      if (lineBox == null || !lineBox.hasSize) continue;
-      final localTop = lineBox.localToGlobal(Offset.zero, ancestor: viewportBox).dy;
-      final lineCenterY = localTop + lineBox.size.height / 2;
-      final dist = (lineCenterY - centerY).abs();
-      if (dist < bestDist) {
-        bestDist = dist;
-        closestIdx = i;
+    if (binaryOk) {
+      for (final idx in [lo - 1, lo, lo + 1]) {
+        final cy = lineCenterAt(idx);
+        if (cy == null) continue;
+        final dist = (cy - centerY).abs();
+        if (dist < bestDist) {
+          bestDist = dist;
+          closestIdx = idx;
+        }
+      }
+    } else {
+      for (var i = 0; i < _lineKeys.length; i++) {
+        final cy = lineCenterAt(i);
+        if (cy == null) continue;
+        final dist = (cy - centerY).abs();
+        if (dist < bestDist) {
+          bestDist = dist;
+          closestIdx = i;
+        }
       }
     }
 
@@ -213,14 +274,23 @@ class _NetEaseLyricsViewState extends State<NetEaseLyricsView> {
     final targetIndex = _focusedIndex;
     final targetTime = lines[targetIndex].time;
     _hideGuideTimer?.cancel();
+    _pendingSeekTimer?.cancel();
     setState(() {
       _isUserScrolling = false;
       _isSnapping = false;
+      _pendingSeekIndex = targetIndex;
       _lastCenteredIndex = targetIndex;
+    });
+    _pendingSeekTimer = Timer(const Duration(milliseconds: 750), () {
+      if (mounted && _pendingSeekIndex != null) {
+        setState(() => _pendingSeekIndex = null);
+      }
     });
     await widget.onSeekAndPlay(targetTime);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _centerLine(targetIndex, animate: true);
+      if (mounted && !_isUserScrolling) {
+        _centerLine(targetIndex, animate: true);
+      }
     });
   }
 
@@ -307,7 +377,15 @@ class _NetEaseLyricsViewState extends State<NetEaseLyricsView> {
       );
     }
 
-    final activeIndex = _computeActiveIndex(lines, widget.position);
+    final rawActiveIndex = _computeActiveIndex(lines, widget.position);
+    if (_pendingSeekIndex != null && rawActiveIndex == _pendingSeekIndex) {
+      _pendingSeekTimer?.cancel();
+      _pendingSeekIndex = null;
+    }
+    final activeIndex =
+        (_pendingSeekIndex != null && _pendingSeekIndex! < lines.length)
+            ? _pendingSeekIndex!
+            : rawActiveIndex;
 
     if (!_isUserScrolling && (!_hasInitialCentered || activeIndex != _lastCenteredIndex)) {
       final shouldAnimate = _hasInitialCentered;

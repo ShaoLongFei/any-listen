@@ -455,6 +455,8 @@ class PlaybackQueueController {
     final nextPos =
         targetIndex < _entries.length ? _entries[targetIndex].position : null;
 
+    final willRebalance =
+        MobileDatabase.computeSparsePosition(prevPos, nextPos) == null;
     final newPos = db.moveQueueItemIncremental(
       itemId: moved.itemId,
       bucket: QueueBucket.main,
@@ -464,10 +466,7 @@ class PlaybackQueueController {
     );
     moved.position = newPos;
     _entries.insert(targetIndex, moved);
-    if (prevPos != null &&
-        nextPos != null &&
-        (nextPos - prevPos).abs() <
-            MobileDatabase.sparsePositionRebalanceThreshold) {
+    if (willRebalance) {
       _refreshPositionsFromDb();
     }
 

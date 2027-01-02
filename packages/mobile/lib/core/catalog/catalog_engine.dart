@@ -517,6 +517,8 @@ class CatalogEngine {
   }
 
   List<MusicTrack>? peekTopSongsDetail(String source, String boardId) {
+    final memFull = _getCached<List<MusicTrack>>('topSongsDetail::$source::$boardId::1::50');
+    if (memFull != null) return memFull;
     final key = 'topSongsDetail::$source::$boardId::1';
     final mem = _getCached<List<MusicTrack>>(key);
     if (mem != null) return mem;
@@ -546,10 +548,20 @@ class CatalogEngine {
     int limit = 50,
     bool forceRefresh = false,
   }) async {
-    final cacheKey = 'topSongsDetail::$source::$boardId::$page';
+    final cacheKey = 'topSongsDetail::$source::$boardId::$page::$limit';
     if (!forceRefresh) {
       final cached = _getCached<List<MusicTrack>>(cacheKey);
       if (cached != null) return cached;
+      // Reuse a larger in-memory full-page fetch for smaller preview requests
+      // without ever letting a small preview (e.g. limit: 3) poison full charts.
+      if (limit < 50) {
+        final cachedFull = _getCached<List<MusicTrack>>(
+          'topSongsDetail::$source::$boardId::$page::50',
+        );
+        if (cachedFull != null && cachedFull.length >= limit) {
+          return cachedFull.take(limit).toList();
+        }
+      }
       return _dedup<List<MusicTrack>>(
         cacheKey,
         () => _fetchTopSongsDetail(
@@ -591,10 +603,10 @@ class CatalogEngine {
         .toList();
     if (list.isNotEmpty) {
       _putCached(cacheKey, list);
-      if (page == 1) {
+      if (page == 1 && limit >= 20) {
         _db?.saveCatalogSnapshot(
-          cacheKey,
-          jsonEncode(list.take(30).map((t) => t.toJson()).toList()),
+          'topSongsDetail::$source::$boardId::1',
+          jsonEncode(list.take(50).map((t) => t.toJson()).toList()),
         );
       }
     }
@@ -861,7 +873,7 @@ class CatalogEngine {
                 (b) => getTopSongsDetail(
                   source: b.source,
                   boardId: b.id,
-                  limit: 10,
+                  limit: 50,
                 ).catchError((_) => const <MusicTrack>[]),
               ),
         );
@@ -967,49 +979,31 @@ class CatalogEngine {
       if (page == 1) {
         _db?.saveCatalogSnapshot(
           cacheKey,
-          jsonEncode(tracks.take(30).map((t) => t.toJson()).toList()),
+          jsonEncode(tracks.take(50).map((t) => t.toJson()).toList()),
         );
       }
     }
     return res;
   }
 
-  Future<LyricData?> getMusicLyric(MusicTrack track) async {
-    try {
-      final raw = await invokeRaw('musicLyric', {
-        'source': track.source,
-        'musicInfo': track.toJson(),
-      });
-      if (raw is! Map) return null;
-      final lyric = raw['lyric']?.toString() ?? '';
-      if (lyric.trim().isEmpty) return null;
-      final tlyric = raw['tlyric']?.toString();
-      final rlyric = raw['rlyric']?.toString();
-      final awlyric = raw['awlyric']?.toString();
-      return LyricData(
-        lyric: lyric,
-        tlyric: tlyric,
-        rlyric: rlyric,
-        awlyric: awlyric,
-        lines: LyricData.parseLrc(lyric, tlyric, rlyric),
-      );
-    } catch (e) {
-      _onLog?.call('warn', '[catalog] getMusicLyric failed (${track.id}): $e');
-      return null;
-    }
-  }
-
-  Map<String, dynamic> _buildMusicPicPayload(MusicTrack track) {
+  /// Builds a providerBundle-compatible `musicInfo` payload using raw platform
+  /// `musicId` (instead of canonical `kw:<id>`), and backfills Kugou `meta.hash`
+  /// from `track.qualities` when absent.
+  Map<String, dynamic> _buildCatalogMusicInfoPayload(
+    MusicTrack track, {
+    bool numericKgAlbumId = false,
+  }) {
     final rawId = track.musicId.trim().isNotEmpty
-        ? track.musicId.trim()
+        ? stripPlatformPrefixes(track.musicId, track.source)
         : stripPlatformPrefixes(track.id, track.source);
     final meta = Map<String, dynamic>.from(track.toMetaMap());
 
-    // providerBundle's kg/pic.ts reads albumId as numeric & hash from meta.hash
     if (track.source == 'kg') {
-      final albumInt = int.tryParse(track.albumId.trim());
-      if (albumInt != null) {
-        meta['albumId'] = albumInt;
+      if (numericKgAlbumId) {
+        final albumInt = int.tryParse(track.albumId.trim());
+        if (albumInt != null) {
+          meta['albumId'] = albumInt;
+        }
       }
       final existingHash = meta['hash']?.toString().trim() ?? '';
       if (existingHash.isEmpty) {
@@ -1033,8 +1027,36 @@ class CatalogEngine {
       'name': track.name,
       'singer': track.singer,
       'interval': track.interval,
+      if (track.durationMs != null) 'durationMs': track.durationMs,
       'meta': meta,
     };
+  }
+
+  Future<LyricData?> getMusicLyric(MusicTrack track) async {
+    try {
+      final raw = await invokeRaw('musicLyric', {
+        'source': track.source,
+        'musicInfo': _buildCatalogMusicInfoPayload(track),
+      });
+      if (raw is! Map) return null;
+      final lyric = raw['lyric']?.toString() ?? '';
+      final awlyric = raw['awlyric']?.toString();
+      if (lyric.trim().isEmpty && (awlyric == null || awlyric.trim().isEmpty)) {
+        return null;
+      }
+      final tlyric = raw['tlyric']?.toString();
+      final rlyric = raw['rlyric']?.toString();
+      return LyricData(
+        lyric: lyric.trim().isNotEmpty ? lyric : (awlyric ?? ''),
+        tlyric: tlyric,
+        rlyric: rlyric,
+        awlyric: awlyric,
+        lines: LyricData.parseLrc(lyric, tlyric, rlyric, awlyric),
+      );
+    } catch (e) {
+      _onLog?.call('warn', '[catalog] getMusicLyric failed (${track.id}): $e');
+      return null;
+    }
   }
 
   Future<String?> getMusicPic(
@@ -1060,7 +1082,7 @@ class CatalogEngine {
     try {
       final raw = await invokeRaw('musicPic', {
         'source': track.source,
-        'musicInfo': _buildMusicPicPayload(track),
+        'musicInfo': _buildCatalogMusicInfoPayload(track, numericKgAlbumId: true),
       });
       if (raw is String) {
         return CoverUrlUtils.normalizeUrl(raw);
@@ -1078,11 +1100,12 @@ class CatalogEngine {
     MusicTrack track, {
     int page = 1,
     int limit = 20,
+    bool rethrowOnError = false,
   }) async {
     try {
       final raw = await invokeRaw('musicComment', {
         'source': track.source,
-        'musicInfo': track.toJson(),
+        'musicInfo': _buildCatalogMusicInfoPayload(track),
         'type': 'hot',
         'page': page,
         'limit': limit,
@@ -1101,6 +1124,7 @@ class CatalogEngine {
       return out;
     } catch (e) {
       _onLog?.call('warn', '[catalog] getMusicHotComments failed (${track.source}:${track.id}): $e');
+      if (rethrowOnError) rethrow;
       return const [];
     }
   }

@@ -302,11 +302,27 @@ class CommentAggregator {
 
     final batches = <PlatformCommentBatch>[];
     final counts = <String, int>{};
-    for (final batch in results) {
+    var succeededPlatforms = 0;
+    var failedPlatforms = 0;
+    Object? firstError;
+    for (final outcome in results) {
+      if (outcome.error != null) {
+        failedPlatforms += 1;
+        firstError ??= outcome.error;
+        continue;
+      }
+      succeededPlatforms += 1;
+      final batch = outcome.batch;
       if (batch != null && batch.list.isNotEmpty) {
         batches.add(batch);
         counts[batch.source] = math.min(batch.list.length, perPlatformLimit);
       }
+    }
+
+    if (succeededPlatforms == 0 && failedPlatforms > 0) {
+      throw firstError is Exception
+          ? firstError
+          : Exception(firstError?.toString() ?? '各平台热评加载失败');
     }
 
     final merged = mergePlatformHotComments(
@@ -323,12 +339,12 @@ class CommentAggregator {
     );
   }
 
-  Future<PlatformCommentBatch?> _fetchOnePlatform(
+  Future<({PlatformCommentBatch? batch, Object? error})> _fetchOnePlatform(
     String platform,
     MusicTrack sourceTrack,
   ) async {
     try {
-      return await () async {
+      final batch = await () async {
         final MusicTrack? target;
         if (platform == sourceTrack.source) {
           target = sourceTrack;
@@ -349,13 +365,15 @@ class CommentAggregator {
           target,
           page: 1,
           limit: perPlatformLimit,
+          rethrowOnError: true,
         );
         if (list.isEmpty) return null;
         return PlatformCommentBatch(source: platform, list: list);
       }()
           .timeout(platformTimeout);
-    } catch (_) {
-      return null;
+      return (batch: batch, error: null);
+    } catch (e) {
+      return (batch: null, error: e);
     }
   }
 }

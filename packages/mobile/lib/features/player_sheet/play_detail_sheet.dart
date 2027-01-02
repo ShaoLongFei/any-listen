@@ -497,12 +497,20 @@ class _PlayDetailLyricsSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final pos = ref.watch(playerProgressProvider).asData?.value.position ??
-        ref.read(mobileServicesProvider).audioHandler.snapshot.position;
+    final lines = lyric?.lines ?? const <LyricLine>[];
+    final activeIndex = ref.watch(
+      playerProgressProvider.select((asyncProg) {
+        final pos = asyncProg.asData?.value.position ??
+            ref.read(mobileServicesProvider).audioHandler.snapshot.position;
+        return NetEaseLyricsView.computeActiveIndex(lines, pos);
+      }),
+    );
+    final currentPos = ref.read(mobileServicesProvider).audioHandler.snapshot.position;
     return NetEaseLyricsView(
       lyric: lyric,
       isLoading: isLoading,
-      position: pos,
+      position: currentPos,
+      activeIndexOverride: activeIndex,
       onSeekAndPlay: onSeekAndPlay,
       onTapBackground: onTapBackground,
     );

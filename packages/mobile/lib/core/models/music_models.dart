@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../contracts/generated_constants.dart';
 import '../contracts/track_id.dart';
 import '../contracts/track_normalizer.dart';
+import '../utils/cover_url_utils.dart';
 
 export '../contracts/platform_track_extra.dart';
 export '../contracts/track_id.dart';
@@ -1019,18 +1020,45 @@ class SonglistTagCatalog {
 }
 
 @immutable
+class LyricWord {
+  const LyricWord({
+    required this.offsetMs,
+    required this.durationMs,
+    required this.text,
+  });
+
+  /// Start offset relative to the parent [LyricLine.time], in milliseconds.
+  final int offsetMs;
+  final int durationMs;
+  final String text;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LyricWord &&
+          offsetMs == other.offsetMs &&
+          durationMs == other.durationMs &&
+          text == other.text;
+
+  @override
+  int get hashCode => Object.hash(offsetMs, durationMs, text);
+}
+
+@immutable
 class LyricLine {
   const LyricLine({
     required this.time,
     required this.text,
     this.translation,
     this.romanization,
+    this.words = const <LyricWord>[],
   });
 
   final Duration time;
   final String text;
   final String? translation;
   final String? romanization;
+  final List<LyricWord> words;
 
   @override
   bool operator ==(Object other) =>
@@ -1039,10 +1067,12 @@ class LyricLine {
           time == other.time &&
           text == other.text &&
           translation == other.translation &&
-          romanization == other.romanization;
+          romanization == other.romanization &&
+          listEquals(words, other.words);
 
   @override
-  int get hashCode => Object.hash(time, text, translation, romanization);
+  int get hashCode =>
+      Object.hash(time, text, translation, romanization, Object.hashAll(words));
 }
 
 @immutable
@@ -1061,24 +1091,86 @@ class LyricData {
   final String? awlyric;
   final List<LyricLine> lines;
 
-  static List<LyricLine> parseLrc(String raw, [String? tRaw, String? rRaw]) {
-    final timeExp = RegExp(r'\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]');
-    final offsetMatch =
-        RegExp(r'\[offset:\s*([+-]?\d+)\s*\]', caseSensitive: false).firstMatch(raw);
-    final offsetMs =
-        offsetMatch != null ? (int.tryParse(offsetMatch.group(1)!) ?? 0) : 0;
+  static final RegExp _timeExp = RegExp(r'\[(\d{1,3}):(\d{2})(?:[.:](\d+))?\]');
+  static final RegExp _offsetExp =
+      RegExp(r'\[offset:\s*([+-]?\d+)\s*\]', caseSensitive: false);
+  static final RegExp _inlineWordTagExp =
+      RegExp(r'<\d{1,3}:\d{2}(?:[.:]\d+)?>|<\d+,\d+(?:,\d+)?>');
+  static final RegExp _awWordExp = RegExp(r'<(\d+),(\d+)(?:,\d+)?>([^<]*)');
 
-    List<({int ms, String text})> parseAux(String? aux) {
+  static int? _extractOffsetMs(String? text) {
+    if (text == null || text.isEmpty) return null;
+    final m = _offsetExp.firstMatch(text);
+    if (m == null) return null;
+    return int.tryParse(m.group(1)!);
+  }
+
+  static String _cleanLyricText(String rawLine) {
+    return rawLine
+        .replaceAll(_timeExp, '')
+        .replaceAll(_inlineWordTagExp, '')
+        .trim();
+  }
+
+  static List<LyricWord> _parseAwWords(String body) {
+    final matches = _awWordExp.allMatches(body).toList();
+    if (matches.isEmpty) return const <LyricWord>[];
+    final words = <LyricWord>[];
+    for (final m in matches) {
+      final offset = int.tryParse(m.group(1)!) ?? 0;
+      final dur = int.tryParse(m.group(2)!) ?? 0;
+      final txt = m.group(3) ?? '';
+      if (txt.isEmpty) continue;
+      words.add(LyricWord(offsetMs: offset, durationMs: dur, text: txt));
+    }
+    return words.isEmpty
+        ? const <LyricWord>[]
+        : List<LyricWord>.unmodifiable(words);
+  }
+
+  static List<LyricLine> parseLrc(
+    String raw, [
+    String? tRaw,
+    String? rRaw,
+    String? awRaw,
+  ]) {
+    final mainOffsetMs = _extractOffsetMs(raw) ?? 0;
+
+    List<({int ms, String text})> parseAux(String? aux, int fallbackOffsetMs) {
       if (aux == null || aux.trim().isEmpty) return const [];
+      // Respect the auxiliary track's own [offset:] tag when present; only fall back
+      // to the main track's offset when the auxiliary track declares none.
+      final auxOffsetMs = _extractOffsetMs(aux) ?? fallbackOffsetMs;
       final list = <({int ms, String text})>[];
       for (final line in aux.split(RegExp(r'\r?\n'))) {
-        final matches = timeExp.allMatches(line).toList();
+        final matches = _timeExp.allMatches(line).toList();
         if (matches.isEmpty) continue;
-        final text = line.replaceAll(timeExp, '').trim();
+        final text = _cleanLyricText(line);
+        // Filter NetEase '//' empty-translation placeholder markers.
+        if (text.isEmpty || text == '//') continue;
+        for (final m in matches) {
+          final ms = (_matchToMs(m) + auxOffsetMs).clamp(0, 86400000);
+          list.add((ms: ms, text: text));
+        }
+      }
+      list.sort((a, b) => a.ms.compareTo(b.ms));
+      return list;
+    }
+
+    List<({int ms, List<LyricWord> words, String text})> parseAw(String? aw) {
+      if (aw == null || aw.trim().isEmpty) return const [];
+      final awOffsetMs = _extractOffsetMs(aw) ?? mainOffsetMs;
+      final list = <({int ms, List<LyricWord> words, String text})>[];
+      for (final line in aw.split(RegExp(r'\r?\n'))) {
+        final matches = _timeExp.allMatches(line).toList();
+        if (matches.isEmpty) continue;
+        final body = line.replaceAll(_timeExp, '').trim();
+        final words = _parseAwWords(body);
+        final text = _cleanLyricText(line);
         if (text.isEmpty) continue;
         for (final m in matches) {
-          final ms = (_matchToMs(m) + offsetMs).clamp(0, 86400000);
-          list.add((ms: ms, text: text));
+          final ms = (_matchToMs(m) + awOffsetMs).clamp(0, 86400000);
+          list.add((ms: ms, words: words, text: text));
         }
       }
       list.sort((a, b) => a.ms.compareTo(b.ms));
@@ -1114,27 +1206,80 @@ class LyricData {
       return best;
     }
 
-    final translations = parseAux(tRaw);
-    final romanizations = parseAux(rRaw);
+    List<LyricWord> findNearestWords(
+      List<({int ms, List<LyricWord> words, String text})> entries,
+      int targetMs, {
+      int toleranceMs = 300,
+    }) {
+      if (entries.isEmpty) return const <LyricWord>[];
+      var lo = 0;
+      var hi = entries.length - 1;
+      while (lo < hi) {
+        final mid = (lo + hi) >> 1;
+        if (entries[mid].ms < targetMs) {
+          lo = mid + 1;
+        } else {
+          hi = mid;
+        }
+      }
+      List<LyricWord> best = const <LyricWord>[];
+      var bestDist = toleranceMs + 1;
+      for (final idx in [lo - 1, lo, lo + 1]) {
+        if (idx < 0 || idx >= entries.length) continue;
+        final dist = (entries[idx].ms - targetMs).abs();
+        if (dist < bestDist && entries[idx].words.isNotEmpty) {
+          bestDist = dist;
+          best = entries[idx].words;
+        }
+      }
+      return best;
+    }
+
+    final translations = parseAux(tRaw, mainOffsetMs);
+    final romanizations = parseAux(rRaw, mainOffsetMs);
+    final awEntries = parseAw(awRaw);
 
     final result = <LyricLine>[];
     for (final line in raw.split(RegExp(r'\r?\n'))) {
-      final matches = timeExp.allMatches(line).toList();
+      final matches = _timeExp.allMatches(line).toList();
       if (matches.isEmpty) continue;
-      final text = line.replaceAll(timeExp, '').trim();
+      final body = line.replaceAll(_timeExp, '').trim();
+      final inlineWords = _parseAwWords(body);
+      final text = _cleanLyricText(line);
       if (text.isEmpty) continue;
       for (final m in matches) {
-        final ms = (_matchToMs(m) + offsetMs).clamp(0, 86400000);
+        final ms = (_matchToMs(m) + mainOffsetMs).clamp(0, 86400000);
+        final words = inlineWords.isNotEmpty
+            ? inlineWords
+            : findNearestWords(awEntries, ms);
         result.add(
           LyricLine(
             time: Duration(milliseconds: ms),
             text: text,
             translation: findNearest(translations, ms),
             romanization: findNearest(romanizations, ms),
+            words: words,
           ),
         );
       }
     }
+
+    // If primary `lyric` contained no synced timestamps (or was empty) but `awlyric`
+    // has valid synced lines, build lines from `awlyric`.
+    if (result.isEmpty && awEntries.isNotEmpty) {
+      for (final entry in awEntries) {
+        result.add(
+          LyricLine(
+            time: Duration(milliseconds: entry.ms),
+            text: entry.text,
+            translation: findNearest(translations, entry.ms),
+            romanization: findNearest(romanizations, entry.ms),
+            words: entry.words,
+          ),
+        );
+      }
+    }
+
     result.sort((a, b) => a.time.compareTo(b.time));
     return List<LyricLine>.unmodifiable(result);
   }
@@ -1280,6 +1425,7 @@ class MusicCommentItem {
     }
 
     final avatarRaw = json['avatar']?.toString().trim();
+    final normalizedAvatar = CoverUrlUtils.normalizeUrl(avatarRaw, thumbnailSize: 120);
     final locationRaw = json['location']?.toString().trim();
     final userNameRaw = json['userName']?.toString().trim();
 
@@ -1289,8 +1435,7 @@ class MusicCommentItem {
       text: text,
       userName:
           (userNameRaw != null && userNameRaw.isNotEmpty) ? userNameRaw : '匿名乐迷',
-      avatar:
-          (avatarRaw != null && avatarRaw.startsWith('http')) ? avatarRaw : null,
+      avatar: normalizedAvatar,
       userId: json['userId']?.toString(),
       timeMs: timeMs,
       location:

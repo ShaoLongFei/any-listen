@@ -1,7 +1,9 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/comments/comment_aggregator.dart';
 import '../../core/models/music_models.dart';
+import '../../core/utils/cover_url_utils.dart';
 import '../../theme/journal_theme.dart';
 
 /// Multi-platform aggregated Top 50 hot comments panel for [PlayDetailSheet].
@@ -22,6 +24,7 @@ class HotCommentsView extends StatefulWidget {
 }
 
 class _HotCommentsViewState extends State<HotCommentsView> {
+  final ScrollController _scrollController = ScrollController();
   AggregatedCommentsResult? _result;
   bool _loading = false;
   String? _error;
@@ -39,8 +42,17 @@ class _HotCommentsViewState extends State<HotCommentsView> {
     if (oldWidget.track.id != widget.track.id) {
       _result = null;
       _error = null;
+      if (_scrollController.hasClients) {
+        _scrollController.jumpTo(0.0);
+      }
       _load(forceRefresh: false);
     }
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
   }
 
   Future<void> _load({required bool forceRefresh}) async {
@@ -227,6 +239,7 @@ class _HotCommentsViewState extends State<HotCommentsView> {
     return RefreshIndicator(
       onRefresh: () => _load(forceRefresh: true),
       child: ListView.separated(
+        controller: _scrollController,
         physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
         padding: const EdgeInsets.only(top: 2, bottom: 14),
         itemCount: items.length,
@@ -495,16 +508,19 @@ class _UserAvatar extends StatelessWidget {
           ),
         );
 
-    final src = url;
-    if (src == null || !src.startsWith('http')) return fallback();
+    final normalized = CoverUrlUtils.normalizeUrl(url, thumbnailSize: 120);
+    if (normalized == null) return fallback();
     return ClipOval(
-      child: Image.network(
-        src,
+      child: CachedNetworkImage(
+        imageUrl: normalized,
+        httpHeaders: CoverUrlUtils.headersForUrl(normalized),
         width: 34,
         height: 34,
+        memCacheWidth: 96,
+        memCacheHeight: 96,
         fit: BoxFit.cover,
-        cacheWidth: 96,
-        errorBuilder: (_, __, ___) => fallback(),
+        placeholder: (_, _) => fallback(),
+        errorWidget: (_, _, _) => fallback(),
       ),
     );
   }

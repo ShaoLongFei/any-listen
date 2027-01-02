@@ -135,6 +135,13 @@ class _ChartsScreenState extends ConsumerState<ChartsScreen> {
                 source: board.source,
                 boardId: board.id,
               ),
+          pageLoader: (page, forceRefresh) =>
+              ref.read(mobileServicesProvider).catalog.getTopSongsDetail(
+                    source: board.source,
+                    boardId: board.id,
+                    page: page,
+                    forceRefresh: forceRefresh,
+                  ),
         ),
       ),
     );

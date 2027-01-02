@@ -114,6 +114,7 @@ class MobileDatabase {
   static const int maxRetainedLogs = 400;
 
   int _logWritesSincePrune = 0;
+  int _playlistIdSeq = 0;
 
   /// Durable application SQLite handle (`app.sqlite`).
   Database get rawDb => _appDb;
@@ -1178,7 +1179,16 @@ class MobileDatabase {
 
   List<UserPlaylist> getPlaylists() {
     final rows = _appDb.select('''
-      SELECT l.id, l.name, l.kind, l.sort_order, l.description, l.cover_url,
+      SELECT l.id, l.name, l.kind, l.sort_order, l.description,
+             COALESCE(
+               NULLIF(l.cover_url, ''),
+               (SELECT t.cover_url
+                FROM playlist_tracks pt
+                JOIN tracks t ON t.track_key = pt.track_key
+                WHERE pt.playlist_id = l.id
+                ORDER BY pt.position ASC, pt.rowid ASC
+                LIMIT 1)
+             ) AS cover_url,
              (SELECT COUNT(*) FROM playlist_tracks pt WHERE pt.playlist_id = l.id) AS track_count
       FROM playlists l
       ORDER BY l.sort_order ASC, l.rowid ASC
@@ -1199,7 +1209,7 @@ class MobileDatabase {
   }
 
   UserPlaylist createPlaylist(String name) {
-    final id = 'user_${DateTime.now().millisecondsSinceEpoch}';
+    final id = 'user_${DateTime.now().millisecondsSinceEpoch}_${_playlistIdSeq++}';
     final maxPosRows =
         _appDb.select('SELECT COALESCE(MAX(sort_order), 3072.0) AS p FROM playlists');
     final nextPos = (maxPosRows.first['p'] as num).toDouble() + sparsePositionStep;
@@ -1438,6 +1448,71 @@ class MobileDatabase {
       'DELETE FROM playlist_tracks WHERE playlist_id = ? AND track_key = ?',
       [listId, key],
     );
+  }
+
+  /// Moves a single playlist track from [oldIndex] to [newIndex] (Flutter
+  /// `ReorderableListView` index semantics) using O(1) sparse `REAL` midpoint
+  /// positioning, rebalancing only on float precision exhaustion.
+  double? movePlaylistTrack(String listId, int oldIndex, int newIndex) {
+    return _runAppTx(() {
+      final rows = _appDb.select(
+        '''
+        SELECT track_key, position
+        FROM playlist_tracks
+        WHERE playlist_id = ?
+        ORDER BY position ASC, rowid ASC
+        ''',
+        [listId],
+      );
+      if (oldIndex < 0 || oldIndex >= rows.length) return null;
+      if (newIndex < 0 || newIndex > rows.length) return null;
+      var targetIndex = newIndex;
+      if (oldIndex < targetIndex) {
+        targetIndex -= 1;
+      }
+      if (oldIndex == targetIndex) {
+        return (rows[oldIndex]['position'] as num).toDouble();
+      }
+
+      final entries = rows
+          .map((r) => (
+                trackKey: r['track_key'].toString(),
+                position: (r['position'] as num).toDouble(),
+              ))
+          .toList();
+      final moved = entries.removeAt(oldIndex);
+      final clampedTarget = targetIndex.clamp(0, entries.length);
+      final prevPos = clampedTarget > 0 ? entries[clampedTarget - 1].position : null;
+      final nextPos =
+          clampedTarget < entries.length ? entries[clampedTarget].position : null;
+
+      var pos = computeSparsePosition(prevPos, nextPos);
+      if (pos == null) {
+        _rebalancePlaylistPositionsInTx(listId);
+        final refreshed = _appDb.select(
+          '''
+          SELECT track_key, position
+          FROM playlist_tracks
+          WHERE playlist_id = ? AND track_key != ?
+          ORDER BY position ASC, rowid ASC
+          ''',
+          [listId, moved.trackKey],
+        );
+        final idx = clampedTarget.clamp(0, refreshed.length);
+        final newPrev =
+            idx > 0 ? (refreshed[idx - 1]['position'] as num).toDouble() : null;
+        final newNext = idx < refreshed.length
+            ? (refreshed[idx]['position'] as num).toDouble()
+            : null;
+        pos = computeSparsePosition(newPrev, newNext) ?? sparsePositionStep;
+      }
+
+      _appDb.execute(
+        'UPDATE playlist_tracks SET position = ? WHERE playlist_id = ? AND track_key = ?',
+        [pos, listId, moved.trackKey],
+      );
+      return pos;
+    });
   }
 
   void reorderPlaylistTracks(String listId, List<MusicTrack> orderedTracks) {
@@ -1861,7 +1936,7 @@ class MobileDatabase {
       tlyric: tlrc,
       rlyric: rlrc,
       awlyric: awlrc,
-      lines: LyricData.parseLrc(lrc, tlrc, rlrc),
+      lines: LyricData.parseLrc(lrc, tlrc, rlrc, awlrc),
     );
   }
 
@@ -1953,7 +2028,7 @@ class MobileDatabase {
       tlyric: tlrc,
       rlyric: rlrc,
       awlyric: awlrc,
-      lines: LyricData.parseLrc(lrc, tlrc, rlrc),
+      lines: LyricData.parseLrc(lrc, tlrc, rlrc, awlrc),
     );
   }
 

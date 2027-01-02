@@ -31,8 +31,10 @@ class _SonglistsScreenState extends ConsumerState<SonglistsScreen> {
   String _selectedTagName = '';
 
   int _page = 1;
+  int _listReqSeq = 0;
   bool _loading = false;
   bool _loadingMore = false;
+  bool _hasMore = true;
   bool _loadingTags = false;
   String? _error;
   List<SonglistSummary> _items = const [];
@@ -111,26 +113,30 @@ class _SonglistsScreenState extends ConsumerState<SonglistsScreen> {
     _selectedTagId = '';
     _selectedTagName = '';
     _page = 1;
+    final seq = ++_listReqSeq;
     final catalog = ref.read(mobileServicesProvider).catalog;
     final initialSortId = CatalogEngine.defaultSortIdSync(platform.id);
-    _selectedSortId = initialSortId;
-
-    final snapItems = force ? null : catalog.peekSonglists(platform.id, sortId: initialSortId);
     final snapSorts = catalog.peekSonglistSorts(platform.id);
     final snapTags = catalog.peekSonglistTagCatalog(platform.id);
+    final nextSorts = (snapSorts != null && snapSorts.isNotEmpty)
+        ? snapSorts
+        : (!samePlatform ? const <SonglistSortOption>[] : _sorts);
+    final effectiveSortId = (nextSorts.isNotEmpty &&
+            !nextSorts.any((s) => s.id == initialSortId))
+        ? nextSorts.first.id
+        : initialSortId;
+    _selectedSortId = effectiveSortId;
+
+    final snapItems =
+        force ? null : catalog.peekSonglists(platform.id, sortId: effectiveSortId);
     final hasSnapshot = snapItems != null && snapItems.isNotEmpty;
 
     setState(() {
       _loading = !hasSnapshot;
+      _loadingMore = false;
+      _hasMore = true;
       _error = null;
-      if (snapSorts != null && snapSorts.isNotEmpty) {
-        _sorts = snapSorts;
-      } else if (!samePlatform) {
-        _sorts = const [];
-      }
-      if (_sorts.isNotEmpty && !_sorts.any((s) => s.id == _selectedSortId)) {
-        _selectedSortId = _sorts.first.id;
-      }
+      _sorts = nextSorts;
       if (snapTags != null && (snapTags.hotTags.isNotEmpty || snapTags.groups.isNotEmpty)) {
         _hotTags = snapTags.hotTags;
         _tagGroups = snapTags.groups;
@@ -151,19 +157,20 @@ class _SonglistsScreenState extends ConsumerState<SonglistsScreen> {
     try {
       final items = await catalog.getSonglists(
         source: platform.id,
-        sortId: initialSortId,
+        sortId: effectiveSortId,
         tagId: '',
         page: 1,
         limit: 24,
         forceRefresh: force,
       );
-      if (!mounted || _loadedPlatform != platform) return;
+      if (!mounted || _loadedPlatform != platform || seq != _listReqSeq) return;
       setState(() {
         _items = items;
+        _hasMore = items.isNotEmpty;
         _loading = false;
       });
     } catch (e) {
-      if (!mounted || _loadedPlatform != platform) return;
+      if (!mounted || _loadedPlatform != platform || seq != _listReqSeq) return;
       final msg = FriendlyError.report(
         e,
         scope: 'songlists',
@@ -183,12 +190,15 @@ class _SonglistsScreenState extends ConsumerState<SonglistsScreen> {
     required String tagId,
     required String tagName,
   }) async {
+    final seq = ++_listReqSeq;
     setState(() {
       _selectedSortId = sortId;
       _selectedTagId = tagId;
       _selectedTagName = tagName;
       _page = 1;
       _loading = true;
+      _loadingMore = false;
+      _hasMore = true;
       _error = null;
     });
     try {
@@ -199,13 +209,14 @@ class _SonglistsScreenState extends ConsumerState<SonglistsScreen> {
             page: 1,
             limit: 24,
           );
-      if (!mounted || _loadedPlatform != platform) return;
+      if (!mounted || _loadedPlatform != platform || seq != _listReqSeq) return;
       setState(() {
         _items = list;
+        _hasMore = list.isNotEmpty;
         _loading = false;
       });
     } catch (e) {
-      if (!mounted || _loadedPlatform != platform) return;
+      if (!mounted || _loadedPlatform != platform || seq != _listReqSeq) return;
       final msg = FriendlyError.report(
         e,
         scope: 'songlists',
@@ -220,25 +231,33 @@ class _SonglistsScreenState extends ConsumerState<SonglistsScreen> {
   }
 
   Future<void> _loadMore(MusicPlatform platform) async {
-    if (_loadingMore) return;
+    if (_loadingMore || !_hasMore) return;
+    final seq = _listReqSeq;
+    final sortId = _selectedSortId;
+    final tagId = _selectedTagId;
+    final nextPage = _page + 1;
     setState(() => _loadingMore = true);
     try {
-      final nextPage = _page + 1;
       final more = await ref.read(mobileServicesProvider).catalog.getSonglists(
             source: platform.id,
-            sortId: _selectedSortId,
-            tagId: _selectedTagId,
+            sortId: sortId,
+            tagId: tagId,
             page: nextPage,
             limit: 24,
           );
-      if (!mounted || _loadedPlatform != platform) return;
+      if (!mounted || _loadedPlatform != platform || seq != _listReqSeq) return;
+      final existingIds = _items.map((e) => e.id).toSet();
+      final fresh = more.where((e) => existingIds.add(e.id)).toList();
       setState(() {
-        _page = nextPage;
-        _items = [..._items, ...more];
+        if (fresh.isNotEmpty) {
+          _page = nextPage;
+          _items = [..._items, ...fresh];
+        }
+        _hasMore = more.isNotEmpty && fresh.isNotEmpty;
         _loadingMore = false;
       });
     } catch (_) {
-      if (mounted) setState(() => _loadingMore = false);
+      if (mounted && seq == _listReqSeq) setState(() => _loadingMore = false);
     }
   }
 
@@ -533,6 +552,18 @@ class _SonglistsScreenState extends ConsumerState<SonglistsScreen> {
                                                   );
                                               return tracks;
                                             },
+                                            pageLoader: (page, forceRefresh) async {
+                                              final (_, tracks) = await ref
+                                                  .read(mobileServicesProvider)
+                                                  .catalog
+                                                  .getSonglistDetail(
+                                                    source: item.source,
+                                                    id: item.id,
+                                                    page: page,
+                                                    forceRefresh: forceRefresh,
+                                                  );
+                                              return tracks;
+                                            },
                                           ),
                                         ),
                                       ),
@@ -608,7 +639,7 @@ class _SonglistsScreenState extends ConsumerState<SonglistsScreen> {
                                 ),
                               ),
                             ),
-                            if (_items.isNotEmpty)
+                            if (_items.isNotEmpty && _hasMore)
                               SliverToBoxAdapter(
                                 child: Padding(
                                   padding: const EdgeInsets.only(bottom: 28),
