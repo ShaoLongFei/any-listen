@@ -573,11 +573,9 @@ class TrackWarmupCoordinator {
       if (winner == null) {
         if (tried.isNotEmpty) {
           scorer.releaseTrackWideCooldown(tried, track.source, quality);
-          // Do not mark track unplayable if a lower-quality local cache already exists
-          // (e.g. during a silent quality upgrade from 128k -> flac).
-          if (!hasInstantCache(track)) {
-            urlCache.markUnplayable(track.id);
-          }
+          // Never poison PlayUrlCache._unplayableUntilMs from background prefetch:
+          // prefetch only races primary-platform sources without cross-platform fallback,
+          // and PrefetchScheduler._audioDone already prevents background retry loops.
         }
         if (!completer.isCompleted) {
           completer.completeError(Exception('Prefetch waves exhausted'));

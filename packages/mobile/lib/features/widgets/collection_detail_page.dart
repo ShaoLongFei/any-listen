@@ -390,7 +390,6 @@ class _CollectionDetailPageState extends ConsumerState<CollectionDetailPage> {
                                   : () => handler.playTracks(
                                         _tracks,
                                         startIndex: 0,
-                                        skipKnownUnplayable: true,
                                       ),
                               icon: const Icon(Icons.play_arrow_rounded, size: 20),
                               label: Text('播放全部 (${_tracks.length})'),

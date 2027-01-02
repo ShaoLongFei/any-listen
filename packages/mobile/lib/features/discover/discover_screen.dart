@@ -360,7 +360,6 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                             preview,
                             startIndex: 0,
                             queueContextId: contextId,
-                            skipKnownUnplayable: true,
                           );
                         }
                         final full = await ref
@@ -378,7 +377,6 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                               full,
                               startIndex: 0,
                               queueContextId: contextId,
-                              skipKnownUnplayable: true,
                             );
                           }
                         }

@@ -15,6 +15,7 @@ import 'package:koda_mobile/core/player/pause_keep_alive_controller.dart';
 import 'package:koda_mobile/core/player/playback_fsm.dart';
 import 'package:koda_mobile/core/player/playback_queue_controller.dart';
 import 'package:koda_mobile/core/player/playback_state_projector.dart';
+import 'package:koda_mobile/core/player/sound_effect_controller.dart';
 import 'package:koda_mobile/core/player/track_load_coordinator.dart';
 import 'package:koda_mobile/core/player/track_resolver.dart';
 import 'package:koda_mobile/core/roam/roam_engine.dart';
@@ -71,6 +72,65 @@ class _CachedCommentAggregator extends CommentAggregator {
   }) async {
     return _byId[track.id]!;
   }
+}
+
+class _UnplayableHeadResolver extends TrackResolver {
+  _UnplayableHeadResolver({
+    required super.db,
+    required super.catalog,
+    required super.sourcePool,
+    required super.scorer,
+    required super.racer,
+    required super.cacheProxy,
+    required this.unplayableIds,
+  });
+
+  final Set<String> unplayableIds;
+
+  @override
+  bool isRecentlyUnplayable(String trackId) => unplayableIds.contains(trackId);
+}
+
+class _RecordingPlayTracksHandler implements AnyListenAudioHandler {
+  _RecordingPlayTracksHandler(this._delegate);
+
+  final AnyListenAudioHandler _delegate;
+  List<MusicTrack>? lastTracks;
+  int? lastStartIndex;
+  bool? lastSkipKnownUnplayable;
+  int? computedQueueStartIndex;
+
+  @override
+  PlayerSnapshot get snapshot => _delegate.snapshot;
+
+  @override
+  Stream<PlayerSnapshot> get snapshotStream => _delegate.snapshotStream;
+
+  @override
+  SoundEffectController get soundEffects => _delegate.soundEffects;
+
+  @override
+  Future<void> playTracks(
+    List<MusicTrack> tracks, {
+    int startIndex = 0,
+    String? queueContextId,
+    bool skipKnownUnplayable = false,
+  }) async {
+    lastTracks = tracks;
+    lastStartIndex = startIndex;
+    lastSkipKnownUnplayable = skipKnownUnplayable;
+    final qc = PlaybackQueueController(db: _delegate.db);
+    computedQueueStartIndex = qc.playTracks(
+      tracks,
+      startIndex: startIndex,
+      queueContextId: queueContextId,
+      skipKnownUnplayable: skipKnownUnplayable,
+      isUnplayable: _delegate.resolver.isRecentlyUnplayable,
+    );
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 MobileAppServices _buildServices({
@@ -698,5 +758,77 @@ void main() {
       position.value = seekTarget!;
       await tester.pumpAndSettle();
     });
+
+    testWidgets(
+      'CollectionDetailPage Play All starts at index 0 with skipKnownUnplayable=false even when track 0/1 are marked unplayable',
+      (tester) async {
+        final tmpDir = Directory.systemTemp.createTempSync('koda_play_all_idx0_');
+        addTearDown(() => tmpDir.deleteSync(recursive: true));
+        final db = MobileDatabase.open(':memory:');
+        addTearDown(db.close);
+
+        final catalog = CatalogEngine(
+          bundleCode: 'globalThis.initOnlineMetadataProvider = () => {};',
+          db: db,
+        );
+        addTearDown(catalog.dispose);
+        final cacheProxy = AudioCacheProxy(cacheDirPath: tmpDir.path);
+        final sourcePool = LxSourcePool(
+          loadAsset: (rel) async => rel == 'manifest.json' ? '{"sources":[]}' : '',
+        );
+        await sourcePool.init();
+        final scorer = SourceScorer(db: db);
+        final racer = SourceRacer();
+        final tracks = [_track(1), _track(2), _track(3), _track(4)];
+        final resolver = _UnplayableHeadResolver(
+          db: db,
+          catalog: catalog,
+          sourcePool: sourcePool,
+          scorer: scorer,
+          racer: racer,
+          cacheProxy: cacheProxy,
+          unplayableIds: {tracks[0].id, tracks[1].id},
+        );
+        addTearDown(resolver.dispose);
+        final baseHandler = AnyListenAudioHandler(db: db, resolver: resolver);
+        final handler = _RecordingPlayTracksHandler(baseHandler);
+        final services = MobileAppServices(
+          db: db,
+          catalog: catalog,
+          sourcePool: sourcePool,
+          scorer: scorer,
+          racer: racer,
+          cacheProxy: cacheProxy,
+          resolver: resolver,
+          audioHandler: handler,
+          roamEngine: RoamEngine(db: db, graphClient: WyGraphClient(catalog: catalog)),
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [mobileServicesProvider.overrideWithValue(services)],
+            child: MaterialApp(
+              theme: JournalTheme.light(),
+              home: CollectionDetailPage(
+                title: 'Taylor Swift Playlist',
+                initialTracks: tracks,
+                loader: () async => tracks,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final playAllFinder = find.text('播放全部 (4)');
+        expect(playAllFinder, findsOneWidget);
+        await tester.tap(playAllFinder);
+        await tester.pump();
+
+        expect(handler.lastTracks?.map((t) => t.id).toList(), tracks.map((t) => t.id).toList());
+        expect(handler.lastStartIndex, 0);
+        expect(handler.lastSkipKnownUnplayable, isFalse);
+        expect(handler.computedQueueStartIndex, 0);
+      },
+    );
   });
 }

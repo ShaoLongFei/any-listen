@@ -732,5 +732,55 @@ void main() {
       warmGate.complete();
       await prefetchFuture;
     });
+
+    test('failed background prefetchTrack does not poison PlayUrlCache unplayable negative cache',
+        () async {
+      final db = MobileDatabase.open(':memory:');
+      addTearDown(db.close);
+      final tmpDir = Directory.systemTemp.createTempSync('warmup_fail_unplayable_');
+      addTearDown(() => tmpDir.deleteSync(recursive: true));
+      final proxy = AudioCacheProxy(cacheDirPath: tmpDir.path);
+      addTearDown(proxy.dispose);
+
+      final urlCache = PlayUrlCache(db: db);
+      final scorer = SourceScorer(db: db);
+      final racer = SourceRacer();
+      final sourcePool = _StubSourcePool(
+        sources: const ['s1', 's2'],
+        urlHandler: (_, _, _) async => throw Exception('primary VIP restricted'),
+      );
+      final matcher = CrossPlatformTrackMatcher(catalog: _StubCatalogEngine());
+      final streamRacer = TrackStreamRacer(
+        sourcePool: sourcePool,
+        scorer: scorer,
+        racer: racer,
+        cacheProxy: proxy,
+        urlCache: urlCache,
+        matcher: matcher,
+      );
+      final coordinator = TrackWarmupCoordinator(
+        sourcePool: sourcePool,
+        scorer: scorer,
+        racer: racer,
+        cacheProxy: proxy,
+        urlCache: urlCache,
+        streamRacer: streamRacer,
+        resolveEffectiveQuality: () => '320k',
+        hasInstantCache: (_, {desiredQuality}) => false,
+        hasValidDownloadedAudio: (_) => false,
+        resolveLyric: (_) async => null,
+        resolveCoverUrl: (_) async => null,
+      );
+      addTearDown(coordinator.dispose);
+
+      final track0 = _mkTrack('vip_track_0');
+      final track1 = _mkTrack('vip_track_1');
+      await coordinator.prefetchTrack(track0);
+      await coordinator.prefetchTrack(track1);
+
+      expect(sourcePool.calls, isNotEmpty);
+      expect(urlCache.isRecentlyUnplayable(track0.id), isFalse);
+      expect(urlCache.isRecentlyUnplayable(track1.id), isFalse);
+    });
   });
 }
