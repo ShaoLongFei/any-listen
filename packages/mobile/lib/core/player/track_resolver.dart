@@ -14,6 +14,7 @@ import '../sources/source_racer.dart';
 import '../sources/source_scorer.dart';
 import '../storage/mobile_database.dart';
 import '../utils/cover_url_utils.dart';
+import 'cover_hydration_scheduler.dart';
 import 'cross_platform_track_matcher.dart';
 import 'play_url_cache.dart';
 import 'prefetch_scheduler.dart';
@@ -68,6 +69,11 @@ class TrackResolver {
       resolveLyric: resolveLyric, resolveCoverUrl: resolveCoverUrl,
       commentAggregator: commentAggregator, networkProbe: networkProbe, onLog: onLog,
     );
+    _coverHydrator = CoverHydrationScheduler(
+      fetcher: (track) => resolveCoverUrl(track),
+      isOffline: () => networkProbe?.snapshot.tier == NetworkQualityTier.offline,
+      onResolved: (trackKey, url) => db.updateTrackCover(trackKey, url),
+    );
   }
 
   static const String autoQualityDowngradeSettingKey = 'auto_quality_downgrade';
@@ -93,6 +99,7 @@ class TrackResolver {
 
   late final PlayUrlCache _urlCache;
   late final CrossPlatformTrackMatcher _matcher;
+  late final CoverHydrationScheduler _coverHydrator;
   late final TrackStreamRacer _streamRacer;
   late final TrackWarmupCoordinator _warmup;
   int _foregroundResolveCount = 0;
@@ -330,5 +337,17 @@ class TrackResolver {
     return _matcher.searchFallbackCoverUrl(track);
   }
 
-  void dispose() => _warmup.dispose();
+  /// Synchronously peeks a previously hydrated cover URL for [trackKey].
+  String? peekHydratedCoverUrl(String trackKey) => _coverHydrator.peek(trackKey);
+
+  /// Lazily resolves & caches a missing cover URL with bounded concurrency.
+  Future<String?> hydrateTrackCover(MusicTrack track) =>
+      _coverHydrator.resolve(track);
+
+  void clearCoverHydrationCache() => _coverHydrator.clear();
+
+  void dispose() {
+    _coverHydrator.dispose();
+    _warmup.dispose();
+  }
 }

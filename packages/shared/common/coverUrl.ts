@@ -9,7 +9,7 @@ const HTTPS_UPGRADE_HOST_SUFFIXES = [
   'hdslb.com',
 ] as const
 
-const QQ_EMPTY_MID_RE = /\/T00[12]R\d+x\d+M000(?:\.[a-z0-9]+)?(?:\?.*)?$/i
+const QQ_EMPTY_MID_RE = /\/T00[12]R\d+x\d+M0000?(?:\.[a-z0-9]+)?(?:\?.*)?$/i
 const INVALID_PATH_SEGMENT_RE = /(?:^|\/)(?:no_?pic|undefined|null)(?:\.[a-z0-9]+)?(?:\/|$|\?)/i
 const KUGOU_EMPTY_STDMUSIC_RE = /kugou\.com\/stdmusic\/(?:\d+\/)?(?:\?.*)?$/i
 const KUWO_EMPTY_ALBUMCOVER_RE = /kuwo\.cn\/star\/albumcover\/(?:\d+\/)?(?:\?.*)?$/i

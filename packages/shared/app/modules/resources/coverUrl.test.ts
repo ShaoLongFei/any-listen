@@ -20,6 +20,7 @@ test('isKnownInvalidCoverUrl filters empty, placeholder, and known broken CDN UR
     'undefined',
     'null',
     'https://y.gtimg.cn/music/photo_new/T001R500x500M000.jpg',
+    'https://y.gtimg.cn/music/photo_new/T002R500x500M0000.jpg',
     'https://y.gtimg.cn/music/photo_new/T002R300x300M000.jpg?max_age=2592000',
     'http://imge.kugou.com/stdmusic/400/',
     'https://img4.kuwo.cn/star/albumcover/500/',

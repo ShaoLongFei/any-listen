@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/app_providers.dart';
 import '../../core/download/download_models.dart';
 import '../../core/models/music_models.dart';
+import '../../core/utils/cover_url_utils.dart';
 import '../../theme/journal_theme.dart';
 import '../downloads/download_quality_sheet.dart';
 import 'add_to_playlist_sheet.dart';
@@ -62,8 +65,8 @@ class TrackTile extends ConsumerWidget {
                       ),
                     ),
                   ),
-                CoverArtImage(
-                  url: track.picUrl,
+                _TrackCoverArt(
+                  track: track,
                   localFilePath: localCover,
                   width: 48,
                   height: 48,
@@ -164,8 +167,8 @@ class TrackTile extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               ListTile(
-                leading: CoverArtImage(
-                  url: track.picUrl,
+                leading: _TrackCoverArt(
+                  track: track,
                   localFilePath: localCover,
                   width: 44,
                   height: 44,
@@ -222,6 +225,92 @@ class TrackTile extends ConsumerWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// Renders a track's cover art and lazily hydrates missing/invalid cover URLs
+/// via [TrackResolver.hydrateTrackCover] without affecting rows that already
+/// carry a valid cover or offline cover file.
+class _TrackCoverArt extends ConsumerStatefulWidget {
+  const _TrackCoverArt({
+    required this.track,
+    required this.localFilePath,
+    required this.width,
+    required this.height,
+    required this.borderRadius,
+    required this.iconSize,
+  });
+
+  final MusicTrack track;
+  final String? localFilePath;
+  final double width;
+  final double height;
+  final double borderRadius;
+  final double iconSize;
+
+  @override
+  ConsumerState<_TrackCoverArt> createState() => _TrackCoverArtState();
+}
+
+class _TrackCoverArtState extends ConsumerState<_TrackCoverArt> {
+  String? _hydratedUrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _maybeHydrate();
+  }
+
+  @override
+  void didUpdateWidget(covariant _TrackCoverArt oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.track.trackKey != widget.track.trackKey ||
+        oldWidget.track.picUrl != widget.track.picUrl ||
+        oldWidget.localFilePath != widget.localFilePath) {
+      _hydratedUrl = null;
+      _maybeHydrate();
+    }
+  }
+
+  void _maybeHydrate() {
+    if (widget.localFilePath != null && widget.localFilePath!.trim().isNotEmpty) {
+      return;
+    }
+    if (CoverUrlUtils.normalizeUrl(widget.track.picUrl) != null) {
+      return;
+    }
+    final resolver = ref.read(mobileServicesProvider).resolver;
+    final trackKey = widget.track.trackKey;
+    final cached = resolver.peekHydratedCoverUrl(trackKey);
+    if (cached != null) {
+      _hydratedUrl = cached;
+      return;
+    }
+    unawaited(
+      resolver.hydrateTrackCover(widget.track).then((url) {
+        if (!mounted || widget.track.trackKey != trackKey) return;
+        if (url != null && url != _hydratedUrl) {
+          setState(() {
+            _hydratedUrl = url;
+          });
+        }
+      }),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final effectiveUrl = CoverUrlUtils.normalizeUrl(widget.track.picUrl) != null
+        ? widget.track.picUrl
+        : _hydratedUrl;
+    return CoverArtImage(
+      url: effectiveUrl,
+      localFilePath: widget.localFilePath,
+      width: widget.width,
+      height: widget.height,
+      borderRadius: widget.borderRadius,
+      iconSize: widget.iconSize,
     );
   }
 }

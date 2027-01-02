@@ -431,3 +431,260 @@ test('BuiltInCatalog degrades gracefully when one of songlistTags endpoints fail
     /songlistTags failed/i,
   )
 })
+
+test('BuiltInCatalog extracts songlistDetail track covers for kg, kw, mg, and handles tx zero albumId safely', async () => {
+  const catalog = createBuiltInCatalog({
+    getLocale: () => 'zh-cn',
+    logcat: { info: () => {}, warn: () => {}, error: () => {} },
+    requestFn: (async (url: string) => {
+      // 1) kg songlistDetail: HTML page + album_audio/audio batch metadata
+      if (url.includes('yueku/v9/special/single/3382855')) {
+        return {
+          statusCode: 200,
+          headers: {},
+          body: `
+            <script>
+              var global = {
+                name: "游戏高燃",
+                pic: "http://c1.kgimg.com/custom/150/cover.jpg"
+              };
+              global.data = [{"hash":"HASH111"},{"hash":"HASH222"}];
+            </script>
+          `,
+        }
+      }
+      if (url.includes('gateway.kugou.com/v2/album_audio/audio')) {
+        return {
+          statusCode: 200,
+          headers: {},
+          body: {
+            error_code: 0,
+            data: [
+              [
+                {
+                  songname: 'Glitter & Gold',
+                  author_name: 'Barns Courtney',
+                  album_info: {
+                    album_id: '14964679',
+                    album_name: 'Pressure',
+                    sizable_cover: 'http://imge.kugou.com/stdmusic/{size}/20250228/cover1.jpg',
+                  },
+                  audio_info: {
+                    audio_id: '46144692',
+                    hash: 'HASH111',
+                    filesize: '2943098',
+                    timelength: '183902',
+                    audio_group_id: '340',
+                  },
+                },
+              ],
+              [
+                {
+                  songname: 'HYDRA',
+                  author_name: 'MYTH & ROID',
+                  album_info: {
+                    album_id: '8342202',
+                    album_name: 'HYDRA',
+                    sizable_cover: '',
+                  },
+                  audio_info: {
+                    audio_id: '99887766',
+                    hash: 'HASH222',
+                    filesize: '2943098',
+                    timelength: '294000',
+                    audio_group_id: '341',
+                  },
+                },
+              ],
+            ],
+          },
+        }
+      }
+
+      // 2) kw songlistDetail (digest-8)
+      if (url.includes('nplserver.kuwo.cn/pl.svc')) {
+        return {
+          statusCode: 200,
+          headers: {},
+          body: {
+            result: 'ok',
+            rn: 100,
+            total: 2,
+            title: '酷我歌单',
+            pic: 'http://img1.kuwo.cn/star/userpl2015/cover.jpg',
+            info: '简介',
+            uname: '作者',
+            playnum: 12345,
+            musiclist: [
+              {
+                id: '404760',
+                name: '日不落',
+                artist: '蔡依林',
+                album: 'LOVE',
+                albumid: '27211',
+                duration: '226',
+                N_MINFO: 'level:p,bitrate:128,format:mp3,size:3.46Mb',
+                albumpic: 'http://img3.kwcdn.kuwo.cn/star/albumcover/120/s4s26/76/2333532971.jpg',
+                artistPic: 'http://img3.kuwo.cn/star/starheads/120/s4s67/8/3629759113.jpg',
+              },
+              {
+                id: '404761',
+                name: '纯人声曲目',
+                artist: '歌手乙',
+                album: '',
+                albumid: '0',
+                duration: '200',
+                N_MINFO: 'level:p,bitrate:128,format:mp3,size:3.10Mb',
+                albumpic: '',
+                artistPic: 'http://img3.kuwo.cn/star/starheads/120/s4s67/8/999999.jpg',
+              },
+            ],
+          },
+        }
+      }
+
+      // 3) tx songlistDetail with albumId === "0" edge case
+      if (url.includes('u.y.qq.com/cgi-bin/musicu.fcg')) {
+        return {
+          statusCode: 200,
+          headers: {},
+          body: {
+            code: 0,
+            req_1: {
+              code: 0,
+              data: {
+                dirinfo: {
+                  title: 'QQ歌单',
+                  picurl: 'https://qpic.y.qq.com/cover.jpg',
+                  desc: '',
+                  host_nick: '作者',
+                  listennum: 500,
+                  songnum: 2,
+                },
+                songlist: [
+                  {
+                    id: 1001,
+                    mid: 'txmid1',
+                    title: '无专辑ID歌曲',
+                    interval: 210,
+                    singer: [{ id: 1, mid: '0025NhlN2yWrP4', name: '周杰伦' }],
+                    album: { id: 0, mid: '0', name: '' },
+                    file: { media_mid: 'm1', size_128mp3: 3000000, size_320mp3: 0, size_flac: 0, size_hires: 0 },
+                  },
+                  {
+                    id: 1002,
+                    mid: 'txmid2',
+                    title: '无专辑无歌手ID',
+                    interval: 180,
+                    singer: [{ id: 2, mid: '', name: '未知' }],
+                    album: { id: 0, mid: '', name: '' },
+                    file: { media_mid: 'm2', size_128mp3: 3000000, size_320mp3: 0, size_flac: 0, size_hires: 0 },
+                  },
+                ],
+              },
+            },
+          },
+        }
+      }
+
+      // 4) mg topSongsDetail with relative albumImgs path
+      if (url.includes('querycontentbyId.do')) {
+        return {
+          statusCode: 200,
+          headers: {},
+          body: {
+            code: '000000',
+            columnInfo: {
+              columnTitle: '咪咕热歌榜',
+              columnSmallpicUrl: 'https://d.musicapp.migu.cn/board.jpg',
+              columnDes: '',
+              columnUpdateTime: '2026-01-01',
+              contentsCount: 1,
+              contents: [
+                {
+                  objectInfo: {
+                    songId: 'mg001',
+                    songName: '富士山下',
+                    artists: [{ name: '陈奕迅' }],
+                    album: 'What Going On',
+                    albumId: 'alb1',
+                    length: '04:19',
+                    copyrightId: 'cp1',
+                    contentId: 'ct1',
+                    albumImgs: [{ img: '/data/oss/resource/00/2h/vf/q3.webp' }],
+                    newRateFormats: [{ formatType: 'PQ', size: '3500000' }],
+                  },
+                },
+              ],
+            },
+          },
+        }
+      }
+
+      throw new Error(`Unexpected URL: ${url}`)
+    }) as any,
+  })
+
+  // Assert kg songlistDetail extracts album_info.sizable_cover
+  const kgDetail = await catalog.resourceAction('songlistDetail', {
+    extensionId: CATALOG_EXTENSION_ID,
+    source: 'kg',
+    id: 'id_3382855',
+    page: 1,
+    limit: 50,
+  })
+  assert.equal(kgDetail.list.length, 2)
+  assert.equal(
+    kgDetail.list[0].meta.picUrl,
+    'https://imge.kugou.com/stdmusic/400/20250228/cover1.jpg',
+  )
+  assert.equal(kgDetail.list[1].meta.picUrl, null)
+
+  // Assert kw songlistDetail extracts albumpic -> artistPic with https & 300 upgrade
+  const kwDetail = await catalog.resourceAction('songlistDetail', {
+    extensionId: CATALOG_EXTENSION_ID,
+    source: 'kw',
+    id: 'digest-8__12345',
+    page: 1,
+    limit: 50,
+  })
+  assert.equal(kwDetail.list.length, 2)
+  assert.equal(
+    kwDetail.list[0].meta.picUrl,
+    'https://img3.kuwo.cn/star/albumcover/300/s4s26/76/2333532971.jpg',
+  )
+  assert.equal(
+    kwDetail.list[1].meta.picUrl,
+    'https://img3.kuwo.cn/star/starheads/300/s4s67/8/999999.jpg',
+  )
+
+  // Assert tx songlistDetail treats albumId="0" as missing album and avoids empty T001R500x500M000.jpg
+  const txDetail = await catalog.resourceAction('songlistDetail', {
+    extensionId: CATALOG_EXTENSION_ID,
+    source: 'tx',
+    id: '123456',
+    page: 1,
+    limit: 50,
+  })
+  assert.equal(txDetail.list.length, 2)
+  assert.equal(
+    txDetail.list[0].meta.picUrl,
+    'https://y.gtimg.cn/music/photo_new/T001R500x500M0000025NhlN2yWrP4.jpg',
+  )
+  assert.equal(txDetail.list[1].meta.picUrl, '')
+
+  // Assert mg buildMusicInfoList normalizes relative albumImgs path
+  const mgTop = await catalog.resourceAction('topSongsDetail', {
+    extensionId: CATALOG_EXTENSION_ID,
+    source: 'mg',
+    id: '27553319',
+    date: '',
+    page: 1,
+    limit: 10,
+  })
+  assert.equal(mgTop.list.length, 1)
+  assert.equal(
+    mgTop.list[0].meta.picUrl,
+    'http://d.musicapp.migu.cn/data/oss/resource/00/2h/vf/q3.webp',
+  )
+})

@@ -4520,6 +4520,8 @@ export function initOnlineMetadataProvider(api) {
 			if (qualityHiRes) qualitys.flac24bit = qualityHiRes;
 			const timelength = Number.parseInt(item.audio_info.timelength, 10);
 			const intervalSecond = Number.isFinite(timelength) ? timelength / 1e3 : 0;
+			const rawListPic = item.album_info?.sizable_cover || item.trans_param?.union_cover || item.img || "";
+			const listPicUrl = typeof rawListPic === "string" && rawListPic.trim() ? rawListPic.trim().replace(/\{size\}/gi, "400").replace(/^http:\/\//i, "https://") : null;
 			list.push({
 				id: `kg_${audioId}_${item.audio_info.hash}`,
 				name: decodeName(item.songname || item.ori_audio_name || ""),
@@ -4538,7 +4540,7 @@ export function initOnlineMetadataProvider(api) {
 					updateTime: 0,
 					hash: item.audio_info.hash,
 					_interval: intervalSecond,
-					picUrl: null
+					picUrl: listPicUrl
 				}
 			});
 		});
@@ -5984,22 +5986,36 @@ export function initOnlineMetadataProvider(api) {
 		const { body } = await request(`http://search.kuwo.cn/r.s?client=kt&all=${encodeURIComponent(str)}&pn=${page - 1}&rn=${limit}&uid=794762570&ver=kwplayer_ar_9.2.2.1&vipver=1&show_copyright_off=1&newver=1&ft=music&cluster=0&strategy=2012&encoding=utf8&rformat=json&vermerge=1&mobi=1&issubtitle=1`);
 		return body;
 	};
+	var normalizeKwPicUrl = (raw, base) => {
+		if (typeof raw !== "string") return null;
+		const trimmed = raw.trim();
+		if (!trimmed) return null;
+		if (/^https?:\/\//i.test(trimmed)) {
+			if (/(?:^|\/)(?:no_?pic|undefined|null)(?:\.[a-z0-9]+)?(?:\/|$|\?)/i.test(trimmed)) return null;
+			return trimmed
+				.replace(/\.kwcdn\.kuwo\.cn/i, ".kuwo.cn")
+				.replace(/^http:\/\//i, "https://")
+				.replace(/\/(albumcover|starheads)\/120\//i, "/$1/300/");
+		}
+		if (trimmed.startsWith("//")) {
+			return normalizeKwPicUrl(`https:${trimmed}`, base);
+		}
+		const clean = trimmed.replace(/^\/+/, "");
+		if (!clean || /^(?:no_?pic|undefined|null)(?:\.[a-z0-9]+)?$/i.test(clean)) return null;
+		const sized = /^120\//.test(clean) ? clean.replace(/^120\//, "300/") : /^\d+\//.test(clean) ? clean : `300/${clean}`;
+		return `${base}${sized}`;
+	};
 	var buildKwSearchPicUrl = (info) => {
-		const normalizePath = (raw, base) => {
-			if (typeof raw !== "string") return null;
-			const trimmed = raw.trim();
-			if (!trimmed) return null;
-			if (/^https?:\/\//i.test(trimmed)) {
-				return trimmed.replace(/\.kwcdn\.kuwo\.cn/i, ".kuwo.cn").replace(/^http:\/\//i, "https://");
-			}
-			const clean = trimmed.replace(/^\/+/, "");
-			if (!clean || /^(?:no_?pic|undefined|null)(?:\.[a-z0-9]+)?$/i.test(clean)) return null;
-			const sized = /^120\//.test(clean) ? clean.replace(/^120\//, "300/") : /^\d+\//.test(clean) ? clean : `300/${clean}`;
-			return `${base}${sized}`;
-		};
-		return normalizePath(info.web_albumpic_short, "https://img4.kuwo.cn/star/albumcover/")
-			|| normalizePath(info.web_artistpic_short, "https://img1.kuwo.cn/star/starheads/")
-			|| (typeof info.hts_MVPIC === "string" && /^https?:\/\//i.test(info.hts_MVPIC.trim()) ? info.hts_MVPIC.trim().replace(/^http:\/\//i, "https://") : null);
+		return normalizeKwPicUrl(info.web_albumpic_short, "https://img4.kuwo.cn/star/albumcover/")
+			|| normalizeKwPicUrl(info.web_artistpic_short, "https://img1.kuwo.cn/star/starheads/")
+			|| normalizeKwPicUrl(info.hts_MVPIC, "https://img4.kuwo.cn/star/albumcover/");
+	};
+	var buildKwListPicUrl = (item) => {
+		return normalizeKwPicUrl(item.albumpic, "https://img4.kuwo.cn/star/albumcover/")
+			|| normalizeKwPicUrl(item.musicPic, "https://img4.kuwo.cn/star/albumcover/")
+			|| normalizeKwPicUrl(item.web_albumpic_short, "https://img4.kuwo.cn/star/albumcover/")
+			|| normalizeKwPicUrl(item.artistPic, "https://img1.kuwo.cn/star/starheads/")
+			|| normalizeKwPicUrl(item.web_artistpic_short, "https://img1.kuwo.cn/star/starheads/");
 	};
 	var handleResult$1 = (rawData) => {
 		const result = [];
@@ -6364,6 +6380,7 @@ export function initOnlineMetadataProvider(api) {
 					albumId: Number(item.albumid),
 					source: "kw",
 					musicId: item.id,
+					picUrl: buildKwListPicUrl(item),
 					qualitys,
 					createTime: 0,
 					posTime: 0,
@@ -6746,8 +6763,11 @@ export function initOnlineMetadataProvider(api) {
 		qualitys[key] = { sizeStr: sizeFormate(rawSize) };
 	};
 	var normalizeMiguImg = (img) => {
-		if (!img) return null;
-		return /^https?:/.test(img) ? img : `http://d.musicapp.migu.cn${img}`;
+		if (typeof img !== "string") return null;
+		const trimmed = img.trim();
+		if (!trimmed) return null;
+		if (trimmed.startsWith("//")) return `https:${trimmed}`;
+		return /^https?:/i.test(trimmed) ? trimmed : `http://d.musicapp.migu.cn${trimmed.startsWith("/") ? trimmed : `/${trimmed}`}`;
 	};
 	var createSignature = async (time, str) => {
 		const deviceId = "963B7AA0D21511ED807EE5846EC87D20";
@@ -6779,7 +6799,7 @@ export function initOnlineMetadataProvider(api) {
 				}
 			});
 			const interval = /(\d\d:\d\d)$/.exec(item.length)?.[1] ?? null;
-			const img = item.albumImgs?.length ? item.albumImgs[0].img : null;
+			const img = normalizeMiguImg((item.albumImgs?.length ? item.albumImgs[0].img : null) || item.img3 || item.img2 || item.img1 || null);
 			list.push({
 				id: `mg_${item.songId}`,
 				singer: formatSingerName(item.artists, "name"),
@@ -7557,6 +7577,13 @@ export function initOnlineMetadataProvider(api) {
 				albumName = item.album.name;
 				albumId = item.album.mid;
 			}
+			const txAlbumId = typeof albumId === "string" ? albumId.trim() : "";
+			const txSingerMid = typeof item.singer?.[0]?.mid === "string" ? item.singer[0].mid.trim() : "";
+			const txPicUrl = txAlbumId && txAlbumId !== "0" && txAlbumId !== "空"
+				? `https://y.gtimg.cn/music/photo_new/T002R500x500M000${txAlbumId}.jpg`
+				: txSingerMid && txSingerMid !== "0"
+					? `https://y.gtimg.cn/music/photo_new/T001R500x500M000${txSingerMid}.jpg`
+					: "";
 			list.push({
 				id: `tx_${String(item.mid)}`,
 				name: item.title,
@@ -7575,7 +7602,7 @@ export function initOnlineMetadataProvider(api) {
 					songId: String(item.id),
 					albumMid: item.album?.mid ?? "",
 					strMediaMid: item.file.media_mid,
-					picUrl: albumId === "" || albumId === "空" ? item.singer?.length ? `https://y.gtimg.cn/music/photo_new/T001R500x500M000${item.singer[0].mid}.jpg` : "" : `https://y.gtimg.cn/music/photo_new/T002R500x500M000${albumId}.jpg`
+					picUrl: txPicUrl
 				}
 			});
 		});
@@ -8949,6 +8976,13 @@ export function initOnlineMetadataProvider(api) {
 				albumName = item.album.name;
 				albumId = item.album.mid;
 			}
+			const txAlbumId = typeof albumId === "string" ? albumId.trim() : "";
+			const txSingerMid = typeof item.singer?.[0]?.mid === "string" ? item.singer[0].mid.trim() : "";
+			const txPicUrl = txAlbumId && txAlbumId !== "0" && txAlbumId !== "空"
+				? `https://y.gtimg.cn/music/photo_new/T002R500x500M000${txAlbumId}.jpg`
+				: txSingerMid && txSingerMid !== "0"
+					? `https://y.gtimg.cn/music/photo_new/T001R500x500M000${txSingerMid}.jpg`
+					: "";
 			list.push({
 				id: `tx_${String(item.mid)}`,
 				name: item.title,
@@ -8967,7 +9001,7 @@ export function initOnlineMetadataProvider(api) {
 					songId: String(item.id),
 					albumMid: item.album?.mid ?? "",
 					strMediaMid: mediaMid,
-					picUrl: albumId === "" || albumId === "空" ? item.singer?.length ? `https://y.gtimg.cn/music/photo_new/T001R500x500M000${item.singer[0].mid}.jpg` : "" : `https://y.gtimg.cn/music/photo_new/T002R500x500M000${albumId}.jpg`
+					picUrl: txPicUrl
 				}
 			});
 		});

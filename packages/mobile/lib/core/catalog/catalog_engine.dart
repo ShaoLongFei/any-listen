@@ -528,7 +528,12 @@ class CatalogEngine {
           .map((m) => MusicTrack.fromCatalogJson(Map<String, dynamic>.from(m), source))
           .where((t) => t.id.isNotEmpty && t.name.isNotEmpty)
           .toList();
-      return list.isEmpty ? null : list;
+      if (list.isEmpty) return null;
+      // Treat legacy/broken disk snapshots where every track lacks a valid cover as stale.
+      if (!list.any((t) => CoverUrlUtils.normalizeUrl(t.picUrl) != null)) {
+        return null;
+      }
+      return list;
     } catch (_) {
       return null;
     }
@@ -907,7 +912,10 @@ class CatalogEngine {
               .map((m) => MusicTrack.fromCatalogJson(Map<String, dynamic>.from(m), source))
               .where((t) => t.id.isNotEmpty && t.name.isNotEmpty)
               .toList();
-          if (list.isNotEmpty) return list;
+          if (list.isNotEmpty &&
+              list.any((t) => CoverUrlUtils.normalizeUrl(t.picUrl) != null)) {
+            return list;
+          }
         } catch (_) {}
       }
     }

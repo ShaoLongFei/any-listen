@@ -21,7 +21,7 @@ class CoverUrlUtils {
   ];
 
   static final RegExp _qqEmptyMidRe = RegExp(
-    r'/T00[12]R\d+x\d+M000(?:\.[a-z0-9]+)?(?:\?.*)?$',
+    r'/T00[12]R\d+x\d+M0000?(?:\.[a-z0-9]+)?(?:\?.*)?$',
     caseSensitive: false,
   );
   static final RegExp _invalidPathSegmentRe = RegExp(
