@@ -1,4 +1,5 @@
 import { createPlayMusicInfo, createPlayMusicInfoList } from '@koda/common/tools'
+import { buildTrackIdFromMusicInfo } from '@koda/common/trackId'
 
 import {
   inferQueueOriginFromLegacy,
@@ -58,17 +59,30 @@ const getMainItemsBucket = (state: PlaylistLoaderState): Koda.Player.PlayMusicIn
   return state.playList.filter((m) => !m.playLater)
 }
 
+const resolveTrackKey = (musicInfo: Pick<Koda.Music.MusicInfo, 'id' | 'meta'>): string => {
+  try {
+    return buildTrackIdFromMusicInfo(musicInfo)
+  } catch {
+    return musicInfo.id
+  }
+}
+
+const isSameTrack = (
+  a: Pick<Koda.Music.MusicInfo, 'id' | 'meta'>,
+  b: Pick<Koda.Music.MusicInfo, 'id' | 'meta'>
+): boolean => resolveTrackKey(a) === resolveTrackKey(b)
+
 const isMainItemsCoveringTarget = (
   currentMain: readonly Koda.Player.PlayMusicInfo[],
   targetList: readonly Koda.Music.MusicInfo[],
   source: Koda.Player.SourceType
 ): boolean => {
   if (currentMain.length === targetList.length) {
-    return currentMain.every((m, idx) => m.musicInfo.id == targetList[idx].id)
+    return currentMain.every((m, idx) => isSameTrack(m.musicInfo, targetList[idx]))
   }
   if ((source === 'songlist' || source === 'topSongs') && currentMain.length > targetList.length) {
-    const existingIds = new Set(currentMain.map((m) => m.musicInfo.id))
-    return targetList.every((m) => existingIds.has(m.id))
+    const existingIds = new Set(currentMain.map((m) => resolveTrackKey(m.musicInfo)))
+    return targetList.every((m) => existingIds.has(resolveTrackKey(m)))
   }
   return false
 }
@@ -104,7 +118,7 @@ export function createPlaylistLoaderCore(deps: PlaylistLoaderCoreDeps) {
     if (!list) return
     if (deps.state.playInfo.listId != listId || deps.state.playInfo.source != source) return
     const currentMain = getMainItemsBucket(deps.state)
-    if (list.length == currentMain.length && list.every((m, idx) => m.id == currentMain[idx].musicInfo.id)) return
+    if (list.length == currentMain.length && list.every((m, idx) => isSameTrack(m, currentMain[idx].musicInfo))) return
 
     const existingUpNext = getUpNextBucket(deps.state)
     const newTargetList = list.map((m) =>
@@ -121,6 +135,7 @@ export function createPlaylistLoaderCore(deps: PlaylistLoaderCoreDeps) {
       listId,
       source: deps.state.playInfo.source,
       isSync: true,
+      ...(deps.state.queueOrigin ? { origin: deps.state.queueOrigin as unknown as Record<string, unknown> } : {}),
     })
   }
 
@@ -150,9 +165,21 @@ export function createPlaylistLoaderCore(deps: PlaylistLoaderCoreDeps) {
     const currentUpNext = getUpNextBucket(deps.state)
     let targetPlayMusicInfo: Koda.Player.PlayMusicInfo | undefined
 
+    const canReuseQueue =
+      origin.kind === 'library'
+        ? deps.state.playInfo.isLinkedList
+        : origin.kind === 'online_playlist' || origin.kind === 'chart'
+
     if (isSameList) {
-      if (deps.state.playInfo.isLinkedList && isMainItemsCoveringTarget(currentMain, targetList, source)) {
-        targetPlayMusicInfo = currentMain.find((m) => m.musicInfo.id == targetMusicInfo.id)
+      if (canReuseQueue && isMainItemsCoveringTarget(currentMain, targetList, source)) {
+        targetPlayMusicInfo = currentMain.find((m) => isSameTrack(m.musicInfo, targetMusicInfo))
+        if (
+          targetPlayMusicInfo &&
+          ((prevOrigin.kind === 'online_playlist' && !prevOrigin.platform) ||
+            (prevOrigin.kind === 'chart' && !prevOrigin.platform))
+        ) {
+          deps.commitSetPlayListId(legacy.listId, source, origin)
+        }
       }
     } else {
       deps.commitSetPlayListId(legacy.listId, source, origin)
@@ -168,9 +195,14 @@ export function createPlaylistLoaderCore(deps: PlaylistLoaderCoreDeps) {
       })
       deps.commitSetPlayListMusic(newList)
       deps.commitSetPlayListId(legacy.listId, source, origin)
-      deps.commitSetIsLinkedList(origin.kind === 'library' ? origin.linked : true)
-      persistPromise = deps.setPlayListMusic({ list: newList, listId: legacy.listId, source })
-      targetPlayMusicInfo = newList.find((m) => m.musicInfo.id == targetMusicInfo.id)
+      deps.commitSetIsLinkedList(origin.kind === 'library' ? origin.linked : false)
+      persistPromise = deps.setPlayListMusic({
+        list: newList,
+        listId: legacy.listId,
+        source,
+        origin: origin as unknown as Record<string, unknown>,
+      })
+      targetPlayMusicInfo = newList.find((m) => isSameTrack(m.musicInfo, targetMusicInfo))
       deps.setPlayMusicInfo(targetPlayMusicInfo!, index)
     } else {
       if (isClianHistory && currentUpNext.length > 0) {
@@ -181,6 +213,7 @@ export function createPlaylistLoaderCore(deps: PlaylistLoaderCoreDeps) {
           list: trimmedList,
           listId: deps.state.playInfo.listId,
           source: deps.state.playInfo.source,
+          origin: origin as unknown as Record<string, unknown>,
         })
       }
       deps.setPlayMusicInfo(targetPlayMusicInfo, null)

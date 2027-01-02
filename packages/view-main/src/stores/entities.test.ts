@@ -127,3 +127,98 @@ test('reorderUserLists safely handles empty input and returns all affected paren
   assert.deepEqual(parents, [null])
   assert.deepEqual(store.getUserLists().map((l) => l.id), ['l2', 'l3', 'l1'])
 })
+
+test('canonical : vs legacy _ track IDs match across hasPlaylistTrack, removePlaylistTracks, and reorderPlaylistTracks', () => {
+  const store = new EntityStoreCore()
+  // Hydrated from SQLite with canonical colon IDs
+  const wyHydrated = makeTrack('wy:12345', {
+    meta: { source: 'wy', musicId: '12345', albumName: 'A', picUrl: null, createTime: 1, updateTime: 1, posTime: 1 },
+  })
+  const txHydrated = makeTrack('tx:004ceag51jj8Eb', {
+    meta: {
+      source: 'tx',
+      musicId: '004ceag51jj8Eb',
+      songMid: '004ceag51jj8Eb',
+      albumName: 'B',
+      picUrl: null,
+      createTime: 1,
+      updateTime: 1,
+      posTime: 1,
+    },
+  })
+  const kgHydrated = makeTrack('kg:46144692:HASH111', {
+    meta: {
+      source: 'kg',
+      musicId: '46144692',
+      hash: 'HASH111',
+      albumName: 'C',
+      picUrl: null,
+      createTime: 1,
+      updateTime: 1,
+      posTime: 1,
+    },
+  })
+
+  store.setPlaylistTracks('love', [wyHydrated, txHydrated, kgHydrated])
+
+  // Online catalog emits underscore IDs — O(1) hasPlaylistTrack MUST match both string IDs and MusicInfo objects
+  assert.equal(store.hasPlaylistTrack('love', 'wy_12345'), true)
+  assert.equal(store.hasPlaylistTrack('love', 'tx_004ceag51jj8Eb'), true)
+  assert.equal(store.hasPlaylistTrack('love', 'kg_46144692_HASH111'), true)
+  assert.equal(store.hasPlaylistTrack('love', 'wy_99999'), false)
+
+  const txOnlineObj = makeTrack('tx_004ceag51jj8Eb', {
+    meta: {
+      source: 'tx',
+      musicId: '004ceag51jj8Eb',
+      songMid: '004ceag51jj8Eb',
+      albumName: 'B',
+      picUrl: null,
+      createTime: 0,
+      updateTime: 0,
+      posTime: 0,
+    },
+  })
+  assert.equal(store.hasPlaylistTrack('love', txOnlineObj), true)
+
+  // Synchronous reorderPlaylistTracks matches SQLite semantics and accepts underscore IDs
+  assert.equal(store.reorderPlaylistTracks('love', 0, ['kg_46144692_HASH111']), true)
+  assert.deepEqual(
+    store.getPlaylistTracks('love').map((t) => t.id),
+    ['kg:46144692:HASH111', 'wy:12345', 'tx:004ceag51jj8Eb']
+  )
+
+  // Unfavoriting from online view passes underscore ID and removes canonical colon entry cleanly
+  assert.equal(store.removePlaylistTracks('love', ['tx_004ceag51jj8Eb']), true)
+  assert.equal(store.hasPlaylistTrack('love', 'tx_004ceag51jj8Eb'), false)
+  assert.equal(store.hasPlaylistTrack('love', 'tx:004ceag51jj8Eb'), false)
+  assert.deepEqual(
+    store.getPlaylistTracks('love').map((t) => t.id),
+    ['kg:46144692:HASH111', 'wy:12345']
+  )
+})
+
+test('cover-only patchTrack marks textFieldsChanged=false so large playlists avoid unnecessary resets', () => {
+  const store = new EntityStoreCore()
+  const t1 = makeTrack('wy:500', {
+    name: 'Same Name',
+    singer: 'Same Singer',
+    interval: '03:00',
+    meta: { source: 'wy', musicId: '500', albumName: 'Same Album', picUrl: null, createTime: 1, updateTime: 1, posTime: 1 },
+  })
+  store.setPlaylistTracks('p1', [t1])
+
+  const picOnlyEvent = store.patchTrack(t1, {
+    name: 'Same Name',
+    singer: 'Same Singer',
+    interval: '03:00',
+    meta: { ...t1.meta, picUrl: 'https://cdn.example/new-cover.jpg' },
+  })
+  assert.ok(picOnlyEvent)
+  assert.equal(picOnlyEvent.textFieldsChanged, false)
+  assert.equal(store.getPlaylistTracks('p1')[0].meta.picUrl, 'https://cdn.example/new-cover.jpg')
+
+  const renameEvent = store.patchTrack(t1, { name: 'Updated Name' })
+  assert.ok(renameEvent)
+  assert.equal(renameEvent.textFieldsChanged, true)
+})

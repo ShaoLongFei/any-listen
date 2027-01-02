@@ -35,6 +35,7 @@
     listInfo.page = page
     const current = beginRequest()
     list = []
+    listInfo.error = false
     listInfo.loading = true
     const { promise, total } = search(extId, sourceId, searchInfo.text, page, listInfo.limit)
     listInfo.total = total
@@ -42,7 +43,7 @@
       .then(({ list: _list, total, limit, page }) => {
         if (!current()) return
         if (listInfo.total !== total) listInfo.total = total
-        if (listInfo.limit !== limit) listInfo.limit = limit
+        if (limit > 0 && listInfo.limit !== limit) listInfo.limit = limit
         if (listInfo.page !== page) listInfo.page = page
         listInfo.error = false
         list = _list

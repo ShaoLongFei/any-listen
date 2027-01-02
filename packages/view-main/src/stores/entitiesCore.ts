@@ -1,5 +1,5 @@
 import { LIST_IDS } from '@koda/common/constants'
-import { buildTrackIdFromMusicInfo, type TrackId } from '@koda/common/trackId'
+import { buildTrackIdFromMusicInfo, canonicalizeTrackId, type TrackId } from '@koda/common/trackId'
 
 export type { TrackId }
 
@@ -14,9 +14,18 @@ export interface TrackEntityUpdateEvent {
   readonly trackId: TrackId
   readonly track: Koda.Music.MusicInfo
   readonly affectedPlaylistIds: readonly string[]
+  readonly textFieldsChanged: boolean
 }
 
 export type TrackEntityListener = (event: TrackEntityUpdateEvent) => void
+
+export const tryCanonicalizeTrackIdString = (rawId: string): TrackId => {
+  try {
+    return canonicalizeTrackId(rawId)
+  } catch {
+    return rawId
+  }
+}
 
 export const resolveCanonicalTrackId = (
   musicInfo: Pick<Koda.Music.MusicInfo, 'id' | 'meta'>
@@ -84,6 +93,7 @@ export class EntityStoreCore {
   readonly playlistsById = new Map<string, Koda.List.MyListInfo>()
   readonly playlistTrackIds = new Map<string, TrackId[]>()
 
+  private readonly playlistTrackIdSets = new Map<string, Set<TrackId>>()
   private userListOrder: string[] = []
   private readonly legacyIdToTrackId = new Map<string, TrackId>()
   private readonly listeners = new Set<TrackEntityListener>()
@@ -95,11 +105,16 @@ export class EntityStoreCore {
     }
   }
 
-  private emitTrackUpdated(trackId: TrackId, track: Koda.Music.MusicInfo): TrackEntityUpdateEvent {
+  private emitTrackUpdated(
+    trackId: TrackId,
+    track: Koda.Music.MusicInfo,
+    textFieldsChanged = true
+  ): TrackEntityUpdateEvent {
     const event: TrackEntityUpdateEvent = {
       trackId,
       track,
       affectedPlaylistIds: this.findPlaylistsContainingTrack(trackId),
+      textFieldsChanged,
     }
     for (const listener of this.listeners) {
       listener(event)
@@ -110,7 +125,9 @@ export class EntityStoreCore {
   resolveTrackId(trackOrId: string | Pick<Koda.Music.MusicInfo, 'id' | 'meta'>): TrackId {
     if (typeof trackOrId === 'string') {
       if (this.tracksById.has(trackOrId)) return trackOrId
-      return this.legacyIdToTrackId.get(trackOrId) ?? trackOrId
+      const mapped = this.legacyIdToTrackId.get(trackOrId)
+      if (mapped) return mapped
+      return tryCanonicalizeTrackIdString(trackOrId)
     }
     return resolveCanonicalTrackId(trackOrId)
   }
@@ -149,10 +166,19 @@ export class EntityStoreCore {
     let entity: Koda.Music.MusicInfo | undefined
     let trackId: TrackId
 
+    let prevName: string
+    let prevSinger: string
+    let prevInterval: string | null
+    let prevAlbum: string | undefined
+
     if (typeof trackOrId === 'string') {
       trackId = this.resolveTrackId(trackOrId)
       entity = this.tracksById.get(trackId)
       if (!entity) return null
+      prevName = entity.name
+      prevSinger = entity.singer
+      prevInterval = entity.interval
+      prevAlbum = entity.meta.albumName
       mergeTrackEntity(entity, patch)
     } else {
       trackId = resolveCanonicalTrackId(trackOrId)
@@ -160,10 +186,20 @@ export class EntityStoreCore {
       if (!entity) {
         entity = this.upsertTrack(trackOrId)
       }
+      prevName = entity.name
+      prevSinger = entity.singer
+      prevInterval = entity.interval
+      prevAlbum = entity.meta.albumName
       mergeTrackEntity(entity, patch)
     }
 
-    return this.emitTrackUpdated(trackId, entity)
+    const textFieldsChanged =
+      entity.name !== prevName ||
+      entity.singer !== prevSinger ||
+      entity.interval !== prevInterval ||
+      entity.meta.albumName !== prevAlbum
+
+    return this.emitTrackUpdated(trackId, entity, textFieldsChanged)
   }
 
   updateTrackCover(
@@ -189,7 +225,7 @@ export class EntityStoreCore {
       ...entity.meta,
       picUrl,
     }
-    return this.emitTrackUpdated(trackId, entity)
+    return this.emitTrackUpdated(trackId, entity, false)
   }
 
   updateTrackInterval(
@@ -339,6 +375,7 @@ export class EntityStoreCore {
       if (!info || info.type === 'default') continue
       this.playlistsById.delete(id)
       this.playlistTrackIds.delete(id)
+      this.playlistTrackIdSets.delete(id)
       changedSubListIds.add(info.parentId)
       changedSubListIds.add(id)
       removedIds.push(id)
@@ -454,10 +491,18 @@ export class EntityStoreCore {
     return this.playlistTrackIds.has(listId)
   }
 
+  hasPlaylistTrack(listId: string, trackOrId: string | Pick<Koda.Music.MusicInfo, 'id' | 'meta'>): boolean {
+    const idSet = this.playlistTrackIdSets.get(listId)
+    if (!idSet) return false
+    const trackId = this.resolveTrackId(trackOrId)
+    return idSet.has(trackId)
+  }
+
   setPlaylistTracks(listId: string, musicInfos: readonly Koda.Music.MusicInfo[]): Koda.Music.MusicInfo[] {
     const entities = this.upsertTracks(musicInfos)
     const ids = entities.map((m) => resolveCanonicalTrackId(m))
     this.playlistTrackIds.set(listId, ids)
+    this.playlistTrackIdSets.set(listId, new Set(ids))
     return entities
   }
 
@@ -480,7 +525,11 @@ export class EntityStoreCore {
     const existingIds = this.playlistTrackIds.get(listId)
     if (!existingIds) return false
 
-    const existingSet = new Set<TrackId>(existingIds)
+    let existingSet = this.playlistTrackIdSets.get(listId)
+    if (!existingSet) {
+      existingSet = new Set<TrackId>(existingIds)
+      this.playlistTrackIdSets.set(listId, existingSet)
+    }
     const incomingIds: TrackId[] = []
     for (const item of musicInfos) {
       const entity = this.upsertTrack(item)
@@ -507,8 +556,8 @@ export class EntityStoreCore {
     const removeSet = new Set<string>()
     for (const rawId of musicOrTrackIds) {
       removeSet.add(rawId)
-      const mapped = this.legacyIdToTrackId.get(rawId)
-      if (mapped) removeSet.add(mapped)
+      const resolved = this.resolveTrackId(rawId)
+      removeSet.add(resolved)
     }
 
     const nextIds = existingIds.filter((trackId) => {
@@ -518,6 +567,36 @@ export class EntityStoreCore {
       return true
     })
     this.playlistTrackIds.set(listId, nextIds)
+    this.playlistTrackIdSets.set(listId, new Set(nextIds))
+    return true
+  }
+
+  reorderPlaylistTracks(listId: string, position: number, musicOrTrackIds: readonly string[]): boolean {
+    const existingIds = this.playlistTrackIds.get(listId)
+    if (!existingIds) return false
+    if (!existingIds.length || !musicOrTrackIds.length) return true
+
+    const existingSet = this.playlistTrackIdSets.get(listId) ?? new Set<TrackId>(existingIds)
+    const movingIds: TrackId[] = []
+    const movingSet = new Set<TrackId>()
+    for (const rawId of musicOrTrackIds) {
+      const canonical = this.resolveTrackId(rawId)
+      if (existingSet.has(canonical) && !movingSet.has(canonical)) {
+        movingIds.push(canonical)
+        movingSet.add(canonical)
+      }
+    }
+    if (!movingIds.length) return true
+
+    const remaining = existingIds.filter((id) => !movingSet.has(id))
+    const insertIdx = Math.max(0, Math.min(remaining.length, position))
+    const nextIds = [
+      ...remaining.slice(0, insertIdx),
+      ...movingIds,
+      ...remaining.slice(insertIdx),
+    ]
+    this.playlistTrackIds.set(listId, nextIds)
+    this.playlistTrackIdSets.set(listId, new Set(nextIds))
     return true
   }
 
@@ -525,13 +604,14 @@ export class EntityStoreCore {
     const existing = this.playlistTrackIds.get(listId)
     if (!existing?.length) return false
     this.playlistTrackIds.set(listId, [])
+    this.playlistTrackIdSets.set(listId, new Set())
     return true
   }
 
   findPlaylistsContainingTrack(trackId: TrackId): string[] {
     const affected: string[] = []
-    for (const [listId, ids] of this.playlistTrackIds.entries()) {
-      if (ids.includes(trackId)) {
+    for (const [listId, idSet] of this.playlistTrackIdSets.entries()) {
+      if (idSet.has(trackId)) {
         affected.push(listId)
       }
     }
@@ -540,12 +620,14 @@ export class EntityStoreCore {
 
   clearAllPlaylistTracks(): void {
     this.playlistTrackIds.clear()
+    this.playlistTrackIdSets.clear()
   }
 
   clear(): void {
     this.tracksById.clear()
     this.playlistsById.clear()
     this.playlistTrackIds.clear()
+    this.playlistTrackIdSets.clear()
     this.userListOrder = []
     this.legacyIdToTrackId.clear()
   }

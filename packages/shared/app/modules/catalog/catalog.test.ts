@@ -688,3 +688,474 @@ test('BuiltInCatalog extracts songlistDetail track covers for kg, kw, mg, and ha
     'http://d.musicapp.migu.cn/data/oss/resource/00/2h/vf/q3.webp',
   )
 })
+
+test('BuiltInCatalog deduplicates overlapping kg recommend+popular songlists and isolates per-tag totals', async () => {
+  const catalog = createBuiltInCatalog({
+    getLocale: () => 'zh-cn',
+    logcat: { info: () => {}, warn: () => {}, error: () => {} },
+    requestFn: (async (url: string) => {
+      if (url.includes('guess_special_recommend')) {
+        return {
+          statusCode: 200,
+          headers: {},
+          body: {
+            status: 1,
+            data: {
+              special_list: [
+                {
+                  specialid: 1001,
+                  nickname: 'RecAuthor',
+                  specialname: 'Overlap Playlist',
+                  publishtime: '2026-01-01',
+                  imgurl: 'https://example.com/1001.jpg',
+                  intro: 'rec',
+                  play_count: 500,
+                },
+                {
+                  specialid: 1002,
+                  nickname: 'RecAuthor2',
+                  specialname: 'Rec Only',
+                  publishtime: '2026-01-01',
+                  imgurl: 'https://example.com/1002.jpg',
+                  intro: 'rec2',
+                  play_count: 600,
+                },
+              ],
+            },
+          },
+        }
+      }
+      if (url.includes('getSpecial?is_ajax=1')) {
+        return {
+          statusCode: 200,
+          headers: {},
+          body: {
+            status: 1,
+            special_db: [
+              {
+                specialid: 1001,
+                nickname: 'PopAuthor',
+                specialname: 'Overlap Playlist',
+                publishtime: '2026-01-01',
+                imgurl: 'https://example.com/1001.jpg',
+                intro: 'pop',
+                play_count: 500,
+              },
+              {
+                specialid: 1003,
+                nickname: 'PopAuthor3',
+                specialname: 'Popular Only',
+                publishtime: '2026-01-01',
+                imgurl: 'https://example.com/1003.jpg',
+                intro: 'pop3',
+                play_count: 700,
+              },
+            ],
+          },
+        }
+      }
+      if (url.includes('getSpecial?is_smarty=1') && url.includes('c=tagFail')) {
+        throw new Error('kg tag info failed')
+      }
+      if (url.includes('getSpecial?is_smarty=1')) {
+        return {
+          statusCode: 200,
+          headers: {},
+          body: {
+            status: 1,
+            data: { params: { total: 999, pagesize: 30 } },
+          },
+        }
+      }
+      throw new Error(`Unexpected URL: ${url}`)
+    }) as any,
+  })
+
+  const page1 = await catalog.resourceAction('songlist', {
+    extensionId: CATALOG_EXTENSION_ID,
+    source: 'kg',
+    sort: '5',
+    tag: '',
+    page: 1,
+    limit: 30,
+  })
+  // Overlap id_1001 must appear only once
+  assert.deepEqual(
+    page1.list.map((i) => i.id),
+    ['id_1001', 'id_1002', 'id_1003']
+  )
+  assert.equal(page1.total, 999)
+
+  // Switching to a tag whose info endpoint fails must NOT leak tag "" total=999
+  const failedTag = await catalog.resourceAction('songlist', {
+    extensionId: CATALOG_EXTENSION_ID,
+    source: 'kg',
+    sort: '5',
+    tag: 'tagFail',
+    page: 1,
+    limit: 30,
+  })
+  assert.notEqual(failedTag.total, 999)
+  assert.equal(failedTag.total, failedTag.list.length)
+})
+
+test('BuiltInCatalog fixes mg discovery pagination and mg non-sequential latest comment page jumps', async () => {
+  const commentRequests: string[] = []
+  const catalog = createBuiltInCatalog({
+    getLocale: () => 'zh-cn',
+    logcat: { info: () => {}, warn: () => {}, error: () => {} },
+    requestFn: (async (url: string) => {
+      if (url.includes('playlist-square-recommend')) {
+        const isPage2 = url.includes('pageNo=2')
+        return {
+          statusCode: 200,
+          headers: {},
+          body: {
+            code: '000000',
+            data: {
+              contents: isPage2
+                ? []
+                : [
+                    {
+                      contents: [
+                        { resType: '2021', resId: 'mgpl1', txt: 'PL 1', img: 'https://img/1.jpg', txt2: '' },
+                        { resType: '2021', resId: 'mgpl2', txt: 'PL 2', img: 'https://img/2.jpg', txt2: '' },
+                      ],
+                    },
+                  ],
+            },
+          },
+        }
+      }
+      if (url.includes('user/comment/stack/v1.0')) {
+        commentRequests.push(url)
+        const match = /commentId=([^&]*)/.exec(url)
+        const cursor = match?.[1] ?? ''
+        const pageMap: Record<string, Array<{ id: string; text: string }>> = {
+          '': [
+            { id: 'c1', text: 'Page 1 Comment A' },
+            { id: 'c2', text: 'Page 1 Comment B' },
+          ],
+          c2: [
+            { id: 'c3', text: 'Page 2 Comment A' },
+            { id: 'c4', text: 'Page 2 Comment B' },
+          ],
+          c4: [
+            { id: 'c5', text: 'Page 3 Comment A' },
+            { id: 'c6', text: 'Page 3 Comment B' },
+          ],
+        }
+        const rows = pageMap[cursor] ?? []
+        return {
+          statusCode: 200,
+          headers: {},
+          body: {
+            code: '000000',
+            data: {
+              commentNums: '100',
+              comments: rows.map((r) => ({
+                commentId: r.id,
+                commentInfo: r.text,
+                commentTime: '1767268800000',
+                user: { userId: 'u1', nickName: 'User', middleIcon: 'https://img/u.jpg' },
+                opNumItem: { thumbNum: 10 },
+                replyComments: [],
+              })),
+            },
+          },
+        }
+      }
+      throw new Error(`Unexpected URL: ${url}`)
+    }) as any,
+  })
+
+  // 1) Migu discovery songlist page 1 reports total > limit so Pagination enables page 2
+  const mgList1 = await catalog.resourceAction('songlist', {
+    extensionId: CATALOG_EXTENSION_ID,
+    source: 'mg',
+    sort: '15127315',
+    tag: '',
+    page: 1,
+    limit: 30,
+  })
+  assert.equal(mgList1.list.length, 2)
+  assert.ok(mgList1.total > mgList1.limit, 'page 1 must expose next page when non-empty')
+
+  // Empty page 2 reports limit > 0 (never 0) and stops pagination
+  const mgList2 = await catalog.resourceAction('songlist', {
+    extensionId: CATALOG_EXTENSION_ID,
+    source: 'mg',
+    sort: '15127315',
+    tag: '',
+    page: 2,
+    limit: 30,
+  })
+  assert.equal(mgList2.list.length, 0)
+  assert.ok(mgList2.limit > 0)
+  assert.ok(mgList2.total <= mgList2.limit)
+
+  // 2) Migu latest comments: jumping directly from page 1 to page 3 walks cursors instead of throwing
+  const track = {
+    id: 'mg_song_99',
+    name: 'Test',
+    singer: 'Singer',
+    interval: '03:00',
+    meta: { source: 'mg', musicId: 'song_99', albumName: '', qualitys: {} },
+  } as any
+  const p1 = await catalog.resourceAction('musicComment', {
+    extensionId: CATALOG_EXTENSION_ID,
+    source: 'mg',
+    musicInfo: track,
+    type: 'new',
+    page: 1,
+    limit: 2,
+  })
+  assert.deepEqual(p1.list.map((c) => c.id), ['c1', 'c2'])
+
+  const p3 = await catalog.resourceAction('musicComment', {
+    extensionId: CATALOG_EXTENSION_ID,
+    source: 'mg',
+    musicInfo: track,
+    type: 'new',
+    page: 3,
+    limit: 2,
+  })
+  assert.deepEqual(p3.list.map((c) => c.id), ['c5', 'c6'])
+  assert.equal(p3.page, 3)
+  assert.equal(commentRequests.length, 3, 'should walk page 2 cursor then fetch page 3')
+})
+
+test('BuiltInCatalog wy songlistDetail paginates full track arrays cleanly and honors small preview limits', async () => {
+  const detailPayloads: Array<{ url: string; body: any }> = []
+  const makeWyTrack = (id: number) => ({
+    id,
+    name: `Song ${id}`,
+    ar: [{ id: 1, name: 'Artist' }],
+    al: { id: 10, name: 'Album', picUrl: 'https://img/al.jpg' },
+    dt: 180_000,
+    l: { size: 3_000_000 },
+  })
+  const makePriv = (id: number) => ({ id, maxbr: 128000, fee: 0, st: 0 })
+
+  const allTracks = Array.from({ length: 1200 }, (_, i) => makeWyTrack(i + 1))
+  const allPrivs = Array.from({ length: 1200 }, (_, i) => makePriv(i + 1))
+  const allTrackIds = Array.from({ length: 1200 }, (_, i) => ({ id: i + 1 }))
+
+  const catalog = createBuiltInCatalog({
+    getLocale: () => 'zh-cn',
+    logcat: { info: () => {}, warn: () => {}, error: () => {} },
+    requestFn: (async (url: string, opts: any) => {
+      detailPayloads.push({ url, body: opts })
+      if (url.includes('/eapi/batch') || url.includes('/eapi/v3/playlist/detail')) {
+        return {
+          statusCode: 200,
+          headers: {},
+          body: {
+            code: 200,
+            playlist: {
+              name: 'Big WY Playlist',
+              coverImgUrl: 'https://img/pl.jpg',
+              description: 'desc',
+              playCount: 1000,
+              trackCount: 1200,
+              creator: { nickname: 'Creator' },
+              tracks: allTracks,
+              trackIds: allTrackIds,
+            },
+            privileges: allPrivs,
+          },
+        }
+      }
+      throw new Error(`Unexpected URL: ${url}`)
+    }) as any,
+  })
+
+  // Preview with limit=1 returns ONLY 1 track
+  const preview = await catalog.resourceAction('songlistDetail', {
+    extensionId: CATALOG_EXTENSION_ID,
+    source: 'wy',
+    id: '88888',
+    page: 1,
+    limit: 1,
+  })
+  assert.equal(preview.list.length, 1)
+  assert.equal(preview.list[0].id, 'wy_1')
+  assert.equal(preview.limit, 1)
+
+  // Page 1 (limit 10000 -> capped at 1000) returns tracks 1..1000
+  const page1 = await catalog.resourceAction('songlistDetail', {
+    extensionId: CATALOG_EXTENSION_ID,
+    source: 'wy',
+    id: '88888',
+    page: 1,
+    limit: 10000,
+  })
+  assert.equal(page1.list.length, 1000)
+  assert.equal(page1.list[0].id, 'wy_1')
+  assert.equal(page1.list[999].id, 'wy_1000')
+
+  // Page 2 returns tracks 1001..1200 (NO duplicate page 1 tracks!)
+  const page2 = await catalog.resourceAction('songlistDetail', {
+    extensionId: CATALOG_EXTENSION_ID,
+    source: 'wy',
+    id: '88888',
+    page: 2,
+    limit: 1000,
+  })
+  assert.equal(page2.list.length, 200)
+  assert.equal(page2.list[0].id, 'wy_1001')
+  assert.equal(page2.list[199].id, 'wy_1200')
+})
+
+test('host songlistDetailAll & topSongsDetailAll terminate cleanly when limit === 0 or subsequent page is empty', async () => {
+  const { initService } = await import('../resources/shared')
+  const { songlistDetailAll } = await import('../resources/songlist')
+  const { topSongsDetailAll } = await import('../resources/topSongs')
+
+  let songlistCalls = 0
+  let topSongsCalls = 0
+  await initService({
+    getResourceList: async () => ({ resources: {} }),
+    resourceAction: async (action: string, params: any) => {
+      if (action === 'songlistDetail') {
+        songlistCalls += 1
+        return { list: [], total: 500, limit: 0, page: params.page, info: { name: 'Empty' } }
+      }
+      if (action === 'topSongsDetail') {
+        topSongsCalls += 1
+        if (params.page === 1) {
+          return {
+            list: [{ id: 'wy_1', name: 'A', singer: 'B', interval: '03:00', meta: { source: 'wy', musicId: '1' } }],
+            total: 500,
+            limit: 1,
+            page: 1,
+            info: { name: 'Chart' },
+          }
+        }
+        return { list: [], total: 500, limit: 1, page: params.page, info: { name: 'Chart' } }
+      }
+      throw new Error(`Unexpected action ${action}`)
+    },
+  } as any)
+
+  const slRes = await songlistDetailAll('online-metadata', 'wy', 'empty-id')
+  assert.equal(slRes.length, 0)
+  assert.equal(songlistCalls, 1, 'limit=0 must not loop infinitely')
+
+  const tsRes = await topSongsDetailAll('online-metadata', 'wy', 'board-1', '')
+  assert.equal(tsRes.length, 1)
+  assert.equal(topSongsCalls, 2, 'empty page 2 must break pagination loop early')
+})
+
+test('onlineListProvider isolates multi-account sync queues, detects shrunk playlists, matches : vs _, and respects autoSync=false', async () => {
+  const {
+    computeOnlineListSyncDiff,
+    createAccountSyncScheduler,
+    filterAutoSyncOnlineLists,
+  } = await import('../extension/onlineListProvider')
+
+  const localTrack = (num: string, name = `Local ${num}`): Koda.Music.MusicInfoOnline => ({
+    id: `wy:${num}`,
+    name,
+    singer: 'Artist',
+    interval: '03:00',
+    meta: { source: 'wy', musicId: num, albumName: 'Alb', picUrl: 'https://cached/pic.jpg', createTime: 1, updateTime: 1, posTime: 1 },
+  })
+  const onlineTrack = (num: string): Koda.Music.MusicInfoOnline => ({
+    id: `wy_${num}`,
+    name: `Online ${num}`,
+    singer: 'Artist',
+    interval: '03:00',
+    meta: { source: 'wy', musicId: num, albumName: 'Alb', picUrl: null, createTime: 0, updateTime: 0, posTime: 0 },
+  })
+
+  // 1) Unchanged playlist with canonical (:) local IDs vs legacy (_) online IDs -> isUpdated=false, preserves local metadata
+  const unchanged = computeOnlineListSyncDiff(
+    [localTrack('1'), localTrack('2')],
+    [onlineTrack('1'), onlineTrack('2')]
+  )
+  assert.equal(unchanged.isUpdated, false)
+  assert.equal(unchanged.newList[0].meta.picUrl, 'https://cached/pic.jpg')
+
+  // 2) Shrunk / emptied online playlist -> isUpdated=true
+  const shrunk = computeOnlineListSyncDiff([localTrack('1'), localTrack('2')], [onlineTrack('1')])
+  assert.equal(shrunk.isUpdated, true)
+  assert.equal(shrunk.newList.length, 1)
+  assert.equal(shrunk.newList[0].meta.picUrl, 'https://cached/pic.jpg')
+
+  const emptied = computeOnlineListSyncDiff([localTrack('1'), localTrack('2')], [])
+  assert.equal(emptied.isUpdated, true)
+  assert.equal(emptied.newList.length, 0)
+
+  // 3) filterAutoSyncOnlineLists skips playlists with autoSync=false
+  const makeOnlineList = (id: string, autoSync: boolean): Koda.List.OnlineListInfo => ({
+    id,
+    name: id,
+    parentId: null,
+    type: 'online',
+    meta: {
+      extensionId: 'online-metadata',
+      source: 'wy',
+      sourceType: 'songlist',
+      syncId: id,
+      autoSync,
+      syncTime: 0,
+      pic: '',
+      desc: '',
+      playCount: 0,
+      createTime: 0,
+      updateTime: 0,
+      posTime: 0,
+      songCount: 0,
+    },
+  })
+  const filteredExts = new Map([['online-metadata', new Set(['wy'])]])
+  const selected = filterAutoSyncOnlineLists(
+    [makeOnlineList('auto-on', true), makeOnlineList('auto-off', false)],
+    filteredExts
+  )
+  assert.deepEqual(selected.map((l) => l.id), ['auto-on'])
+
+  // 4) Multi-account sync scheduler isolates Account A and Account B scopes strictly
+  let activeScope = '__default__'
+  const executed: Array<{ scope: string; listId: string }> = []
+  let releaseAccountA!: () => void
+  const accountABlocked = new Promise<void>((resolve) => {
+    releaseAccountA = resolve
+  })
+
+  const scheduler = createAccountSyncScheduler(
+    async (list) => {
+      const capturedScope = activeScope
+      if (list.id === 'list-A1') {
+        await accountABlocked
+      }
+      executed.push({ scope: capturedScope, listId: list.id })
+    },
+    {
+      getScope: () => activeScope,
+      runInScope: <T,>(scope: string, fn: () => T): T => {
+        const prev = activeScope
+        activeScope = scope
+        try {
+          return fn()
+        } finally {
+          activeScope = prev
+        }
+      },
+    }
+  )
+
+  const pA = scheduler.enqueue([makeOnlineList('list-A1', true)], 'account-A')
+  // While Account A is blocked in flight, Account B enqueues its list — must run under account-B, NOT account-A!
+  const pB = scheduler.enqueue([makeOnlineList('list-B1', true)], 'account-B')
+  await pB
+  assert.deepEqual(executed, [{ scope: 'account-B', listId: 'list-B1' }])
+
+  releaseAccountA()
+  await pA
+  assert.deepEqual(executed, [
+    { scope: 'account-B', listId: 'list-B1' },
+    { scope: 'account-A', listId: 'list-A1' },
+  ])
+})

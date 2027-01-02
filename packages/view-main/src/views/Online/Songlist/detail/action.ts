@@ -1,5 +1,5 @@
 import { showNotify } from '@/components/apis/notify'
-import { addListMusics, createUserList } from '@/modules/musicLibrary/store/actions'
+import { addListMusics, createUserList, removeUserList } from '@/modules/musicLibrary/store/actions'
 import { musicLibraryState } from '@/modules/musicLibrary/store/state'
 import { songlistDetailAll } from '@/modules/resource/songlist/detail/actions'
 import { i18n } from '@/plugins/i18n'
@@ -13,7 +13,9 @@ export const saveList = async (listInfo: {
   desc?: string
 }) => {
   const userLists = musicLibraryState.userLists
-  const targetList = userLists.find((l) => l.type === 'online' && l.meta.syncId === listInfo.id)
+  const targetList = userLists.find(
+    (l) => l.type === 'online' && l.meta.syncId === listInfo.id && l.meta.source === listInfo.source
+  )
   if (targetList) {
     showNotify(i18n.t('online.songlist.detail.save_exist_tip', { name: listInfo.name }))
     return
@@ -50,6 +52,8 @@ export const saveListAsGeneral = async (listInfo: {
   pic?: string
   desc?: string
 }) => {
+  // Fetch all tracks before creating the local playlist so fetch failures never leave an empty orphan playlist.
+  const allMusics = await songlistDetailAll(listInfo.extensionId, listInfo.source, listInfo.id)
   const listId = await createUserList(musicLibraryState.userLists.length, {
     id: '',
     name: listInfo.name,
@@ -65,7 +69,11 @@ export const saveListAsGeneral = async (listInfo: {
       songCount: 0,
     },
   })
-  const allMusics = await songlistDetailAll(listInfo.extensionId, listInfo.source, listInfo.id)
-  await addListMusics(listId, allMusics)
+  try {
+    await addListMusics(listId, allMusics)
+  } catch (err) {
+    await removeUserList([listId]).catch(() => {})
+    throw err
+  }
   showNotify(i18n.t('music_add_modal_add_success'))
 }

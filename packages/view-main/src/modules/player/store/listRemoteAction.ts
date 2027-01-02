@@ -3,6 +3,7 @@ import { playListActionEvent } from '@/shared/ipc/player/event'
 import { entityStore } from '@/stores/entities.svelte'
 
 import * as commit from './commit'
+import type { QueueOrigin } from './queueOrigin'
 import { playerState } from './state'
 
 /**
@@ -75,7 +76,11 @@ export const updatePlayListMusicPos = async (data: Koda.IPCPlayer.PlayerActionPo
 export const registerRemoteListAction = () => {
   const set = (info: Koda.IPCPlayer.PlayerActionSet) => {
     commit.setPlayListMusic(info.list)
-    commit.setPlayListId(info.listId, info.source)
+    commit.setPlayListId(
+      info.listId,
+      info.source,
+      info.origin !== undefined ? (info.origin as QueueOrigin | null) : undefined
+    )
   }
   const add = (data: Koda.IPCPlayer.PlayerActionAdd) => {
     commit.addPlayListMusic(data.pos, data.musics)
@@ -84,7 +89,10 @@ export const registerRemoteListAction = () => {
     commit.updatePlayListMusic(data)
     const playerMusic = playerState.playMusicInfo
     if (!playerMusic) return
-    const targetMusic = data.find((m) => m.listId == playerMusic.listId && m.musicInfo.id == playerMusic.musicInfo.id)
+    const currentKey = entityStore.resolveTrackId(playerMusic.musicInfo)
+    const targetMusic = data.find(
+      (m) => m.listId == playerMusic.listId && entityStore.resolveTrackId(m.musicInfo) === currentKey
+    )
     if (targetMusic) {
       const canonical = entityStore.upsertTrack(targetMusic.musicInfo)
       commit.setPlayMusicInfo({

@@ -5,6 +5,7 @@ import { appState } from '@/modules/app/store/state'
 import { getListMusics } from '@/modules/musicLibrary/store/actions'
 import { settingState } from '@/modules/setting/store/state'
 import { i18n } from '@/plugins/i18n'
+import { entityStore } from '@/stores/entities.svelte'
 
 import * as commit from './commit'
 import { playerEvent } from './event'
@@ -14,10 +15,14 @@ import { playerState } from './state'
 
 export { buildPlayerMusicInfo }
 
-export const checkCollectMusic = async (musicId?: string): Promise<boolean> => {
-  if (!musicId) return false
-  const list = await getListMusics(LIST_IDS.LOVE)
-  return list.some((m) => m.id === musicId)
+export const checkCollectMusic = async (
+  musicOrId?: string | Pick<Koda.Music.MusicInfo, 'id' | 'meta'> | null
+): Promise<boolean> => {
+  if (!musicOrId) return false
+  if (!entityStore.hasPlaylistTracks(LIST_IDS.LOVE)) {
+    await getListMusics(LIST_IDS.LOVE)
+  }
+  return entityStore.hasPlaylistTrack(LIST_IDS.LOVE, musicOrId)
 }
 
 const loader = createMetadataLoader({

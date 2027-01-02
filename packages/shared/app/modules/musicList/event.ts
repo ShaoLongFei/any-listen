@@ -91,7 +91,7 @@ export class Event extends _Event {
    */
   async list_move(id: string | null, position: number, ids: string[], isRemote = false) {
     await dbService.moveUserList(id, position, ids)
-    this.emitEvent('list_update', id, position, ids, isRemote)
+    this.emitEvent('list_move', id, position, ids, isRemote)
     this.list_changed()
   }
 

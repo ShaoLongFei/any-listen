@@ -125,12 +125,23 @@ export const updatePlayHistoryIndex = (historyIndex: number) => {
 export const setPlayListId = (listId: string | null, source: Koda.Player.SourceType, origin?: QueueOrigin | null) => {
   playerState.playInfo.listId = listId
   playerState.playInfo.source = source
+  const existingOrigin = playerState.queueOrigin
+  const existingLegacy = existingOrigin ? toLegacyListIdAndSource(existingOrigin) : null
+  const preservesExistingOrigin =
+    origin === undefined &&
+    existingOrigin !== null &&
+    existingLegacy !== null &&
+    existingLegacy.listId === listId &&
+    existingLegacy.source === source
+
   const resolvedOrigin =
     origin !== undefined
       ? origin
-      : inferQueueOriginFromLegacy(listId, source, {
-          isLinkedList: playerState.playInfo.isLinkedList,
-        })
+      : preservesExistingOrigin
+        ? existingOrigin
+        : inferQueueOriginFromLegacy(listId, source, {
+            isLinkedList: playerState.playInfo.isLinkedList,
+          })
   playerState.queueOrigin = resolvedOrigin
   if (resolvedOrigin && resolvedOrigin.kind !== 'library') {
     playerState.playInfo.isLinkedList = false

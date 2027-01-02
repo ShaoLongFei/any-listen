@@ -1,7 +1,6 @@
 import { LIST_IDS } from '@koda/common/constants'
 
 import { entityStore } from '@/stores/entities.svelte'
-import { workers } from '@/worker'
 
 import { musicLibraryEvent } from './event'
 import { musicLibraryState } from './state'
@@ -144,7 +143,12 @@ export const listMusicAdd = (
   addMusicLocationType: Koda.AddMusicLocationType
 ) => {
   const updated = entityStore.addPlaylistTracks(id, musicInfos, addMusicLocationType)
-  if (!updated) return id == entityStore.getLoveList().id ? [id] : []
+  if (!updated) {
+    if (id === entityStore.getLoveList().id) {
+      musicLibraryEvent.listMusicChanged([id])
+    }
+    return
+  }
 
   musicLibraryEvent.listMusicChanged([id])
 }
@@ -164,7 +168,12 @@ export const listMusicMove = (
 
 export const listMusicRemove = (listId: string, ids: string[]) => {
   const updated = entityStore.removePlaylistTracks(listId, ids)
-  if (!updated) return listId == entityStore.getLoveList().id ? [listId] : []
+  if (!updated) {
+    if (listId === entityStore.getLoveList().id) {
+      musicLibraryEvent.listMusicChanged([listId])
+    }
+    return
+  }
 
   musicLibraryEvent.listMusicChanged([listId])
 }
@@ -178,7 +187,7 @@ export const listMusicUpdateInfo = (musicInfos: Koda.IPCList.ListActionMusicUpda
       interval: musicInfo.interval,
       meta: musicInfo.meta,
     })
-    if (!event) continue
+    if (!event || !event.textFieldsChanged) continue
 
     // Notify EVERY loaded playlist containing this canonical track (eliminating stale copies in sibling playlists).
     const targetListIds = new Set<string>(event.affectedPlaylistIds)
@@ -201,12 +210,15 @@ export const listMusicUpdateInfo = (musicInfos: Koda.IPCList.ListActionMusicUpda
   }
 }
 
-export const listMusicUpdatePosition = async (listId: string, position: number, ids: string[]) => {
-  if (!entityStore.hasPlaylistTracks(listId)) return listId == entityStore.getLoveList().id ? [listId] : []
-  const targetList = entityStore.getPlaylistTracks(listId)
+export const listMusicUpdatePosition = (listId: string, position: number, ids: string[]) => {
+  const updated = entityStore.reorderPlaylistTracks(listId, position, ids)
+  if (!updated) {
+    if (listId === entityStore.getLoveList().id) {
+      musicLibraryEvent.listMusicChanged([listId])
+    }
+    return
+  }
 
-  const list = await workers.main.createSortedList(targetList, position, ids)
-  setMusicList(listId, list)
   musicLibraryEvent.listMusicChanged([listId])
 }
 

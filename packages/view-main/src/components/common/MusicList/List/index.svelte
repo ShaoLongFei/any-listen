@@ -15,6 +15,7 @@
   import Empty from '@/components/material/Empty.svelte'
   import ListSortModal from './components/ListSortModal.svelte'
   import { appEvent } from '@/modules/app/store/event'
+  import { entityStore } from '@/stores/entities.svelte'
   import { getListMetaInfo } from '../shared'
 
   let {
@@ -41,9 +42,12 @@
 
   let virtualizedList = $state<ComponentExports<typeof VirtualizedList<Koda.Music.MusicInfo>> | null>(null)
 
-  let playingIndex = $derived(
-    $playMusicInfo?.listId == listinfo.id ? list.findIndex((m) => m.id == $playMusicInfo.musicInfo.id) : -1
-  )
+  let playingIndex = $derived.by(() => {
+    const playing = $playMusicInfo
+    if (!playing || playing.listId != listinfo.id) return -1
+    const playingTrackId = entityStore.resolveTrackId(playing.musicInfo)
+    return list.findIndex((m) => entityStore.resolveTrackId(m) === playingTrackId)
+  })
   let listItemHeight = useListItemHeight(3.2)
   let picwidth = $derived(listItemHeight.val * 0.8)
   let picStyle = $derived(`height:${picwidth}px; width:${picwidth}px;`)
@@ -89,6 +93,16 @@
     },
   })
 
+  const selectedSet = $derived.by(() => {
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity
+    const set = new Set<string>()
+    for (const item of select.list) {
+      set.add(entityStore.resolveTrackId(item))
+    }
+    return set
+  })
+
+  let prevListId = ''
   let menu = $state<ComponentExports<typeof Menu> | null>(null)
   $effect(() => {
     if (multimode) {
@@ -102,14 +116,39 @@
     }
   })
   $effect(() => {
-    // eslint-disable-next-line @typescript-eslint/no-unused-expressions
-    list
-    select.clearSelect()
+    const currentListId = listinfo.id
+    const currentItems = list
+    untrack(() => {
+      if (currentListId !== prevListId) {
+        prevListId = currentListId
+        select.clearSelect()
+        return
+      }
+      if (!select.list.length) return
+      // Reconcile selection in place when the same list updates instead of wiping user multi-selection.
+      // eslint-disable-next-line svelte/prefer-svelte-reactivity
+      const byTrackId = new Map<string, Koda.Music.MusicInfo>()
+      for (const item of currentItems) {
+        byTrackId.set(entityStore.resolveTrackId(item), item)
+      }
+      const nextSelected: Koda.Music.MusicInfo[] = []
+      for (const sel of select.list) {
+        const matched = byTrackId.get(entityStore.resolveTrackId(sel))
+        if (matched) nextSelected.push(matched)
+      }
+      if (
+        nextSelected.length !== select.list.length ||
+        nextSelected.some((item, i) => item !== select.list[i])
+      ) {
+        select.override(nextSelected)
+      }
+    })
   })
   onMount(() => {
     const unsub = appEvent.on('scrollListTo', (listId, musicId) => {
       if (listinfo.id != listId) return
-      const idx = list.findIndex((m) => m.id == musicId)
+      const targetTrackId = entityStore.resolveTrackId(musicId)
+      const idx = list.findIndex((m) => entityStore.resolveTrackId(m) === targetTrackId)
       if (idx < 0) return
       scrollToIndex(idx)
     })
@@ -156,7 +195,7 @@
             listid={listinfo.id}
             {source}
             active={activeIndex == index}
-            selected={select.list.includes(item)}
+            selected={selectedSet.has(entityStore.resolveTrackId(item))}
             selectedactive={hotkey.isShiftDown && select.selectIndex == index}
             {index}
             {picStyle}

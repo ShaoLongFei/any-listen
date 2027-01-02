@@ -19,18 +19,28 @@
   } = $props()
 
   let loved = $state(false)
-  const handleLoveListChange = async (id?: string) => {
-    loved = await checkCollectMusic(id)
+  let pending = $state(false)
+  let checkSeq = 0
+
+  const handleLoveListChange = async (info?: Koda.Music.MusicInfo | null) => {
+    const seq = ++checkSeq
+    if (!info) {
+      loved = false
+      return
+    }
+    const nextLoved = await checkCollectMusic(info)
+    if (seq !== checkSeq) return
+    loved = nextLoved
   }
 
   $effect(() => {
-    void handleLoveListChange(musicinfo?.id)
+    void handleLoveListChange(musicinfo)
   })
 
   onMount(() => {
     return musicLibraryEvent.on('listMusicChanged', (ids) => {
       if (!ids.includes(LIST_IDS.LOVE)) return
-      void handleLoveListChange(musicinfo?.id)
+      void handleLoveListChange(musicinfo)
     })
   })
 </script>
@@ -39,13 +49,19 @@
   <Btn
     onclick={async (evt) => {
       evt.stopPropagation()
-      if (!musicinfo) return
-      if (loved) {
-        await removeListMusics(LIST_IDS.LOVE, [musicinfo.id])
-      } else {
-        await addListMusics(LIST_IDS.LOVE, [musicinfo])
+      if (!musicinfo || pending) return
+      pending = true
+      try {
+        if (loved) {
+          await removeListMusics(LIST_IDS.LOVE, [musicinfo.id])
+        } else {
+          await addListMusics(LIST_IDS.LOVE, [musicinfo])
+        }
+      } finally {
+        pending = false
       }
     }}
+    disabled={pending}
     {min}
     {link}
     icon

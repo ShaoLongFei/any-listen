@@ -38,11 +38,24 @@
 
   const prefetch = useSettingValue('player.audioPrefetch')
 
+  // Defensive deduplication so external/custom providers cannot trigger Svelte 5 duplicate-key crashes.
+  const uniqueList = $derived.by(() => {
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity
+    const seen = new Set<string>()
+    const out: Koda.Resource.SongListItem[] = []
+    for (const item of list) {
+      if (!item?.id || seen.has(item.id)) continue
+      seen.add(item.id)
+      out.push(item)
+    }
+    return out
+  })
+
   $effect(() => {
-    if (!prefetch.val || !source || listInfo.loading || listInfo.error || !list.length) return
+    if (!prefetch.val || !source || listInfo.loading || listInfo.error || !uniqueList.length) return
     const extId = source.extensionId
     const sourceId = source.id
-    return claimListPreviews('playlist:square', list, (item) => previewSonglist(extId, sourceId, item.id, 1))
+    return claimListPreviews('playlist:square', uniqueList, (item) => previewSonglist(extId, sourceId, item.id, 1))
   })
 
   $effect(() => {
@@ -62,7 +75,7 @@
       onclickcapture={() => grid && catalogScroll.save($query, grid.scrollTop)}
       {@attach verticalScrollbar({ offset: '4px' })}
     >
-      {#each list as item (item.id)}
+      {#each uniqueList as item (item.id)}
         <ListItem {item} {sId} {source} />
       {/each}
     </ul>

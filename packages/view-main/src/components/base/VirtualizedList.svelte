@@ -56,13 +56,21 @@
   let scrollTop = -1
   let cachedList: ListItem[] = []
   let cancelScroll: null | (() => void) = null
+  let rafId = 0
+  let unmounted = false
   let isAutoScrolling = false
   let scrollToValue = 0
+
+  const cancelPendingRaf = () => {
+    if (!rafId) return
+    cancelAnimationFrame(rafId)
+    rafId = 0
+  }
 
   const createList = (startIndex: number, endIndex: number) => {
     const cache = cachedList.slice(startIndex, endIndex)
     return list.slice(startIndex, endIndex).map((item, i) => {
-      if (cache[i]) return cache[i]
+      if (cache[i] && cache[i].item === item) return cache[i]
       const top = (startIndex + i) * itemheight
       const index = startIndex + i
       return (cachedList[index] = {
@@ -75,54 +83,39 @@
     })
   }
 
-  const updateView = (currentScrollTop = domScrollContainer.scrollTop) => {
-    // const currentScrollTop = this.$refs.domScrollContainer.scrollTop
-    const currentStartIndex = Math.floor(currentScrollTop / itemheight)
-    const scrollContainerHeight = domScrollContainer.clientHeight
+  const updateView = (currentScrollTop?: number) => {
+    const container = domScrollContainer as HTMLElement | undefined
+    if (unmounted || !container) return
+    const nextScrollTop = currentScrollTop ?? container.scrollTop
+    const currentStartIndex = Math.floor(nextScrollTop / itemheight)
+    const scrollContainerHeight = container.clientHeight
     const currentEndIndex = currentStartIndex + Math.ceil(scrollContainerHeight / itemheight)
     const continuous = currentStartIndex <= endIndex && currentEndIndex >= startIndex
     const currentStartRenderIndex = Math.max(currentStartIndex - 1, 0)
     const currentEndRenderIndex = currentEndIndex + 1
-    // console.log(continuous)
-    // debugger
-    if (continuous) {
-      // if (Math.abs(currentScrollTop - this.scrollTop) < this.itemHeight * 0.6) return
-      // console.log('update')
-      // if (currentScrollTop > scrollTop) { // scroll down
-      //   // console.log('scroll down')
-      //   views.value = createList(currentStartRenderIndex, currentEndRenderIndex)
-      //   // views.value.push(...list.slice(list.indexOf(views.value[views.value.length - 1]) + 1))
-      //   // // if (this.views.length > 100) {
-      //   // nextTick(() => {
-      //   //   views.value.splice(0, views.value.indexOf(list[0]))
-      //   // })
-      //   // }
-      // } else if (currentScrollTop < scrollTop) { // scroll up
-      //   // console.log('scroll up')
-      //   views.value = createList(currentStartRenderIndex, currentEndRenderIndex)
-      // } else return
-      if (currentScrollTop == scrollTop && endIndex >= currentEndIndex) return
-      requestAnimationFrame(() => {
-        views = createList(currentStartRenderIndex, currentEndRenderIndex)
-      })
-    } else {
-      requestAnimationFrame(() => {
-        views = createList(currentStartRenderIndex, currentEndRenderIndex)
-      })
-    }
+
+    if (continuous && nextScrollTop == scrollTop && endIndex >= currentEndIndex) return
+    cancelPendingRaf()
+    rafId = requestAnimationFrame(() => {
+      rafId = 0
+      if (unmounted) return
+      views = createList(currentStartRenderIndex, currentEndRenderIndex)
+    })
     startIndex = currentStartIndex
     endIndex = currentEndIndex
-    scrollTop = currentScrollTop
+    scrollTop = nextScrollTop
   }
 
   const setStopScrollStatus = debounce(() => {
     isListScrolling = false
   }, 200)
   const onScroll = () => {
+    const container = domScrollContainer as HTMLElement | undefined
+    if (!container) return
     isListScrolling ||= true
     setStopScrollStatus()
 
-    const currentScrollTop = domScrollContainer.scrollTop
+    const currentScrollTop = container.scrollTop
     if (Math.abs(currentScrollTop - scrollTop) > itemheight * 0.6) {
       updateView(currentScrollTop)
     }
@@ -130,16 +123,25 @@
   }
 
   export const scrollTo = (scrollTop: number, animate = false, onScrollEnd?: (end: boolean) => void) => {
+    const container = domScrollContainer as HTMLElement | undefined
+    if (!container) {
+      onScrollEnd?.(false)
+      return
+    }
     if (onScrollEnd) {
       void new Promise<void>((resolve) => {
         if (cancelScroll) cancelScroll()
         resolve()
       }).then(() => {
+        if (unmounted || !(domScrollContainer as HTMLElement | undefined)) {
+          onScrollEnd(false)
+          return
+        }
         if (animate) {
           isAutoScrolling = true
           scrollToValue = scrollTop
           cancelScroll = handleScroll(
-            domScrollContainer,
+            container,
             scrollTop,
             300,
             () => {
@@ -154,14 +156,14 @@
             }
           )
         } else {
-          domScrollContainer.scrollTop = scrollTop
+          container.scrollTop = scrollTop
           requestAnimationFrame(() => {
             onScrollEnd(true)
           })
         }
       })
     } else {
-      domScrollContainer.scrollTo({
+      container.scrollTo({
         top: scrollTop,
         behavior: animate ? 'smooth' : 'instant',
       })
@@ -173,10 +175,11 @@
   }
 
   export const getScrollTop = () => {
-    return isAutoScrolling ? scrollToValue : domScrollContainer.scrollTop
+    const container = domScrollContainer as HTMLElement | undefined
+    return isAutoScrolling ? scrollToValue : (container?.scrollTop ?? 0)
   }
 
-  export const getListEl = () => {
+  export const getListEl = (): HTMLElement => {
     return domScrollContainer
   }
 
@@ -184,13 +187,14 @@
     `display: block; position: relative; height: ${list.length * itemheight}px; pointer-events: ${isListScrolling ? 'none' : 'auto'}`
   )
 
-  const handleReset = (list: unknown[]) => {
-    cachedList = Array(list.length)
+  const handleReset = (nextList: unknown[]) => {
+    cancelPendingRaf()
+    cachedList = Array(nextList.length)
     startIndex = -1
     endIndex = -1
     if (cachedList.length) {
       void tick().then(() => {
-        updateView()
+        if (!unmounted) updateView()
       })
     } else {
       views = []
@@ -212,7 +216,10 @@
     }, 50)
   }
   onMount(() => {
-    domScrollContainer.addEventListener('scroll', onScroll, {
+    unmounted = false
+    const container = domScrollContainer as HTMLElement | undefined
+    if (!container) return
+    container.addEventListener('scroll', onScroll, {
       capture: false,
       passive: true,
     })
@@ -221,18 +228,20 @@
     endIndex = -1
     if (initialscrollindex != null) {
       void tick().then(() => {
-        scrollToIndex(initialscrollindex, initialscrollindexoffset || 0, false)
+        if (!unmounted) scrollToIndex(initialscrollindex, initialscrollindexoffset || 0, false)
       })
     }
     if (cachedList.length) {
       void tick().then(() => {
-        updateView()
+        if (!unmounted) updateView()
       })
     }
     window.addEventListener('resize', handleResize)
-    const unsubSize = onDomSizeChanged(domScrollContainer, handleResize)
+    const unsubSize = onDomSizeChanged(container, handleResize)
     return () => {
-      domScrollContainer.removeEventListener('scroll', onScroll)
+      unmounted = true
+      cancelPendingRaf()
+      container.removeEventListener('scroll', onScroll)
       window.removeEventListener('resize', handleResize)
       unsubSize()
       if (timeout) clearTimeout(timeout)

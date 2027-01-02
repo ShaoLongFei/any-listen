@@ -19,6 +19,7 @@
   import { type ComponentExports, tick, untrack } from 'svelte'
   import { LIST_IDS } from '@koda/common/constants'
   import { LIST_PIC_ICON } from '@/shared/constants'
+  import { entityStore } from '@/stores/entities.svelte'
 
   let list = $state.raw<Koda.Music.MusicInfo[]>([])
   let musicList = $state<ComponentExports<typeof MusicList> | null>(null)
@@ -88,7 +89,8 @@
           void tick().then(() => {
             let idx = -1
             if (musicId) {
-              idx = _list.findIndex((m) => m.id == musicId)
+              const targetTrackId = entityStore.resolveTrackId(musicId)
+              idx = _list.findIndex((m) => entityStore.resolveTrackId(m) === targetTrackId)
               void replace(`/library?id=${id}`)
             }
             if (idx < 0) {

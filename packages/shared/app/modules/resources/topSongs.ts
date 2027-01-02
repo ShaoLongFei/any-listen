@@ -101,12 +101,14 @@ export const topSongsDetailAll = async (
     .then(async (result) => {
       if (result.total <= result.limit) return result.list
       limit = result.limit
+      if (!Number.isFinite(limit) || limit <= 0) return result.list
 
       const list = [...result.list]
       const maxPage = Math.ceil(result.total / limit)
       let page = 1
       while (++page <= maxPage) {
         const res = await loadData(page)
+        if (!res.list.length) break
         list.push(...res.list)
       }
       return list

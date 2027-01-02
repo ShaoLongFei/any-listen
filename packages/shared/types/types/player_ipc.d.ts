@@ -21,6 +21,7 @@ declare namespace Koda {
       list: Player.PlayMusicInfo[]
       source: Player.SourceType
       isSync?: boolean
+      origin?: Record<string, unknown> | null
     }
     interface PlayerActionAdd {
       musics: Player.PlayMusicInfo[]

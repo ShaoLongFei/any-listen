@@ -135,8 +135,10 @@ export const registerListAction = () => {
     listDataOverwrite(datas)
   }
   const list_create = ({ position, listInfos }: Koda.IPCList.ListActionAdd) => {
+    let nextPos = position
     for (const list of listInfos) {
-      userListCreate(list, position)
+      userListCreate(list, nextPos)
+      if (nextPos >= 0) nextPos += 1
     }
   }
   const list_remove = (ids: Koda.IPCList.ListActionRemove) => {
@@ -178,7 +180,7 @@ export const registerListAction = () => {
     // if (updatedListIds.length) musicLibraryEvent.listMusicChanged(updatedListIds)
   }
   const list_music_update_position = ({ listId, position, ids }: Koda.IPCList.ListActionMusicUpdatePosition) => {
-    void listMusicUpdatePosition(listId, position, ids)
+    listMusicUpdatePosition(listId, position, ids)
   }
   const list_music_overwrite = ({ listId, musicInfos }: Koda.IPCList.ListActionMusicOverwrite) => {
     listMusicOverwrite(listId, musicInfos)

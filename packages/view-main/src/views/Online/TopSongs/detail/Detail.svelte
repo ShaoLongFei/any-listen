@@ -17,7 +17,10 @@
   import { saveList, saveListAsGeneral } from './action'
   import { topSongsUrlParamKeyMap } from '../shared.svelte'
   import { pushRoute, replaceRoute, setLastHistory } from '@/modules/resource/actions'
+  import { entityStore } from '@/stores/entities.svelte'
   import { generateId } from '@koda/common/common'
+
+  const DEFAULT_DETAIL_LIMIT = 1000
 
   const prefetch = useSettingValue('player.audioPrefetch')
   const activeSource = useActiveSource('topSongs', 'topSongs')
@@ -30,7 +33,7 @@
     limit: number
     loading: boolean
     error: boolean
-  }>({ total: 0, page: 1, limit: 1000, loading: false, error: false })
+  }>({ total: 0, page: 1, limit: DEFAULT_DETAIL_LIMIT, loading: false, error: false })
   const searchInfo = {
     searchId: '',
     extId: '',
@@ -91,22 +94,45 @@
 
   const handleFetch = (page: number, id: string, date = '') => {
     const searchId = generateId()
+    const nextExtId = activeSource.val!.extensionId
+    const nextSourceId = activeSource.val!.id
+    const nextId = id != null ? id : searchInfo.id
+    const nextDate = date != null ? date : searchInfo.date
+    const targetChanged =
+      nextExtId !== searchInfo.extId ||
+      nextSourceId !== searchInfo.source ||
+      nextId !== searchInfo.id ||
+      nextDate !== searchInfo.date
+
     searchInfo.searchId = searchId
-    searchInfo.extId = activeSource.val!.extensionId
-    let extId = searchInfo.extId
-    searchInfo.source = activeSource.val!.id
-    let sourceId = searchInfo.source
-    if (id != null) searchInfo.id = id
-    if (date != null) searchInfo.date = date
+    searchInfo.extId = nextExtId
+    searchInfo.source = nextSourceId
+    searchInfo.id = nextId
+    searchInfo.date = nextDate
+
+    if (targetChanged) {
+      listInfo.limit = DEFAULT_DETAIL_LIMIT
+      list = []
+      info = null
+    }
     listInfo.page = page
+    listInfo.error = false
     listInfo.loading = true
-    const { promise, total } = detail(extId, sourceId, searchInfo.id, searchInfo.date, page, listInfo.limit)
+    const { promise, total, info: cachedInfo } = detail(
+      nextExtId,
+      nextSourceId,
+      searchInfo.id,
+      searchInfo.date,
+      page,
+      listInfo.limit
+    )
     listInfo.total = total
+    if (targetChanged && cachedInfo) info = cachedInfo
     void promise
       .then(({ list: _list, info: _info, total, limit, page }) => {
         if (searchId != searchInfo.searchId) return
         if (listInfo.total !== total) listInfo.total = total
-        if (listInfo.limit !== limit) listInfo.limit = limit
+        if (limit > 0 && listInfo.limit !== limit) listInfo.limit = limit
         if (listInfo.page !== page) listInfo.page = page
         listInfo.error = false
         list = _list
@@ -118,7 +144,8 @@
         } = getLocation()
         if (mid) {
           void tick().then(() => {
-            const idx = _list.findIndex((m) => m.id == mid)
+            const targetKey = entityStore.resolveTrackId(mid)
+            const idx = _list.findIndex((m) => entityStore.resolveTrackId(m) === targetKey)
             if (idx != -1) {
               musicList?.setScrollIndex(idx, false)
             }
@@ -132,6 +159,7 @@
         if (searchId != searchInfo.searchId) return
         listInfo.error = true
         list = []
+        if (targetChanged) info = null
       })
       .finally(() => {
         if (searchId != searchInfo.searchId) return

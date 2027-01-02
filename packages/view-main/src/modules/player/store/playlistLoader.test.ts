@@ -298,3 +298,133 @@ test('reusing queue with leading playLater tracks trims playLater only when isCl
   assert.equal(hTrim.state.playList.length, 3)
   assert.equal(hTrim.setPlayMusicInfoCalls.at(-1)?.info?.musicInfo.id, 'b')
 })
+
+test('online songlist/chart reuses queue and preserves upNext even when isLinkedList=false and IDs use : vs _', async () => {
+  const onlineTracks = ['101', '102', '103'].map((num) => ({
+    ...makeTrack(`wy_${num}`),
+    meta: { ...makeTrack(`wy_${num}`).meta, source: 'wy', musicId: num },
+  }))
+  const hydratedTracks = ['101', '102', '103'].map((num) => ({
+    ...makeTrack(`wy:${num}`),
+    meta: { ...makeTrack(`wy:${num}`).meta, source: 'wy', musicId: num },
+  }))
+  const upNextItem = createPlayMusicInfo({
+    musicInfo: makeTrack('wy:999'),
+    listId: 'other',
+    source: 'local',
+    playLater: true,
+  })
+
+  const state: {
+    playInfo: { listId: string | null; source: Koda.Player.SourceType; isLinkedList: boolean }
+    playList: Koda.Player.PlayMusicInfo[]
+    queueOrigin: import('./queueOrigin').QueueOrigin | null
+  } = {
+    playInfo: { listId: 'pl-42', source: 'songlist', isLinkedList: false },
+    playList: [
+      upNextItem,
+      ...createPlayMusicInfoList({
+        musicInfos: hydratedTracks,
+        listId: 'pl-42',
+        source: 'songlist',
+        playLater: false,
+      }),
+    ],
+    // Simulate legacy SQLite hydration where platform was empty string
+    queueOrigin: { kind: 'online_playlist', platform: '', listId: 'pl-42' },
+  }
+
+  const persistedSets: Koda.IPCPlayer.PlayerActionSet[] = []
+  const setPlayMusicInfoCalls: Array<Koda.Player.PlayMusicInfo | null> = []
+  let setPlayListIdCalls = 0
+  let lastCommittedOrigin: import('./queueOrigin').QueueOrigin | null | undefined
+
+  const loader = createPlaylistLoaderCore({
+    state,
+    setPause: () => {},
+    setPlayMusicInfo: (info) => {
+      setPlayMusicInfoCalls.push(info)
+    },
+    handlePlay: () => {},
+    commitSetPlayListMusic: (list) => {
+      state.playList = list
+    },
+    commitSetPlayListId: (listId, source, origin) => {
+      setPlayListIdCalls += 1
+      state.playInfo.listId = listId
+      state.playInfo.source = source
+      if (origin !== undefined) {
+        state.queueOrigin = origin
+        lastCommittedOrigin = origin
+      }
+      // Mirrors real commit.ts behavior: non-library origins always have isLinkedList = false
+      if (state.queueOrigin?.kind !== 'library') {
+        state.playInfo.isLinkedList = false
+      }
+    },
+    commitSetIsLinkedList: (linked) => {
+      state.playInfo.isLinkedList = state.queueOrigin?.kind === 'library' ? linked : false
+    },
+    commitSetPlaying: () => {},
+    setPlayListMusic: async (data) => {
+      persistedSets.push(data)
+      state.playList = data.list
+    },
+    setPlayHistoryList: async () => {},
+    isAutoCleanPlayedList: () => false,
+    getSonglistDetailAll: async () => onlineTracks,
+    getTopSongsDetailAll: async () => [],
+  })
+
+  // Click track 2 (wy_102) in the same online playlist: MUST reuse queue & preserve upNext
+  await loader.playOnlineList(
+    'pl-42',
+    onlineTracks,
+    1,
+    'songlist',
+    { extensionId: 'online-metadata', source: 'wy' },
+    false
+  )
+
+  assert.equal(persistedSets.length, 0, 'queue must be reused without rewriting playList')
+  assert.equal(state.playList.length, 4, 'upNext item must be preserved')
+  assert.equal(state.playList[0].itemId, upNextItem.itemId)
+  assert.equal(setPlayMusicInfoCalls.at(-1)?.musicInfo.id, 'wy:102')
+  assert.equal(setPlayListIdCalls, 1, 'legacy empty platform origin should upgrade to wy')
+  assert.deepEqual(lastCommittedOrigin, {
+    kind: 'online_playlist',
+    platform: 'wy',
+    listId: 'pl-42',
+    extensionId: 'online-metadata',
+  })
+
+  // Clicking a track in a DIFFERENT online playlist persists origin metadata in PlayerActionSet
+  await loader.playOnlineList(
+    'pl-99',
+    onlineTracks,
+    0,
+    'songlist',
+    { extensionId: 'online-metadata', source: 'wy' },
+    false
+  )
+  assert.equal(persistedSets.length, 1)
+  assert.deepEqual(persistedSets[0].origin, {
+    kind: 'online_playlist',
+    platform: 'wy',
+    listId: 'pl-99',
+    extensionId: 'online-metadata',
+  })
+  assert.equal(state.playInfo.isLinkedList, false)
+
+  // Clicking track 3 on the newly loaded pl-99 (with isLinkedList=false) reuses queue cleanly
+  await loader.playOnlineList(
+    'pl-99',
+    onlineTracks,
+    2,
+    'songlist',
+    { extensionId: 'online-metadata', source: 'wy' },
+    false
+  )
+  assert.equal(persistedSets.length, 1, 'subsequent track click on pl-99 must reuse queue')
+  assert.equal(setPlayMusicInfoCalls.at(-1)?.musicInfo.id, 'wy_103')
+})

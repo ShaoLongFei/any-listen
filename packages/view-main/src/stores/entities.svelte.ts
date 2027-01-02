@@ -220,6 +220,11 @@ class ReactiveEntityStore {
     return core.hasPlaylistTracks(listId)
   }
 
+  hasPlaylistTrack(listId: string, trackOrId: string | Pick<Koda.Music.MusicInfo, 'id' | 'meta'>): boolean {
+    void this.membershipRev
+    return core.hasPlaylistTrack(listId, trackOrId)
+  }
+
   setPlaylistTracks(listId: string, musicInfos: readonly Koda.Music.MusicInfo[]): Koda.Music.MusicInfo[] {
     const entities = core.setPlaylistTracks(listId, musicInfos)
     this.trackRev += 1
@@ -248,6 +253,12 @@ class ReactiveEntityStore {
 
   removePlaylistTracks(listId: string, musicOrTrackIds: readonly string[]): boolean {
     const ok = core.removePlaylistTracks(listId, musicOrTrackIds)
+    if (ok) this.membershipRev += 1
+    return ok
+  }
+
+  reorderPlaylistTracks(listId: string, position: number, musicOrTrackIds: readonly string[]): boolean {
+    const ok = core.reorderPlaylistTracks(listId, position, musicOrTrackIds)
     if (ok) this.membershipRev += 1
     return ok
   }

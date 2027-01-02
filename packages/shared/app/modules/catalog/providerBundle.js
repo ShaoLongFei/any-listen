@@ -5046,24 +5046,22 @@ export function initOnlineMetadataProvider(api) {
 		kgInfoInFlight.set(key, promise);
 		return promise;
 	};
-	var currentListInfo = {
-		tagId: null,
-		total: 0,
-		limit: 0
-	};
+	var kgListInfoCache = /* @__PURE__ */ new Map();
 	var getListInfo = async (tagId) => {
-		if (currentListInfo.tagId != null && currentListInfo.tagId == tagId) return {
-			total: currentListInfo.total,
-			limit: currentListInfo.limit
-		};
+		const key = tagId ? String(tagId) : "";
+		const cached = kgListInfoCache.get(key);
+		if (cached) return { ...cached };
 		const data = await fetchKgInfo(tagId);
-		currentListInfo.tagId = tagId;
-		currentListInfo.total = Number(data.params?.total ?? 0);
-		currentListInfo.limit = Number(data.params?.pagesize ?? 30);
-		return {
-			total: currentListInfo.total,
-			limit: currentListInfo.limit
+		const info = {
+			total: Number(data.params?.total ?? 0),
+			limit: Number(data.params?.pagesize ?? 30)
 		};
+		if (kgListInfoCache.size >= 100) {
+			const oldest = kgListInfoCache.keys().next().value;
+			if (oldest !== void 0) kgListInfoCache.delete(oldest);
+		}
+		kgListInfoCache.set(key, info);
+		return { ...info };
 	};
 	var getSorts$4 = async () => {
 		return pageInfo$11.sortList.map((item) => ({
@@ -5082,15 +5080,26 @@ export function initOnlineMetadataProvider(api) {
 		};
 	};
 	var getList$10 = async (sortId, tagId, page) => {
-		const [list, listInfo, recommendList] = await Promise.all([
+		const cacheKey = tagId ? String(tagId) : "";
+		const [rawList, listInfo, recommendList] = await Promise.all([
 			getSongList(sortId, tagId, page),
-			getListInfo(tagId).catch(() => ({
-				total: currentListInfo.total || 0,
-				limit: currentListInfo.limit || 30
-			})),
+			getListInfo(tagId).catch(() => {
+				const fallback = kgListInfoCache.get(cacheKey);
+				return {
+					total: fallback?.total || 0,
+					limit: fallback?.limit || 30
+				};
+			}),
 			!tagId && page === 1 && sortId === pageInfo$11.sortList[0].id ? getSongListRecommend().catch(() => null) : Promise.resolve(null)
 		]);
-		if (Array.isArray(recommendList) && recommendList.length) list.unshift(...recommendList);
+		const combined = Array.isArray(recommendList) && recommendList.length ? [...recommendList, ...rawList] : rawList;
+		const seenIds = /* @__PURE__ */ new Set();
+		const list = [];
+		for (const item of combined) {
+			if (!item?.id || seenIds.has(item.id)) continue;
+			seenIds.add(item.id);
+			list.push(item);
+		}
 		return {
 			list,
 			total: listInfo.total || list.length,
@@ -7096,29 +7105,72 @@ export function initOnlineMetadataProvider(api) {
 		if (!rawList) return [];
 		return rawList.map((item) => buildCommentItem(item));
 	};
-	var getCommentCursorMap = (songId) => {
-		let map = lastCommentIds.get(songId);
+	var getCommentCursorMap = (cacheKey) => {
+		let map = lastCommentIds.get(cacheKey);
 		if (!map) {
+			if (lastCommentIds.size >= 200) {
+				const oldest = lastCommentIds.keys().next().value;
+				if (oldest !== void 0) lastCommentIds.delete(oldest);
+			}
 			map = /* @__PURE__ */ new Map();
-			lastCommentIds.set(songId, map);
+			lastCommentIds.set(cacheKey, map);
 		}
 		return map;
 	};
+	var MAX_MG_COMMENT_WALK_STEPS = 20;
+	var fetchMgCommentPage = async (songId, limit, commentId, startOffset) => {
+		const startQuery = startOffset != null && !commentId ? `&start=${startOffset}` : "";
+		const { body, statusCode } = await request(`https://app.c.nf.migu.cn/MIGUM3.0/user/comment/stack/v1.0?pageSize=${limit}&queryType=1&resourceId=${songId}&resourceType=2&commentId=${commentId}${startQuery}`, { headers });
+		if (statusCode !== 200 || body.code !== successCode) throw new Error("mg getComment failed");
+		return {
+			list: filterComment$1(body.data?.comments),
+			total: Number(body.data?.commentNums) || 0
+		};
+	};
 	var getComment$2 = async (musicInfo, page = 1, limit = 20) => {
 		const songId = getSongId$3(musicInfo);
-		const cursorMap = getCommentCursorMap(songId);
-		if (page === 1) cursorMap.clear();
-		const commentId = cursorMap.get(page) ?? "";
-		if (page > 1 && !commentId) throw new Error("mg getComment failed");
-		const { body, statusCode } = await request(`https://app.c.nf.migu.cn/MIGUM3.0/user/comment/stack/v1.0?pageSize=${limit}&queryType=1&resourceId=${songId}&resourceType=2&commentId=${commentId}`, { headers });
-		if (statusCode !== 200 || body.code !== successCode) throw new Error("mg getComment failed");
-		const list = filterComment$1(body.data.comments);
-		cursorMap.set(page + 1, list.length ? String(list[list.length - 1].id) : "");
+		const safePage = Math.max(1, Math.floor(Number(page) || 1));
+		const safeLimit = Math.max(1, Math.floor(Number(limit) || 20));
+		const cursorMap = getCommentCursorMap(`${songId}:${safeLimit}`);
+		if (safePage === 1) cursorMap.clear();
+		let commentId = cursorMap.get(safePage) ?? "";
+		if (safePage > 1 && !commentId) {
+			let walkStart = 1;
+			for (const knownPage of cursorMap.keys()) {
+				if (knownPage < safePage && knownPage > walkStart && cursorMap.get(knownPage)) {
+					walkStart = knownPage;
+				}
+			}
+			if (safePage - walkStart <= MAX_MG_COMMENT_WALK_STEPS) {
+				let lastTotal = 0;
+				for (let curPage = walkStart; curPage < safePage; curPage++) {
+					const curCursor = curPage === 1 ? "" : cursorMap.get(curPage) ?? "";
+					const stepRes = await fetchMgCommentPage(songId, safeLimit, curCursor);
+					lastTotal = stepRes.total;
+					const nextCursor = stepRes.list.length ? String(stepRes.list[stepRes.list.length - 1].id) : "";
+					cursorMap.set(curPage + 1, nextCursor);
+					if (!nextCursor) {
+						return {
+							list: [],
+							total: lastTotal,
+							page: safePage,
+							limit: safeLimit
+						};
+					}
+				}
+				commentId = cursorMap.get(safePage) ?? "";
+			}
+		}
+		const startOffset = safePage > 1 && !commentId ? (safePage - 1) * safeLimit : void 0;
+		const { list, total } = await fetchMgCommentPage(songId, safeLimit, commentId, startOffset);
+		if (list.length) {
+			cursorMap.set(safePage + 1, String(list[list.length - 1].id));
+		}
 		return {
 			list,
-			total: Number(body.data.commentNums) || 0,
-			page,
-			limit
+			total,
+			page: safePage,
+			limit: safeLimit
 		};
 	};
 	var getHotComment$2 = async (musicInfo, page = 1, limit = 20) => {
@@ -7279,12 +7331,17 @@ export function initOnlineMetadataProvider(api) {
 		const hasTag = Boolean(tagId);
 		const { body, statusCode } = await request(hasTag ? `https://app.c.nf.migu.cn/pc/v1.0/template/musiclistplaza-listbytag/release?pageNumber=${page}&templateVersion=2&tagId=${tagId}` : `https://app.c.nf.migu.cn/pc/bmw/page-data/playlist-square-recommend/v1.0?templateVersion=2&pageNo=${page}`, { headers: defaultHeaders });
 		if (statusCode !== 200 || body.code !== pageInfo$4.successCode) throw new Error("mg songlist failed");
-		const list = hasTag ? filterListByTag(body.data.contentItemList[1].itemList) : filterListRecommend(body.data.contents);
+		const list = hasTag ? filterListByTag(body.data?.contentItemList?.[1]?.itemList ?? []) : filterListRecommend(body.data?.contents ?? []);
+		const fallbackLimit = Math.max(1, Number(limit) || pageInfo$4.limit_list);
+		const resolvedLimit = list.length > 0 ? list.length : fallbackLimit;
+		const explicitTotal = Number(body.data?.totalCount ?? body.data?.count ?? (hasTag ? body.data?.contentItemList?.[1]?.totalCount : 0)) || 0;
+		const hasMore = body.data?.hasMore !== false && body.data?.more !== false;
+		const total = explicitTotal > 0 ? explicitTotal : list.length === 0 ? Math.max(0, (page - 1) * resolvedLimit) : hasMore ? (page + 1) * resolvedLimit : (page - 1) * resolvedLimit + list.length;
 		return {
 			list,
-			total: list.length,
+			total,
 			page,
-			limit: list.length
+			limit: resolvedLimit
 		};
 	};
 	var getListDetail$2 = async (id, page, limit = pageInfo$4.limit_song) => {
@@ -10337,25 +10394,34 @@ export function initOnlineMetadataProvider(api) {
 	};
 	var getListDetail = async (rawId, page, limit = pageInfo.limit_song) => {
 		const { id, cookie } = await getListId(rawId);
+		const listLimit = Math.max(1, Math.min(Number(limit) || 1e3, 1e3));
 		const { body, statusCode } = await eapiRequest$1("/api/v3/playlist/detail", {
 			id,
-			n: limit,
+			n: listLimit,
 			s: 8
 		}, cookie);
 		if (statusCode !== 200 || body.code !== pageInfo.successCode) throw new Error("wy songlistDetail failed");
-		const listLimit = 1e3;
-		const rangeStart = (page - 1) * listLimit;
+		const trackIds = Array.isArray(body.playlist?.trackIds) ? body.playlist.trackIds : [];
+		const tracks = Array.isArray(body.playlist?.tracks) ? body.playlist.tracks : [];
+		const privileges = Array.isArray(body.privileges) ? body.privileges : [];
+		const safePage = Math.max(1, Math.floor(Number(page) || 1));
+		const rangeStart = (safePage - 1) * listLimit;
+		const rangeEnd = rangeStart + listLimit;
+		const expectedInPage = Math.min(trackIds.length || tracks.length, rangeEnd);
 		let list;
-		if (body.playlist.trackIds.length === body.privileges.length) list = buildMusicList2({
-			songs: body.playlist.tracks,
-			privileges: body.privileges
+		if (tracks.length >= expectedInPage && tracks.length === privileges.length) list = buildMusicList2({
+			songs: tracks.slice(rangeStart, rangeEnd),
+			privileges: privileges.slice(rangeStart, rangeEnd)
 		});
-		else list = await getList$2(body.playlist.trackIds.slice(rangeStart, listLimit * page).map((trackId) => trackId.id));
+		else {
+			const pageTrackIds = trackIds.slice(rangeStart, rangeEnd).map((trackId) => trackId.id);
+			list = pageTrackIds.length ? await getList$2(pageTrackIds) : [];
+		}
 		return {
 			list,
-			page,
+			page: safePage,
 			limit: listLimit,
-			total: body.playlist.trackCount,
+			total: Number(body.playlist?.trackCount ?? trackIds.length ?? list.length) || 0,
 			info: {
 				play_count: formatPlayCount(body.playlist.playCount),
 				name: body.playlist.name,

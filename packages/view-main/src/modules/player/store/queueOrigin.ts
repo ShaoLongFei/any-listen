@@ -127,11 +127,13 @@ export const isSameQueueOrigin = (a: QueueOrigin | null | undefined, b: QueueOri
       return a.playlistId === (b as LibraryQueueOrigin).playlistId
     case 'online_playlist': {
       const other = b as OnlinePlaylistQueueOrigin
-      return a.listId === other.listId && a.platform === other.platform
+      const platformMatches = !a.platform || !other.platform || a.platform === other.platform
+      return a.listId === other.listId && platformMatches
     }
     case 'chart': {
       const other = b as ChartQueueOrigin
-      return a.boardId === other.boardId && a.platform === other.platform && (a.date ?? '') === (other.date ?? '')
+      const platformMatches = !a.platform || !other.platform || a.platform === other.platform
+      return a.boardId === other.boardId && platformMatches && (a.date ?? '') === (other.date ?? '')
     }
     case 'search': {
       const other = b as SearchQueueOrigin
