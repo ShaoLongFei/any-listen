@@ -160,6 +160,17 @@ test('music module getCachedLyricInfo, saveLyricInfo, and getLyricInfo handle ca
   const hit = await music.getLyricInfo({ musicInfo: song })
   assert.equal(hit.isFromCache, true)
   assert.equal(hit.info.lyric, '[00:01.00]Hello')
+
+  // Plain unsynced lyrics must not be persisted into cached_lyrics
+  const unsyncedSong = createMusicInfo('lyric-unsynced')
+  await music.saveLyricInfo(unsyncedSong, {
+    name: 'Unsynced',
+    singer: 'Artist',
+    interval: '03:00',
+    lyric: 'Pure plain text [1: Remix 2024] without timestamps',
+  })
+  assert.equal(lyricDb.has('lyric-unsynced'), false)
+  assert.equal(await music.getCachedLyricInfo(unsyncedSong), null)
 })
 
 test('Drift #3: player module skips setPlayTime when player.isSavePlayTime is false and isolates prevCollectStatus by accountId', async (t) => {

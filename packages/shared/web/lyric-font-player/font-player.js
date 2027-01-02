@@ -1,14 +1,15 @@
-import { getNow, TimeoutTools } from './utils'
+import { getNow, TimeoutTools } from './utils.js'
 
 // const fontFormateRxp = /(?=<\d+,\d+>).*?/g
 const fontSplitRxp = /(?=<\d+,\d+>).*?/g
 const timeRxpAll = /<(\d+),(\d+)>/g
 const timeRxp = /<(\d+),(\d+)>/
+const root = typeof window !== 'undefined' ? window : globalThis
 
 // Create animation
 const createAnimation = (dom, duration, isVertical) =>
-  new window.Animation(
-    new window.KeyframeEffect(
+  new root.Animation(
+    new root.KeyframeEffect(
       dom,
       isVertical
         ? [{ backgroundSize: '100% 0' }, { backgroundSize: '100% 100%' }]
@@ -153,9 +154,11 @@ export default class FontPlayer {
     // let lineText = ''
     let lrcShadowContent
     for (const font of fonts) {
-      if (!timeRxp.test(font)) return this._handleLineParse()
+      const match = timeRxp.exec(font)
+      if (!match) return this._handleLineParse()
       text = font.replace(timeRxp, '')
-      const time = parseInt(RegExp.$2)
+      const startTime = parseInt(match[1], 10)
+      const time = parseInt(match[2], 10)
 
       const dom = document.createElement('span')
       dom.textContent = text
@@ -174,7 +177,7 @@ export default class FontPlayer {
 
       this.fonts.push({
         text,
-        startTime: parseInt(RegExp.$1),
+        startTime,
         time,
         dom,
         animation,
@@ -236,18 +239,24 @@ export default class FontPlayer {
   }
 
   _handlePlayFont(font, currentTime, toFinishe) {
+    const safeCurrentTime = Math.max(0, Number.isFinite(currentTime) ? currentTime : 0)
     switch (font.animation.playState) {
       case 'finished':
         break
       case 'idle':
         font.dom.style.backgroundSize = '100% 100%'
-        if (!toFinishe) font.animation.play()
+        if (!toFinishe) {
+          font.animation.play()
+          if (safeCurrentTime > 0) {
+            font.animation.currentTime = safeCurrentTime
+          }
+        }
         break
       default:
         if (toFinishe) {
           font.animation.cancel()
         } else {
-          font.animation.currentTime = currentTime
+          font.animation.currentTime = safeCurrentTime
           font.animation.play()
         }
         break
@@ -329,13 +338,14 @@ export default class FontPlayer {
 
     this.curFontNum = this._findcurFontNum(curTime)
 
+    const unplayedBgSize = this.isVertical ? '100% 0' : '0 100%'
     for (let i = this.curFontNum; i > -1; i--) {
       this._handlePlayFont(this.fonts[i], 0, true)
     }
     for (let i = this.curFontNum, len = this.fonts.length; i < len; i++) {
       let font = this.fonts[i]
       font.animation.cancel()
-      font.dom.style.backgroundSize = '0 100%'
+      font.dom.style.backgroundSize = unplayedBgSize
     }
 
     this.curFontNum--
@@ -348,11 +358,14 @@ export default class FontPlayer {
     this.isPlay = false
     this.timeoutTools.clear()
     this.waitPlayTimeout.clear()
-    this._handlePauseFont(this.fonts[this.curFontNum])
-    if (this.curFontNum === this.maxLine) return
+    const activeFont = this.fonts[this.curFontNum]
+    if (activeFont) this._handlePauseFont(activeFont)
+    if (this.curFontNum === this.maxFontNum) return
     const curFontNum = this._findcurFontNum(this._currentTime())
     if (this.curFontNum === curFontNum) return
-    for (let i = 0; i < this.curFontNum; i++) this._handlePlayFont(this.fonts[i], 0, true)
+    for (let i = 0; i < this.curFontNum; i++) {
+      if (this.fonts[i]) this._handlePlayFont(this.fonts[i], 0, true)
+    }
   }
 
   finish() {
@@ -369,7 +382,7 @@ export default class FontPlayer {
 
   setPlaybackRate(rate) {
     this._rate = rate
-    if (!this.lines.length) return
+    if (!this.fonts.length) return
     if (!this.isPlay) return
     this.play(this._currentTime())
   }
@@ -378,9 +391,10 @@ export default class FontPlayer {
     this.pause()
     if (this.isLineMode) return this._handlePlayLine(false)
     this.lineContent.classList.remove('played')
+    const unplayedBgSize = this.isVertical ? '100% 0' : '0 100%'
     for (const font of this.fonts) {
       font.animation.cancel()
-      font.dom.style.backgroundSize = '0 100%'
+      font.dom.style.backgroundSize = unplayedBgSize
     }
     this.curFontNum = 0
   }

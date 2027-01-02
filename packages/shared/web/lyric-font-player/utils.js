@@ -1,12 +1,22 @@
+const root = typeof window !== 'undefined' ? window : globalThis
+
 export const getNow =
-  typeof performance == 'object' && window.performance.now ? window.performance.now.bind(window.performance) : Date.now.bind(Date)
+  typeof performance == 'object' && typeof performance.now === 'function'
+    ? performance.now.bind(performance)
+    : Date.now.bind(Date)
 
 export class TimeoutTools {
   constructor(thresholdTime = 80) {
-    this.setTimeout = window.setTimeout.bind(window)
-    this.clearTimeout = window.clearTimeout.bind(window)
-    this.nextTick = window.requestAnimationFrame.bind(window)
-    this.cancelNextTick = window.cancelAnimationFrame.bind(window)
+    this.setTimeout = root.setTimeout.bind(root)
+    this.clearTimeout = root.clearTimeout.bind(root)
+    this.nextTick =
+      typeof root.requestAnimationFrame === 'function'
+        ? root.requestAnimationFrame.bind(root)
+        : (cb) => root.setTimeout(cb, 16)
+    this.cancelNextTick =
+      typeof root.cancelAnimationFrame === 'function'
+        ? root.cancelAnimationFrame.bind(root)
+        : root.clearTimeout.bind(root)
     this.invokeTime = 0
     this.animationFrameId = null
     this.timeoutId = null

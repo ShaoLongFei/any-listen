@@ -36,22 +36,24 @@ const heartbeatTools = {
     this.port.addEventListener('message', this.handleMessage)
   },
   stop() {
-    if (!msg2call) return
+    if (!msg2call && !this.port) return
     console.log('stop')
-    msg2call.destroy()
+    msg2call?.destroy()
     msg2call = null
     this.clearTimeout()
-    // eslint-disable-next-line @typescript-eslint/unbound-method
-    this.port?.removeEventListener('message', this.handleMessage)
-    this.port?.close()
-    this.port = null
+    if (this.port) {
+      // eslint-disable-next-line @typescript-eslint/unbound-method
+      this.port.removeEventListener('message', this.handleMessage)
+      this.port.onmessage = null
+      this.port.onmessageerror = null
+      this.port.close()
+      this.port = null
+    }
   },
 }
 
 const handleInitIpc = (port: MessagePort) => {
-  if (import.meta.env.VITE_IS_WEB) {
-    heartbeatTools.stop()
-  }
+  heartbeatTools.stop()
   msg2call = createMessage2Call<Koda.IPCWinMainActions.IPCWinMainActions>({
     exposeObj,
     isSendErrorStack: true,
@@ -68,6 +70,8 @@ const handleInitIpc = (port: MessagePort) => {
   }
   if (import.meta.env.VITE_IS_WEB) {
     heartbeatTools.run(port)
+  } else {
+    heartbeatTools.port = port
   }
   sendWinMainIPCConnected()
 }

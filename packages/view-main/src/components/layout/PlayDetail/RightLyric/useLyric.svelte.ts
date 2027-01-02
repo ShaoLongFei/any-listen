@@ -66,7 +66,9 @@ export const useLyric = (options: {
         time = dom.classList.contains('pre') ? 0 : (lyricState.lines.at(-1)?.time ?? 0)
         time = Math.max(time - lyricState.offset, 0)
         time /= 1000
-        if (time > playerState.progress.maxPlayTime) time = playerState.progress.maxPlayTime
+        if (playerState.progress.maxPlayTime > 0 && time > playerState.progress.maxPlayTime) {
+          time = playerState.progress.maxPlayTime
+        }
         options.onSetTimeStr(formatPlayTime2(time))
       } else {
         time = -1
@@ -76,7 +78,9 @@ export const useLyric = (options: {
       time = dom.time
       time = Math.max(time - lyricState.offset, 0)
       time /= 1000
-      if (time > playerState.progress.maxPlayTime) time = playerState.progress.maxPlayTime
+      if (playerState.progress.maxPlayTime > 0 && time > playerState.progress.maxPlayTime) {
+        time = playerState.progress.maxPlayTime
+      }
       options.onSetTimeStr(formatPlayTime2(time))
     }
     domPreLine = dom

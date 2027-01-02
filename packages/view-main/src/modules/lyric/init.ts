@@ -11,27 +11,51 @@ import { createUnsubscriptionSet } from '@/shared'
 import * as lyric from './lyric'
 import { initMacStatusBarLyric } from './macStatusBarLyric'
 import { setOffset } from './store/action'
+import { lyricState } from './store/state'
 import { initTitleLyric } from './titleLyric'
+
+let playTimer: ReturnType<typeof setTimeout> | null = null
+
+const clearPlayTimer = () => {
+  if (playTimer !== null) {
+    clearTimeout(playTimer)
+    playTimer = null
+  }
+}
 
 const getCurrentTime = () => {
   return getPlayerCurrentTime() * 1000
 }
 
 const play = () => {
+  clearPlayTimer()
   // if (!musicInfo.lrc) return
   const currentTime = getCurrentTime()
   lyric.play(currentTime)
 }
+
+const schedulePlay = () => {
+  clearPlayTimer()
+  playTimer = setTimeout(() => {
+    playTimer = null
+    if (!playerState.playerPlaying) return
+    play()
+  }, 0)
+}
+
 const syncAt = (timeSec?: number) => {
+  clearPlayTimer()
   const timeMs = timeSec != null && Number.isFinite(timeSec) ? timeSec * 1000 : getCurrentTime()
   if (playerState.playerPlaying) lyric.play(timeMs)
   else lyric.setTime(timeMs)
 }
 const pause = () => {
+  clearPlayTimer()
   lyric.pause()
 }
 
 const stop = () => {
+  clearPlayTimer()
   lyric.stop()
 }
 
@@ -40,17 +64,20 @@ const setLyricOffset = (offset: number) => {
   setOffset(offset)
   playerEvent.lyricOffsetUpdated(offset)
   // console.log('setLyricOffset', offset)
-  if (playerState.playerPlaying) setTimeout(play)
+  if (playerState.playerPlaying) schedulePlay()
+  else if (playerState.musicInfo.lrc) lyric.setTime(getCurrentTime())
 }
 
 const setPlaybackRate = (rate: number) => {
   lyric.setPlaybackRate(rate)
 
-  if (playerState.playerPlaying) setTimeout(play)
+  if (playerState.playerPlaying) schedulePlay()
+  else if (playerState.musicInfo.lrc) lyric.setTime(getCurrentTime())
 }
 
-const setLyric = () => {
+const setLyric = (preserveOffset = false) => {
   if (!playerState.musicInfo.id) return
+  const prevOffset = lyricState.offset
   if (playerState.musicInfo.lrc) {
     const extendedLyrics = []
     if (settingState.setting['player.isShowLyricRoma'] && playerState.musicInfo.rlrc) {
@@ -68,9 +95,18 @@ const setLyric = () => {
         : playerState.musicInfo.lrc,
       extendedLyrics
     )
+    if (preserveOffset && lyricState.offset !== prevOffset) {
+      lyric.setOffset(prevOffset)
+      setOffset(prevOffset)
+    }
   }
 
-  if (playerState.playerPlaying) setTimeout(play)
+  if (playerState.playerPlaying) {
+    schedulePlay()
+  } else if (playerState.musicInfo.lrc) {
+    clearPlayTimer()
+    lyric.setTime(getCurrentTime())
+  }
 }
 const watchSettings = [
   'player.isShowLyricTranslation',
@@ -90,12 +126,12 @@ export const initLyric = () => {
       subscriptions.add(lyric.initLyric())
       if (import.meta.env.VITE_IS_MAC) subscriptions.add(initMacStatusBarLyric()) // 需在 initTitleLyric 之前初始化
       subscriptions.add(initTitleLyric())
-      subscriptions.add(playerEvent.on('lyricUpdated', setLyric))
+      subscriptions.add(playerEvent.on('lyricUpdated', () => setLyric(false)))
       subscriptions.add(playerEvent.on('setLyricOffset', setLyricOffset))
       subscriptions.add(playerEvent.on('setPlaybackRate', setPlaybackRate))
       subscriptions.add(
         settingEvent.on('updated', (keys) => {
-          if (watchSettings.some((k) => keys.includes(k))) setLyric()
+          if (watchSettings.some((k) => keys.includes(k))) setLyric(true)
         })
       )
       subscriptions.add(playerEvent.on('musicChanged', stop))

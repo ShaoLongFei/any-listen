@@ -1,5 +1,5 @@
-import FontPlayer from './font-player'
-import LinePlayer from './line-player'
+import FontPlayer from './font-player.js'
+import LinePlayer from './line-player.js'
 
 const fontTimeExp = /<(\d+),(\d+)>/g
 
@@ -74,111 +74,90 @@ export default class Lyric {
       if (num < this.playingLineNum + 1) {
         for (let i = this.playingLineNum, minNum = Math.max(num, 0) - 1; i > minNum; i--) {
           const font = this._lineFonts[i]
+          if (!font) continue
           font.reset()
           font.lineContent.classList.remove(this.activeLineClassName)
         }
       } else if (num > this.playingLineNum) {
         for (let i = Math.max(this.playingLineNum, 0); i < num; i++) {
           const font = this._lineFonts[i]
+          if (!font) continue
           font.reset()
           font.lineContent.classList.remove(this.activeLineClassName)
         }
       } else if (this.playingLineNum > -1) {
         const font = this._lineFonts[this.playingLineNum]
-        font.reset()
-        font.lineContent.classList.remove(this.activeLineClassName)
+        if (font) {
+          font.reset()
+          font.lineContent.classList.remove(this.activeLineClassName)
+        }
       }
     } else {
       if (num < this.playingLineNum + 1) {
         for (let i = this.playingLineNum, minNum = Math.max(num, 0) - 1; i > minNum; i--) {
           const font = this._lineFonts[i]
+          if (!font) continue
           font.lineContent.classList.remove(this.activeLineClassName)
           font.reset()
         }
       } else if (num > this.playingLineNum) {
         for (let i = Math.max(this.playingLineNum, 0); i < num; i++) {
           const font = this._lineFonts[i]
+          if (!font) continue
           font.lineContent.classList.remove(this.activeLineClassName)
           font.finish()
         }
       } else if (this.playingLineNum > -1) {
         const font = this._lineFonts[this.playingLineNum]
-        font.lineContent.classList.remove(this.activeLineClassName)
+        if (font) {
+          font.lineContent.classList.remove(this.activeLineClassName)
+        }
       }
     }
     this.playingLineNum = num
     if (num > -1) {
       const font = this._lineFonts[num]
-      font.lineContent.classList.add(this.activeLineClassName)
-      font.play(curTime - this._lines[num].time)
+      if (font) {
+        font.lineContent.classList.add(this.activeLineClassName)
+        font.play(curTime - this._lines[num].time)
+      }
     }
     this.onPlay(num, this._lines[num]?.text ?? '')
   }
 
   _initLines = (lyricLines, offset, isUpdate) => {
-    // console.log(lyricLines)
-    // this._lines = lyricsLines
-    this.isLineMode = lyricLines.length && !/^<\d+,\d+>/.test(lyricLines[0].text)
+    const hasWordTiming = lyricLines.some((line) => /^<\d+,\d+>/.test(line.text))
+    this.isLineMode = lyricLines.length > 0 && !hasWordTiming
     this.playingLineNum = -1
 
     this._lineFonts = []
-    if (this.isLineMode) {
-      this._lines = lyricLines.map((line) => {
-        const fontPlayer = new FontPlayer({
-          time: line.time,
-          rate: this.rate,
-          lyric: line.text,
-          extendedLyrics: line.extendedLyrics,
-          lineContentClassName: this.lineContentClassName,
-          lineClassName: this.lineClassName,
-          shadowClassName: this.shadowClassName,
-          fontModeClassName: this.fontModeClassName,
-          lineModeClassName: this.lineModeClassName,
-          fontLrcClassName: this.fontLrcClassName,
-          extendedLrcClassName: this.extendedLrcClassName,
-          shadowContent: this.shadowContent,
-          mergeExtendedLyrics: this.mergeExtendedLyrics,
-          showExtendedLyrics: this.showExtendedLyrics,
-          isVertical: this.isVertical,
-        })
-
-        this._lineFonts.push(fontPlayer)
-        return {
-          text: line.text,
-          time: line.time,
-          extendedLyrics: line.extendedLyrics,
-          dom_line: fontPlayer.lineContent,
-        }
+    this._lines = lyricLines.map((line) => {
+      const fontPlayer = new FontPlayer({
+        time: line.time,
+        rate: this.rate,
+        lyric: line.text,
+        extendedLyrics: line.extendedLyrics,
+        lineContentClassName: this.lineContentClassName,
+        lineClassName: this.lineClassName,
+        shadowClassName: this.shadowClassName,
+        fontModeClassName: this.fontModeClassName,
+        lineModeClassName: this.lineModeClassName,
+        fontLrcClassName: this.fontLrcClassName,
+        extendedLrcClassName: this.extendedLrcClassName,
+        shadowContent: this.shadowContent,
+        mergeExtendedLyrics: this.mergeExtendedLyrics,
+        showExtendedLyrics: this.showExtendedLyrics,
+        isVertical: this.isVertical,
       })
-    } else {
-      this._lines = lyricLines.map((line) => {
-        const fontPlayer = new FontPlayer({
-          time: line.time,
-          rate: this.rate,
-          lyric: line.text,
-          extendedLyrics: line.extendedLyrics,
-          lineContentClassName: this.lineContentClassName,
-          lineClassName: this.lineClassName,
-          shadowClassName: this.shadowClassName,
-          fontModeClassName: this.fontModeClassName,
-          lineModeClassName: this.lineModeClassName,
-          fontLrcClassName: this.fontLrcClassName,
-          extendedLrcClassName: this.extendedLrcClassName,
-          shadowContent: this.shadowContent,
-          mergeExtendedLyrics: this.mergeExtendedLyrics,
-          showExtendedLyrics: this.showExtendedLyrics,
-          isVertical: this.isVertical,
-        })
 
-        this._lineFonts.push(fontPlayer)
-        return {
-          text: line.text.replace(fontTimeExp, ''),
-          time: line.time,
-          extendedLyrics: line.extendedLyrics,
-          dom_line: fontPlayer.lineContent,
-        }
-      })
-    }
+      this._lineFonts.push(fontPlayer)
+      return {
+        text: fontPlayer.isLineMode ? line.text : line.text.replace(fontTimeExp, ''),
+        time: line.time,
+        extendedLyrics: line.extendedLyrics,
+        dom_line: fontPlayer.lineContent,
+      }
+    })
 
     // 如果是逐行歌词，则添加 60ms 的偏移
     this.linePlayer.setGlobalOffset(this.isLineMode ? 60 : 0)
@@ -188,7 +167,7 @@ export default class Lyric {
 
   _handleLinePlayerOnSetLyric = (lyricLines, offset) => {
     this._initLines(lyricLines, offset, false)
-    this.playingLineNum = 0
+    this.playingLineNum = -1
     this.initInfo.lines = lyricLines
     this.initInfo.offset = offset
   }

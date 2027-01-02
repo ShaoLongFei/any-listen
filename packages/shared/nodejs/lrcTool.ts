@@ -1,18 +1,30 @@
 const timeFieldExp = /^(?:\[[\d:.]+\])+/g
-const timeExp = /\d{1,3}(:\d{1,3}){0,2}(?:\.\d{1,3})/g
+const timeExp = /\d{1,3}(?::\d{1,3}){1,2}(?:\.\d{1,3})?/g
 
-const tRxp1 = /^0+(\d+)/
-const tRxp2 = /:0+(\d+)/g
-const tRxp3 = /\.0+(\d+)/
-const formatTimeLabel = (label: string) => {
-  return label.replace(tRxp1, '$1').replace(tRxp2, ':$1').replace(tRxp3, '.$1')
+export const parseTimeLabelToMs = (label: string): number | null => {
+  const parts = label.trim().split(':')
+  if (parts.length < 2 || parts.length > 3) return null
+  while (parts.length < 3) parts.unshift('0')
+  const [hStr, mStr, secPart] = parts
+  const [sStr, fracRaw = ''] = secPart.split('.')
+  const h = Number.parseInt(hStr, 10)
+  const m = Number.parseInt(mStr, 10)
+  const s = Number.parseInt(sStr, 10)
+  if (Number.isNaN(h) || Number.isNaN(m) || Number.isNaN(s)) return null
+  let ms = 0
+  if (fracRaw.length === 1) ms = Number.parseInt(fracRaw, 10) * 100
+  else if (fracRaw.length === 2) ms = Number.parseInt(fracRaw, 10) * 10
+  else if (fracRaw.length >= 3) ms = Number.parseInt(fracRaw.slice(0, 3), 10)
+  if (Number.isNaN(ms)) ms = 0
+  return h * 3_600_000 + m * 60_000 + s * 1_000 + ms
 }
 
-const filterExtendedLyricLabel = (lrcTimeLabels: Set<string>, extendedLyric: string) => {
+const filterExtendedLyricLabel = (lrcTimeLabels: Set<number>, extendedLyric: string) => {
   const extendedLines = extendedLyric.split(/\r\n|\n|\r/)
   const lines: string[] = []
   for (let line of extendedLines) {
     line = line.trim()
+    timeFieldExp.lastIndex = 0
     let result = timeFieldExp.exec(line)
     if (!result) continue
 
@@ -23,8 +35,8 @@ const filterExtendedLyricLabel = (lrcTimeLabels: Set<string>, extendedLyric: str
     if (times == null) continue
 
     const newTimes = times.filter((time) => {
-      const timeStr = formatTimeLabel(time)
-      return lrcTimeLabels.has(timeStr)
+      const ms = parseTimeLabelToMs(time)
+      return ms !== null && lrcTimeLabels.has(ms)
     })
     if (newTimes.length != times.length) {
       if (!newTimes.length) continue
@@ -38,10 +50,11 @@ const filterExtendedLyricLabel = (lrcTimeLabels: Set<string>, extendedLyric: str
 
 const parseLrcTimeLabel = (lrc: string) => {
   const lines = lrc.split(/\r\n|\n|\r/)
-  const linesSet = new Set<string>()
+  const linesSet = new Set<number>()
   const length = lines.length
   for (let i = 0; i < length; i++) {
     const line = lines[i].trim()
+    timeFieldExp.lastIndex = 0
     let result = timeFieldExp.exec(line)
     if (result) {
       const timeField = result[0]
@@ -50,7 +63,8 @@ const parseLrcTimeLabel = (lrc: string) => {
         const times = timeField.match(timeExp)
         if (times == null) continue
         for (let time of times) {
-          linesSet.add(formatTimeLabel(time))
+          const ms = parseTimeLabelToMs(time)
+          if (ms !== null) linesSet.add(ms)
         }
       }
     }
@@ -102,10 +116,10 @@ export const buildLyrics = (
 
 export const parseLyrics = (lrc: string): Pick<Koda.Music.LyricInfo, 'awlyric' | 'lyric' | 'rlyric' | 'tlyric'> => {
   const verifyAwlrc = (lrc: string) => {
-    return /(?:^|\s*)\[\d+:\d+(?:\.\d+)]<\d+,\d+>.+$/m.test(lrc)
+    return /(?:^|\s*)\[\d+:\d+(?:\.\d+)?]<\d+,\d+>.+$/m.test(lrc)
   }
   const verifylrc = (lrc: string) => {
-    return /(?:^|\s*)\[\d+:\d+(?:\.\d+)].+$/m.test(lrc)
+    return /(?:^|\s*)\[\d+:\d+(?:\.\d+)?].+$/m.test(lrc)
   }
   const lrcTags = {
     awlrc: {

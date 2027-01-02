@@ -1,4 +1,4 @@
-import { onWinMainIPCConnected } from '@/modules/app/shared'
+import { onWinMainIPCConnected, onWinMainIPCDisconnected } from '@/modules/app/shared'
 import { getEnvLocale, i18n } from '@/plugins/i18n'
 import { createUnsubscriptionSet } from '@/shared'
 
@@ -6,8 +6,11 @@ import { getSetting, registerRemoteSettingAction } from './store/action'
 import { initSetting as overwriteSetting } from './store/commit'
 import { settingEvent } from './store/event'
 
-const init = async () => {
+let connectSeq = 0
+
+const init = async (seq: number) => {
   const setting = await getSetting()
+  if (seq !== connectSeq) return
   const newSetting = new Map<keyof Koda.AppSetting, unknown>()
 
   if (!setting['common.langId'] || !i18n.availableLocales.includes(setting['common.langId'])) {
@@ -21,7 +24,12 @@ const init = async () => {
 
 const unregistered = createUnsubscriptionSet()
 export const initSetting = () => {
+  onWinMainIPCDisconnected(() => {
+    connectSeq += 1
+    unregistered.clear()
+  })
   onWinMainIPCConnected(() => {
+    const seq = ++connectSeq
     unregistered.register((subscriptions) => {
       subscriptions.add(registerRemoteSettingAction())
       subscriptions.add(
@@ -40,6 +48,6 @@ export const initSetting = () => {
       )
     })
 
-    void init()
+    void init(seq)
   })
 }

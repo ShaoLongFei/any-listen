@@ -158,3 +158,107 @@ test('rebuilding view-main LyricWindowSnapshotEmitter after reload is immediatel
   assert.equal(lateS1.accepted, false)
   assert.equal(lateS1.reason, 'stale_rev')
 })
+
+test('LyricSnapshotConsumer detects equal-length edits past char 64 and in extended lyrics, and distinguishes continuous updates from seeks', () => {
+  const consumer = new LyricSnapshotConsumer()
+  const prefix = `[00:00.00]${'a'.repeat(80)}\n`
+
+  const first = consumer.apply(
+    makeSnapshot(1, {
+      playbackStatus: 'playing',
+      anchorTimeMs: 10_000,
+      updatedAtMs: 1_000_000,
+      lyric: {
+        lyric: `${prefix}[00:10.00]Original`,
+        tlyric: '[00:10.00]翻译甲',
+        rlyric: null,
+        awlyric: null,
+      },
+    }),
+    1_000_000
+  )
+  assert.equal(first.accepted, true)
+  assert.equal(first.lyricChanged, true)
+  assert.equal(first.timeJumped, true)
+
+  // Cosmetic mid-playback snapshot (e.g. picUpdated 5s later with continuous anchor) must NOT flag timeJumped or lyricChanged
+  const cosmetic = consumer.apply(
+    makeSnapshot(2, {
+      playbackStatus: 'playing',
+      anchorTimeMs: 15_020,
+      updatedAtMs: 1_005_000,
+      trackSummary: {
+        id: 'wy:1',
+        name: 'Song A',
+        singer: 'Artist A',
+        albumName: 'Album A',
+        durationMs: 200_000,
+        coverUrl: 'https://img/a-hd.jpg',
+      },
+      lyric: {
+        lyric: `${prefix}[00:10.00]Original`,
+        tlyric: '[00:10.00]翻译甲',
+        rlyric: null,
+        awlyric: null,
+      },
+    }),
+    1_005_000
+  )
+  assert.equal(cosmetic.accepted, true)
+  assert.equal(cosmetic.lyricChanged, false)
+  assert.equal(cosmetic.timeJumped, false)
+
+  // Seek while playing (jump +3000ms) flags timeJumped = true
+  const seeked = consumer.apply(
+    makeSnapshot(3, {
+      playbackStatus: 'playing',
+      anchorTimeMs: 19_000,
+      updatedAtMs: 1_006_000,
+      lyric: {
+        lyric: `${prefix}[00:10.00]Original`,
+        tlyric: '[00:10.00]翻译甲',
+        rlyric: null,
+        awlyric: null,
+      },
+    }),
+    1_006_000
+  )
+  assert.equal(seeked.accepted, true)
+  assert.equal(seeked.timeJumped, true)
+
+  // Equal-length edit past char 64 must be detected as lyricChanged = true
+  const editedMain = consumer.apply(
+    makeSnapshot(4, {
+      playbackStatus: 'playing',
+      anchorTimeMs: 20_000,
+      updatedAtMs: 1_007_000,
+      lyric: {
+        lyric: `${prefix}[00:10.00]Modified`,
+        tlyric: '[00:10.00]翻译甲',
+        rlyric: null,
+        awlyric: null,
+      },
+    }),
+    1_007_000
+  )
+  assert.equal(editedMain.accepted, true)
+  assert.equal(editedMain.lyricChanged, true)
+
+  // Equal-length edit in tlyric only must also be detected as lyricChanged = true
+  const editedTrans = consumer.apply(
+    makeSnapshot(5, {
+      playbackStatus: 'playing',
+      anchorTimeMs: 21_000,
+      updatedAtMs: 1_008_000,
+      lyric: {
+        lyric: `${prefix}[00:10.00]Modified`,
+        tlyric: '[00:10.00]翻译乙',
+        rlyric: null,
+        awlyric: null,
+      },
+    }),
+    1_008_000
+  )
+  assert.equal(editedTrans.accepted, true)
+  assert.equal(editedTrans.lyricChanged, true)
+})

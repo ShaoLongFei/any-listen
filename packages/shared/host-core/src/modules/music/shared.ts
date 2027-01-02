@@ -12,6 +12,7 @@ export const createMusicShared = (host: HostAdapter) => {
   }
 
   const saveLyricInfo = async (musicInfo: Koda.Music.MusicInfo, info: Koda.Music.LyricInfo) => {
+    if (!existTimeExp.test(info.lyric)) return
     await host.workers.dbService.rawLyricSave(musicInfo.id, info)
   }
 

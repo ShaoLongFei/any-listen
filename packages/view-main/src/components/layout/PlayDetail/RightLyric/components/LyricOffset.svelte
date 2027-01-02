@@ -6,6 +6,7 @@
   import { playerState } from '@/modules/player/store/state'
   import { t } from '@/plugins/i18n'
   import { debounce } from '@/shared'
+  import { applyOffsetToLyricBundle, parseLyricOffsetTag } from './lyricOffset'
   let offset = $state(0)
   let offsetDisabled = $state(true)
   let originOffset = $state(0)
@@ -30,9 +31,6 @@
     singer: '',
     interval: '',
   }
-
-  const offsetTagRxp = /(?:^|\n)\s*\[offset:\s*(\S+(?:\d+)*)\s*\]/
-  const offsetTagAllRxp = /(^|\n)\s*\[offset:\s*(\S+(?:\d+)*)\s*\]/g
 
   $effect(() => {
     if (
@@ -62,8 +60,8 @@
       singer: $musicInfo.singer,
       interval: playerState.playMusicInfo?.musicInfo.interval || '',
     }
-    offset = getOffset(info.lyric)
-    originOffset = getOffset(info.rawlyric)
+    offset = parseLyricOffsetTag(info.lyric)
+    originOffset = parseLyricOffsetTag(info.rawlyric)
   })
 
   const saveLyric = debounce((id: string, info: Koda.Music.LyricInfo) => {
@@ -73,29 +71,21 @@
     void removeMusicLyric(id)
   })
 
-  const getOffset = (lrc: string | null): number => {
-    if (!lrc) return 0
-    const match = offsetTagRxp.exec(lrc)
-    if (match) {
-      const val = parseInt(match[1])
-      return Number.isNaN(val) ? 0 : val
-    }
-    return 0
-  }
-
   const updateLyric = (newOffset: number) => {
     if (!info.id) return
-    if (offsetTagRxp.test(info.lyric)) {
-      info.lyric = info.lyric.replace(offsetTagAllRxp, `$1[offset:${newOffset}]`)
-      info.tlyric &&= info.tlyric.replace(offsetTagAllRxp, `$1[offset:${newOffset}]`)
-      info.awlyric &&= info.awlyric.replace(offsetTagAllRxp, `$1[offset:${newOffset}]`)
-      info.rlyric &&= info.rlyric.replace(offsetTagAllRxp, `$1[offset:${newOffset}]`)
-    } else {
-      info.lyric &&= `[offset:${newOffset}]\n${info.lyric}`
-      info.tlyric &&= `[offset:${newOffset}]\n${info.tlyric}`
-      info.awlyric &&= `[offset:${newOffset}]\n${info.awlyric}`
-      info.rlyric &&= `[offset:${newOffset}]\n${info.rlyric}`
-    }
+    const updated = applyOffsetToLyricBundle(
+      {
+        lyric: info.lyric,
+        tlyric: info.tlyric,
+        rlyric: info.rlyric,
+        awlyric: info.awlyric,
+      },
+      newOffset
+    )
+    info.lyric = updated.lyric
+    info.tlyric = updated.tlyric
+    info.awlyric = updated.awlyric
+    info.rlyric = updated.rlyric
     if (newOffset == originOffset) {
       removeLyric(info.id)
     } else {

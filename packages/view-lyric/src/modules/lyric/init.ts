@@ -65,16 +65,15 @@ const handleSnapshot = (snapshot: Koda.DesktopLyric.LyricWindowSnapshot) => {
 
   applySnapshotToPlayerStore(result.snapshot, result.interpolatedTimeMs)
 
-  if (result.offsetChanged) {
-    lyric.setOffset(result.snapshot.offsetMs)
-    setOffset(result.snapshot.offsetMs)
-  }
-  if (result.rateChanged) {
-    lyric.setPlaybackRate(result.snapshot.playbackRate)
-  }
-
   if (!result.snapshot.trackSummary || result.snapshot.playbackStatus === 'stopped') {
     lyric.stop()
+    if (result.offsetChanged) {
+      lyric.setOffset(result.snapshot.offsetMs)
+      setOffset(result.snapshot.offsetMs)
+    }
+    if (result.rateChanged) {
+      lyric.setPlaybackRate(result.snapshot.playbackRate)
+    }
     return
   }
 
@@ -82,11 +81,32 @@ const handleSnapshot = (snapshot: Koda.DesktopLyric.LyricWindowSnapshot) => {
     applyLyricContent(result.snapshot.lyric)
   }
 
+  // Apply offset AFTER setLyric because LinePlayer._initTag() resets offset from embedded LRC tags on setLyric.
+  if (result.offsetChanged || result.lyricChanged) {
+    lyric.setOffset(result.snapshot.offsetMs)
+    setOffset(result.snapshot.offsetMs)
+  }
+  if (result.rateChanged) {
+    lyric.setPlaybackRate(result.snapshot.playbackRate)
+  }
+
+  const shouldResyncPlayback =
+    result.trackChanged ||
+    result.lyricChanged ||
+    result.statusChanged ||
+    result.rateChanged ||
+    result.offsetChanged ||
+    result.timeJumped
+
   if (result.snapshot.playbackStatus === 'playing') {
-    lyric.play(result.interpolatedTimeMs)
+    if (shouldResyncPlayback) {
+      lyric.play(result.interpolatedTimeMs)
+    }
   } else {
     lyric.pause()
-    lyric.setTime(result.interpolatedTimeMs)
+    if (shouldResyncPlayback) {
+      lyric.setTime(result.interpolatedTimeMs)
+    }
   }
 }
 
@@ -99,13 +119,35 @@ const watchSettings = [
 
 const unregistered = createUnsubscriptionSet()
 export const initLyric = () => {
+  let lyricEngineReady = false
+  let pendingSnapshot: Koda.DesktopLyric.LyricWindowSnapshot | null = null
+
+  // Buffer snapshots that arrive during the async `getSetting()` startup handshake so the initial snapshot is never dropped.
+  lyricWindowSnapshotEvent.on((snapshot) => {
+    if (!lyricEngineReady) {
+      if (
+        Number.isInteger(snapshot.rev) &&
+        snapshot.rev > 0 &&
+        (!pendingSnapshot || snapshot.rev > pendingSnapshot.rev)
+      ) {
+        pendingSnapshot = snapshot
+      }
+      return
+    }
+    handleSnapshot(snapshot)
+  })
+
   onWinMainIPCDisconnected(() => {
+    lyricEngineReady = false
+    pendingSnapshot = null
     lyric.stop()
     lyricSnapshotConsumer.reset()
     unregistered.clear()
   })
   onWinMainIPCConnected(() => {
     // Reset consumer rev floor on fresh IPC handshake (covers Desktop/Web view-main reload within heartbeat window).
+    lyricEngineReady = false
+    pendingSnapshot = null
     lyricSnapshotConsumer.reset()
   })
   settingEvent.on('inited', () => {
@@ -113,14 +155,14 @@ export const initLyric = () => {
     unregistered.register((subscriptions) => {
       subscriptions.add(lyric.initLyric())
 
-      // Primary path: atomic monotonic `LyricWindowSnapshot` with smooth time interpolation
-      // (eliminates fragmented multi-event races and the legacy `>1.5s` progress jump heuristic).
-      subscriptions.add(lyricWindowSnapshotEvent.on(handleSnapshot))
-
       subscriptions.add(
         settingEvent.on('updated', (keys) => {
           if (watchSettings.some((k) => keys.includes(k))) {
             applyLyricContent(lyricSnapshotConsumer.currentSnapshot?.lyric)
+            if (lyricSnapshotConsumer.currentSnapshot) {
+              lyric.setOffset(lyricSnapshotConsumer.currentSnapshot.offsetMs)
+              setOffset(lyricSnapshotConsumer.currentSnapshot.offsetMs)
+            }
             void syncTimeFromCurrentSource()
           }
           if (
@@ -196,5 +238,12 @@ export const initLyric = () => {
         })
       )
     })
+
+    lyricEngineReady = true
+    if (pendingSnapshot) {
+      const buffered = pendingSnapshot
+      pendingSnapshot = null
+      handleSnapshot(buffered)
+    }
   })
 }

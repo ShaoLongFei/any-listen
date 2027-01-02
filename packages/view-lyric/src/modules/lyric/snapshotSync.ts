@@ -7,6 +7,7 @@ export interface SnapshotSyncDiff {
   readonly statusChanged: boolean
   readonly rateChanged: boolean
   readonly offsetChanged: boolean
+  readonly timeJumped: boolean
 }
 
 export interface SnapshotSyncRejected {
@@ -16,6 +17,9 @@ export interface SnapshotSyncRejected {
 }
 
 export type SnapshotSyncResult = SnapshotSyncDiff | SnapshotSyncRejected
+
+const PLAYING_TIME_JUMP_THRESHOLD_MS = 150
+const PAUSED_TIME_JUMP_THRESHOLD_MS = 50
 
 /**
  * Computes smoothly interpolated playback time in milliseconds from a `LyricWindowSnapshot`.
@@ -42,21 +46,30 @@ export const interpolateSnapshotTimeMs = (
   return interpolated
 }
 
-const buildLyricSignature = (lyric: Koda.DesktopLyric.LyricSnapshotContent | null): string => {
-  if (!lyric) return ''
-  return `${lyric.lyric.length}:${lyric.lyric.slice(0, 64)}|${lyric.tlyric?.length ?? 0}|${lyric.rlyric?.length ?? 0}|${lyric.awlyric?.length ?? 0}`
+const isSameLyricContent = (
+  a: Koda.DesktopLyric.LyricSnapshotContent | null,
+  b: Koda.DesktopLyric.LyricSnapshotContent | null
+): boolean => {
+  if (a === b) return true
+  if (!a || !b) return false
+  return (
+    a.lyric === b.lyric &&
+    (a.tlyric ?? null) === (b.tlyric ?? null) &&
+    (a.rlyric ?? null) === (b.rlyric ?? null) &&
+    (a.awlyric ?? null) === (b.awlyric ?? null)
+  )
 }
 
 /**
  * Pure monotonic `LyricWindowSnapshot` consumer for `view-lyric`.
  * - Drops any packet with `!Number.isInteger(rev) || rev <= lastRev`.
- * - Tracks semantic diffs (`trackChanged`, `lyricChanged`, `statusChanged`, `rateChanged`, `offsetChanged`).
+ * - Tracks semantic diffs (`trackChanged`, `lyricChanged`, `statusChanged`, `rateChanged`, `offsetChanged`, `timeJumped`).
  * - Provides continuous time interpolation from the last accepted snapshot.
  */
 export class LyricSnapshotConsumer {
   private lastRev = 0
   private lastTrackId: string | null = null
-  private lastLyricSig = ''
+  private lastLyric: Koda.DesktopLyric.LyricSnapshotContent | null = null
   private lastStatus: Koda.DesktopLyric.LyricPlaybackStatus | null = null
   private lastRate: number | null = null
   private lastOffset: number | null = null
@@ -78,18 +91,23 @@ export class LyricSnapshotConsumer {
       return { accepted: false, reason: 'stale_rev', lastRev: this.lastRev }
     }
 
+    const prevSnapshot = this.lastSnapshot
+    const interpolatedTimeMs = interpolateSnapshotTimeMs(snapshot, nowMs)
     const nextTrackId = snapshot.trackSummary?.id ?? null
-    const nextLyricSig = buildLyricSignature(snapshot.lyric)
 
-    const trackChanged = this.lastSnapshot === null || nextTrackId !== this.lastTrackId
-    const lyricChanged = this.lastSnapshot === null || trackChanged || nextLyricSig !== this.lastLyricSig
-    const statusChanged = this.lastSnapshot === null || snapshot.playbackStatus !== this.lastStatus
-    const rateChanged = this.lastSnapshot === null || snapshot.playbackRate !== this.lastRate
-    const offsetChanged = this.lastSnapshot === null || snapshot.offsetMs !== this.lastOffset
+    const trackChanged = prevSnapshot === null || nextTrackId !== this.lastTrackId
+    const lyricChanged = prevSnapshot === null || trackChanged || !isSameLyricContent(this.lastLyric, snapshot.lyric)
+    const statusChanged = prevSnapshot === null || snapshot.playbackStatus !== this.lastStatus
+    const rateChanged = prevSnapshot === null || snapshot.playbackRate !== this.lastRate
+    const offsetChanged = prevSnapshot === null || snapshot.offsetMs !== this.lastOffset
+    const timeJumped =
+      prevSnapshot === null ||
+      Math.abs(interpolatedTimeMs - interpolateSnapshotTimeMs(prevSnapshot, nowMs)) >=
+        (snapshot.playbackStatus === 'playing' ? PLAYING_TIME_JUMP_THRESHOLD_MS : PAUSED_TIME_JUMP_THRESHOLD_MS)
 
     this.lastRev = snapshot.rev
     this.lastTrackId = nextTrackId
-    this.lastLyricSig = nextLyricSig
+    this.lastLyric = snapshot.lyric
     this.lastStatus = snapshot.playbackStatus
     this.lastRate = snapshot.playbackRate
     this.lastOffset = snapshot.offsetMs
@@ -98,12 +116,13 @@ export class LyricSnapshotConsumer {
     return {
       accepted: true,
       snapshot,
-      interpolatedTimeMs: interpolateSnapshotTimeMs(snapshot, nowMs),
+      interpolatedTimeMs,
       trackChanged,
       lyricChanged,
       statusChanged,
       rateChanged,
       offsetChanged,
+      timeJumped,
     }
   }
 
@@ -115,7 +134,7 @@ export class LyricSnapshotConsumer {
   reset(): void {
     this.lastRev = 0
     this.lastTrackId = null
-    this.lastLyricSig = ''
+    this.lastLyric = null
     this.lastStatus = null
     this.lastRate = null
     this.lastOffset = null

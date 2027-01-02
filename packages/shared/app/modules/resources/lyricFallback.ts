@@ -1,4 +1,4 @@
-const SYNCED_TIME_TAG_RE = /\[\d{1,3}:\d{2}(?:\.\d{1,3})?\]/
+const SYNCED_TIME_TAG_RE = /\[\d{1,3}(?::\d{2}){1,2}(?:\.\d{1,3})?\]/
 
 export const hasSyncedLyric = (lrc?: string | null): boolean =>
   typeof lrc === 'string' && SYNCED_TIME_TAG_RE.test(lrc)

@@ -1,8 +1,7 @@
-import { getNow, TimeoutTools } from './utils'
+import { getNow, TimeoutTools } from './utils.js'
 
 const timeFieldExp = /^(?:\[[\d:.]+\])+/g
-const timeExp = /\d{1,3}(:\d{1,3}){0,2}(?:\.\d{1,3})/g
-const msTimeRxp = /\[\d{1,3}(:\d{1,3}){0,2}\.\d{3}]/
+const timeExp = /\d{1,3}(?::\d{1,3}){1,2}(?:\.\d{1,3})?/g
 const tagRegMap = {
   title: 'ti',
   artist: 'ar',
@@ -12,7 +11,7 @@ const tagRegMap = {
 }
 const awlrcTimeRxp = /<\d+,\d+>/g
 
-const timeoutTools = new TimeoutTools()
+const root = typeof window !== 'undefined' ? window : globalThis
 
 const parseTimeToMs = (timeStr) => {
   const clean = timeStr.trim()
@@ -92,6 +91,7 @@ export default class LinePlayer {
     this._performanceTime = 0
     this._startTime = 0
     this._rate = rate
+    this.timeoutTools = new TimeoutTools()
   }
 
   _init() {
@@ -171,10 +171,10 @@ export default class LinePlayer {
   }
 
   _findCurLineNum(curTime, startIndex = 0) {
-    if (curTime <= 0) return 0
     const length = this.lines.length
+    if (!length) return -1
     for (let index = startIndex; index < length; index++) {
-      if (curTime <= this.lines[index].time) return index === 0 ? 0 : index - 1
+      if (curTime < this.lines[index].time) return index - 1
     }
     return length - 1
   }
@@ -186,13 +186,33 @@ export default class LinePlayer {
 
   _refresh() {
     this.curLineNum++
-    // console.log('curLineNum time', this.lines[this.curLineNum].time)
-    if (this.curLineNum >= this.maxLine) return this._handleMaxLine()
+    if (this.curLineNum > this.maxLine) return
 
-    let curLine = this.lines[this.curLineNum]
-
+    const curLine = this.lines[this.curLineNum]
     const currentTime = this._currentTime()
     const driftTime = currentTime - curLine.time
+
+    if (this.curLineNum === 0 && driftTime < 0) {
+      const delay = (curLine.time - currentTime) / this._rate
+      this.curLineNum = -1
+      if (this.isPlay) {
+        this.timeoutTools.start(() => {
+          if (!this.isPlay) return
+          this._refresh()
+        }, delay)
+      }
+      this.onPlay(-1, '', currentTime)
+      return
+    }
+
+    if (this.curLineNum >= this.maxLine) {
+      if (driftTime < 0) {
+        this.curLineNum = Math.max(this._findCurLineNum(currentTime, 0), 0) - 1
+        this._refresh()
+        return
+      }
+      return this._handleMaxLine()
+    }
 
     if (driftTime >= 0) {
       let nextLine = this.lines[this.curLineNum + 1]
@@ -200,7 +220,7 @@ export default class LinePlayer {
 
       if (delay > 0) {
         if (this.isPlay) {
-          timeoutTools.start(() => {
+          this.timeoutTools.start(() => {
             if (!this.isPlay) return
             this._refresh()
           }, delay)
@@ -212,20 +232,9 @@ export default class LinePlayer {
       if (newCurLineNum > this.curLineNum) this.curLineNum = newCurLineNum - 1
       this._refresh()
       return
-    } else if (this.curLineNum == 0) {
-      let firstLine = this.lines[0]
-      const delay = (firstLine.time - currentTime) / this._rate
-      if (this.isPlay) {
-        timeoutTools.start(() => {
-          if (!this.isPlay) return
-          this._refresh()
-        }, delay)
-      }
-      this.onPlay(-1, '', currentTime)
-      return
     }
 
-    this.curLineNum = this._findCurLineNum(currentTime, this.curLineNum) - 1
+    this.curLineNum = Math.max(this._findCurLineNum(currentTime, 0), 0) - 1
     this._refresh()
   }
 
@@ -237,7 +246,7 @@ export default class LinePlayer {
     this._performanceTime = getNow()
     this._startTime = curTime
 
-    this.curLineNum = this._findCurLineNum(this._currentTime()) - 1
+    this.curLineNum = Math.max(this._findCurLineNum(this._currentTime()), 0) - 1
 
     this._refresh()
   }
@@ -258,13 +267,13 @@ export default class LinePlayer {
   pause() {
     if (!this.isPlay) return
     this.isPlay = false
-    timeoutTools.clear()
+    this.timeoutTools.clear()
     if (this.curLineNum === this.maxLine) return
     const currentTime = this._currentTime()
     const curLineNum = this._findCurLineNum(currentTime)
     if (this.curLineNum !== curLineNum) {
       this.curLineNum = curLineNum
-      this.onPlay(curLineNum, this.lines[curLineNum].text, currentTime)
+      this.onPlay(curLineNum, this.lines[curLineNum]?.text ?? '', currentTime)
     }
   }
 
@@ -299,18 +308,24 @@ export default class LinePlayer {
   }
 
   setTimeoutTools(tools) {
-    timeoutTools.clear()
+    this.timeoutTools.clear()
     // console.log('set', tools)
     if (tools) {
-      timeoutTools.setTimeout = tools.setTimeout
-      timeoutTools.clearTimeout = tools.clearTimeout
-      timeoutTools.nextTick = tools.nextTick
-      timeoutTools.cancelNextTick = tools.cancelNextTick
+      this.timeoutTools.setTimeout = tools.setTimeout
+      this.timeoutTools.clearTimeout = tools.clearTimeout
+      this.timeoutTools.nextTick = tools.nextTick
+      this.timeoutTools.cancelNextTick = tools.cancelNextTick
     } else {
-      timeoutTools.setTimeout = window.setTimeout.bind(window)
-      timeoutTools.clearTimeout = window.clearTimeout.bind(window)
-      timeoutTools.nextTick = window.requestAnimationFrame.bind(window)
-      timeoutTools.cancelNextTick = window.cancelAnimationFrame.bind(window)
+      this.timeoutTools.setTimeout = root.setTimeout.bind(root)
+      this.timeoutTools.clearTimeout = root.clearTimeout.bind(root)
+      this.timeoutTools.nextTick =
+        typeof root.requestAnimationFrame === 'function'
+          ? root.requestAnimationFrame.bind(root)
+          : (cb) => root.setTimeout(cb, 16)
+      this.timeoutTools.cancelNextTick =
+        typeof root.cancelAnimationFrame === 'function'
+          ? root.cancelAnimationFrame.bind(root)
+          : root.clearTimeout.bind(root)
     }
 
     this.replay()

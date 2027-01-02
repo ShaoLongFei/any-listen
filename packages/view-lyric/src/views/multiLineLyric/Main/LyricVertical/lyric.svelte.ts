@@ -444,6 +444,8 @@ export default (onMsDown: (isDown: boolean) => void) => {
         unsub1()
         unsub2()
         unsub3()
+        cancelScrollFn?.()
+        cancelScrollFn = null
         domLyric.removeEventListener('wheel', handleWheel)
         domLyric.removeEventListener('mousedown', handleLyricMouseDown)
         domLyric.removeEventListener('touchstart', handleLyricTouchStart)
