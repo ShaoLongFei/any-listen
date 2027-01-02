@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../storage/mobile_database.dart';
 
 /// Tier-2 playback URL cache (in-memory FIFO + SQLite fallback) and
@@ -61,9 +63,19 @@ class PlayUrlCache {
       }
       _urlMemCache.remove(key);
     }
-    final persisted = db.getCachedMusicUrl(key, maxAgeMs: urlCacheTtlMs);
+    final persisted = db.getCachedMusicUrl(
+      key,
+      maxAgeMs: urlCacheTtlMs,
+      nowMs: now,
+    );
     if (persisted != null) {
-      _putMem(key, persisted.url, persisted.sourceId, now + urlCacheTtlMs);
+      final effectiveExpiresAt =
+          math.min(persisted.expiresAtMs, now + urlCacheTtlMs);
+      if (now >= effectiveExpiresAt) {
+        db.deleteCachedMusicUrl(key);
+        return null;
+      }
+      _putMem(key, persisted.url, persisted.sourceId, effectiveExpiresAt);
       return (url: persisted.url, sourceName: persisted.sourceId);
     }
     return null;
@@ -77,8 +89,15 @@ class PlayUrlCache {
     String sourceName,
   ) {
     final key = cacheKey(trackId, quality);
-    _putMem(key, url, sourceName, _nowMs() + urlCacheTtlMs);
-    db.saveCachedMusicUrl(key, url, sourceName);
+    final now = _nowMs();
+    _putMem(key, url, sourceName, now + urlCacheTtlMs);
+    db.saveCachedMusicUrl(
+      key,
+      url,
+      sourceName,
+      ttlMs: urlCacheTtlMs,
+      nowMs: now,
+    );
   }
 
   /// Removes a cached URL entry from both memory and SQLite.

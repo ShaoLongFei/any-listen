@@ -13,7 +13,7 @@ import '../../theme/journal_theme.dart';
 import '../../theme/skin_background_shell.dart';
 import '../downloads/download_quality_sheet.dart';
 import '../widgets/add_to_playlist_sheet.dart';
-import '../widgets/cover_art_image.dart';
+import '../widgets/track_tile.dart';
 import 'hot_comments_view.dart';
 import 'netease_lyrics_view.dart';
 import 'queue_drawer.dart';
@@ -440,8 +440,8 @@ class _PlayDetailSheetState extends ConsumerState<PlayDetailSheet> {
                   ),
                 ],
               ),
-              child: CoverArtImage(
-                url: track.picUrl,
+              child: TrackCoverArt(
+                track: track,
                 localFilePath: localCoverPath,
                 width: 278,
                 height: 278,

@@ -493,6 +493,7 @@ class AudioCacheProxy {
     final url = dl.upstreamUrl;
     if (url == null || url.isEmpty || !url.startsWith('http')) return false;
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 5);
+    var responseStarted = false;
     try {
       final upstreamReq = await client.getUrl(Uri.parse(url));
       upstreamReq.headers.set(HttpHeaders.rangeHeader, 'bytes=$start-$end');
@@ -512,10 +513,17 @@ class AudioCacheProxy {
           .set(HttpHeaders.contentRangeHeader, 'bytes $start-$end/$total');
       req.response.headers.set(HttpHeaders.contentTypeHeader, dl.contentType);
       req.response.contentLength = end - start + 1;
+      responseStarted = true;
       await req.response.addStream(upstreamResp);
       await req.response.close();
       return true;
     } catch (_) {
+      if (responseStarted) {
+        try {
+          await req.response.close();
+        } catch (_) {}
+        return true;
+      }
       return false;
     } finally {
       client.close(force: true);
@@ -618,37 +626,55 @@ class AudioCacheProxy {
 
     try {
       while (!clientDisconnected) {
-        final currentPath = dl.completed ? dl.finalPath : dl.partPath;
+        final wasCompleted = dl.completed;
+        final currentPath = wasCompleted ? dl.finalPath : dl.partPath;
         final file = File(currentPath);
-        final available = dl.completed
-            ? (await file.exists() ? await file.length() : 0)
-            : dl.writtenBytes;
-        final targetEnd = end != null ? min(available, end + 1) : available;
-
-        if (targetEnd > cursor && await file.exists()) {
-          if (raf == null || rafPath != currentPath) {
-            await raf?.close().catchError((_) {});
-            raf = await file.open(mode: FileMode.read);
-            rafPath = currentPath;
-          }
-          await raf.setPosition(cursor);
-          final toRead = targetEnd - cursor;
-          final chunk = await raf.read(min(toRead, 64 * 1024));
-          if (chunk.isNotEmpty) {
-            if (clientDisconnected) break;
-            req.response.add(chunk);
-            cursor += chunk.length;
-            bufferedSinceFlush += chunk.length;
-            if (bufferedSinceFlush >= 256 * 1024) {
-              await req.response.flush();
-              bufferedSinceFlush = 0;
-            }
+        final fileExists = await file.exists();
+        if (!fileExists) {
+          // Download may have just renamed partPath -> finalPath between reading
+          // `dl.completed` and checking `file.exists()`. Retry against `finalPath`
+          // instead of truncating the response early.
+          if (!wasCompleted && dl.completed && dl.error == null) {
             continue;
+          }
+          if (dl.error != null || (wasCompleted && dl.completed)) {
+            break;
+          }
+        } else {
+          final available = wasCompleted ? await file.length() : dl.writtenBytes;
+          final targetEnd = end != null ? min(available, end + 1) : available;
+
+          if (targetEnd > cursor) {
+            if (raf == null || rafPath != currentPath) {
+              await raf?.close().catchError((_) {});
+              raf = await file.open(mode: FileMode.read);
+              rafPath = currentPath;
+            }
+            await raf.setPosition(cursor);
+            final toRead = targetEnd - cursor;
+            final chunk = await raf.read(min(toRead, 64 * 1024));
+            if (chunk.isNotEmpty) {
+              if (clientDisconnected) break;
+              req.response.add(chunk);
+              cursor += chunk.length;
+              bufferedSinceFlush += chunk.length;
+              if (bufferedSinceFlush >= 256 * 1024) {
+                await req.response.flush();
+                bufferedSinceFlush = 0;
+              }
+              continue;
+            }
           }
         }
 
         if (end != null && cursor > end) break;
-        if (dl.completed || dl.error != null) break;
+        if (dl.error != null) break;
+        if (dl.completed) {
+          // If the download completed mid-iteration while we were inspecting `partPath`,
+          // loop once more to drain all remaining bytes from `finalPath`.
+          if (!wasCompleted) continue;
+          break;
+        }
 
         if (bufferedSinceFlush > 0) {
           await req.response.flush();

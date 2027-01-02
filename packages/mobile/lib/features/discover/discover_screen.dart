@@ -332,10 +332,13 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                       onQuickPlay: () async {
                         final preview = _chartPreviews[board.id];
                         final handler = ref.read(mobileServicesProvider).audioHandler;
-                        if (preview != null && preview.isNotEmpty) {
+                        final contextId = 'chart:${board.source}:${board.id}';
+                        final hadPreview = preview != null && preview.isNotEmpty;
+                        if (hadPreview) {
                           await handler.playTracks(
                             preview,
                             startIndex: 0,
+                            queueContextId: contextId,
                             skipKnownUnplayable: true,
                           );
                         }
@@ -344,11 +347,19 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                             .catalog
                             .getTopSongsDetail(source: board.source, boardId: board.id);
                         if (full.isNotEmpty && mounted) {
-                          await handler.playTracks(
-                            full,
-                            startIndex: 0,
-                            skipKnownUnplayable: true,
-                          );
+                          if (hadPreview) {
+                            handler.appendTracksToQueue(
+                              full,
+                              expectedContextId: contextId,
+                            );
+                          } else {
+                            await handler.playTracks(
+                              full,
+                              startIndex: 0,
+                              queueContextId: contextId,
+                              skipKnownUnplayable: true,
+                            );
+                          }
                         }
                       },
                     ),

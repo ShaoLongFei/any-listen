@@ -413,7 +413,7 @@ class RoamRadioCard extends ConsumerWidget {
                     final item = entry.value;
                     final reason = roam.reasonByTrackId[item.track.id];
                     return InkWell(
-                      onTap: () => services.audioHandler.skipToQueueItem(item.queueIndex),
+                      onTap: () => services.audioHandler.playQueueIndex(item.queueIndex),
                       borderRadius: BorderRadius.circular(10),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 4),

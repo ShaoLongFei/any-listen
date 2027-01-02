@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
@@ -8,6 +9,7 @@ import 'package:sqlite3/sqlite3.dart';
 import '../contracts/generated_constants.dart';
 import '../contracts/track_normalizer.dart';
 import '../models/music_models.dart';
+import '../utils/cover_url_utils.dart';
 
 /// Persisted queue item row from `app.sqlite` `queue_items` joined with `tracks`.
 @immutable
@@ -737,10 +739,12 @@ class MobileDatabase {
       for (final e in track.qualities.entries) e.key.wireValue: e.value.toJson(),
     });
     final platformRefJson = jsonEncode(track.platformExtra.toJson());
-    final cleanCover =
-        (track.picUrl != null && track.picUrl!.trim().isNotEmpty)
-            ? track.picUrl!.trim()
-            : null;
+    final rawCover = track.picUrl?.trim();
+    final cleanCover = (rawCover != null &&
+            rawCover.isNotEmpty &&
+            !CoverUrlUtils.isKnownInvalidUrl(rawCover))
+        ? rawCover
+        : null;
 
     _appDb.execute(
       '''
@@ -841,7 +845,7 @@ class MobileDatabase {
 
   void updateTrackCover(String rawTrackKey, String coverUrl) {
     final trimmed = coverUrl.trim();
-    if (trimmed.isEmpty) return;
+    if (trimmed.isEmpty || CoverUrlUtils.isKnownInvalidUrl(trimmed)) return;
     final key = resolveCanonicalTrackKey(rawTrackKey);
     _appDb.execute(
       'UPDATE tracks SET cover_url = ?, updated_at = ? WHERE track_key = ?',
@@ -897,9 +901,10 @@ class MobileDatabase {
     return (rawKey, '128k');
   }
 
-  ({String url, String sourceId})? getCachedMusicUrl(
+  ({String url, String sourceId, int expiresAtMs})? getCachedMusicUrl(
     String cacheKey, {
     int maxAgeMs = 10 * 60 * 1000,
+    int? nowMs,
   }) {
     final (rawTrackId, quality) = _splitUrlCacheKey(cacheKey);
     final trackKey = resolveCanonicalTrackKey(rawTrackId);
@@ -914,10 +919,13 @@ class MobileDatabase {
     );
     if (rows.isEmpty) return null;
     final row = rows.first;
-    final now = DateTime.now().millisecondsSinceEpoch;
+    final now = nowMs ?? DateTime.now().millisecondsSinceEpoch;
     final ts = (row['updated_at'] as num?)?.toInt() ?? 0;
     final expiresAt = (row['expires_at'] as num?)?.toInt();
-    if (now - ts > maxAgeMs || (expiresAt != null && now >= expiresAt)) {
+    final maxAgeExpiresAt = ts + maxAgeMs;
+    final effectiveExpiresAt =
+        expiresAt != null ? math.min(expiresAt, maxAgeExpiresAt) : maxAgeExpiresAt;
+    if (now - ts > maxAgeMs || now >= effectiveExpiresAt) {
       deleteCachedMusicUrl(cacheKey);
       return null;
     }
@@ -926,6 +934,7 @@ class MobileDatabase {
     return (
       url: url,
       sourceId: row['source_id']?.toString() ?? 'url-cache',
+      expiresAtMs: effectiveExpiresAt,
     );
   }
 
@@ -934,10 +943,11 @@ class MobileDatabase {
     String url,
     String sourceId, {
     int ttlMs = 10 * 60 * 1000,
+    int? nowMs,
   }) {
     final (rawTrackId, quality) = _splitUrlCacheKey(cacheKey);
     final trackKey = resolveCanonicalTrackKey(rawTrackId);
-    final now = DateTime.now().millisecondsSinceEpoch;
+    final now = nowMs ?? DateTime.now().millisecondsSinceEpoch;
     _cacheDb.execute(
       '''
       INSERT INTO music_url_cache (track_key, quality, url, source_id, expires_at, updated_at)

@@ -8,6 +8,7 @@ import '../diagnostics/crash_diagnostics.dart';
 import '../models/music_models.dart';
 import '../net/network_probe.dart';
 import '../storage/mobile_database.dart';
+import '../utils/cover_url_utils.dart';
 import 'audio_session_coordinator.dart';
 import 'background_keepalive.dart';
 import 'jamesdsp_player_bridge.dart';
@@ -68,7 +69,7 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
     );
     _sessionCoordinator = AudioSessionCoordinator(
       isPlaying: () => _engine?.isPlaying ?? false,
-      onPause: pause,
+      onPause: () => _pauseInternal(clearInterruptionResume: false),
       onPlay: play,
       onSetVolume: (vol) {
         _sessionVolumeFactor = vol.clamp(0.0, 1.0);
@@ -123,11 +124,20 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
   String? _pendingNetworkRecoveryTrackId;
   Duration _pendingNetworkRecoveryPosition = Duration.zero;
   NetworkQualityTier? _lastNetworkTier;
+  int _osQueueWindowStart = 0;
+  int _osQueueWindowLength = 0;
   bool _disposed = false;
 
   PlayerSnapshot get snapshot => _snapshot;
   Stream<PlayerSnapshot> get snapshotStream => _stateController.stream;
   bool get hasActivePauseKeepAliveTimer => _keepAliveController.isActive;
+
+  @visibleForTesting
+  int get osQueueWindowStartForTest => _osQueueWindowStart;
+  @visibleForTesting
+  int get osQueueWindowLengthForTest => _osQueueWindowLength;
+  @visibleForTesting
+  AudioSessionCoordinator get sessionCoordinatorForTest => _sessionCoordinator;
 
   @visibleForTesting
   void armPauseKeepAliveTimerForTest() => _keepAliveController.arm();
@@ -185,9 +195,10 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
         } catch (_) {}
       }
     }
-    final url = track.picUrl;
-    if (url != null && url.startsWith('http')) {
-      return Uri.tryParse(url);
+    final normalized = CoverUrlUtils.normalizeUrl(track.picUrl) ??
+        resolver.peekHydratedCoverUrl(track.trackKey);
+    if (normalized != null) {
+      return Uri.tryParse(normalized);
     }
     return null;
   }
@@ -205,9 +216,18 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
     );
   }
 
+  int? _osQueueIndexFor(int fullIndex) {
+    if (fullIndex < 0 || _osQueueWindowLength <= 0) return null;
+    final relative = fullIndex - _osQueueWindowStart;
+    if (relative < 0 || relative >= _osQueueWindowLength) return null;
+    return relative;
+  }
+
   void _syncOsQueue() {
     final q = _queueController.queue;
     if (q.isEmpty) {
+      _osQueueWindowStart = 0;
+      _osQueueWindowLength = 0;
       queue.add(const <MediaItem>[]);
       return;
     }
@@ -218,6 +238,8 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
     if (end - start < osQueueWindowSize && start > 0) {
       start = (end - osQueueWindowSize).clamp(0, q.length);
     }
+    _osQueueWindowStart = start;
+    _osQueueWindowLength = end - start;
     queue.add([
       for (var i = start; i < end; i++) _buildMediaItem(q[i]),
     ]);
@@ -530,19 +552,20 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
 
     final eng = _engine;
     final activeSpeed = eng is JustAudioEngineAdapter ? eng.player.speed : soundEffects.state.speed;
+    final osQueueIdx = _osQueueIndexFor(failedIdx);
     if (_stateProjector.shouldBroadcastPlaybackState(
       event,
       effectivePlaying: effectivePlaying,
       isJamesDsp: eng is JamesDspEngineAdapter,
       hasError: hasError,
       speed: activeSpeed,
-      queueIndex: failedIdx,
+      queueIndex: osQueueIdx,
     )) {
       playbackState.add(_stateProjector.buildPlaybackState(
         current: playbackState.value, event: event, effectivePlaying: effectivePlaying,
         isSwitchingTrack: _fsm.state.isSwitchingTrack,
         speed: activeSpeed,
-        queueIndex: failedIdx,
+        queueIndex: osQueueIdx,
       ));
     }
 
@@ -624,7 +647,24 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
     _resetPredictivePrefetch();
     final res = _queueController.removeAt(index);
     if (!res.changed) return;
-    if (res.becameEmpty) unawaited(stop());
+    if (res.becameEmpty) {
+      unawaited(stop());
+      _emit(_snapshot.copyWith(
+        queue: const [],
+        currentIndex: -1,
+        clearQueueContext: true,
+        isPlaying: false,
+        position: Duration.zero,
+        bufferedPosition: Duration.zero,
+        duration: Duration.zero,
+        clearLyric: true,
+        isLyricLoading: false,
+        resolveStatus: const PlaybackResolveStatus(),
+      ));
+      _syncOsQueue();
+      mediaItem.add(null);
+      return;
+    }
     _syncQueueToSnapshot();
     if (res.shouldReloadCurrent) unawaited(_trackLoader.loadAndPlayIndex(res.currentIndex));
   }
@@ -640,10 +680,19 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
     unawaited(stop());
     _queueController.clear();
     _emit(_snapshot.copyWith(
-      queue: const [], currentIndex: -1, clearQueueContext: true,
-      position: Duration.zero, duration: Duration.zero,
-      clearLyric: true, resolveStatus: const PlaybackResolveStatus(),
+      queue: const [],
+      currentIndex: -1,
+      clearQueueContext: true,
+      isPlaying: false,
+      position: Duration.zero,
+      bufferedPosition: Duration.zero,
+      duration: Duration.zero,
+      clearLyric: true,
+      isLyricLoading: false,
+      resolveStatus: const PlaybackResolveStatus(),
     ));
+    _syncOsQueue();
+    mediaItem.add(null);
   }
 
   void cycleLoopMode() {
@@ -703,9 +752,13 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
   }
 
   @override
-  Future<void> pause() async {
+  Future<void> pause() => _pauseInternal(clearInterruptionResume: true);
+
+  Future<void> _pauseInternal({required bool clearInterruptionResume}) async {
     _clearPendingNetworkRecovery();
-    _sessionCoordinator.clearPendingInterruptionResume();
+    if (clearInterruptionResume) {
+      _sessionCoordinator.clearPendingInterruptionResume();
+    }
     _keepAliveController.arm();
     await _engineReady.future;
     final eng = _engine;
@@ -753,13 +806,21 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
     }
   }
 
-  @override
-  Future<void> skipToQueueItem(int index) async {
+  /// Plays the track at the full-queue index [index] (for in-app UI callers).
+  Future<void> playQueueIndex(int index) async {
     _resetPredictivePrefetch();
     if (index >= 0 && index < _queueController.queue.length) {
       await _trackLoader.loadAndPlayIndex(index);
       unawaited(_applyNormalizedPlaybackVolume());
     }
+  }
+
+  /// OS MediaSession callback receiving an index relative to the sliding
+  /// [osQueueWindowSize]-item window published by [_syncOsQueue].
+  @override
+  Future<void> skipToQueueItem(int index) async {
+    if (index < 0 || index >= _osQueueWindowLength) return;
+    await playQueueIndex(_osQueueWindowStart + index);
   }
 
   @override
@@ -771,8 +832,13 @@ class AnyListenAudioHandler extends BaseAudioHandler with QueueHandler, SeekHand
     _trackLoader.cancelActive('stopped');
     _fsm.markStopped();
     _stateProjector.reset();
+    _emit(_snapshot.copyWith(isPlaying: false));
     try { await _engine?.stop(); } catch (_) {}
     await _sessionCoordinator.deactivate();
+    playbackState.add(playbackState.value.copyWith(
+      playing: false,
+      processingState: AudioProcessingState.idle,
+    ));
     try { await super.stop(); } catch (_) {}
     await _keepAlive.releaseForegroundService();
   }

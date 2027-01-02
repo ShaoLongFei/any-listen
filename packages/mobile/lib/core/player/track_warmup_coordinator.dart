@@ -9,6 +9,7 @@ import '../net/network_probe.dart';
 import '../sources/lx_source_sandbox.dart';
 import '../sources/source_racer.dart';
 import '../sources/source_scorer.dart';
+import '../utils/cover_url_utils.dart';
 import 'play_url_cache.dart';
 import 'prefetch_scheduler.dart';
 import 'track_resolver.dart' show ResolvedPlayableMedia;
@@ -460,7 +461,7 @@ class TrackWarmupCoordinator {
   }) async {
     final tasks = <Future<void>>[
       resolveLyric(track).then((_) {}).catchError((_) {}),
-      if (track.picUrl == null || !track.picUrl!.startsWith('http'))
+      if (CoverUrlUtils.normalizeUrl(track.picUrl) == null)
         resolveCoverUrl(track).then((_) {}).catchError((_) {}),
       if (includeComments && commentAggregator != null)
         commentAggregator!

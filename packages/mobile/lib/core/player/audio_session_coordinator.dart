@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:audio_session/audio_session.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 
 /// Configures OS `AudioSession` focus, ducking, transient pause/resume, and
 /// becoming-noisy (headphone unplug) handling for the mobile audio handler.
@@ -43,42 +44,59 @@ class AudioSessionCoordinator {
       if (session == null || _disposed) return;
 
       _subs.add(
-        session.interruptionEventStream.listen((event) {
-          if (_disposed) return;
-          if (event.begin) {
-            if (event.type == AudioInterruptionType.duck) {
-              _onSetVolume(0.35);
-            } else {
-              _resumeAfterTransientInterruption = _isPlaying();
-              _invoke(_onPause);
-            }
-            return;
-          }
-          switch (event.type) {
-            case AudioInterruptionType.duck:
-              _onSetVolume(1.0);
-              break;
-            case AudioInterruptionType.pause:
-              if (_resumeAfterTransientInterruption) {
-                _resumeAfterTransientInterruption = false;
-                _invoke(_onPlay);
-              }
-              break;
-            case AudioInterruptionType.unknown:
-              _resumeAfterTransientInterruption = false;
-              break;
-          }
-        }),
+        session.interruptionEventStream.listen(_handleInterruptionEvent),
       );
       _subs.add(
-        session.becomingNoisyEventStream.listen((_) {
-          if (!_disposed) _invoke(_onPause);
-        }),
+        session.becomingNoisyEventStream.listen((_) => _handleBecomingNoisy()),
       );
     } catch (_) {
       // Safe fallback in unit tests without platform audio session plugin.
     }
   }
+
+  void _handleInterruptionEvent(AudioInterruptionEvent event) {
+    if (_disposed) return;
+    if (event.begin) {
+      if (event.type == AudioInterruptionType.duck) {
+        _onSetVolume(0.35);
+      } else {
+        _resumeAfterTransientInterruption = _isPlaying();
+        _invoke(_onPause);
+      }
+      return;
+    }
+    switch (event.type) {
+      case AudioInterruptionType.duck:
+        _onSetVolume(1.0);
+        break;
+      case AudioInterruptionType.pause:
+        if (_resumeAfterTransientInterruption) {
+          _resumeAfterTransientInterruption = false;
+          _invoke(_onPlay);
+        }
+        break;
+      case AudioInterruptionType.unknown:
+        _resumeAfterTransientInterruption = false;
+        break;
+    }
+  }
+
+  void _handleBecomingNoisy() {
+    if (_disposed) return;
+    _resumeAfterTransientInterruption = false;
+    _invoke(_onPause);
+  }
+
+  @visibleForTesting
+  bool get hasPendingInterruptionResumeForTest =>
+      _resumeAfterTransientInterruption;
+
+  @visibleForTesting
+  void handleInterruptionEventForTest(AudioInterruptionEvent event) =>
+      _handleInterruptionEvent(event);
+
+  @visibleForTesting
+  void handleBecomingNoisyForTest() => _handleBecomingNoisy();
 
   /// Requests OS audio focus and activates `ACTION_AUDIO_BECOMING_NOISY` on Android.
   /// Returns `true` when focus is granted or when running without a platform plugin.

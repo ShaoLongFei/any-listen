@@ -55,6 +55,7 @@ class _CoverArtImageState extends State<CoverArtImage> {
 
   late List<String> _candidates;
   late String _signature;
+  File? _resolvedLocalFile;
   int _candidateIndex = 0;
   int _retryRound = 0;
   bool _waitingRetry = false;
@@ -65,12 +66,16 @@ class _CoverArtImageState extends State<CoverArtImage> {
   @override
   void initState() {
     super.initState();
+    _resolvedLocalFile = CoverArtImage._existingLocalFile(widget.localFilePath);
     _rebuildCandidates();
   }
 
   @override
   void didUpdateWidget(covariant CoverArtImage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.localFilePath != widget.localFilePath) {
+      _resolvedLocalFile = CoverArtImage._existingLocalFile(widget.localFilePath);
+    }
     final nextCandidates = CoverUrlUtils.collectCandidateUrls(
       widget.url,
       widget.fallbackUrls,
@@ -207,12 +212,14 @@ class _CoverArtImageState extends State<CoverArtImage> {
             },
           );
 
-    final localFile = CoverArtImage._existingLocalFile(widget.localFilePath);
+    final localFile = _resolvedLocalFile;
     final Widget content = localFile != null
         ? Image.file(
             localFile,
             width: widget.width,
             height: widget.height,
+            cacheWidth: cacheW,
+            cacheHeight: cacheH,
             fit: BoxFit.cover,
             errorBuilder: (_, _, _) => networkOrPlaceholder,
           )

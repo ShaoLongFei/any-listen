@@ -65,7 +65,7 @@ class TrackTile extends ConsumerWidget {
                       ),
                     ),
                   ),
-                _TrackCoverArt(
+                TrackCoverArt(
                   track: track,
                   localFilePath: localCover,
                   width: 48,
@@ -167,7 +167,7 @@ class TrackTile extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               ListTile(
-                leading: _TrackCoverArt(
+                leading: TrackCoverArt(
                   track: track,
                   localFilePath: localCover,
                   width: 44,
@@ -232,14 +232,16 @@ class TrackTile extends ConsumerWidget {
 /// Renders a track's cover art and lazily hydrates missing/invalid cover URLs
 /// via [TrackResolver.hydrateTrackCover] without affecting rows that already
 /// carry a valid cover or offline cover file.
-class _TrackCoverArt extends ConsumerStatefulWidget {
-  const _TrackCoverArt({
+class TrackCoverArt extends ConsumerStatefulWidget {
+  const TrackCoverArt({
+    super.key,
     required this.track,
-    required this.localFilePath,
+    this.localFilePath,
     required this.width,
     required this.height,
     required this.borderRadius,
     required this.iconSize,
+    this.thumbnailSize = 400,
   });
 
   final MusicTrack track;
@@ -248,12 +250,13 @@ class _TrackCoverArt extends ConsumerStatefulWidget {
   final double height;
   final double borderRadius;
   final double iconSize;
+  final int thumbnailSize;
 
   @override
-  ConsumerState<_TrackCoverArt> createState() => _TrackCoverArtState();
+  ConsumerState<TrackCoverArt> createState() => _TrackCoverArtState();
 }
 
-class _TrackCoverArtState extends ConsumerState<_TrackCoverArt> {
+class _TrackCoverArtState extends ConsumerState<TrackCoverArt> {
   String? _hydratedUrl;
 
   @override
@@ -263,7 +266,7 @@ class _TrackCoverArtState extends ConsumerState<_TrackCoverArt> {
   }
 
   @override
-  void didUpdateWidget(covariant _TrackCoverArt oldWidget) {
+  void didUpdateWidget(covariant TrackCoverArt oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.track.trackKey != widget.track.trackKey ||
         oldWidget.track.picUrl != widget.track.picUrl ||
@@ -311,6 +314,7 @@ class _TrackCoverArtState extends ConsumerState<_TrackCoverArt> {
       height: widget.height,
       borderRadius: widget.borderRadius,
       iconSize: widget.iconSize,
+      thumbnailSize: widget.thumbnailSize,
     );
   }
 }

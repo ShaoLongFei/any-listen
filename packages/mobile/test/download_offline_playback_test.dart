@@ -395,8 +395,11 @@ void main() {
     final imageFinder = find.byType(Image);
     expect(imageFinder, findsOneWidget);
     final imageWidget = tester.widget<Image>(imageFinder);
-    expect(imageWidget.image, isA<FileImage>());
-    expect((imageWidget.image as FileImage).file.path, coverFile.path);
+    final provider = imageWidget.image is ResizeImage
+        ? (imageWidget.image as ResizeImage).imageProvider
+        : imageWidget.image;
+    expect(provider, isA<FileImage>());
+    expect((provider as FileImage).file.path, coverFile.path);
 
     // Missing localFilePath falls back cleanly instead of rendering FileImage
     await tester.pumpWidget(

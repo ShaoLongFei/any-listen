@@ -5,7 +5,7 @@ import '../../app/app_providers.dart';
 import '../../core/models/music_models.dart';
 import '../../theme/app_skin.dart';
 import '../downloads/download_quality_sheet.dart';
-import '../widgets/cover_art_image.dart';
+import '../widgets/track_tile.dart';
 import 'play_detail_sheet.dart';
 import 'queue_drawer.dart';
 
@@ -52,8 +52,8 @@ class MiniPlayerBar extends ConsumerWidget {
                   padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
                   child: Row(
                     children: [
-                      CoverArtImage(
-                        url: track.picUrl,
+                      TrackCoverArt(
+                        track: track,
                         localFilePath:
                             localDownloadCoverPathForSummary(services, downloaded),
                         width: 44,

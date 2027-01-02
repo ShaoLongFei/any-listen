@@ -53,7 +53,7 @@ class PlaybackStateProjector {
         effectivePlaying != _lastPlaying ||
         event.errorMessage != _lastError ||
         (speed - _lastSpeed).abs() > 0.001 ||
-        (queueIndex != null && queueIndex != _lastQueueIndex);
+        queueIndex != _lastQueueIndex;
     if (stateChanged) return true;
 
     final prevBuf = _lastBuffered;
@@ -80,7 +80,7 @@ class PlaybackStateProjector {
     required bool effectivePlaying,
     required bool isSwitchingTrack,
     required double speed,
-    required int queueIndex,
+    required int? queueIndex,
     DateTime? now,
   }) {
     _lastState = event.processingState;
@@ -111,7 +111,7 @@ class PlaybackStateProjector {
       updatePosition: event.position,
       bufferedPosition: event.bufferedPosition,
       speed: speed,
-      queueIndex: queueIndex >= 0 ? queueIndex : null,
+      queueIndex: (queueIndex != null && queueIndex >= 0) ? queueIndex : null,
     );
   }
 }

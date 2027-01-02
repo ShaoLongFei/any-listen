@@ -3,7 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/app_providers.dart';
 import '../../theme/journal_theme.dart';
-import '../widgets/cover_art_image.dart';
+import '../downloads/download_quality_sheet.dart';
+import '../widgets/track_tile.dart';
 
 class QueueDrawer extends ConsumerWidget {
   const QueueDrawer({super.key});
@@ -22,7 +23,8 @@ class QueueDrawer extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final snap = ref.watch(playerStateProvider).asData?.value;
-    final handler = ref.read(mobileServicesProvider).audioHandler;
+    final services = ref.read(mobileServicesProvider);
+    final handler = services.audioHandler;
     final queue = snap?.queue ?? const [];
     final currentIndex = snap?.currentIndex ?? -1;
     final cs = Theme.of(context).colorScheme;
@@ -71,6 +73,13 @@ class QueueDrawer extends ConsumerWidget {
                         itemBuilder: (context, idx) {
                           final track = queue[idx];
                           final isCurrent = idx == currentIndex;
+                          final downloaded = ref.watch(
+                            downloadedTrackSummaryProvider(track.trackKey),
+                          );
+                          final localCover = localDownloadCoverPathForSummary(
+                            services,
+                            downloaded,
+                          );
                           return Padding(
                             key: ValueKey('queue_${track.id}_$idx'),
                             padding: const EdgeInsets.symmetric(vertical: 2),
@@ -89,8 +98,9 @@ class QueueDrawer extends ConsumerWidget {
                                   child: Stack(
                                     fit: StackFit.expand,
                                     children: [
-                                      CoverArtImage(
-                                        url: track.picUrl,
+                                      TrackCoverArt(
+                                        track: track,
+                                        localFilePath: localCover,
                                         width: 44,
                                         height: 44,
                                         borderRadius: 11,
@@ -156,7 +166,7 @@ class QueueDrawer extends ConsumerWidget {
                                     ),
                                   ],
                                 ),
-                                onTap: () => handler.skipToQueueItem(idx),
+                                onTap: () => handler.playQueueIndex(idx),
                               ),
                             ),
                           );

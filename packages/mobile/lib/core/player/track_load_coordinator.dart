@@ -7,6 +7,7 @@ import '../diagnostics/crash_diagnostics.dart';
 import '../errors/friendly_error.dart';
 import '../models/music_models.dart';
 import '../storage/mobile_database.dart';
+import '../utils/cover_url_utils.dart';
 import 'pause_keep_alive_controller.dart';
 import 'playback_engine_adapter.dart';
 import 'playback_fsm.dart';
@@ -104,6 +105,7 @@ class TrackLoadCoordinator {
 
     final gen = _fsm.beginTrackSwitch(resetErrors: !isAutoSkip);
     _queueController.setCurrentIndex(index);
+    _syncQueue();
     var scheduledAutoSkip = false;
     var sourceStarted = false;
     final track = queue[index];
@@ -132,6 +134,8 @@ class TrackLoadCoordinator {
         quality: _resolver.preferredQuality,
       ),
     ));
+    final fallbackArtUrl = CoverUrlUtils.normalizeUrl(track.picUrl) ??
+        _resolver.peekHydratedCoverUrl(track.trackKey);
     _setMediaItem(MediaItem(
       id: track.id,
       title: track.name,
@@ -141,9 +145,7 @@ class TrackLoadCoordinator {
           ? Duration(milliseconds: track.durationMs!)
           : null,
       artUri: _resolveMediaArtUri?.call(track) ??
-          (track.picUrl != null && track.picUrl!.startsWith('http')
-              ? Uri.tryParse(track.picUrl!)
-              : null),
+          (fallbackArtUrl != null ? Uri.tryParse(fallbackArtUrl) : null),
     ));
     unawaited(loadMetadataAsync(track, index));
     final upcoming = _queueController.peekUpcomingTracks(TrackResolver.queuePrefetchLookahead);
@@ -261,8 +263,9 @@ class TrackLoadCoordinator {
         isLyricLoading: false,
       ));
     }
-    if (track.picUrl == null || !track.picUrl!.startsWith('http')) {
-      final pic = await _resolver.resolveCoverUrl(track);
+    if (CoverUrlUtils.normalizeUrl(track.picUrl) == null) {
+      final pic = _resolver.peekHydratedCoverUrl(track.trackKey) ??
+          await _resolver.resolveCoverUrl(track);
       if (pic != null && matches()) {
         _db.updateTrackCover(track.trackKey, pic);
         final updated = _queueController.queue[expectedIndex].copyWith(picUrl: pic);
