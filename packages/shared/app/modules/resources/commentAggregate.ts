@@ -173,26 +173,42 @@ export const fetchAggregatedHotComments = async (
     uniquePlatforms.push(s)
   }
 
+  type PlatformAttemptResult =
+    | { skipped: true }
+    | { skipped: false; batch: PlatformCommentBatch | null }
+
   const settled = await Promise.allSettled(
-    uniquePlatforms.map(async (platform): Promise<PlatformCommentBatch | null> => {
-      const task = async (): Promise<PlatformCommentBatch | null> => {
+    uniquePlatforms.map(async (platform): Promise<PlatformAttemptResult> => {
+      const task = async (): Promise<PlatformAttemptResult> => {
         const target =
           platform.id === musicInfo.meta.source
             ? musicInfo
             : await deps.findOnPlatform(platform, musicInfo)
-        if (!target) return null
+        if (!target) return { skipped: true }
         const list = await deps.fetchPlatformHotComments(platform, target, perPlatformLimit)
-        if (!list?.length) return null
-        return { source: platform.id, list }
+        if (!list?.length) return { skipped: false, batch: null }
+        return { skipped: false, batch: { source: platform.id, list } }
       }
       return withTimeout(task(), timeoutMs)
     })
   )
 
   const batches: PlatformCommentBatch[] = []
+  let succeededFetches = 0
+  let rejectedCount = 0
+  let firstError: unknown
+
   for (const outcome of settled) {
-    if (outcome.status === 'fulfilled' && outcome.value) {
-      batches.push(outcome.value)
+    if (outcome.status === 'fulfilled') {
+      if (!outcome.value.skipped) {
+        succeededFetches++
+        if (outcome.value.batch) {
+          batches.push(outcome.value.batch)
+        }
+      }
+    } else {
+      rejectedCount++
+      if (firstError === undefined) firstError = outcome.reason
     }
   }
 
@@ -201,6 +217,10 @@ export const fetchAggregatedHotComments = async (
     maxTotal,
     primarySource: musicInfo.meta.source,
   })
+
+  if (merged.length === 0 && rejectedCount > 0 && succeededFetches === 0) {
+    throw new Error('Failed to fetch hot comments from all comment platforms', { cause: firstError })
+  }
 
   return {
     list: merged,

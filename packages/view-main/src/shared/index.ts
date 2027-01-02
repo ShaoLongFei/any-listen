@@ -1,6 +1,6 @@
-import { dateFormat } from '@koda/common/utils'
-
 import { i18n } from '@/plugins/i18n'
+
+import { formatRelativeDate } from './dateFormat2'
 
 // export * from '@common/utils/renderer'
 // export * from '@common/utils/nodejs'
@@ -20,16 +20,8 @@ export const formatPlayCount = (num: number): string => {
 /**
  * 时间格式化
  */
-export const dateFormat2 = (time: number): string => {
-  let differ = Math.trunc((Date.now() - time) / 1000)
-  if (differ < 60) {
-    return i18n.t('date_format_second', { num: differ })
-  } else if (differ < 3600) {
-    return i18n.t('date_format_minute', { num: Math.trunc(differ / 60) })
-  } else if (differ < 86400) {
-    return i18n.t('date_format_hour', { num: Math.trunc(differ / 3600) })
-  }
-  return dateFormat(time)
+export const dateFormat2 = (time: number, now = Date.now()): string => {
+  return formatRelativeDate(time, (key, values) => i18n.t(key, values), now)
 }
 
 export const parseInterval = (intvStr: string | null) => {

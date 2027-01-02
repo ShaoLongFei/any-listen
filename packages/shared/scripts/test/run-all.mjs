@@ -54,9 +54,12 @@ export const tsxTests = [
   'packages/view-main/src/components/CommandPalette/commandPalette.test.ts',
   'packages/view-main/src/components/base/imageRetry.test.ts',
   'packages/view-main/src/components/common/LyricCard/renderPostcard.test.ts',
+  'packages/view-main/src/components/common/MusicComment/commentModalCore.test.ts',
   'packages/view-main/src/components/layout/PlayDetail/RightLyric/components/lyricOffset.test.ts',
+  'packages/view-main/src/components/layout/PlayDetail/shared/hotCommentsCore.test.ts',
   'packages/view-main/src/modules/player/audio/loudnessNormalizer.test.ts',
   'packages/view-main/src/modules/player/audio/predictivePrefetch.test.ts',
+  'packages/view-main/src/modules/resource/musicComment/sourcesCore.test.ts',
   'packages/view-main/src/modules/theme/skinStorage.test.ts',
   'packages/view-main/src/modules/player/store/playlistLoader.test.ts',
   'packages/view-main/src/modules/player/store/queueNavigation.test.mjs',
@@ -68,6 +71,7 @@ export const tsxTests = [
   'packages/view-lyric/src/modules/lyric/snapshotSync.test.ts',
   'packages/view-main/src/modules/resource/search/history.test.mjs',
   'packages/view-main/src/shared/cache/clientResourceCache.test.ts',
+  'packages/view-main/src/shared/dateFormat2.test.ts',
   'packages/view-main/src/shared/storage/browserStorage.test.ts',
 ]
 

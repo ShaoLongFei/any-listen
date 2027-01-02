@@ -7,23 +7,28 @@ export const showMusicCommentModal = async (
   onrefresh?: () => Koda.Music.MusicInfo | null
 ) => {
   const App = (await import('./App.svelte')).default
+  let cleanedUp = false
+  let unsub: (() => void) | null = null
+  const cleanup = () => {
+    if (cleanedUp) return
+    cleanedUp = true
+    unsub?.()
+    unsub = null
+    void unmount(app, { outro: true })
+  }
   const app = mount(App, {
     target: document.getElementById('root')!,
     props: {
       onafterleave() {
-        void unmount(app, { outro: true })
+        cleanup()
       },
     },
   })
-  const unsub = onDesconnected(() => {
-    void unmount(app, { outro: true })
-    unsub()
+  unsub = onDesconnected(() => {
+    cleanup()
   })
-  void tick()
-    .then(() => {
-      app.show(musicInfo, onrefresh ?? (() => null))
-    })
-    .finally(() => {
-      unsub()
-    })
+  void tick().then(() => {
+    if (cleanedUp) return
+    app.show(musicInfo, onrefresh ?? (() => null))
+  })
 }

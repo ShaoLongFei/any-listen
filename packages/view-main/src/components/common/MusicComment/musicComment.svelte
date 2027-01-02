@@ -26,10 +26,15 @@
           return
         }
       }
-      main?.refresh()
+      await main?.refresh().catch((error) => {
+        console.error('Failed to refresh comments:', error)
+      })
     }}
     onsourcechange={(source) => {
-      main?.setInfo(currentMusicInfo!, source)
+      if (!currentMusicInfo) return
+      void main?.setInfo(currentMusicInfo, source).catch((error) => {
+        console.error('Failed to load comments for source:', error)
+      })
     }}
   />
 

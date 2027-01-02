@@ -135,3 +135,64 @@ test('fetchAggregatedHotComments queries native platform directly, matches other
   assert.equal(result.limit, 50)
   assert.equal(result.page, 1)
 })
+
+test('fetchAggregatedHotComments throws when all platforms fail or timeout so empty lists are not cached as valid', async () => {
+  const track = makeTrack('wy', 'wy_99')
+
+  await assert.rejects(
+    () =>
+      fetchAggregatedHotComments(track, {
+        sources: [
+          { extensionId: 'online-metadata', id: 'wy' },
+          { extensionId: 'online-metadata', id: 'tx' },
+        ],
+        findOnPlatform: async () => {
+          throw new Error('offline')
+        },
+        fetchPlatformHotComments: async () => {
+          throw new Error('offline')
+        },
+      }),
+    /Failed to fetch hot comments/
+  )
+})
+
+test('fetchAggregatedHotComments throws when native platform rejects and cross-platform findOnPlatform swallows errors as null', async () => {
+  const track = makeTrack('wy', 'wy_100')
+
+  await assert.rejects(
+    () =>
+      fetchAggregatedHotComments(track, {
+        sources: [
+          { extensionId: 'online-metadata', id: 'wy' },
+          { extensionId: 'online-metadata', id: 'tx' },
+          { extensionId: 'online-metadata', id: 'kg' },
+        ],
+        findOnPlatform: async () => null,
+        fetchPlatformHotComments: async () => {
+          throw new Error('network down')
+        },
+      }),
+    /Failed to fetch hot comments/
+  )
+})
+
+test('fetchAggregatedHotComments resolves to empty list when platforms genuinely succeed with zero comments', async () => {
+  const track = makeTrack('wy', 'wy_101')
+
+  const result = await fetchAggregatedHotComments(track, {
+    sources: [
+      { extensionId: 'online-metadata', id: 'wy' },
+      { extensionId: 'online-metadata', id: 'tx' },
+    ],
+    findOnPlatform: async (platform) => makeTrack(platform.id, `${platform.id}_101`),
+    fetchPlatformHotComments: async () => [],
+  })
+
+  assert.deepEqual(result, {
+    list: [],
+    total: 0,
+    limit: 50,
+    page: 1,
+  })
+})
