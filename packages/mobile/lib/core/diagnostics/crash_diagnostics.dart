@@ -86,8 +86,8 @@ class CrashBuildInfo {
   }
 
   static CrashBuildInfo fromEnvironment() {
-    const versionName = String.fromEnvironment('APP_VERSION', defaultValue: '2.0.0');
-    const buildCodeStr = String.fromEnvironment('APP_BUILD_CODE', defaultValue: '200');
+    const versionName = String.fromEnvironment('APP_VERSION', defaultValue: '2.0.1');
+    const buildCodeStr = String.fromEnvironment('APP_BUILD_CODE', defaultValue: '201');
     const gitCommit = String.fromEnvironment('GIT_COMMIT', defaultValue: 'unknown');
     const buildTime = String.fromEnvironment('BUILD_TIME', defaultValue: '');
     final buildType = kReleaseMode
