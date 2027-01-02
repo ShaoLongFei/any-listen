@@ -113,6 +113,13 @@ test('Drift #1: getMusicUrl preserves traceId on cache miss and getMusicPic writ
   assert.equal(picInfo.isFromCache, false)
   assert.equal(song.meta.picUrl, 'https://example.com/cover.jpg')
   assert.deepEqual(recordedCovers, ['https://example.com/cover.jpg'])
+
+  // Pre-existing unverified meta.picUrl must NOT poison trackCacheStore.recordCover
+  const songWithUnverifiedPic = createMusicInfo('track-unverified', 'https://example.com/unverified.jpg')
+  const unverifiedInfo = await music.getMusicPic({ musicInfo: songWithUnverifiedPic })
+  assert.equal(unverifiedInfo.isFromCache, true)
+  assert.equal(unverifiedInfo.url, 'https://example.com/unverified.jpg')
+  assert.deepEqual(recordedCovers, ['https://example.com/cover.jpg'])
 })
 
 test('music module getCachedLyricInfo, saveLyricInfo, and getLyricInfo handle cache and remote fallback', async () => {
@@ -161,16 +168,31 @@ test('music module getCachedLyricInfo, saveLyricInfo, and getLyricInfo handle ca
   assert.equal(hit.isFromCache, true)
   assert.equal(hit.info.lyric, '[00:01.00]Hello')
 
-  // Plain unsynced lyrics must not be persisted into cached_lyrics
-  const unsyncedSong = createMusicInfo('lyric-unsynced')
-  await music.saveLyricInfo(unsyncedSong, {
-    name: 'Unsynced',
-    singer: 'Artist',
-    interval: '03:00',
-    lyric: 'Pure plain text [1: Remix 2024] without timestamps',
+  // Plain unsynced lyrics must not be persisted into cached_lyrics or recorded as hasLyric=true
+  const recordedLyrics: string[] = []
+  const unsyncedMusic = createMusicModule(harness.adapter, {
+    getMusicLyricResource: async () => ({
+      name: 'Unsynced',
+      singer: 'Artist',
+      interval: '03:00',
+      lyric: 'Pure plain text [1: Remix 2024] without timestamps',
+    }),
+    trackCacheStore: {
+      recordPlayUrl: () => {},
+      recordCover: () => {},
+      getCoverUrl: () => null,
+      recordLyric: (m: Koda.Music.MusicInfo) => {
+        recordedLyrics.push(m.id)
+      },
+    },
   })
+  const unsyncedSong = createMusicInfo('lyric-unsynced')
+  const unsyncedRes = await unsyncedMusic.getLyricInfo({ musicInfo: unsyncedSong })
+  assert.equal(unsyncedRes.isFromCache, false)
+  assert.equal(unsyncedRes.info.lyric, 'Pure plain text [1: Remix 2024] without timestamps')
   assert.equal(lyricDb.has('lyric-unsynced'), false)
-  assert.equal(await music.getCachedLyricInfo(unsyncedSong), null)
+  assert.deepEqual(recordedLyrics, [])
+  assert.equal(await unsyncedMusic.getCachedLyricInfo(unsyncedSong), null)
 })
 
 test('Drift #3: player module skips setPlayTime when player.isSavePlayTime is false and isolates prevCollectStatus by accountId', async (t) => {

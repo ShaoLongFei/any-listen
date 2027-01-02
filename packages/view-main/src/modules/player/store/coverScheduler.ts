@@ -62,7 +62,7 @@ export class CoverFetchScheduler {
   }
 
   get pendingCount(): number {
-    return this.pendingBatch.size + this.queuedOrder.length
+    return this.pendingBatch.size + this.queuedRequests.size
   }
 
   request(request: CoverFetchRequest, onUrl: (url: string) => void): () => void {
@@ -247,7 +247,14 @@ export class CoverFetchScheduler {
       if (sub.lastUrl === url) continue
       sub.failed = false
       sub.lastUrl = url
+      // Auto-unsubscribe once delivered so list row closures never leak in subscribersByTrack.
+      bucket.delete(sub)
       sub.onUrl(url)
+    }
+    if (bucket.size === 0) {
+      this.subscribersByTrack.delete(trackId)
+      this.pendingBatch.delete(trackId)
+      this.queuedRequests.delete(trackId)
     }
   }
 }

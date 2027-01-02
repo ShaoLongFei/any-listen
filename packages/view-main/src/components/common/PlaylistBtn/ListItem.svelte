@@ -47,24 +47,48 @@
 
   let cancelLoadPic: (() => void) | undefined = undefined
   let retryedLoadPic = false
-  const loadPic = () => {
+  let unmounted = false
+  let loadSeq = 0
+  const cancelCurrentPic = () => {
     cancelLoadPic?.()
-    cancelLoadPic = getMusicPicDelay(
+    cancelLoadPic = undefined
+  }
+  const loadPic = () => {
+    cancelCurrentPic()
+    const seq = ++loadSeq
+    let delivered = false
+    let cancel: (() => void) | undefined
+    cancel = getMusicPicDelay(
       { musicInfo: info.musicInfo, listId: info.listId, source: info.source, isRefresh: retryedLoadPic },
       (url) => {
-        cancelLoadPic = undefined
+        delivered = true
+        if (unmounted || seq !== loadSeq) return
+        cancel?.()
+        if (cancelLoadPic === cancel) {
+          cancelLoadPic = undefined
+        }
         void tick().then(() => {
+          if (unmounted || seq !== loadSeq) return
           picUrl = url
         })
       }
     )
+    if (delivered || unmounted || seq !== loadSeq) {
+      cancel()
+      if (cancelLoadPic === cancel) cancelLoadPic = undefined
+    } else {
+      cancelLoadPic = cancel
+    }
   }
 
   onMount(() => {
+    unmounted = false
     retryedLoadPic = false
     loadPic()
     return () => {
-      cancelLoadPic?.()
+      unmounted = true
+      loadSeq += 1
+      cancelCurrentPic()
     }
   })
 </script>

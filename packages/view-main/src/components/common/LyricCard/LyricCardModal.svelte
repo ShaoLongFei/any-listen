@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import Modal from '@/components/material/Modal.svelte'
+  import { appState } from '@/modules/app/store/state'
   import { musicInfo } from '@/modules/player/reactive.svelte'
   import { lyricLines } from '@/modules/lyric/reactive.svelte'
   import { lyricState } from '@/modules/lyric/store/state'
@@ -8,6 +9,7 @@
   import { t } from '@/plugins/i18n'
   import {
     buildExcerptText,
+    buildPostcardCoverUrls,
     POSTCARD_THEMES,
     renderLyricPostcardCanvas,
     type PostcardThemeId,
@@ -63,13 +65,20 @@
   $effect(() => {
     if (!visible || !canvasEl) return
     const targetCanvas = canvasEl
+    const controller = new AbortController()
+    const picCandidates = buildPostcardCoverUrls($musicInfo.pic, {
+      proxyServerHost: appState.proxyServerHost,
+      isWeb: Boolean(import.meta.env.VITE_IS_WEB),
+    })
     const payload = {
       lines: activeLines,
       title: $musicInfo.name || 'Koda',
       singer: $musicInfo.singer || '',
       album: $musicInfo.album || '',
       pic: $musicInfo.pic || '',
+      picCandidates,
       themeId,
+      signal: controller.signal,
     }
     let cancelled = false
     rendering = true
@@ -78,6 +87,7 @@
     })
     return () => {
       cancelled = true
+      controller.abort()
     }
   })
 

@@ -8,6 +8,7 @@ export const tsxBin = path.join(rootDir, 'packages/shared/scripts/node_modules/.
 
 export const tsxTests = [
   'packages/desktop/src/app/userDataMigration.test.ts',
+  'packages/desktop/src/renderer/winMain/coverReferer.test.ts',
   'packages/desktop/src/shared/ipc/main.test.ts',
   'packages/web-server/build-config/vite.config.web.test.ts',
   'packages/web-server/src/app/shared/store.test.ts',
@@ -52,6 +53,7 @@ export const tsxTests = [
   'packages/shared/host-core/src/__tests__/preload.test.ts',
   'packages/view-main/src/components/CommandPalette/commandPalette.test.ts',
   'packages/view-main/src/components/base/imageRetry.test.ts',
+  'packages/view-main/src/components/common/LyricCard/renderPostcard.test.ts',
   'packages/view-main/src/components/layout/PlayDetail/RightLyric/components/lyricOffset.test.ts',
   'packages/view-main/src/modules/player/audio/loudnessNormalizer.test.ts',
   'packages/view-main/src/modules/player/audio/predictivePrefetch.test.ts',

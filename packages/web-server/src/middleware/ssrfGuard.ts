@@ -259,11 +259,41 @@ const ALLOWED_PROXY_EXTS = new Set<string>([...MEDIA_FILE_TYPES, ...PIC_FILE_TYP
 const PIC_PROXY_EXTS = new Set<string>(PIC_FILE_TYPES.map((ext) => `.${ext}`))
 const RETRYABLE_UPSTREAM_STATUS_CODES = new Set([408, 429, 500, 502, 503, 504])
 const DEFAULT_IMAGE_RETRY_DELAYS_MS = [200, 500] as const
+const SAFE_CDN_RESIZE_SUFFIX_RE = /^[a-z0-9_-]+(?:\.[a-z0-9]+)?$/i
+
+/**
+ * Extracts the effective file extension from a proxy target URL pathname, safely handling
+ * CDN image resize suffixes such as Bilibili's `cover.jpg@500w_500h` or `cover.jpg@500w_500h.avif`.
+ * Returns `null` when an `@` suffix is malformed or wraps a disallowed extension (fail-closed).
+ */
+const extractEffectiveProxyExtension = (pathname: string): string | null => {
+  const base = path.posix.basename(pathname)
+  const atIndex = base.indexOf('@')
+  if (atIndex === -1) {
+    return path.extname(pathname).toLowerCase()
+  }
+
+  const beforeAt = base.slice(0, atIndex)
+  const afterAt = base.slice(atIndex + 1)
+  if (!beforeAt || !afterAt || !SAFE_CDN_RESIZE_SUFFIX_RE.test(afterAt)) {
+    return null
+  }
+
+  const beforeExt = path.extname(beforeAt).toLowerCase()
+  const afterExt = path.extname(afterAt).toLowerCase()
+  if (beforeExt && !PIC_PROXY_EXTS.has(beforeExt)) {
+    return null
+  }
+  if (afterExt) {
+    return PIC_PROXY_EXTS.has(afterExt) ? afterExt : null
+  }
+  return beforeExt && PIC_PROXY_EXTS.has(beforeExt) ? beforeExt : null
+}
 
 const isLikelyImageProxyUrl = (rawUrl: string, headers: IncomingHttpHeaders | undefined): boolean => {
   try {
     const parsed = new URL(rawUrl)
-    const ext = path.extname(parsed.pathname).toLowerCase()
+    const ext = extractEffectiveProxyExtension(parsed.pathname)
     if (ext && PIC_PROXY_EXTS.has(ext)) return true
     if (ext && !PIC_PROXY_EXTS.has(ext)) return false
   } catch {
@@ -381,7 +411,8 @@ class DisallowedProxyExtensionError extends Error {
 export const isAllowedProxyExtension = (rawUrl: string): boolean => {
   try {
     const parsed = new URL(rawUrl)
-    const ext = path.extname(parsed.pathname).toLowerCase()
+    const ext = extractEffectiveProxyExtension(parsed.pathname)
+    if (ext === null) return false
     return !ext || ALLOWED_PROXY_EXTS.has(ext)
   } catch {
     return false

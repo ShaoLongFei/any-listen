@@ -2,6 +2,8 @@
   import { t } from '@/plugins/i18n'
   import Image from '@/components/base/Image.svelte'
   import { musicInfo } from '@/modules/player/reactive.svelte'
+  import { loadImageUrl } from '@/modules/player/store/playerActions'
+  import { playerState } from '@/modules/player/store/state'
 
   let {
     direction,
@@ -16,6 +18,16 @@
   } = $props()
 
   let pic = $derived($musicInfo.pic)
+  let lastRefreshedKey = ''
+
+  const handleCoverError = () => {
+    const active = playerState.playMusicInfo
+    if (!active || !pic) return
+    const key = `${active.musicInfo.id}:${pic}`
+    if (lastRefreshedKey === key) return
+    lastRefreshedKey = key
+    void loadImageUrl(active, true)
+  }
 </script>
 
 <div class="cover-detail-toggle">
@@ -27,7 +39,7 @@
     {onclick}
     {oncontextmenu}
   >
-    <Image decoding="auto" loading="eager" src={pic} alt={$musicInfo.name || $t('journal.idle')} />
+    <Image decoding="auto" loading="eager" src={pic} alt={$musicInfo.name || $t('journal.idle')} onerror={handleCoverError} />
     <span
       class="hover-overlay"
       class:is-up={direction === 'up'}

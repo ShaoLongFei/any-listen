@@ -29,6 +29,7 @@ import {
   type DnsResolver,
   fetchSafeProxyStream,
   handleSafeProxyUrlRequest,
+  isAllowedProxyExtension,
   isBlockedIp,
   isPrivateOrLocalClientIp,
   ProxyConcurrencyLimiter,
@@ -709,6 +710,70 @@ test('image proxy injects CDN Referer, retries transient 502/network failures, a
   assert.equal(attempts, 3)
   assert.equal(seenHeaders[0].referer, 'https://music.163.com/')
   assert.equal(res.headers.get('cache-control'), 'public, max-age=86400')
+  assert.equal(limiter.activeCount, 0)
+})
+
+test('image proxy allows .avif, .bmp, and Bilibili @resize suffixes while rejecting disallowed extensions', async (t) => {
+  const allowedUrls = [
+    'https://cdn.example.com/cover.avif',
+    'https://cdn.example.com/cover.bmp',
+    'https://i0.hdslb.com/bfs/archive/abc123.jpg@500w_500h',
+    'https://i0.hdslb.com/bfs/archive/abc123.jpg@500w_500h.webp',
+    'https://i0.hdslb.com/bfs/archive/abc123.png@500w_500h_1c.avif',
+  ]
+  for (const url of allowedUrls) {
+    assert.equal(isAllowedProxyExtension(url), true, `expected ${url} to be allowed`)
+  }
+
+  const disallowedUrls = [
+    'https://cdn.example.com/index.html',
+    'https://cdn.example.com/vector.svg',
+    'https://cdn.example.com/index.html@500w_500h',
+    'https://cdn.example.com/index.html@500w.webp',
+    'https://i0.hdslb.com/bfs/archive/abc.jpg@evil.html',
+    'https://i0.hdslb.com/bfs/archive/abc.jpg@500w.svg',
+    'https://i0.hdslb.com/bfs/archive/abc.jpg@',
+  ]
+  for (const url of disallowedUrls) {
+    assert.equal(isAllowedProxyExtension(url), false, `expected ${url} to be rejected`)
+  }
+
+  const limiter = new ProxyConcurrencyLimiter({ maxConcurrent: 4, retryAfterSeconds: 2 })
+  const seenHeaders: Array<Record<string, string | string[]>> = []
+  const transport: SafeProxyTransport = async (_target, headers) => {
+    seenHeaders.push({ ...headers })
+    const okStream = new PassThrough()
+    okStream.end('BILIBILI-IMG')
+    return {
+      statusCode: 200,
+      headers: { 'content-type': 'image/avif' },
+      body: okStream,
+      destroy: () => okStream.destroy(),
+    }
+  }
+  const dnsResolver: DnsResolver = async () => [{ address: '93.184.216.34', family: 4 }]
+
+  const app = new Koa()
+  const router = new Router({ prefix: '/api' })
+  router.get(`${PROXY_URL_PATH}/:url`, async (ctx) => {
+    await handleSafeProxyUrlRequest(ctx, ctx.params.url, { limiter, dnsResolver, transport })
+  })
+  app.use(router.routes())
+
+  const server = app.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => new Promise<void>((resolve) => server.close(() => resolve())))
+  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+
+  const biliUrl = encodeURIComponent('https://i0.hdslb.com/bfs/archive/abc123.jpg@500w_500h')
+  const okRes = await fetch(`${origin}/api/p_url/${biliUrl}`)
+  assert.equal(okRes.status, 200)
+  assert.equal(await okRes.text(), 'BILIBILI-IMG')
+  assert.equal(seenHeaders[0].referer, 'https://www.bilibili.com/')
+  assert.equal(okRes.headers.get('cache-control'), 'public, max-age=86400')
+
+  const badRes = await fetch(`${origin}/api/p_url/${encodeURIComponent('https://i0.hdslb.com/bfs/archive/evil.html@500w.webp')}`)
+  assert.equal(badRes.status, 404)
   assert.equal(limiter.activeCount, 0)
 })
 

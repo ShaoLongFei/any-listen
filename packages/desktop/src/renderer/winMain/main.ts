@@ -11,6 +11,7 @@ import { themeState } from '@/modules/theme'
 import { encodePath } from '@/shared/electron'
 import { openDevTools as handleOpenDevTools, throttle } from '@/shared/utils'
 
+import { installDesktopCoverRefererHook } from './coverReferer'
 import { winMainEvent } from './event'
 import { rendererIPC } from './rendererEvent'
 import { winMainState } from './state'
@@ -103,6 +104,7 @@ export const createWindow = () => {
 
   const theme = themeState
   const ses = session.fromPartition('persist:view-main')
+  installDesktopCoverRefererHook(ses)
   if (appState.proxy.host) {
     void ses.setProxy({
       proxyRules: `http://${appState.proxy.host}:${appState.proxy.port}`,

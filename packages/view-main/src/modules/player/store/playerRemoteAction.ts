@@ -177,8 +177,13 @@ export const getMusicPicDelay = (info: GetMusicPicInfo, onUrl: (url: string) => 
 
 const getOtherSourcePromises = new Map<string, Promise<Koda.IPCMusic.MusicUrlInfo>>()
 const prevProgress = {
-  duration: 0,
-  currentTime: 0,
+  duration: -1,
+  currentTime: -1,
+}
+
+const resetPrevProgress = () => {
+  prevProgress.duration = -1
+  prevProgress.currentTime = -1
 }
 
 export const getMusicUrl = async (info: Koda.IPCMusic.GetMusicUrlInfo): Promise<Koda.IPCMusic.MusicUrlInfo> => {
@@ -246,13 +251,23 @@ export const registerLocalPlayerAction = () => {
 
   unregistereds.add(playerEvent.on('playerPlaying', () => handleStatusChange('playing')))
   unregistereds.add(playerEvent.on('playerPause', () => handleStatusChange('paused')))
-  unregistereds.add(playerEvent.on('playerStop', () => handleStatusChange('stopped')))
+  unregistereds.add(
+    playerEvent.on('playerStop', () => {
+      resetPrevProgress()
+      handleStatusChange('stopped')
+    })
+  )
   unregistereds.add(playerEvent.on('playerLoadstart', () => handleStatusChange('loading')))
   unregistereds.add(playerEvent.on('playerWaiting', () => handleStatusChange('buffering')))
   unregistereds.add(playerEvent.on('playerEnded', () => handleStatusChange('ended')))
   unregistereds.add(playerEvent.on('playerEmptied', () => handleStatusChange('paused')))
   unregistereds.add(playerEvent.on('playerError', () => handleStatusChange('error')))
-  unregistereds.add(playerEvent.on('stop', () => handleStatusChange('stopped')))
+  unregistereds.add(
+    playerEvent.on('stop', () => {
+      resetPrevProgress()
+      handleStatusChange('stopped')
+    })
+  )
   unregistereds.add(
     playerEvent.on('playStatusChanged', (state) => {
       void sendPlayerEvent({ action: 'status', data: [preStatus, state] })
@@ -273,37 +288,36 @@ export const registerLocalPlayerAction = () => {
   }
   unregistereds.add(
     playerEvent.on('progressChanged', (progress) => {
-      if (import.meta.env.VITE_IS_WEB) {
-        let requiredUpdate = false
-        if (prevProgress.duration != progress.maxPlayTime) {
-          requiredUpdate = true
-          prevProgress.duration = progress.maxPlayTime
-        }
-        const curTime = Math.round(progress.nowPlayTime)
-        if (prevProgress.currentTime != curTime) {
-          requiredUpdate = true
-          prevProgress.currentTime = curTime
-        }
-        if (requiredUpdate) {
-          void sendPlayerEvent({ action: 'progress', data: progress })
-        }
-      } else {
+      let requiredUpdate = false
+      if (prevProgress.duration !== progress.maxPlayTime) {
+        requiredUpdate = true
+        prevProgress.duration = progress.maxPlayTime
+      }
+      const curTime = Math.round(progress.nowPlayTime)
+      if (prevProgress.currentTime !== curTime) {
+        requiredUpdate = true
+        prevProgress.currentTime = curTime
+      }
+      if (requiredUpdate) {
         void sendPlayerEvent({ action: 'progress', data: progress })
       }
     })
   )
   unregistereds.add(
     playerEvent.on('setProgress', (time) => {
+      resetPrevProgress()
       emitLyricWindowSnapshot(undefined, time)
     })
   )
   unregistereds.add(
     playerEvent.on('playerSeeked', () => {
+      resetPrevProgress()
       emitLyricWindowSnapshot()
     })
   )
   unregistereds.add(
     playerEvent.on('musicChanged', (index, historyIndex, lastTrackId) => {
+      resetPrevProgress()
       void sendPlayerEvent({ action: 'musicChanged', data: { index, historyIndex, lastTrackId } })
       emitLyricWindowSnapshot()
     })

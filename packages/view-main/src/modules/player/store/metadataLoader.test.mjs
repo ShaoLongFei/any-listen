@@ -272,3 +272,59 @@ test('lyric fetch failure sets error status only when generation is still curren
   await harnessCurrent.loader.loadMusicLyric(info, gCur)
   assert.deepEqual(harnessCurrent.statusUpdates, ['lyric load error'])
 })
+
+test('dead pre-populated https meta.picUrl still runs checkPicUrl and recovers via isRefresh: true', async () => {
+  const deadUrl = 'https://example.com/t1.jpg'
+  const fallbackUrl = 'https://alt.example.com/working.jpg'
+  const picCalls = []
+  const checkedUrls = []
+
+  const harness = createHarness({
+    fetchMusicPic: async (params) => {
+      picCalls.push({ isRefresh: params.isRefresh })
+      return { url: params.isRefresh ? fallbackUrl : deadUrl }
+    },
+    checkPicUrl: async (url) => {
+      checkedUrls.push(url)
+      return url === fallbackUrl
+    },
+  })
+
+  const info = makePlayInfo('t1', { meta: { picUrl: deadUrl } })
+  // Simulate buildPlayerMusicInfo pre-populating playerState.musicInfo.pic with meta.picUrl
+  harness.setPic(deadUrl)
+  const gen = harness.loader.nextGeneration()
+  await harness.loader.loadImageUrl(info, undefined, 0, gen)
+  for (let i = 0; i < 12; i++) await Promise.resolve()
+
+  assert.deepEqual(picCalls, [{ isRefresh: undefined }, { isRefresh: true }])
+  assert.deepEqual(checkedUrls, [deadUrl, fallbackUrl])
+  assert.deepEqual(harness.picEvents, [fallbackUrl])
+})
+
+test('concurrent explicit refresh requests for the same broken cover deduplicate into one fetch', async () => {
+  const deadUrl = 'https://example.com/dead.jpg'
+  const fallbackUrl = 'https://alt.example.com/recovered.jpg'
+  const pending = deferred()
+  let fetchCount = 0
+
+  const harness = createHarness({
+    fetchMusicPic: () => {
+      fetchCount += 1
+      return pending.promise
+    },
+    checkPicUrl: async () => true,
+  })
+
+  const info = makePlayInfo('t1', { meta: { picUrl: deadUrl } })
+  harness.setPic(deadUrl)
+  const gen = harness.loader.nextGeneration()
+
+  const p1 = harness.loader.loadImageUrl(info, true, 0, gen)
+  const p2 = harness.loader.loadImageUrl(info, true, 0, gen)
+  pending.resolve({ url: fallbackUrl })
+  await Promise.all([p1, p2])
+
+  assert.equal(fetchCount, 1)
+  assert.deepEqual(harness.picEvents, [fallbackUrl])
+})

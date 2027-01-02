@@ -73,3 +73,42 @@ test('buildImageAttempts preserves local/relative asset URLs without adding remo
 
   assert.deepEqual(attempts, [{ url: '/api/dl_asset/cover/abc123', delayMs: 0 }])
 })
+
+test('buildImageAttempts routes remote http:// covers through Web proxy even on http:// origins to satisfy strict CSP', () => {
+  const directDisabled = buildImageAttempts('http://legacy-cdn.example.net/cover.jpg', [], {
+    enableProxy: false,
+    proxyServerHost: 'http://192.168.1.10:9500',
+    isWeb: true,
+    buildUrlFn: fakeBuildUrl,
+    pageProtocol: 'http:',
+  })
+
+  assert.ok(directDisabled.length >= 1)
+  assert.ok(
+    directDisabled.every((a) => a.url.includes('/p_url/')),
+    'Web must never attempt CSP-blocked direct http:// remote images even on http:// origins'
+  )
+
+  const proxyEnabled = buildImageAttempts('http://legacy-cdn.example.net/cover.jpg', [], {
+    enableProxy: true,
+    proxyServerHost: 'http://192.168.1.10:9500',
+    isWeb: true,
+    buildUrlFn: fakeBuildUrl,
+    pageProtocol: 'http:',
+  })
+
+  assert.ok(
+    proxyEnabled.every((a) => a.url.includes('/p_url/')),
+    'Web Pass 2 must not emit direct http:// fallback when CSP only allows https: remote images'
+  )
+
+  // Desktop (non-Web) still permits direct http:// loads
+  const desktop = buildImageAttempts('http://legacy-cdn.example.net/cover.jpg', [], {
+    enableProxy: false,
+    proxyServerHost: 'http://127.0.0.1:19500',
+    isWeb: false,
+    buildUrlFn: fakeBuildUrl,
+    pageProtocol: 'file:',
+  })
+  assert.equal(desktop[0].url, 'http://legacy-cdn.example.net/cover.jpg')
+})

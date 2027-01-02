@@ -49,7 +49,7 @@
   let attemptsSignature = $derived(attempts.map((a) => `${a.url}@${a.delayMs}`).join('\n'))
 
   let lastSignature = ''
-  $effect(() => {
+  $effect.pre(() => {
     const sig = attemptsSignature
     if (sig !== lastSignature) {
       lastSignature = sig

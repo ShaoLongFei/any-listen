@@ -62,7 +62,7 @@ export const WS_AUTH_PROTOCOL_PREFIX = 'koda-auth.'
 export const QUALITYS = ['128k', '192k', '320k', 'wav', 'flac', 'flac24bit', 'dolby', 'master'] as const
 
 export const MEDIA_FILE_TYPES = ['mp3', 'flac', 'ogg', 'oga', 'wav', 'm4a'] as const
-export const PIC_FILE_TYPES = ['jpg', 'jpeg', 'gif', 'png', 'webp'] as const
+export const PIC_FILE_TYPES = ['jpg', 'jpeg', 'gif', 'png', 'webp', 'avif', 'bmp'] as const
 
 // https://developer.mozilla.org/zh-CN/docs/Web/API/CloseEvent#status_codes
 export const IPC_CLOSE_CODE = {

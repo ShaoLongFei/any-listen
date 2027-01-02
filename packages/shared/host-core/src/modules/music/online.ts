@@ -1,4 +1,5 @@
 import { trackCacheStore as defaultTrackCacheStore } from '@koda/app/cache'
+import { existTimeExp } from '@koda/app/modules/music/utils'
 import {
   getMusicLyric as defaultGetMusicLyricResource,
   getMusicLyricByExtensionSource as defaultGetMusicLyricByExtensionSource,
@@ -156,7 +157,6 @@ export const createMusicOnline = (
 
     if (!isRefresh) {
       if (existingPic) {
-        cacheStore.recordCover(musicInfo, existingPic)
         return {
           isFromCache: true,
           url: existingPic,
@@ -234,8 +234,10 @@ export const createMusicOnline = (
     }
     const remote = await getMusicLyricResource({ musicInfo }).catch(() => null)
     if (remote) {
-      void shared.saveLyricInfo(musicInfo, remote)
-      cacheStore.recordLyric(musicInfo)
+      if (existTimeExp.test(remote.lyric)) {
+        void shared.saveLyricInfo(musicInfo, remote)
+        cacheStore.recordLyric(musicInfo)
+      }
       return {
         info: remote,
         isFromCache: false,

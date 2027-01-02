@@ -406,6 +406,13 @@ test('CoverFetchScheduler coalesces duplicate visible rows into one fetch, skips
   assert.deepEqual(deliveredA, ['https://cdn.example/100.jpg'])
   assert.deepEqual(deliveredB, ['https://cdn.example/100.jpg'])
   assert.deepEqual(deliveredCancelled, [])
+  // Subscribers auto-unsubscribe once delivered so list rows never leak closures even if cancel is dropped
+  assert.equal(scheduler.activeSubscriptionCount, 0)
+  assert.equal(scheduler.pendingCount, 0)
+  // Subsequent entity updates must not invoke already-delivered/unmounted row callbacks
+  scheduler.notifyTrackUpdated('wy:100', makeTrack('100', { meta: { picUrl: 'https://cdn.example/updated.jpg' } }))
+  assert.deepEqual(deliveredA, ['https://cdn.example/100.jpg'])
+  assert.deepEqual(deliveredB, ['https://cdn.example/100.jpg'])
   cancelA()
   cancelB()
 
@@ -417,12 +424,14 @@ test('CoverFetchScheduler coalesces duplicate visible rows into one fetch, skips
   scheduler.flushNow()
   await new Promise((r) => setTimeout(r, 10))
   assert.equal(delivered3.length, 0)
+  assert.equal(scheduler.activeSubscriptionCount, 1)
 
   shouldFail = false
   scheduler.retryFailed()
   scheduler.flushNow()
   await new Promise((r) => setTimeout(r, 10))
   assert.deepEqual(delivered3, ['https://cdn.example/300.jpg'])
+  assert.equal(scheduler.activeSubscriptionCount, 0)
   cancel3()
   scheduler.clear()
 })

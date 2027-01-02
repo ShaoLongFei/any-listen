@@ -19,12 +19,16 @@ export interface BuildImageAttemptsOptions {
 }
 
 const isRemoteHttpUrl = (url: string): boolean => /^https?:\/\//i.test(url)
+const isPlainHttpUrl = (url: string): boolean => url.toLowerCase().startsWith('http://')
 
-const canDirectLoadOnPage = (url: string, pageProtocol: string): boolean => {
+const canDirectLoadOnPage = (url: string, pageProtocol: string, isWeb: boolean): boolean => {
   if (!isRemoteHttpUrl(url)) return true
-  // Avoid mixed-content failures when running on HTTPS
-  if (pageProtocol === 'https:' && url.toLowerCase().startsWith('http://')) {
-    return false
+  if (isPlainHttpUrl(url)) {
+    // Web CSP (`img-src 'self' https: data: blob:`) blocks direct remote `http://` images on
+    // both `https:` and `http:` origins, so always prefer proxy for `http://` on Web.
+    if (isWeb || pageProtocol === 'https:') {
+      return false
+    }
   }
   return true
 }
@@ -38,7 +42,8 @@ const appendCacheBustForProxyUrl = (url: string, attempt: number): string => {
 
 /**
  * Builds an ordered list of image load attempts:
- * 1. Primary normalized URLs across main + fallback sources (via preferred transport)
+ * 1. Primary normalized URLs across main + fallback sources (via preferred transport, auto-proxying
+ *    remote `http://` on Web so strict CSP `img-src 'self' https: data: blob:` never blocks first pass)
  * 2. Degraded CDN size/scheme variants (via preferred transport)
  * 3. Alternate transport (proxy <-> direct fallback on Web) for top primary candidates
  * 4. One delayed backoff retry on the top primary proxy/URL to recover from brief network blips
@@ -55,6 +60,12 @@ export const buildImageAttempts = (
   const pageProtocol =
     options.pageProtocol ?? (typeof window !== 'undefined' ? window.location.protocol : 'https:')
 
+  const resolvePreferred = (candidate: string): string => {
+    const forceProxyForCsp =
+      options.isWeb && !options.enableProxy && !canDirectLoadOnPage(candidate, pageProtocol, true)
+    return resolveUrl(candidate, options.enableProxy || forceProxyForCsp, options.proxyServerHost)
+  }
+
   const attempts: ImageAttempt[] = []
   const seenImmediate = new Set<string>()
 
@@ -66,8 +77,7 @@ export const buildImageAttempts = (
 
   // Pass 1: Preferred transport for all cleaned candidates & variants
   for (const candidate of candidates) {
-    const resolved = resolveUrl(candidate, options.enableProxy, options.proxyServerHost)
-    pushImmediate(resolved)
+    pushImmediate(resolvePreferred(candidate))
   }
 
   // Pass 2: Web transport toggle (proxy <-> direct) for up to top 2 remote candidates
@@ -77,7 +87,7 @@ export const buildImageAttempts = (
       if (toggled >= 2) break
       if (!isRemoteHttpUrl(candidate)) continue
       const altEnableProxy = !options.enableProxy
-      if (!altEnableProxy && !canDirectLoadOnPage(candidate, pageProtocol)) continue
+      if (!altEnableProxy && !canDirectLoadOnPage(candidate, pageProtocol, true)) continue
       const altResolved = resolveUrl(candidate, altEnableProxy, options.proxyServerHost)
       if (altResolved && !seenImmediate.has(altResolved)) {
         pushImmediate(altResolved)
@@ -89,7 +99,7 @@ export const buildImageAttempts = (
   // Pass 3: Delayed transient retry for the primary candidate (only when remote HTTP(S) or proxied)
   const firstCandidate = candidates[0]
   if (firstCandidate && isRemoteHttpUrl(firstCandidate)) {
-    const primaryResolved = resolveUrl(firstCandidate, options.enableProxy, options.proxyServerHost)
+    const primaryResolved = resolvePreferred(firstCandidate)
     const retryUrl = appendCacheBustForProxyUrl(primaryResolved, 1)
     attempts.push({ url: retryUrl, delayMs: 650 })
     if (retryUrl !== primaryResolved) {

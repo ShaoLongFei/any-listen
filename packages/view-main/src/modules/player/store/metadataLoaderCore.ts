@@ -62,6 +62,7 @@ export interface MetadataLoader {
 
 export function createMetadataLoader(deps: MetadataLoaderDeps): MetadataLoader {
   let generation = 0
+  const inFlightRefreshKeys = new Set<string>()
 
   const isCurrent = (musicId: string, targetGen: number) =>
     targetGen === generation && musicId === deps.getCurrentTrackId()
@@ -76,6 +77,13 @@ export function createMetadataLoader(deps: MetadataLoaderDeps): MetadataLoader {
     gen?: number
   ): Promise<void> => {
     const targetGen = gen ?? generation
+    const refreshKey =
+      refresh && retryCount === 0 ? `${targetGen}:${info.musicInfo.id}:${deps.getCurrentPic() ?? ''}` : null
+    if (refreshKey) {
+      if (inFlightRefreshKeys.has(refreshKey)) return
+      inFlightRefreshKeys.add(refreshKey)
+    }
+
     try {
       const { url } = await deps.fetchMusicPic({
         musicInfo: info.musicInfo,
@@ -84,11 +92,17 @@ export function createMetadataLoader(deps: MetadataLoaderDeps): MetadataLoader {
         isRefresh: refresh,
       })
       if (!isCurrent(info.musicInfo.id, targetGen)) return
-      if (deps.getCurrentPic() == url) return
-      deps.setMusicInfo({ pic: url })
-      deps.onPicUpdated(url)
+      const sameAsCurrent = deps.getCurrentPic() == url
+      if (!sameAsCurrent) {
+        deps.setMusicInfo({ pic: url })
+        deps.onPicUpdated(url)
+      }
 
       if (!url) return
+      // On an explicit refresh that returned the exact same URL, avoid re-probing in a loop.
+      // On initial load (`!refresh`), still run `checkPicUrl` even when `url` matches the
+      // pre-populated `meta.picUrl` so dead `https://` covers trigger cross-platform recovery.
+      if (sameAsCurrent && refresh) return
       const retryPic = () => {
         if (!isCurrent(info.musicInfo.id, targetGen)) return
         if (retryCount >= 2) return
@@ -102,6 +116,8 @@ export function createMetadataLoader(deps: MetadataLoaderDeps): MetadataLoader {
       if (deps.getCurrentPic() == null) return
       deps.setMusicInfo({ pic: null })
       deps.onPicUpdated(null)
+    } finally {
+      if (refreshKey) inFlightRefreshKeys.delete(refreshKey)
     }
   }
 

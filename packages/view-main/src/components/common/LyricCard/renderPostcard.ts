@@ -1,3 +1,5 @@
+import { buildImageAttempts, type BuildImageAttemptsOptions } from '../../base/imageRetry'
+
 export type PostcardThemeId = 'paper' | 'ink' | 'kraft'
 
 export interface PostcardTheme {
@@ -87,22 +89,77 @@ const wrapTextLines = (ctx: CanvasRenderingContext2D, text: string, maxWidth: nu
   return result
 }
 
-const loadCoverImage = (src?: string): Promise<HTMLImageElement | null> => {
-  if (!src) return Promise.resolve(null)
+export interface BuildPostcardCoverUrlsOptions {
+  proxyServerHost: string
+  isWeb: boolean
+  buildUrlFn?: BuildImageAttemptsOptions['buildUrlFn']
+  pageProtocol?: string
+}
+
+/**
+ * Builds ordered canvas-safe cover URL candidates for postcard export.
+ * On Web, same-origin proxy URLs are always tried first so `canvas.toDataURL('image/png')`
+ * succeeds even for CDNs that omit `Access-Control-Allow-Origin` headers.
+ */
+export const buildPostcardCoverUrls = (
+  pic: string | null | undefined,
+  options: BuildPostcardCoverUrlsOptions
+): string[] => {
+  if (!pic) return []
+  const attempts = buildImageAttempts(pic, [], {
+    enableProxy: options.isWeb,
+    proxyServerHost: options.proxyServerHost,
+    isWeb: options.isWeb,
+    buildUrlFn: options.buildUrlFn,
+    pageProtocol: options.pageProtocol,
+  })
+  return attempts
+    .filter((attempt) => attempt.delayMs === 0)
+    .map((attempt) => attempt.url)
+    .slice(0, 4)
+}
+
+const loadSingleCoverImage = (src: string, signal?: AbortSignal): Promise<HTMLImageElement | null> => {
+  if (!src || signal?.aborted) return Promise.resolve(null)
   return new Promise((resolve) => {
     const img = new Image()
+    let settled = false
+    const finish = (result: HTMLImageElement | null) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', onAbort)
+      if (!result) {
+        img.onload = null
+        img.onerror = null
+        img.src = ''
+      }
+      resolve(result)
+    }
+    const onAbort = () => finish(null)
+    const timer = setTimeout(() => finish(null), 2500)
+    signal?.addEventListener('abort', onAbort, { once: true })
+
     img.crossOrigin = 'anonymous'
-    const timer = setTimeout(() => resolve(null), 2500)
-    img.onload = () => {
-      clearTimeout(timer)
-      resolve(img)
-    }
-    img.onerror = () => {
-      clearTimeout(timer)
-      resolve(null)
-    }
+    img.referrerPolicy = 'no-referrer'
+    img.onload = () => finish(img)
+    img.onerror = () => finish(null)
     img.src = src
   })
+}
+
+const loadCoverImageFromCandidates = async (
+  candidates: readonly string[],
+  signal?: AbortSignal,
+  loadImage: (src: string, signal?: AbortSignal) => Promise<HTMLImageElement | null> = loadSingleCoverImage
+): Promise<HTMLImageElement | null> => {
+  for (const candidate of candidates) {
+    if (signal?.aborted) return null
+    const img = await loadImage(candidate, signal)
+    if (signal?.aborted) return null
+    if (img) return img
+  }
+  return null
 }
 
 export interface RenderPostcardParams {
@@ -111,14 +168,37 @@ export interface RenderPostcardParams {
   singer?: string
   album?: string
   pic?: string
+  /** Optional pre-resolved cover candidate URLs (e.g. proxy-first on Web). */
+  picCandidates?: readonly string[]
   themeId: PostcardThemeId
   date?: Date
+  /** Optional AbortSignal to cancel in-flight cover fetches and prevent stale canvas draws. */
+  signal?: AbortSignal
+  /** Optional cancellation predicate checked right before painting onto the canvas. */
+  isCancelled?: () => boolean
+  /** Optional image loader override for unit tests. */
+  loadImage?: (src: string, signal?: AbortSignal) => Promise<HTMLImageElement | null>
 }
 
 export const renderLyricPostcardCanvas = async (
   canvas: HTMLCanvasElement,
   params: RenderPostcardParams
-): Promise<void> => {
+): Promise<boolean> => {
+  const cancelled = () => Boolean(params.signal?.aborted || params.isCancelled?.())
+  if (cancelled()) return false
+
+  const candidates =
+    params.picCandidates && params.picCandidates.length > 0
+      ? params.picCandidates
+      : params.pic
+        ? [params.pic]
+        : []
+
+  // Resolve cover image BEFORE mutating canvas dimensions or drawing so a cancelled/stale render
+  // never leaves partial output or paints over a newer render.
+  const coverImg = await loadCoverImageFromCandidates(candidates, params.signal, params.loadImage)
+  if (cancelled()) return false
+
   const theme = POSTCARD_THEMES[params.themeId] ?? POSTCARD_THEMES.paper
   const width = 840
   const padX = 74
@@ -127,7 +207,7 @@ export const renderLyricPostcardCanvas = async (
   const sansFont = '-apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans CJK SC", sans-serif'
 
   const measureCtx = canvas.getContext('2d')
-  if (!measureCtx) return
+  if (!measureCtx) return false
   measureCtx.font = `500 34px ${serifFont}`
 
   const cleanLines = params.lines.map((l) => l.trim()).filter(Boolean)
@@ -142,7 +222,7 @@ export const renderLyricPostcardCanvas = async (
   canvas.width = width * dpr
   canvas.height = height * dpr
   const ctx = canvas.getContext('2d')
-  if (!ctx) return
+  if (!ctx) return false
   ctx.scale(dpr, dpr)
 
   // Background paper fill
@@ -237,7 +317,6 @@ export const renderLyricPostcardCanvas = async (
   ctx.stroke()
 
   // Cover thumbnail + song metadata
-  const coverImg = await loadCoverImage(params.pic)
   let textStartX = padX
   if (coverImg) {
     const coverSize = 96
@@ -290,4 +369,5 @@ export const renderLyricPostcardCanvas = async (
   const sealChar = '听'
   const charWidth = ctx.measureText(sealChar).width
   ctx.fillText(sealChar, sealX + (sealSize - charWidth) / 2, sealY + 32)
+  return true
 }

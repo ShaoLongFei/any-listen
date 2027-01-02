@@ -1,9 +1,21 @@
 <script lang="ts">
   import Image from '@/components/base/Image.svelte'
   import { musicInfo, playing } from '@/modules/player/reactive.svelte'
+  import { loadImageUrl } from '@/modules/player/store/playerActions'
+  import { playerState } from '@/modules/player/store/state'
 
   let pic = $derived($musicInfo.pic)
   let trackKey = $derived(`${$musicInfo.id ?? ''}:${pic ?? ''}`)
+  let lastRefreshedKey = ''
+
+  const handleCoverError = () => {
+    const active = playerState.playMusicInfo
+    if (!active || !pic) return
+    const key = `${active.musicInfo.id}:${pic}`
+    if (lastRefreshedKey === key) return
+    lastRefreshedKey = key
+    void loadImageUrl(active, true)
+  }
 </script>
 
 <div class="turntable" class:is-playing={$playing}>
@@ -12,7 +24,7 @@
       <div class="vinyl-sheen" aria-hidden="true"></div>
       <div class="center-label">
         {#key trackKey}
-          <Image src={pic} />
+          <Image src={pic} onerror={handleCoverError} />
         {/key}
         <span class="spindle" aria-hidden="true"></span>
       </div>
